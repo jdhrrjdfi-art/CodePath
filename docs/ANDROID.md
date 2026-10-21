@@ -1,3 +1,9 @@
+# Рабочая ветка и последний проверенный APK
+
+Текущие исходники: alpha.3 / versionCode30204 с незавершённым optional native assistant. **Новая alpha.3 APK не собрана и не проверена на устройстве.** Последняя выданная проверенная упаковка — alpha.2/30203 из отчёта ANDROID_UI_BUILD.json; это не подтверждение встроенного LLM или физического телефона. Сборка без codepathEmbeddedAi остаётся режимом по умолчанию. Сохраняйте appId, HTTPS-origin, подпись и пользовательскую IndexedDB. Git содержит только build/Java/JNI-исходники, не SDK, модели, сертификаты/ключи или APK. Текущая передача проекта: COLLABORATION.md и PROJECT_STATE.md; ниже история ранее собранных APK.
+
+---
+
 # codepath для Android
 
 ## Актуально 21 октября 2026: UI stabilization
