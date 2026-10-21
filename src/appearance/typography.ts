@@ -1,0 +1,30 @@
+export const interfaceFonts = {
+  system: { title: 'Системный', stack: '"Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif' },
+  manrope: { title: 'Manrope', stack: '"CodePath Manrope", sans-serif' },
+  golos: { title: 'Golos Text', stack: '"CodePath Golos Text", sans-serif' },
+  comfortaa: { title: 'Comfortaa', stack: '"CodePath Comfortaa", sans-serif' },
+};
+export type InterfaceFont = keyof typeof interfaceFonts;
+export interface TypographyPreferences {
+  font: InterfaceFont;
+  headingFont: InterfaceFont | 'inherit';
+  bodyWeight: number;
+  headingWeight: number;
+}
+export function typographyPreferences(input?: Partial<TypographyPreferences>): TypographyPreferences {
+  return {
+    font: input?.font && Object.hasOwn(interfaceFonts, input.font) ? input.font : 'system',
+    headingFont: input?.headingFont && (input.headingFont === 'inherit' || Object.hasOwn(interfaceFonts, input.headingFont)) ? input.headingFont : 'inherit',
+    bodyWeight: [400, 450, 500].includes(input?.bodyWeight ?? 0) ? input!.bodyWeight! : 400,
+    headingWeight: [500, 600, 650, 700].includes(input?.headingWeight ?? 0) ? input!.headingWeight! : 650,
+  };
+}
+export function typographyTokens(input?: Partial<TypographyPreferences>) {
+  const value = typographyPreferences(input);
+  return {
+    '--font-sans': interfaceFonts[value.font].stack,
+    '--font-heading': interfaceFonts[value.headingFont === 'inherit' ? value.font : value.headingFont].stack,
+    '--font-body-weight': String(value.bodyWeight),
+    '--font-heading-weight': String(value.headingWeight),
+  };
+}

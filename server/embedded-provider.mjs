@@ -1,0 +1,125 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { LMStudioProvider } from './local-provider.mjs';
+import candidates from './model-candidates.json' with { type: 'json' };
+import vulkanArtifact from './runtime-vulkan-artifact.json' with { type: 'json' };
+import runtimeArtifact from './runtime-artifact.json' with { type: 'json' };
+
+async function sha256(file) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
+}
+export async function verifyEmbeddedBundle(root, catalog = candidates, runtimeFiles) {
+  const resolved = await realpath(root);
+  if ((await lstat(root)).isSymbolicLink()) throw new Error('Invalid resource directory');
+  const manifestPath = path.join(resolved, 'bundle.json');
+  if ((await lstat(manifestPath)).size > 32000) throw new Error('Invalid bundle manifest');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  const candidate = catalog.find(item => item.id === manifest.modelId && item.platform === 'windows-x64');
+  if (manifest.version !== 1 || manifest.backend !== 'llama.cpp' || !candidate || !Array.isArray(manifest.files) ||
+    manifest.files.length < 4 || manifest.files.length > 40 || Object.keys(manifest).sort().join(',') !== 'backend,files,modelId,version') throw new Error('Invalid bundle manifest');
+  const computeBackend = manifest.files.some(file => file?.path === 'runtime/ggml-vulkan.dll') ? 'vulkan' : 'cpu';
+  runtimeFiles ??= computeBackend === 'vulkan' ? vulkanArtifact.files : runtimeArtifact.files;
+  const known = new Set();
+  for (const file of manifest.files) {
+    if (!file || Object.keys(file).sort().join(',') !== 'bytes,path,sha256' || typeof file.path !== 'string' ||
+      !/^(runtime\/[a-zA-Z0-9_.-]+\.(exe|dll)|model\/model\.gguf|licenses\/[a-zA-Z0-9_.-]+\.txt)$/.test(file.path) ||
+      file.path.includes('..') || !/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.bytes) || file.bytes <= 0 || known.has(file.path)) throw new Error('Invalid resource entry');
+    known.add(file.path);
+    if (file.path.startsWith('runtime/')) {
+      const approved = runtimeFiles.find(entry => entry.path === file.path);
+      if (!approved || approved.bytes !== file.bytes || approved.sha256 !== file.sha256) throw new Error('Unapproved runtime artifact');
+    }
+    const absolute = path.join(resolved, ...file.path.split('/'));
+    const info = await lstat(absolute);
+    const canonical = await realpath(absolute);
+    if (!info.isFile() || info.isSymbolicLink() || !canonical.startsWith(resolved + path.sep) || info.size !== file.bytes || await sha256(absolute) !== file.sha256) throw new Error('Resource integrity check failed');
+  }
+  if (!known.has('runtime/llama-server.exe') || !known.has('model/model.gguf') || !known.has('licenses/model.txt') || !known.has('licenses/runtime.txt')) throw new Error('Incomplete embedded bundle');
+  if ([...known].filter(name => name.startsWith('runtime/')).length !== runtimeFiles.length) throw new Error('Incomplete approved runtime');
+  const model = manifest.files.find(file => file.path === 'model/model.gguf');
+  if (model.bytes !== candidate.bytes || model.sha256 !== candidate.sha256) throw new Error('Unapproved model artifact');
+  const runtimeDirectory = path.join(resolved, 'runtime');
+  for (const name of await readdir(runtimeDirectory)) if (!known.has('runtime/' + name)) throw new Error('Unlisted runtime dependency');
+  return { root: resolved, executable: path.join(runtimeDirectory, 'llama-server.exe'), model: path.join(resolved, 'model', 'model.gguf'), modelId: candidate.id, computeBackend };
+}
+async function reservePort() {
+  const reservation = createServer();
+  await new Promise((resolve, reject) => { reservation.once('error', reject); reservation.listen(0, '127.0.0.1', resolve); });
+  const port = reservation.address().port;
+  await new Promise(resolve => reservation.close(resolve));
+  return port;
+}
+export class EmbeddedProvider {
+  constructor({ resourceRoot, platform = process.platform, architecture = process.arch, verifyBundle = verifyEmbeddedBundle, spawnProcess = spawn, fetchImpl = fetch, startupTimeoutMs = 60000 }) {
+    this.kind = 'local';
+    this.engine = 'embedded';
+    this.resourceRoot = resourceRoot;
+    this.platform = platform;
+    this.architecture = architecture;
+    this.verifyBundle = verifyBundle;
+    this.spawnProcess = spawnProcess;
+    this.fetchImpl = fetchImpl;
+    this.startupTimeoutMs = startupTimeoutMs;
+    this.state = 'bundle-missing';
+    this.closed = false;
+    this.child = null;
+    this.adapter = null;
+    this.initialization = null;
+    this.abort = new AbortController();
+  }
+  async initialize() {
+    if (this.platform !== 'win32' || this.architecture !== 'x64') { this.state = 'platform-unsupported'; return; }
+    if (!this.resourceRoot) { this.state = 'bundle-missing'; return; }
+    this.state = 'model-loading';
+    try {
+      const bundle = await this.verifyBundle(this.resourceRoot);
+      this.abort.signal.throwIfAborted();
+      this.computeBackend = bundle.computeBackend ?? 'cpu';
+      const port = await reservePort();
+      this.abort.signal.throwIfAborted();
+      const credential = randomUUID() + randomUUID();
+      const args = ['--model', bundle.model, '--alias', 'codepath-embedded', '--host', '127.0.0.1', '--port', String(port),
+        '--ctx-size', '8192', '--batch-size', '256', '--ubatch-size', '64', '--no-repack', '--parallel', '1', '--threads', '4', '--n-gpu-layers', this.computeBackend === 'vulkan' ? '99' : '0', ...(this.computeBackend === 'vulkan' ? ['--device', 'Vulkan0'] : []), '--no-webui', '--offline', '--no-agent', '--no-cache-prompt', '--log-disable', '--jinja', '--chat-template-kwargs', '{"enable_thinking":false}'];
+      const systemRoot = process.env.SystemRoot ?? 'C:\\Windows';
+      this.child = this.spawnProcess(bundle.executable, args, {
+        cwd: path.dirname(bundle.executable), windowsHide: true, shell: false, stdio: 'ignore',
+        env: { SystemRoot: systemRoot, WINDIR: systemRoot, PATH: path.join(systemRoot, 'System32'), LLAMA_API_KEY: credential },
+      });
+      this.child.once('error', () => { this.state = 'engine-failed'; this.adapter = null; });
+      this.child.once('exit', () => { if (!this.closed) this.state = 'engine-failed'; this.adapter = null; });
+      this.adapter = new LMStudioProvider({ endpoint: 'http://127.0.0.1:' + port, model: 'codepath-embedded', apiKey: credential,
+        fetchImpl: this.fetchImpl, statusTimeoutMs: 500, statusCacheMs: 0 });
+      const deadline = Date.now() + this.startupTimeoutMs;
+      while (!this.closed && this.state === 'model-loading' && Date.now() < deadline) {
+        const status = await this.adapter.status();
+        if (status.available) { this.state = 'model-visible'; return; }
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      if (!this.closed) this.state = 'engine-failed';
+      this.child?.kill(); this.adapter = null;
+    } catch { if (!this.closed) this.state = 'bundle-invalid'; this.child?.kill(); this.adapter = null; }
+  }
+  async status() {
+    if (!this.initialization && !this.closed) this.initialization = this.initialize();
+    return { available: this.state === 'model-visible' && Boolean(this.adapter), state: this.state, engine: this.engine, computeBackend: this.computeBackend ?? null };
+  }
+  async respond(context, signal) {
+    await this.initialization;
+    if (this.closed || this.state !== 'model-visible' || !this.adapter) throw new Error('Embedded model unavailable');
+    return this.adapter.respond(context, signal);
+  }
+  dispose() {
+    this.closed = true;
+    this.abort.abort();
+    this.child?.kill();
+    this.child = null;
+    this.adapter = null;
+    this.state = 'engine-stopped';
+  }
+}

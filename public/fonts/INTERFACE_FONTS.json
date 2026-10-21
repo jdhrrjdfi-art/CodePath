@@ -1,0 +1,28 @@
+{
+  "sourceRepository": "https://github.com/google/fonts",
+  "commit": "47d54ca1ebb14fd864695f1d39dc734f39017c33",
+  "license": "SIL Open Font License 1.1; accompanying original per-family notices are preserved; binaries unmodified",
+  "fonts": [
+    {
+      "file": "Manrope-Variable.ttf",
+      "bytes": 164700,
+      "sha256": "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6",
+      "license": "manrope-OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/47d54ca1ebb14fd864695f1d39dc734f39017c33/ofl/manrope/Manrope%5Bwght%5D.ttf"
+    },
+    {
+      "file": "GolosText-Variable.ttf",
+      "bytes": 184292,
+      "sha256": "17bb58fb69aec2dfb047a2ebf52534023e9b688c97a6b7ac795b0a72912c2063",
+      "license": "golostext-OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/47d54ca1ebb14fd864695f1d39dc734f39017c33/ofl/golostext/GolosText%5Bwght%5D.ttf"
+    },
+    {
+      "file": "Comfortaa-Variable.ttf",
+      "bytes": 201756,
+      "sha256": "0fc3f45dc48b614db9c39181502544b37217ecbf8bee2fb35886992bc96c5bd3",
+      "license": "comfortaa-OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/47d54ca1ebb14fd864695f1d39dc734f39017c33/ofl/comfortaa/Comfortaa%5Bwght%5D.ttf"
+    }
+  ]
+}

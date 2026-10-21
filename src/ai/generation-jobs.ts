@@ -1,0 +1,66 @@
+import { dynamicContext } from '../content/dynamic-contract.mjs';
+import type { Curriculum, LearningRequest } from '../domain/dynamic';
+import { loadSourceDraft, saveSourceDraft } from '../storage/database';
+
+export interface GenerationInput {
+  intent: 'curriculum-plan' | 'curriculum-material';
+  request: LearningRequest;
+  curriculum: Curriculum | null;
+  nodeId: string | null;
+  revisionNote: string;
+}
+export type GenerationTarget = { kind: 'plan'; parentId?: string } | { kind: 'material'; programId: string; nodeId: string };
+export type GenerationPhase = 'waiting-model' | 'generating' | 'validating' | 'saving' | 'done' | 'failed' | 'disconnected' | 'cancelling' | 'cancelled';
+export interface GenerationJob {
+  id: string;
+  serverId: string;
+  session: string;
+  input: GenerationInput;
+  target: GenerationTarget;
+  phase: GenerationPhase;
+  createdAt: number;
+  error?: string;
+}
+export interface GenerationRegistry { version: 1; owner: string; jobs: GenerationJob[] }
+const identifier = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const programIdentifier = /^[a-zA-Z0-9-]{1,100}$/;
+export const generationPending = (job: GenerationJob) => ['waiting-model', 'generating', 'validating', 'saving', 'disconnected', 'cancelling'].includes(job.phase);
+export const generationTargetKey = (target: GenerationTarget) => target.kind === 'plan' ? 'plan:' + (target.parentId ?? 'new') : 'material:' + target.programId + ':' + target.nodeId;
+export function generationEnvelope(input: GenerationInput) {
+  return { intent: input.intent, consent: true, question: 'Создай персональный учебный материал по подтверждённому запросу.', languageId: 'dynamic', completedLessonIds: [], learningRequest: input.request, curriculum: input.curriculum, nodeId: input.nodeId, revisionNote: input.revisionNote };
+}
+export async function readGenerationRegistry(): Promise<GenerationRegistry> {
+  const stored = await loadSourceDraft('generation', 'jobs-v1');
+  if (!stored) return { version: 1, owner: crypto.randomUUID(), jobs: [] };
+  if (stored.version !== 1 || stored.languageId !== 'generation' || stored.source.length > 180000) throw new Error('Формат задач не поддерживается. Ничего не перезаписано.');
+  const value = JSON.parse(stored.source) as GenerationRegistry;
+  if (value.version !== 1 || !identifier.test(value.owner) || !Array.isArray(value.jobs) || value.jobs.length > 8) throw new Error('Повреждена запись задач. Старые материалы не изменены.');
+  for (const job of value.jobs) {
+    if (!identifier.test(job.id) || !identifier.test(job.serverId) || typeof job.session !== 'string' || job.session.length > 200 ||
+      !Number.isFinite(job.createdAt) || !['waiting-model', 'generating', 'validating', 'saving', 'done', 'failed', 'disconnected', 'cancelling', 'cancelled'].includes(job.phase) ||
+      !job.target || !['plan', 'material'].includes(job.target.kind)) throw new Error('Неизвестная задача. Запись оставлена без изменений.');
+    if (job.target.kind === 'plan' ? job.target.parentId !== undefined && !programIdentifier.test(job.target.parentId) : !programIdentifier.test(job.target.programId) || !/^[a-z][a-z0-9-]{0,59}$/.test(job.target.nodeId)) throw new Error('Недопустимая цель задачи.');
+    dynamicContext(generationEnvelope(job.input));
+    if (job.target.kind === 'plan' ? job.input.intent !== 'curriculum-plan' : job.input.intent !== 'curriculum-material' || job.input.nodeId !== job.target.nodeId) throw new Error('Цель задачи не соответствует запросу. Данные не изменены.');
+  }
+  return value;
+}
+export async function writeGenerationRegistry(value: GenerationRegistry) {
+  const source = JSON.stringify(value);
+  if (source.length > 180000) throw new Error('Лимит локального списка задач. Прежние данные сохранены.');
+  await saveSourceDraft('generation', 'jobs-v1', source);
+}
+export async function generationRequest(method: 'POST' | 'GET' | 'DELETE', job: GenerationJob, owner: string, signal?: AbortSignal) {
+  const response = await fetch('/api/tutor/jobs/' + job.serverId, { method, cache: 'no-store', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
+    headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': job.session, 'X-CodePath-Job-Owner': owner },
+    ...(method === 'POST' ? { body: JSON.stringify(generationEnvelope(job.input)) } : {}),
+  });
+  const body = await response.json();
+  if (!response.ok) throw Object.assign(new Error(typeof body.error === 'string' ? body.error : 'Сервер задач недоступен. Повторный AI-запрос не запущен.'), { status: response.status });
+  if (!identifier.test(body.id) || !['waiting-model', 'generating', 'validating', 'generated', 'failed', 'cancelled'].includes(body.state)) throw new Error('Неизвестный ответ сервера задач.');
+  return body;
+}
+export async function withGenerationLock<Value>(name: string, action: () => Promise<Value>) {
+  if (!navigator.locks) throw new Error('Браузер не поддерживает защиту фоновых задач от дублирования. Открой приложение в актуальном Chrome.');
+  return navigator.locks.request('codepath-generation-' + name, action);
+}

@@ -1,0 +1,164 @@
+import { GenerationJobs, jobIdentifier } from './generation-jobs.mjs';
+import { dynamicContext, validateCurriculum, validateModelMaterial } from '../src/content/dynamic-contract.mjs';
+import { hasContradictoryNumericComparison } from './numeric-claims.mjs';
+import { validateProgramProposal, validatedProgramFacts, validatedPreparedLessonIds } from '../src/content/program-contract.mjs';
+import { programTemplateIds } from '../src/content/program-tasks.mjs';
+import { validateVariantSpec, templateIds, templateSkill } from '../src/content/exercise-templates.mjs';
+import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import skills from '../src/content/skills.json' with { type: 'json' };
+import { availableRecommendations, validateGraph } from '../src/learning/skill-graph.mjs';
+validateGraph(skills);
+
+const intents = new Set(['help','recommend','map-goal','report','exercise-variant','program-plan','curriculum-plan','curriculum-material']);
+const boundedText = (value, limit) => typeof value === 'string' && value.length <= limit;
+export function createTutorServer({ provider = null, origin = 'http://127.0.0.1:5173', timeoutMs = 20000, generationTimeoutMs = provider?.engine === 'embedded' ? 120000 : 60000, hourlyLimit = 12, dailyLimit = 30, jobOptions = {}, configurationState = 'not-configured', providerKind = provider?.kind ?? null } = {}) {
+  const session = randomUUID();
+  let busy = false;
+  let hour = Date.now();
+  let day = Date.now();
+  let hourRequests = 0;
+  let dayRequests = 0;
+  const acquire = () => {
+    if (Date.now() - hour > 3600000) { hour = Date.now(); hourRequests = 0; }
+    if (Date.now() - day > 86400000) { day = Date.now(); dayRequests = 0; }
+    if (busy || hourRequests >= hourlyLimit || dayRequests >= dailyLimit) throw Object.assign(new Error('Лимит запросов. Дождись текущей задачи или попробуй позже.'), { status: 429 });
+    busy = true; hourRequests++; dayRequests++;
+    return () => { busy = false; };
+  };
+  const jobs = new GenerationJobs({ ...jobOptions, provider, acquire, providerKind, timeoutMs: generationTimeoutMs });
+  const server = createServer(async (request, response) => {
+    const send = (status, body) => {
+      if (response.destroyed) return;
+      response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      response.end(JSON.stringify(body));
+    };
+    if (request.headers.origin && request.headers.origin !== origin) return send(403, { error: 'Origin запрещён' });
+    if (request.method === 'GET' && request.url === '/api/tutor/status') {
+      let status = { available: Boolean(provider), state: provider ? 'configured' : configurationState };
+      if (provider?.status) {
+        try { status = await provider.status(); } catch { status = { available: false, state: 'server-unavailable' }; }
+      }
+      return send(200, { ...status, configured: Boolean(provider), providerKind, engine: provider?.engine ?? (providerKind === 'local' ? 'lmstudio' : providerKind === 'cloud' ? 'openai' : null), session: status.available ? session : null });
+    }
+    const jobPath = request.url?.startsWith('/api/tutor/jobs/') ? request.url.slice('/api/tutor/jobs/'.length) : null;
+    const jobId = jobPath && jobIdentifier.test(jobPath) ? jobPath : null;
+    const owner = request.headers['x-codepath-job-owner'];
+    if (jobId) {
+      if (request.headers['x-codepath-session'] !== session || typeof owner !== 'string' || !jobIdentifier.test(owner)) return send(403, { error: 'Нет доступа к задаче. Возможно, сервер перезапущен. Новый запрос не запущен автоматически.' });
+      if (request.method === 'GET' || request.method === 'DELETE') {
+        try { return send(200, request.method === 'GET' ? jobs.get(jobId, owner) : jobs.cancel(jobId, owner)); }
+        catch (error) { return send(error.status ?? 500, { error: error.message }); }
+      }
+    }
+    if (request.method !== 'POST' || request.url !== '/api/tutor' && !jobId) return send(404, { error: 'Не найдено' });
+    if (request.headers.origin !== origin || request.headers['x-codepath-session'] !== session || request.headers['content-type'] !== 'application/json') return send(403, { error: 'Нет разрешения на запрос' });
+    if (!provider) return send(503, { error: 'ИИ-наставник пока не подключён' });
+    let size = 0;
+    const chunks = [];
+    try {
+      for await (const chunk of request) {
+        size += chunk.length;
+        if (size > 24000) { send(413, { error: 'Слишком большой запрос' }); request.resume(); return; }
+        chunks.push(chunk);
+      }
+      const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (input.consent !== true || !intents.has(input.intent) || !boundedText(input.question, 1000) || !input.question.trim() ||
+        !boundedText(input.languageId, 50) || !Array.isArray(input.completedLessonIds) || input.completedLessonIds.length > 30) return send(400, { error: 'Проверь согласие и поля запроса' });
+      let dynamic = null;
+      if (input.intent.startsWith('curriculum-')) {
+        try { dynamic = dynamicContext(input); } catch { return send(400, { error: 'Недопустимая тема, программа или согласие. Данные не изменены.' }); }
+      }
+      const language = skills.filter(skill => skill.languageId === input.languageId);
+      if (!dynamic && !language.length) return send(400, { error: 'Для этого языка пока нет зарегистрированных навыков' });
+      const completedLessonIds = [...new Set(input.completedLessonIds)].filter(id => language.some(skill => skill.lessonId === id));
+      if (completedLessonIds.length !== input.completedLessonIds.length) return send(400, { error: 'Чужие или неизвестные результаты' });
+      let preparedLessonIds;
+      try { preparedLessonIds = validatedPreparedLessonIds(input.preparedLessonIds, language); }
+      catch { return send(400, { error: 'Недопустимые ссылки на подготовку' }); }
+      const eligible = availableRecommendations(skills, input.languageId, [...completedLessonIds, ...preparedLessonIds]);
+      const facts = input.facts ?? [];
+      if (!Array.isArray(facts) || facts.length > 30 || facts.some(fact => !language.some(skill => skill.id === fact.skillId) ||
+        fact.independent > fact.passed || fact.assisted > fact.passed || !['passed','independent','assisted','difficulties'].every(key => Number.isInteger(fact[key]) && fact[key] >= 0 && fact[key] <= 1000) ||
+        !Array.isArray(fact.evidenceIds) || fact.evidenceIds.length > 30 || fact.evidenceIds.some(id => !/^attempt:\d+$|^completed:[a-z0-9-]+$/.test(id)))) return send(400, { error: 'Недопустимая сводка результатов' });
+      const goal = input.goal;
+      if (goal !== undefined && (!boundedText(goal, 600))) return send(400, { error: 'Слишком длинная цель' });
+      const exercise = input.exercise;
+      if (exercise !== undefined && (!language.some(skill => skill.lessonId === exercise.lessonId) || !boundedText(exercise.exerciseId,80) ||
+        !boundedText(exercise.code,6000) || !boundedText(exercise.stdout,2000) || !boundedText(exercise.error,2000) ||
+        !boundedText(exercise.task,2000) || (exercise.helpLevel !== undefined && (!Number.isInteger(exercise.helpLevel) || exercise.helpLevel < 0 || exercise.helpLevel > 3)) || (exercise.solutionViewed !== undefined && typeof exercise.solutionViewed !== 'boolean'))) return send(400, { error: 'Недопустимый контекст упражнения' });
+      const variantSkill = input.intent === 'exercise-variant' ? language.find(skill => skill.id === input.skillId && skill.availability === 'verified' && skill.languageId === 'python') : null;
+      if (input.intent === 'exercise-variant' && !variantSkill) return send(400, { error: 'Для этого навыка нет проверенных шаблонов' });
+      let allowedTemplates = variantSkill ? templateIds.filter(id => templateSkill(id) === variantSkill.id) : [];
+      if (variantSkill && input.programStep !== undefined) {
+        try {
+          if (Object.keys(input.programStep ?? {}).sort().join(',') !== 'action,difficulty') throw new Error('Invalid step');
+          allowedTemplates = programTemplateIds(variantSkill.id, input.programStep);
+        } catch { return send(400, { error: 'Недопустимая сложность шага' }); }
+      }
+      const requestedTemplate = input.templateId;
+      const recentTemplateIds = input.recentTemplateIds ?? [];
+      if (variantSkill && ((requestedTemplate !== undefined && (!allowedTemplates.includes(requestedTemplate) || templateSkill(requestedTemplate) !== variantSkill.id)) ||
+        !Array.isArray(recentTemplateIds) || recentTemplateIds.length > 5 || recentTemplateIds.some(id => !templateIds.includes(id) || templateSkill(id) !== variantSkill.id))) return send(400, { error: 'Недопустимая форма задания или история форм' });
+      if (exercise?.checks !== undefined && (!Array.isArray(exercise.checks) || exercise.checks.length > 10 || exercise.checks.some(check => !boundedText(check.id,100) || typeof check.passed !== 'boolean' || !boundedText(check.message,500)))) return send(400, { error: 'Недопустимые результаты проверок' });
+      let programFacts = [], previousProgram;
+      const startingPoint = input.startingPoint ?? 'evidence';
+      if (input.intent === 'program-plan') {
+        try {
+          if (!['zero','evidence'].includes(startingPoint)) throw new Error('Invalid start');
+          programFacts = validatedProgramFacts(input.programFacts ?? [], language);
+          if (input.previousProgram !== undefined) previousProgram = validateProgramProposal(input.previousProgram, language, completedLessonIds, programFacts, 'evidence', preparedLessonIds);
+        } catch { return send(400, { error: 'Недопустимый контекст программы' }); }
+      }
+      const evidenceIds = new Set([...completedLessonIds.map(id => 'completed:' + id), ...facts.flatMap(fact => fact.evidenceIds)]);
+      const context = dynamic ?? { ...(variantSkill ? { allowedTemplates: requestedTemplate ? [requestedTemplate] : allowedTemplates, recentTemplateIds } : {}), ...(input.intent === 'program-plan' ? { programFacts, startingPoint, previousProgram, programSkills: language.map(skill => ({ id: skill.id, title: skill.title, prerequisites: skill.prerequisites, availability: skill.availability, lessonId: skill.lessonId })) } : {}), skillId: variantSkill?.id, languageId: input.languageId, intent: input.intent, question: input.question, goal,
+        preparedLessonIds, preparationNote: 'Подготовка по фактической практике позволяет пробовать следующий навык. Она не является завершением авторского урока или доказательством самостоятельного владения.',
+        facts: facts.map(fact => ({ skillId: fact.skillId, passed: fact.passed, independent: fact.independent, assisted: fact.assisted, difficulties: fact.difficulties, evidenceIds: fact.evidenceIds })),
+        completedLessonIds, eligible: eligible.map(skill => ({ skillId: skill.id, lessonId: skill.lessonId, title: skill.title })),
+        preparing: language.filter(skill => skill.availability !== 'verified').map(skill => ({ skillId: skill.id, title: skill.title })),
+        exercise: exercise ? { lessonId: exercise.lessonId, exerciseId: exercise.exerciseId, task: exercise.task, code: exercise.code, stdout: exercise.stdout, error: exercise.error, helpLevel: exercise.helpLevel ?? 0, solutionViewed: exercise.solutionViewed === true, checks: exercise.checks?.map(check => ({ id: check.id, passed: check.passed, message: check.message })) } : undefined,
+        solutionRequested: input.solutionRequested === true,
+      };
+      if (jobId) {
+        if (!dynamic) return send(400, { error: 'Этот тип запроса не поддерживает фоновые задачи.' });
+        try { return send(202, jobs.create(jobId, owner, context)); }
+        catch (error) { return send(error.status ?? 502, { error: error.message }); }
+      }
+      let release;
+      try { release = acquire(); } catch (error) { return send(error.status, { error: error.message }); }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), dynamic ? generationTimeoutMs : timeoutMs);
+      request.on('aborted', () => controller.abort());
+      response.on('close', () => { if (!response.writableEnded) controller.abort(); });
+      try {
+        const output = await Promise.race([provider.respond(context, controller.signal), new Promise((_, reject) => controller.signal.addEventListener('abort', () => reject(new Error('Timeout')), { once: true }))]);
+        if (dynamic) {
+          try { return send(200, { source: 'external-model', providerKind, content: input.intent === 'curriculum-plan' ? validateCurriculum(output) : validateModelMaterial(output, dynamic.learningRequest) }); }
+          catch { return send(502, { error: 'Сгенерированный материал не прошёл проверку структуры или доступности практики. Прежняя работа сохранена.' }); }
+        }
+        if (input.intent === 'program-plan') {
+          try { return send(200, { source: 'external-model', providerKind, proposal: validateProgramProposal(output, language, completedLessonIds, programFacts, startingPoint, preparedLessonIds) }); }
+          catch { return send(502, { error: 'Программа модели не прошла проверку навыков и зависимостей. Существующий маршрут не изменён.' }); }
+        }
+        if (variantSkill) {
+          try {
+            const spec = validateVariantSpec(output, variantSkill.id);
+            if (!allowedTemplates.includes(spec.templateId) || (requestedTemplate && spec.templateId !== requestedTemplate)) throw new Error('Wrong requested template');
+            return send(200, { source: 'external-model', providerKind, spec });
+          }
+          catch { return send(502, { error: 'Вариант модели не прошёл проверку. Подготовленные задания доступны.' }); }
+        }
+        if (!output || !boundedText(output.text, 8000) || !output.text.trim() || !Array.isArray(output.recommendations) || output.recommendations.length > 3 ||
+          output.recommendations.some(item => !eligible.some(skill => skill.id === item.skillId && skill.lessonId === item.lessonId) ||
+            !boundedText(item.reason,500) || !Array.isArray(item.evidenceIds) || item.evidenceIds.some(id => !evidenceIds.has(id)))) return send(502, { error: 'Ответ наставника не прошёл проверку. Продолжай обычное обучение.' });
+        if (hasContradictoryNumericComparison(output.text)) return send(502, { error: 'В ответе модели обнаружено противоречивое числовое сравнение. Ответ не показан. Код сохранён; ориентируйся на настоящий вывод и локальный разбор.' });
+        send(200, { source: 'external-model', providerKind, text: output.text, recommendations: output.recommendations.map(item => ({ skillId: item.skillId, lessonId: item.lessonId, reason: item.reason, evidenceIds: item.evidenceIds })) });
+      } catch (error) { send(error?.code === 'PROVIDER_QUOTA' ? 429 : 502, { error: error?.code === 'PROVIDER_QUOTA' ? 'Квота провайдера недоступна. Подготовленные задания и проверки работают без ИИ.' : 'Наставник сейчас не ответил. Код и прогресс сохранены; обычные проверки доступны.' }); }
+      finally { clearTimeout(timer); release(); }
+    } catch { send(400, { error: 'Не удалось прочитать запрос' }); }
+  });
+  server.on('close', () => { jobs.dispose(); provider?.dispose?.(); });
+  server.requestTimeout = 10000;
+  server.headersTimeout = 10000;
+  return server;
+}

@@ -1,0 +1,158 @@
+import type { CodeFiles, Profile } from '../domain/types';
+import { createLearningPreferences } from '../learning/preferences';
+import type { SourceDraft } from '../domain/python';
+
+export function createProfile(): Profile {
+  return { version: 1, selectedCourseId: null, learningPreferences: createLearningPreferences(), completed: {}, attempts: [], settings: { theme: 'dark', fontSize: 14, wordWrap: true } };
+}
+
+const databaseName = 'codepath-ai';
+const epochKey = '__codepath_storage_epoch__';
+type StorageEvent = { kind: 'paused'; reason: string } | { kind: 'reset-complete' };
+const listeners = new Set<(event: StorageEvent) => void>();
+let connection: Promise<IDBDatabase> | undefined;
+let epoch: string | null | undefined;
+let paused = false;
+const channel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('codepath-data-lifecycle-v1') : null;
+function emit(event: StorageEvent) { listeners.forEach((listener) => listener(event)); }
+if (channel) channel.onmessage = (event) => {
+  if (event.data === 'reset-complete') { paused = true; emit({ kind: 'reset-complete' }); }
+};
+export function subscribeStorageEvents(listener: (event: StorageEvent) => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+export const storageWritable = () => !paused;
+function pause(reason: string) { paused = true; emit({ kind: 'paused', reason }); }
+function requireWritable() {
+  if (paused) throw new Error('Запись приостановлена. Обнови приложение после завершения сброса.');
+}
+function checkEpoch(stored: unknown) {
+  const observed = typeof stored === 'string' ? stored : null;
+  if (epoch === undefined) epoch = observed;
+  else if (epoch !== observed) {
+    pause('Данные сброшены в другой вкладке. Обнови приложение, чтобы продолжить с чистым профилем.');
+    throw new Error('Поколение хранилища изменилось. Старая запись отменена.');
+  }
+}
+
+function database(): Promise<IDBDatabase> {
+  if (!connection) {
+    connection = new Promise((resolve, reject) => {
+      const request = indexedDB.open(databaseName);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains('profile')) request.result.createObjectStore('profile');
+        if (!request.result.objectStoreNames.contains('drafts')) request.result.createObjectStore('drafts');
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          db.close();
+          connection = undefined;
+          pause('В другой вкладке меняется хранилище. Работа остановлена, чтобы старые данные не вернулись. Дождись завершения или обнови приложение.');
+        };
+        resolve(db);
+      };
+      request.onerror = () => { connection = undefined; reject(request.error); };
+      request.onblocked = () => { connection = undefined; reject(new Error('Хранилище занято. Закрой другие вкладки CodePath и обнови приложение.')); };
+    });
+  }
+  return connection;
+}
+
+async function read<Value>(store: string, key: string): Promise<Value | undefined> {
+  requireWritable();
+  const db = await database();
+  requireWritable();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction([...new Set(['profile', store])], 'readonly');
+    let failure: unknown;
+    const generation = transaction.objectStore('profile').get(epochKey);
+    generation.onsuccess = () => {
+      try { checkEpoch(generation.result); } catch (error) { failure = error; transaction.abort(); }
+    };
+    const request = transaction.objectStore(store).get(key);
+    request.onsuccess = () => { if (!failure) resolve(request.result as Value | undefined); };
+    transaction.onerror = () => reject(failure ?? transaction.error);
+    transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('Чтение прервано.'));
+  });
+}
+
+async function write(store: string, key: string, value: unknown): Promise<void> {
+  requireWritable();
+  const db = await database();
+  requireWritable();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction([...new Set(['profile', store])], 'readwrite');
+    let failure: unknown;
+    const generation = transaction.objectStore('profile').get(epochKey);
+    generation.onsuccess = () => {
+      try { checkEpoch(generation.result); transaction.objectStore(store).put(value, key); }
+      catch (error) { failure = error; transaction.abort(); }
+    };
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(failure ?? transaction.error);
+    transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('Сохранение прервано.'));
+  });
+}
+
+export async function resetLocalData(): Promise<void> {
+  requireWritable();
+  paused = true;
+  let db: IDBDatabase;
+  try { db = await database(); }
+  catch (error) {
+    pause('Сброс не выполнен: нет доступа к хранилищу. Ничего не удалено. Обнови приложение и попробуй ещё раз.');
+    throw error;
+  }
+  const nextVersion = db.version + 1;
+  db.close();
+  connection = undefined;
+  return new Promise((resolve, reject) => {
+    let abandoned = false;
+    let settled = false;
+    let upgraded = false;
+    const fail = (message: string) => {
+      abandoned = true;
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      pause(message);
+      reject(new Error(message));
+    };
+    const timeout = setTimeout(() => fail('Сброс не завершён: хранилище не ответило. Запрос отменён. Закрой другие вкладки CodePath и обнови приложение.'), 8000);
+    let request: IDBOpenDBRequest;
+    try { request = indexedDB.open(databaseName, nextVersion); }
+    catch { fail('Сброс не выполнен: браузер запретил доступ к IndexedDB. Обнови приложение и проверь доступ к хранилищу.'); return; }
+    request.onblocked = () => fail('Сброс не выполнен: другая вкладка удерживает хранилище. Ничего не удалено. Закрой её и обнови приложение. Для нового сброса потребуется подтверждение.');
+    request.onupgradeneeded = () => {
+      const transaction = request.transaction!;
+      if (abandoned) { transaction.abort(); return; }
+      upgraded = true;
+      clearTimeout(timeout);
+      try {
+        for (const store of request.result.objectStoreNames) transaction.objectStore(store).clear();
+        transaction.objectStore('profile').put(crypto.randomUUID(), epochKey);
+      } catch { transaction.abort(); }
+    };
+    request.onerror = () => fail('Сброс не выполнен: операция IndexedDB отменена или завершилась ошибкой. Обнови приложение. Удаление не было подтверждено.');
+    request.onsuccess = () => {
+      request.result.close();
+      if (abandoned) return;
+      if (!upgraded) { fail('Хранилище уже изменилось в другой вкладке. Обнови приложение перед новым действием.'); return; }
+      settled = true;
+      clearTimeout(timeout);
+      channel?.postMessage('reset-complete');
+      emit({ kind: 'reset-complete' });
+      resolve();
+    };
+  });
+}
+
+export const loadProfile = () => read<Profile>('profile', 'local');
+export const saveProfile = (profile: Profile) => write('profile', 'local', profile);
+export const loadDraft = (id: string) => read<CodeFiles>('drafts', id);
+export const saveDraft = (id: string, files: CodeFiles) => write('drafts', id, files);
+export const sourceDraftKey = (languageId: string, id: string) => 'source:' + languageId + ':' + id;
+export const loadSourceDraft = (languageId: string, id: string) => read<SourceDraft>('drafts', sourceDraftKey(languageId, id));
+export const saveSourceDraft = (languageId: string, id: string, source: string) => write('drafts', sourceDraftKey(languageId, id), { version: 1, languageId, source } satisfies SourceDraft);

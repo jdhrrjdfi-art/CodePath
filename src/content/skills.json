@@ -1,0 +1,79 @@
+[
+  {
+    "id": "python.print",
+    "languageId": "python",
+    "title": "Показывать результат через print()",
+    "description": "Первые команды и текстовый вывод.",
+    "prerequisites": [],
+    "lessonId": "python-first-program",
+    "availability": "verified"
+  },
+  {
+    "id": "python.variables",
+    "languageId": "python",
+    "title": "Сохранять значения в переменных",
+    "description": "Дать значению имя, прочитать и заменить его.",
+    "prerequisites": [
+      {
+        "skillId": "python.print"
+      }
+    ],
+    "lessonId": "python-variables",
+    "availability": "verified"
+  },
+  {
+    "id": "python.arithmetic",
+    "languageId": "python",
+    "title": "Выполнять вычисления",
+    "description": "Складывать, умножать и делить числа в программе.",
+    "prerequisites": [
+      {
+        "skillId": "python.print"
+      }
+    ],
+    "lessonId": "python-arithmetic",
+    "availability": "verified"
+  },
+  {
+    "id": "python.strings",
+    "languageId": "python",
+    "title": "Изменять и объединять строки",
+    "description": "Общая следующая тема для двух веток. Материал готовится.",
+    "prerequisites": [
+      {
+        "skillId": "python.variables"
+      },
+      {
+        "skillId": "python.arithmetic"
+      }
+    ],
+    "lessonId": null,
+    "availability": "preparing"
+  },
+  {
+    "id": "python.conditions",
+    "languageId": "python",
+    "title": "Проверять условия",
+    "description": "Выбирать действие по результату сравнения. Материал готовится.",
+    "prerequisites": [
+      {
+        "skillId": "python.variables"
+      }
+    ],
+    "lessonId": null,
+    "availability": "preparing"
+  },
+  {
+    "id": "python.files",
+    "languageId": "python",
+    "title": "Работать с файлами",
+    "description": "Читать и записывать данные. Уроков пока нет.",
+    "prerequisites": [
+      {
+        "skillId": "python.strings"
+      }
+    ],
+    "lessonId": null,
+    "availability": "preparing"
+  }
+]

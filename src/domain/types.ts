@@ -1,0 +1,82 @@
+import type { EditorPreferences } from '../editor/preferences';
+import type { DynamicLearning } from './dynamic';
+import type { LanguageLearning } from './skills';
+import type { VariantCollection } from './variants';
+import type { AppearanceSettings } from '../appearance/settings';
+import type { CourseId, LearningLesson } from './learning';
+import type { LessonLearningProgress } from './lesson-flow';
+import type { LearningPreferences, OnboardingDraft } from './preferences';
+import type { LessonPracticeProgress, ExerciseHelpState } from './practice';
+
+export type FileName = 'html' | 'css' | 'javascript';
+export type CodeFiles = Record<FileName, string>;
+export type Page = 'home' | 'learn' | 'playground' | 'progress' | 'settings';
+export type Theme = 'dark' | 'light';
+export interface TestAction {
+  kind: 'click' | 'input';
+  selector: string;
+  value?: string;
+  times?: number;
+}
+export interface LessonTest {
+  id: string;
+  label: string;
+  selector: string;
+  kind: 'exists' | 'text' | 'style' | 'attribute' | 'count';
+  expected?: string;
+  property?: string;
+  actions?: TestAction[];
+  feedback: string;
+}
+export interface Lesson extends LearningLesson {
+  executorId: 'browser-web';
+  topic: 'HTML' | 'CSS' | 'JavaScript';
+  intro: string;
+  theory: string;
+  objectives: string[];
+  hints: string[];
+  starter: CodeFiles;
+  tests: LessonTest[];
+}
+export interface TestResult {
+  id: string;
+  passed: boolean;
+  message: string;
+}
+export interface Attempt {
+  contractVersion?: 1;
+  failedCriteria?: string[];
+  variantId?: string;
+  lessonId: string;
+  courseId?: CourseId;
+  at: string;
+  passed: boolean;
+  failedTests: string[];
+  exerciseId?: string;
+  practiceVersion?: number;
+  reinforcementOf?: string;
+  assistance?: ExerciseHelpState;
+}
+export interface Profile {
+  version: 1;
+  dynamicLearning?: DynamicLearning;
+  exerciseVariants?: VariantCollection;
+  languageLearning?: Record<string, LanguageLearning>;
+  aiConsent?: { enabled: boolean; at: string };
+  selectedCourseId?: CourseId | null;
+  learningPreferences?: LearningPreferences;
+  onboardingDraft?: OnboardingDraft;
+  lessonLearning?: Record<string, LessonLearningProgress>;
+  lessonPractice?: Record<string, LessonPracticeProgress>;
+  completed: Record<string, string>;
+  attempts: Attempt[];
+  settings: { theme: Theme; fontSize: number; wordWrap: boolean; editor?: EditorPreferences; appearance?: AppearanceSettings };
+}
+export interface RuntimeReport {
+  channel: 'codepath-runtime';
+  runId: string;
+  kind: 'ready' | 'console' | 'error' | 'results';
+  message?: string;
+  level?: 'log' | 'warn' | 'error';
+  results?: TestResult[];
+}

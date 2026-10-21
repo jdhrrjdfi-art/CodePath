@@ -1,0 +1,70 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { accentPalettes, applyAppearance, appearanceSettings, appearanceTokens, soundPreferences } from './settings';
+import { typographyPreferences, typographyTokens } from './typography';
+
+afterEach(() => vi.unstubAllGlobals());
+
+function paletteEnvironment(theme = 'light') {
+  class Transition {
+    finish = vi.fn();
+    constructor(public transitionProperty: string) {}
+  }
+  const transitions = ['background-color', 'color', 'border-top-color', 'transform', 'box-shadow'].map(property => new Transition(property));
+  const motion = { finish: vi.fn() };
+  const getAnimations = vi.fn(() => [...transitions, motion]);
+  vi.stubGlobal('CSSTransition', Transition);
+  vi.stubGlobal('document', { documentElement: { dataset: { theme, accent: 'sage' }, style: { setProperty: vi.fn() }, getAnimations }, querySelector: () => null });
+  return { transitions, motion, getAnimations };
+}
+
+function luminance(hex: string) {
+  return hex.slice(1).match(/../g)!.map(value => parseInt(value, 16) / 255)
+    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+    .reduce((total, value, index) => total + value * [0.2126, 0.7152, 0.0722][index], 0);
+}
+function contrast(first: string, second: string) {
+  const values = [luminance(first), luminance(second)].sort((left, right) => right - left);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
+describe('complete appearance palettes and compatible preferences', () => {
+  it('commits palette colors together without stopping spatial or action effects', () => {
+    const environment = paletteEnvironment();
+    applyAppearance('dark', undefined, false);
+    expect(environment.getAnimations).toHaveBeenCalledWith({ subtree: true });
+    expect(environment.transitions.map(animation => animation.finish.mock.calls.length)).toEqual([1, 1, 1, 0, 0]);
+    expect(environment.motion.finish).not.toHaveBeenCalled();
+  });
+  it('does not scan or finish effects when a non-palette preference changes', () => {
+    const environment = paletteEnvironment('dark');
+    applyAppearance('dark', undefined, false);
+    expect(environment.getAnimations).not.toHaveBeenCalled();
+  });
+  it('adds optional features without forcing a font or sound on an old profile', () => {
+    const value = appearanceSettings();
+    expect(value).toMatchObject({ version: 1, accent: 'sage', motion: true, motionLevel: 'standard', typography: { font: 'system', headingFont: 'inherit' }, sounds: { enabled: false, volume: .35, learning: true, interactions: false, preset: 'soft' } });
+    expect(appearanceSettings({ sounds: { enabled: true, volume: 8 } }).sounds.volume).toBe(1);
+    expect(soundPreferences({ enabled: false, volume: NaN }).volume).toBe(.35);
+    expect(appearanceSettings({ motion: false }).motion).toBe(false);
+  });
+  it('supplies AA accent, normal and secondary text contrast on every preset in both themes', () => {
+    for (const accent of Object.keys(accentPalettes) as (keyof typeof accentPalettes)[]) for (const theme of ['dark', 'light'] as const) {
+      const tokens = appearanceTokens(theme, accent);
+      expect(contrast(tokens['--accent'], tokens['--accent-text'])).toBeGreaterThanOrEqual(4.5);
+      for (const text of ['--text', '--muted', '--quiet'] as const) for (const surface of ['--bg', '--panel', '--sidebar'] as const) {
+        expect(contrast(tokens[text], tokens[surface]), accent + ' ' + theme + ' ' + text + '/' + surface).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(Object.keys(tokens).length).toBeGreaterThan(15);
+    }
+  });
+  it('changes all app surfaces instead of leaving sage backgrounds in light mode', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const sage = appearanceTokens(theme, 'sage'), violet = appearanceTokens(theme, 'violet');
+      for (const token of ['--bg', '--sidebar', '--panel', '--panel-hover', '--border', '--editor', '--hero'] as const) expect(violet[token]).not.toBe(sage[token]);
+    }
+  });
+  it('normalizes unrecognized settings and keeps interface typography independent of editor preferences', () => {
+    expect(typographyPreferences({ font: 'missing', headingFont: '__proto__', bodyWeight: 900 } as never)).toEqual(typographyPreferences());
+    expect(typographyTokens({ font: 'manrope', headingFont: 'comfortaa', bodyWeight: 450, headingWeight: 700 })).toMatchObject({ '--font-sans': '"CodePath Manrope", sans-serif', '--font-heading': '"CodePath Comfortaa", sans-serif', '--font-body-weight': '450', '--font-heading-weight': '700' });
+    expect(soundPreferences({ enabled: true, volume: -2, preset: 'unknown' } as never)).toMatchObject({ volume: 0, preset: 'soft' });
+  });
+});

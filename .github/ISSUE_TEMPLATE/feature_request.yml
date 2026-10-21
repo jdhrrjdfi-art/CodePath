@@ -1,0 +1,26 @@
+name: Feature Request
+description: Идея новой функции для обсуждения до разработки
+labels: [enhancement]
+body:
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Предлагаемая функция и решаемая проблема
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Как должна работать и как проверить результат
+    validations:
+      required: true
+  - type: textarea
+    id: vision
+    attributes:
+      label: Совместимость с PRODUCT_VISION и ROADMAP
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Технические ограничения, приватность и совместимость данных

@@ -1,0 +1,225 @@
+import type { DynamicAction } from '../domain/dynamic';
+import { applyDynamic } from '../learning/dynamic';
+import { isRestorableProfile } from '../storage/profile-format';
+import type { ModelLocation } from '../ai/contracts';
+import type { ProgramProposal, ProgramSnapshot } from '../domain/program';
+import { addProgramProposal, decideProgram } from '../learning/programs';
+import type { LanguageLearning } from '../domain/skills';
+import { saveLanguageLearning } from '../learning/skills';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { Profile, TestResult } from '../domain/types';
+import { createProfile, loadProfile, saveProfile, storageWritable, subscribeStorageEvents } from '../storage/database';
+import { getCourse, getLesson, getPythonLesson } from '../content/catalog';
+import type { ExerciseAssessment, ExerciseHelpAction } from '../domain/practice';
+import { recordExerciseCheck, startReinforcement, updateExerciseHelp, visitExercise } from '../learning/practice-progress';
+import { getLessonFlow } from '../content/lesson-flows';
+import { applyLearningEvent } from '../learning/lesson-flow';
+import type { LessonLearningEvent } from '../domain/lesson-flow';
+import type { DailyGoal, LearningInterest, OnboardingDraft } from '../domain/preferences';
+import { completeOnboarding, skipOnboarding, updatePreferences, withLegacyPreferences } from '../learning/preferences';
+
+import type { VariantSpec, ExerciseVariant, VariantPublication } from '../domain/variants';
+import { createVariant, chooseVariant, variantHelp, checkVariant as recordVariant } from '../learning/variants';
+import { selectProgramVariant as selectProgramWork } from '../learning/program-practice';
+import type { ProgramReference } from '../domain/program';
+import { applyAppearance, appearanceSettings } from '../appearance/settings';
+import { installInteractionFeedback } from '../appearance/interaction-feedback';
+import { configureSound, playSound } from '../audio/interface-sounds';
+
+interface LearningState {
+  dispatchDynamic: (action: DynamicAction) => void;
+  proposeProgram: (languageId: string, proposal: ProgramProposal, kind: ModelLocation, snapshot: ProgramSnapshot) => void;
+  decideProgram: (languageId: string, revisionId: string, accept: boolean) => void;
+  addVariant: (lessonId: string, parentId: string, spec: VariantSpec, origin: ExerciseVariant['origin'], purpose: ExerciseVariant['purpose'], publication?: VariantPublication) => void;
+  selectVariant: (lessonId: string, id?: string) => void;
+  selectProgramVariant: (reference: ProgramReference, id: string) => void;
+  requestVariantHelp: (id: string, action: ExerciseHelpAction) => void;
+  checkVariant: (id: string, assessment: ExerciseAssessment) => void;
+  profile: Profile;
+  updateLanguage: (languageId: string, changes: Partial<LanguageLearning>) => void;
+  setAiConsent: (enabled: boolean) => void;
+  ready: boolean;
+  storageError: string | null;
+  storageSessionIssue: string | null;
+  saveState: 'saving' | 'saved' | 'error';
+  notifyStorageError: () => void;
+  updateSettings: (settings: Partial<Profile['settings']>) => void;
+  selectCourse: (courseId: string | null) => void;
+  savePreferences: (interests: LearningInterest[], dailyGoal: DailyGoal | null) => void;
+  finishOnboarding: (interests: LearningInterest[], dailyGoal: DailyGoal | null) => void;
+  deferOnboarding: () => void;
+  saveOnboardingDraft: (draft: OnboardingDraft) => void;
+  recordAttempt: (lessonId: string, results: TestResult[]) => void;
+  updateLessonLearning: (lessonId: string, event: LessonLearningEvent) => void;
+  checkExercise: (assessment: ExerciseAssessment) => void;
+  selectExercise: (lessonId: string, exerciseId: string) => void;
+  requestExerciseHelp: (lessonId: string, exerciseId: string, action: ExerciseHelpAction, reinforcement?: boolean) => void;
+  reinforceExercise: (lessonId: string, exerciseId: string) => void;
+}
+const LearningContext = createContext<LearningState | null>(null);
+
+export function LearningProvider({ children }: { children: ReactNode }) {
+  const [profile, setProfile] = useState(createProfile);
+  const current = useRef(profile);
+  const canWriteProfile = useRef(false);
+  const memoryOnlyProfile = useRef(false);
+  const [ready, setReady] = useState(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
+  const [storageSessionIssue, setStorageSessionIssue] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<LearningState['saveState']>('saved');
+  const saveRevision = useRef(0);
+  const notifyStorageError = useCallback(() => {
+    setSaveState('error');
+    setStorageError('Не удалось сохранить данные в браузере. Проверьте доступ к хранилищу. Перед закрытием скачайте копию кода.');
+  }, []);
+
+  useEffect(() => subscribeStorageEvents((event) => {
+    if (event.kind === 'paused') setStorageSessionIssue(event.reason);
+    else { window.location.hash = '/'; window.location.reload(); }
+  }), []);
+
+  useEffect(() => {
+    let disposed = false;
+    loadProfile().then((stored) => {
+      if (disposed) return;
+      if (stored === undefined) { canWriteProfile.current = true; return; }
+      if (isRestorableProfile(stored)) {
+        canWriteProfile.current = true;
+        const restored = withLegacyPreferences(stored, new Date().toISOString());
+        current.current = restored;
+        setProfile(restored);
+      } else {
+        setStorageSessionIssue('Формат локального профиля не поддерживается этой версией. Данные и код оставлены без изменений; запись поверх них не начата. Нужна проверка формата или совместимая версия приложения.');
+      }
+    }).catch(() => {
+      if (!disposed) {
+        memoryOnlyProfile.current = true;
+        setSaveState('error');
+        setStorageError('Не удалось сохранить данные в браузере. Не удалось прочитать локальный профиль. Можно продолжить без сохранения: изменения профиля в этом сеансе остаются только в памяти и не заменят прежние записи. Перед закрытием скачай свой код. Для восстановления сохранения проверь доступ к хранилищу и обнови страницу.');
+      }
+    }).finally(() => { if (!disposed) setReady(true); });
+    return () => { disposed = true; canWriteProfile.current = false; memoryOnlyProfile.current = false; };
+  }, [notifyStorageError]);
+
+  const update = useCallback((transform: (previous: Profile) => Profile) => {
+    if ((!canWriteProfile.current && !memoryOnlyProfile.current) || !storageWritable()) { notifyStorageError(); return; }
+    const next = transform(current.current);
+    current.current = next;
+    setProfile(next);
+    if (memoryOnlyProfile.current) { setSaveState('error'); return; }
+    const revision = ++saveRevision.current;
+    setSaveState('saving');
+    void saveProfile(next).then(() => { if (saveRevision.current === revision) setSaveState('saved'); }).catch(notifyStorageError);
+  }, [notifyStorageError]);
+
+  const dispatchDynamic = useCallback((action: DynamicAction) => update(previous => applyDynamic(previous, action, new Date().toISOString(), crypto.randomUUID())), [update]);
+  const updateLanguage = useCallback((languageId: string, changes: Partial<LanguageLearning>) => update(previous => saveLanguageLearning(previous, languageId, changes)), [update]);
+  const selectProgramVariant = useCallback((reference: ProgramReference, id: string) => update(previous => selectProgramWork(previous, reference, id)), [update]);
+  const proposeProgram = useCallback((languageId: string, proposal: ProgramProposal, kind: ModelLocation, snapshot: ProgramSnapshot) => update(previous => addProgramProposal(previous, languageId, proposal, kind, snapshot, crypto.randomUUID(), new Date().toISOString())), [update]);
+  const decideLearningProgram = useCallback((languageId: string, revisionId: string, accept: boolean) => update(previous => decideProgram(previous, languageId, revisionId, accept, new Date().toISOString())), [update]);
+  const setAiConsent = useCallback((enabled: boolean) => update(previous => ({ ...previous, aiConsent: { enabled, at: new Date().toISOString() } })), [update]);
+
+  const updateSettings = useCallback((settings: Partial<Profile['settings']>) => {
+    update((previous) => ({ ...previous, settings: { ...previous.settings, ...settings } }));
+  }, [update]);
+
+  const addVariant = useCallback((lessonId: string, parentId: string, spec: VariantSpec, origin: ExerciseVariant['origin'], purpose: ExerciseVariant['purpose'], publication?: VariantPublication) => {
+    const lesson = getPythonLesson(lessonId);
+    if (lesson) update(previous => createVariant(previous, lesson, parentId, spec, origin, purpose, crypto.randomUUID(), new Date().toISOString(), publication));
+  }, [update]);
+  const selectVariant = useCallback((lessonId: string, id?: string) => update(previous => chooseVariant(previous, lessonId, id)), [update]);
+  const requestVariantHelp = useCallback((id: string, action: ExerciseHelpAction) => update(previous => variantHelp(previous, id, action, new Date().toISOString())), [update]);
+  const checkVariant = useCallback((id: string, assessment: ExerciseAssessment) => {
+    const lesson = getPythonLesson(assessment.context.lessonId);
+    if (lesson) update(previous => {
+      const next = recordVariant(previous, id, lesson, assessment, new Date().toISOString());
+      if (next !== previous && next.exerciseVariants?.items[id].attempts.at(-1)?.passed && !previous.exerciseVariants?.items[id].attempts.some(attempt => attempt.passed)) playSound('exercise');
+      else if (assessment.results.some(result => !result.passed)) playSound('error');
+      return next;
+    });
+  }, [update]);
+
+  const checkExercise = useCallback((assessment: ExerciseAssessment) => {
+    const lesson = getPythonLesson(assessment.context.lessonId);
+    if (lesson) update(previous => {
+      const next = recordExerciseCheck(previous, lesson, assessment, new Date().toISOString());
+      if (!previous.completed[lesson.id] && next.completed[lesson.id]) playSound('lesson');
+      else if (assessment.results.every(result => result.passed)) playSound('exercise');
+      else playSound('error');
+      return next;
+    });
+  }, [update]);
+
+  const selectExercise = useCallback((lessonId: string, exerciseId: string) => {
+    const lesson = getPythonLesson(lessonId);
+    if (lesson) update((previous) => visitExercise(previous, lesson, exerciseId));
+  }, [update]);
+
+  const reinforceExercise = useCallback((lessonId: string, exerciseId: string) => {
+    const lesson = getPythonLesson(lessonId);
+    if (lesson) update((previous) => startReinforcement(previous, lesson, exerciseId, new Date().toISOString()));
+  }, [update]);
+
+  const requestExerciseHelp = useCallback((lessonId: string, exerciseId: string, action: ExerciseHelpAction, reinforcement = false) => {
+    const lesson = getPythonLesson(lessonId);
+    if (lesson) update((previous) => updateExerciseHelp(previous, lesson, exerciseId, action, new Date().toISOString(), reinforcement));
+  }, [update]);
+
+  const recordAttempt = useCallback((lessonId: string, results: TestResult[]) => {
+    const lesson = getLesson(lessonId);
+    if (!results.length || !lesson || getPythonLesson(lessonId)) return;
+    const passed = results.every((result) => result.passed);
+    const at = new Date().toISOString();
+    update((previous) => ({
+      ...previous,
+      completed: passed ? { ...previous.completed, [lessonId]: at } : previous.completed,
+      attempts: [...previous.attempts, { lessonId, courseId: lesson.courseId, at, passed, failedTests: results.filter((result) => !result.passed).map((result) => result.id) }],
+    }));
+  }, [update]);
+
+  const selectCourse = useCallback((courseId: string | null) => {
+    if ((courseId !== null && !getCourse(courseId)) || current.current.selectedCourseId === courseId) return;
+    update((previous) => ({ ...previous, selectedCourseId: courseId }));
+  }, [update]);
+
+  const savePreferences = useCallback((interests: LearningInterest[], dailyGoal: DailyGoal | null) => {
+    update((previous) => updatePreferences(previous, interests, dailyGoal, new Date().toISOString()));
+  }, [update]);
+
+  const saveOnboardingDraft = useCallback((draft: OnboardingDraft) => {
+    update(previous => ({ ...previous, onboardingDraft: draft }));
+  }, [update]);
+
+  const deferOnboarding = useCallback(() => {
+    update((previous) => skipOnboarding(previous, new Date().toISOString()));
+  }, [update]);
+
+  const finishOnboarding = useCallback((interests: LearningInterest[], dailyGoal: DailyGoal | null) => {
+    update((previous) => completeOnboarding(previous, interests, dailyGoal, new Date().toISOString()));
+  }, [update]);
+
+  const updateLessonLearning = useCallback((lessonId: string, event: LessonLearningEvent) => {
+    const flow = getLessonFlow(lessonId);
+    if (flow) update((previous) => applyLearningEvent(previous, flow, event, new Date().toISOString()));
+  }, [update]);
+
+  useEffect(() => installInteractionFeedback(() => appearanceSettings(current.current.settings.appearance)), []);
+
+  useLayoutEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const apply = () => applyAppearance(profile.settings.theme, profile.settings.appearance, media.matches);
+    apply();
+    configureSound(appearanceSettings(profile.settings.appearance).sounds);
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [profile.settings.theme, profile.settings.appearance]);
+
+  return <LearningContext.Provider value={{ dispatchDynamic, proposeProgram, decideProgram: decideLearningProgram, addVariant, selectVariant, selectProgramVariant, requestVariantHelp, checkVariant, profile, updateLanguage, setAiConsent, ready, storageError, storageSessionIssue, saveState, notifyStorageError, updateSettings, selectCourse, recordAttempt, updateLessonLearning, savePreferences, finishOnboarding, deferOnboarding, saveOnboardingDraft, checkExercise, selectExercise, requestExerciseHelp, reinforceExercise }}>{children}</LearningContext.Provider>;
+}
+
+export function useLearning() {
+  const context = useContext(LearningContext);
+  if (!context) throw new Error('LearningProvider is required');
+  return context;
+}

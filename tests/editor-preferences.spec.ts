@@ -1,0 +1,61 @@
+import { selectDesignOption } from './select-helpers';
+import { expect, test } from '@playwright/test';
+import { readStoredProfile } from './onboarding-helpers';
+import { firstPythonPractice, readRecords } from './controls-helpers';
+test('editor preferences change actual Monaco rendering in sandboxes and lessons, persist and reset without clearing code', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('checkbox', { name: 'Python', exact: true }).check();
+  await page.getByRole('button', { name: 'Продолжить', exact: true }).click(); await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
+  await page.goto('/#/playground/python');
+  const lines = page.locator('.monaco-editor .view-lines').first();
+  await expect(lines).toHaveCSS('font-size', '14px');
+  await page.getByRole('button', { name: 'Шрифт и вид · настройки редактора', exact: true }).click();
+  await selectDesignOption(page, 'Размер шрифта редактора', '28');
+  await selectDesignOption(page, 'Шрифт редактора', 'jetbrains');
+  await selectDesignOption(page, 'Межстрочный интервал', '1.8');
+  await page.getByText('Дополнительные настройки редактора', { exact: true }).click();
+  await selectDesignOption(page, 'Размер табуляции', '8');
+  await page.getByRole('checkbox', { name: 'Номера строк', exact: true }).uncheck();
+  await page.getByRole('checkbox', { name: 'Мини-карта', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Подсветка активной строки', exact: true }).uncheck();
+  await selectDesignOption(page, 'Показывать пробелы', 'all');
+  await page.getByRole('checkbox', { name: 'Лигатуры шрифта', exact: true }).uncheck();
+  await selectDesignOption(page, 'Стиль курсора', 'block');
+  await selectDesignOption(page, 'Мигание курсора', 'solid');
+  await expect.poll(async () => (await readStoredProfile(page)).settings.editor?.cursor).toBe('block');
+  await page.getByRole('button', { name: 'Вернуться к моему коду', exact: true }).click();
+  for (const route of ['/#/playground/python', '/#/playground/javascript']) {
+    await page.goto(route); await expect(lines).toHaveCSS('font-size', '28px');
+    await expect(lines).toHaveCSS('font-family', /CodePath JetBrains Mono/);
+    await expect(page.locator('.monaco-editor .view-line').first()).toHaveCSS('line-height', '50px');
+    await expect(page.locator('.monaco-editor .minimap').first()).toBeVisible();
+    await expect(page.locator('.margin-view-overlays .line-numbers')).toHaveCount(0);
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => document.fonts.check('28px "CodePath JetBrains Mono"'))).toBe(true);
+    const language = route.endsWith('python') ? 'python' : 'javascript';
+    const editor = page.getByRole('textbox', { name: 'Редактор ' + language, exact: true });
+    await editor.focus(); await editor.press('ControlOrMeta+End'); await editor.press('Enter'); await editor.press('Tab'); await page.keyboard.insertText('indentation_probe');
+    await expect.poll(async () => {
+      const drafts = (await readRecords(page)).drafts;
+      return language === 'python' ? (drafts['source:python:playground'] as { source?: string })?.source : (drafts['playground:javascript'] as { javascript?: string })?.javascript;
+    }).toContain('\n        indentation_probe');
+  }
+  await page.reload(); await expect(lines).toHaveCSS('font-size', '28px');
+  await firstPythonPractice(page); await expect(lines).toHaveCSS('font-size', '28px');
+  const before = await readStoredProfile(page);
+  await page.goto('/#/playground/python'); await page.getByRole('button', { name: 'Шрифт и вид · настройки редактора', exact: true }).click();
+  await page.getByRole('button', { name: 'Восстановить настройки редактора', exact: true }).click();
+  await page.getByRole('button', { name: 'Вернуться к моему коду', exact: true }).click();
+  await expect.poll(async () => (await readStoredProfile(page)).settings.fontSize).toBe(14);
+  await page.goto('/#/playground/python'); await expect(lines).toHaveCSS('font-size', '14px');
+  expect((await readStoredProfile(page)).lessonLearning).toEqual(before.lessonLearning);
+});
+test('the desktop settings gear is at the local profile; mobile keeps it in the topbar', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Выберу позже', exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('.profile-chip').getByRole('link', { name: 'Настройки', exact: true })).toBeVisible();
+  await expect(page.locator('.topbar').getByRole('link', { name: 'Настройки', exact: true })).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.topbar').getByRole('link', { name: 'Настройки', exact: true })).toBeVisible();
+  await page.locator('.topbar').getByRole('link', { name: 'Настройки', exact: true }).click(); await expect(page).toHaveURL(/#\/settings$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

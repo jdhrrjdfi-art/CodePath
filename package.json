@@ -1,0 +1,54 @@
+{
+  "name": "codepath",
+  "displayName": "codepath",
+  "releaseChannel": "alpha",
+  "releaseLabel": "Alpha 3",
+  "private": true,
+  "version": "0.3.2-alpha.3",
+  "description": "Local-first programming practice with real browser execution",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "type": "module",
+  "scripts": {
+    "android:prepare": "node scripts/android/build.mjs --prepare-only",
+    "android:build": "node scripts/android/build.mjs",
+    "dev": "vite --host 127.0.0.1",
+    "server": "node --env-file-if-exists=.env server/index.mjs",
+    "server:embedded": "node scripts/native/start-embedded.mjs",
+    "native:prepare-windows": "node scripts/native/prepare-windows.mjs",
+    "native:doctor": "node scripts/native/doctor.mjs",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:snapshots": "node --test scripts/snapshots/snapshot.test.mjs",
+    "snapshot": "node scripts/snapshots/snapshot.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@playwright/test": "^1.64.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "fake-indexeddb": "^6.2.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.5"
+  },
+  "overrides": {
+    "dompurify": "^3.4.17"
+  },
+  "dependencies": {
+    "@monaco-editor/react": "^4.7.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "lucide-react": "^1.59.0",
+    "monaco-editor": "^0.57.0",
+    "pyodide": "314.0.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.3"
+  }
+}

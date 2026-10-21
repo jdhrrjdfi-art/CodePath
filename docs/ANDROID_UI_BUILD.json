@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "at": "2026-10-21T12:16:58.026Z",
+  "displayName": "codepath",
+  "releaseChannel": "alpha",
+  "releaseLabel": "Alpha 2",
+  "sourceVersion": "0.3.2-alpha.2",
+  "status": "debug-apk-built-not-device-certified",
+  "staging": "C:\\Windows\\Temp\\codepath-android-build-hRQOcC",
+  "assetCount": 60,
+  "assetBytes": 18323037,
+  "localAiImplemented": false,
+  "deviceTested": false,
+  "apk": "C:\\Users\\Лёша\\Downloads\\CodePathAI-builds\\2026-10-21T12-17-20.055Z_android-alpha_Ap9lEr\\codepath.apk",
+  "apkBytes": 11188980,
+  "apkSha256": "7818f16027afcae7b55c8205fe40cc1f1aa736320eab2349d09003f04b488efd",
+  "javaUnitAndLintPassed": true,
+  "signatureVerified": true,
+  "packagedHashesVerified": 60,
+  "signerSha256": "decad0ea2fc647f4d4d9570f793d4f069311a7981611c357904c3ab3adb8d640",
+  "javaTests": 3,
+  "lintWarnings": [
+    "SetJavaScriptEnabled",
+    "SetTextI18n"
+  ]
+}

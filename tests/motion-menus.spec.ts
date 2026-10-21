@@ -1,0 +1,189 @@
+import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { writeFile } from 'node:fs/promises';
+import { seedSyntheticProfile, firstPythonPractice, writePython, readRecords } from './controls-helpers';
+import { readStoredProfile } from './onboarding-helpers';
+import { selectDesignOption } from './select-helpers';
+
+async function probeMotion(page: Page) {
+  await page.addInitScript(() => {
+    (window as any).surfaceAnimations = [];
+    const original = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const animation = original.apply(this, args);
+      (window as any).surfaceAnimations.push({ element: this, animation });
+      return animation;
+    };
+  });
+}
+async function sampleMotion(page: Page, kind: string) {
+  await page.waitForFunction(kind => (window as any).surfaceAnimations.some((entry: any) => entry.element.isConnected && entry.animation.id === 'codepath-' + kind), kind);
+  return page.evaluate(kind => {
+    const entry = (window as any).surfaceAnimations.findLast((entry: any) => entry.element.isConnected && entry.animation.id === 'codepath-' + kind);
+    const animation = entry.animation as Animation;
+    const duration = Number(animation.effect!.getTiming().duration);
+    animation.pause(); animation.currentTime = duration * .12;
+    const first = { transform: getComputedStyle(entry.element).transform, opacity: getComputedStyle(entry.element).opacity, shadow: getComputedStyle(entry.element).boxShadow };
+    animation.currentTime = duration * .75;
+    const second = { transform: getComputedStyle(entry.element).transform, opacity: getComputedStyle(entry.element).opacity, shadow: getComputedStyle(entry.element).boxShadow };
+    animation.play();
+    return { kind, duration, first, second, target: entry.element.className || entry.element.tagName };
+  }, kind);
+}
+
+test('styled menus support keyboard, typeahead, focus, viewport placement and both palettes', async ({ page }) => {
+  await seedSyntheticProfile(page); await page.goto('/#/settings');
+  await page.getByRole('button', { name: 'Ирис', exact: true }).click();
+  const headingWeight = page.getByRole('combobox', { name: 'Насыщенность заголовков', exact: true });
+  await headingWeight.focus(); await headingWeight.press('ArrowDown');
+  await expect(page.getByRole('listbox', { name: 'Насыщенность заголовков', exact: true })).toBeVisible();
+  await headingWeight.press('End'); await headingWeight.press('Escape');
+  expect((await readStoredProfile(page)).settings.appearance?.typography?.headingWeight).toBe(650);
+  await expect(headingWeight).toBeFocused();
+  await headingWeight.press('ArrowDown'); await headingWeight.press('End'); await headingWeight.press('Enter');
+  await expect(page.locator('.typography-sample h3')).toHaveCSS('font-weight', '700');
+  const font = page.getByRole('combobox', { name: 'Шрифт заголовков', exact: true });
+  await font.focus(); await font.press('c'); await font.press('Enter');
+  await expect(page.locator('.typography-sample h3')).toHaveCSS('font-family', /CodePath Comfortaa/);
+  await font.press('ArrowDown'); await font.press('Tab');
+  await expect(page.getByRole('listbox')).toHaveCount(0); await expect(font).not.toBeFocused();
+  const captures = [];
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['Светлая', 'Тёмная']) {
+      await page.getByRole('button', { name: theme, exact: true }).click();
+      await font.click();
+      const menu = page.getByRole('listbox', { name: 'Шрифт заголовков', exact: true });
+      await expect(menu).toBeVisible();
+      const geometry = await menu.boundingBox();
+      expect(geometry!.x).toBeGreaterThanOrEqual(10); expect(geometry!.x + geometry!.width).toBeLessThanOrEqual(width - 10);
+      expect(geometry!.y).toBeGreaterThanOrEqual(10); expect(geometry!.y + geometry!.height).toBeLessThanOrEqual(890);
+      await menu.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished.catch(() => {}))));
+      const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+      expect(audit.violations.map(item => ({ id: item.id, targets: item.nodes.map(node => node.target) }))).toEqual([]);
+      captures.push({ width, theme, geometry, background: await menu.evaluate(element => getComputedStyle(element).backgroundColor) });
+      await page.screenshot({ path: 'test-results/menu-' + width + '-' + (theme === 'Светлая' ? 'light' : 'dark') + '.png' });
+      await font.press('Escape');
+    }
+  }
+  await page.reload(); await expect(page.locator('.typography-sample h3')).toHaveCSS('font-family', /CodePath Comfortaa/);
+  await writeFile('test-results/menu-verification.json', JSON.stringify({ captures, keyboard: true, axe: true, persisted: true }, null, 2));
+});
+
+test('ordinary routes and theory animate differently at every level, off and reduced motion stop real effects', async ({ page }) => {
+  await probeMotion(page); await seedSyntheticProfile(page);
+  const measurements = [];
+  for (const level of ['minimal', 'standard', 'rich']) {
+    await page.goto('/#/settings'); await selectDesignOption(page, 'Выразительность анимаций', level);
+    await page.getByRole('navigation', { name: 'Основная навигация', exact: true }).getByRole('link', { name: 'Главная', exact: true }).click();
+    await expect(page.locator('main')).toHaveAttribute('data-page', 'home');
+    const sample = await sampleMotion(page, 'page');
+    expect(sample.first).not.toEqual(sample.second); measurements.push({ level, ...sample });
+    if (level === 'rich') {
+      for (const time of [40, 400]) {
+        await page.evaluate(time => {
+          const entry = (window as any).surfaceAnimations.findLast((entry: any) => entry.animation.id === 'codepath-page');
+          entry.animation.pause(); entry.animation.currentTime = time;
+        }, time);
+        await page.screenshot({ path: 'test-results/home-motion-' + time + '.png' });
+      }
+    }
+  }
+  expect(measurements.map(item => item.duration)).toEqual([110, 240, 360]);
+  await page.goto('/#/learn/python-first-program/theory');
+  await page.getByRole('navigation', { name: 'Шаги теории', exact: true }).getByRole('button').first().click();
+  await page.getByRole('button', { name: 'Далее', exact: true }).click();
+  const theory = await sampleMotion(page, 'reveal'); expect(theory.first.transform).not.toBe(theory.second.transform);
+  await page.goto('/#/settings'); await page.getByRole('switch', { name: 'Анимации интерфейса', exact: true }).click();
+  const before = await page.evaluate(() => (window as any).surfaceAnimations.length);
+  await page.getByRole('navigation', { name: 'Основная навигация', exact: true }).getByRole('link', { name: 'Прогресс', exact: true }).click();
+  expect(await page.evaluate(() => (window as any).surfaceAnimations.length)).toBe(before);
+  expect(await page.locator('main').evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.goto('/#/settings'); await page.getByRole('switch', { name: 'Анимации интерфейса', exact: true }).click();
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('navigation', { name: 'Мобильная навигация', exact: true }).getByRole('link', { name: 'Мой путь', exact: true }).click();
+  expect(await page.locator('main').evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0);
+  await writeFile('test-results/app-motion.json', JSON.stringify({ measurements, theory, off: true, reducedMotion: true }, null, 2));
+});
+
+test('real Python run, check, exercise and lesson produce actual visual and distinct audio feedback without losing code', async ({ page }) => {
+  test.setTimeout(100000);
+  await probeMotion(page);
+  await page.addInitScript(() => {
+    const Native = window.AudioContext; (window as any).toneEvents = [];
+    window.AudioContext = class extends Native {
+      createOscillator() {
+        const oscillator = super.createOscillator(), start = oscillator.start.bind(oscillator);
+        oscillator.start = (...args) => { (window as any).toneEvents.push(oscillator.frequency.value); start(...args); };
+        return oscillator;
+      }
+    };
+  });
+  await page.goto('/'); await page.getByRole('checkbox', { name: 'Python', exact: true }).check();
+  await page.getByRole('button', { name: 'Продолжить', exact: true }).click(); await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
+  await page.goto('/#/settings'); await selectDesignOption(page, 'Выразительность анимаций', 'rich');
+  await page.getByRole('checkbox', { name: 'Нажатия и переключения', exact: true }).check();
+  await page.getByRole('switch', { name: 'Звуки интерфейса', exact: true }).click();
+  await firstPythonPractice(page);
+  const initial = await readRecords(page);
+  await page.getByRole('button', { name: 'Теория урока', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Теория урока', exact: true });
+  const sheetFrames = await sheet.locator('.sheet-content').evaluate(element => {
+    const animation = element.getAnimations()[0]; animation.pause(); animation.currentTime = 30; const first = getComputedStyle(element).transform;
+    animation.currentTime = 400; const second = getComputedStyle(element).transform; animation.play(); return [first, second];
+  });
+  expect(sheetFrames[0]).not.toBe(sheetFrames[1]);
+  await page.getByRole('button', { name: 'Вернуться к практике', exact: true }).click();
+  expect((await readRecords(page)).drafts).toEqual(initial.drafts);
+  await writePython(page, 'print("Привет, мир!")');
+  await page.getByRole('button', { name: 'Запустить', exact: true }).click();
+  const run = await sampleMotion(page, 'run');
+  await expect(page.getByRole('log', { name: 'Вывод программы Python', exact: true })).toContainText('Привет, мир!');
+  const result = await sampleMotion(page, 'result');
+  expect(run.first).not.toEqual(run.second); expect(result.first).not.toEqual(result.second);
+  const samples = [];
+  for (const [index, source] of ['print("Привет, мир!")', 'print("Лёша")', 'print("Пишу код")\nprint("Пробую идеи")'].entries()) {
+    if (index) { await page.getByRole('button', { name: 'Следующее упражнение', exact: true }).click(); await page.setViewportSize({ width: 390, height: 844 }); }
+    await writePython(page, source);
+    const count = await page.evaluate(() => (window as any).toneEvents.length);
+    await page.getByRole('button', { name: 'Проверить', exact: true }).click();
+    await expect(page.locator('.test-success')).toBeVisible();
+    const sample = await sampleMotion(page, index === 2 ? 'lesson' : 'success'); expect(sample.first).not.toEqual(sample.second); samples.push(sample);
+    expect(await page.evaluate(() => (window as any).toneEvents.length)).toBeGreaterThan(count);
+  }
+  const frequencies = await page.evaluate(() => (window as any).toneEvents as number[]);
+  for (const expected of [392, 587.33, 659.25, 783.99]) expect(frequencies.some(frequency => Math.abs(frequency - expected) < .01)).toBe(true);
+  await page.locator('.python-result').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/lesson-success-mobile.png' });
+  const before = await readRecords(page); await page.reload();
+  const after = await readRecords(page); expect(after.drafts).toEqual(before.drafts);
+  expect((await readStoredProfile(page)).lessonPractice?.['python-first-program'].versions['2'].completedAt).toBeTruthy();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await writeFile('test-results/learning-feedback.json', JSON.stringify({ run, result, samples, sheetFrames, frequencies, realPython: true, mobile: true, reload: true, physicalSpeakers: 'not verified' }, null, 2));
+});
+
+test('ordinary text stays noneditable and selectable; editor settings are compact and code remains editable', async ({ page }) => {
+  await seedSyntheticProfile(page); await page.goto('/#/settings');
+  await expect(page.getByRole('combobox', { name: 'Размер шрифта редактора', exact: true })).toHaveCount(0);
+  const paragraph = page.locator('.page-intro p').last(); await paragraph.click({ clickCount: 3 });
+  expect(await page.evaluate(() => getSelection()?.toString().trim().length)).toBeGreaterThan(10);
+  expect(await paragraph.evaluate(element => ({ editable: (element as HTMLElement).isContentEditable, designMode: document.designMode, selection: getComputedStyle(element).userSelect }))).toEqual({ editable: false, designMode: 'off', selection: 'auto' });
+  await page.goto('/#/playground/python'); await page.getByRole('button', { name: 'Шрифт и вид · настройки редактора', exact: true }).click();
+  await selectDesignOption(page, 'Размер шрифта редактора', '26');
+  await selectDesignOption(page, 'Шрифт редактора', 'jetbrains');
+  await selectDesignOption(page, 'Межстрочный интервал', '2');
+  await page.getByRole('combobox', { name: 'Шрифт редактора', exact: true }).press('ArrowDown');
+  await page.getByRole('combobox', { name: 'Шрифт редактора', exact: true }).press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Настройки редактора', exact: true })).toBeVisible();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(page.locator('.editor-preview-canvas .view-lines')).toHaveCSS('font-size', '26px');
+  await expect(page.locator('.editor-preview-canvas .view-line').first()).toHaveCSS('line-height', '52px');
+  await page.screenshot({ path: 'test-results/editor-settings-live.png' });
+  await page.getByRole('button', { name: 'Вернуться к моему коду', exact: true }).click();
+  await writePython(page, 'print("мой черновик")'); await page.reload();
+  await expect(page.locator('.monaco-editor .view-lines').first()).toHaveCSS('font-size', '26px');
+  await expect(page.locator('.monaco-editor .view-lines').first()).toHaveCSS('font-family', /CodePath JetBrains Mono/);
+  await expect(page.locator('.monaco-editor .view-line').first()).toHaveCSS('line-height', '52px');
+  await expect(page.locator('.monaco-editor')).toContainText('мой черновик');
+});

@@ -1,0 +1,225 @@
+{
+  "at": "2026-10-20T18:10:24.181Z",
+  "scope": "Bounded appearance/typography/interaction-feedback slice, not full v0.3.3 or native release",
+  "syntheticBrowserOnly": true,
+  "realUserProfileReadOrReset": false,
+  "notes": [
+    "All measurements collected from real Chrome in new synthetic contexts.",
+    "Earlier new-test exact-label failures were corrected with explicit accessible labels; no test assertion was skipped.",
+    "An AudioParam getter stayed at 0.35 in an idle graph despite correctly scheduled 0.2 targets. Independent reproduction returned 0.2000173926 while playing; volume now measured during actual synthesis, not from an idle graph getter.",
+    "Physical speaker audibility requires user confirmation with the preview button. No paid or model requests were made for this slice."
+  ],
+  "baseline": {
+    "surfaceBackground": "rgb(246, 247, 242)",
+    "sidebar": "rgb(238, 240, 233)",
+    "theme": "light",
+    "accent": "violet",
+    "interfaceFontChooser": false,
+    "editorFontAlreadyWorked": {
+      "font": "CodePath JetBrains Mono",
+      "size": "28px"
+    }
+  },
+  "colors": {
+    "at": "2026-10-20T18:07:16.432Z",
+    "passed": true,
+    "measurements": [
+      {
+        "theme": "light",
+        "accent": "sage",
+        "actual": {
+          "background": "rgb(247, 250, 245)",
+          "sidebar": "rgb(238, 244, 236)"
+        }
+      },
+      {
+        "theme": "light",
+        "accent": "sky",
+        "actual": {
+          "background": "rgb(245, 248, 250)",
+          "sidebar": "rgb(236, 240, 244)"
+        }
+      },
+      {
+        "theme": "light",
+        "accent": "violet",
+        "actual": {
+          "background": "rgb(247, 245, 250)",
+          "sidebar": "rgb(240, 236, 244)"
+        }
+      },
+      {
+        "theme": "light",
+        "accent": "amber",
+        "actual": {
+          "background": "rgb(250, 248, 245)",
+          "sidebar": "rgb(244, 241, 236)"
+        }
+      },
+      {
+        "theme": "light",
+        "accent": "rose",
+        "actual": {
+          "background": "rgb(250, 245, 247)",
+          "sidebar": "rgb(244, 236, 238)"
+        }
+      },
+      {
+        "theme": "light",
+        "accent": "cyan",
+        "actual": {
+          "background": "rgb(245, 250, 250)",
+          "sidebar": "rgb(236, 244, 244)"
+        }
+      },
+      {
+        "theme": "light",
+        "accent": "indigo",
+        "actual": {
+          "background": "rgb(245, 245, 250)",
+          "sidebar": "rgb(236, 237, 244)"
+        }
+      },
+      {
+        "theme": "light",
+        "accent": "orange",
+        "actual": {
+          "background": "rgb(250, 247, 245)",
+          "sidebar": "rgb(244, 239, 236)"
+        }
+      },
+      {
+        "theme": "dark",
+        "accent": "sage",
+        "actual": {
+          "background": "rgb(19, 23, 18)",
+          "sidebar": "rgb(16, 19, 14)"
+        }
+      },
+      {
+        "theme": "dark",
+        "accent": "sky",
+        "actual": {
+          "background": "rgb(18, 21, 23)",
+          "sidebar": "rgb(14, 17, 19)"
+        }
+      },
+      {
+        "theme": "dark",
+        "accent": "violet",
+        "actual": {
+          "background": "rgb(20, 18, 23)",
+          "sidebar": "rgb(17, 14, 19)"
+        }
+      },
+      {
+        "theme": "dark",
+        "accent": "amber",
+        "actual": {
+          "background": "rgb(23, 21, 18)",
+          "sidebar": "rgb(19, 17, 14)"
+        }
+      },
+      {
+        "theme": "dark",
+        "accent": "rose",
+        "actual": {
+          "background": "rgb(23, 18, 19)",
+          "sidebar": "rgb(19, 14, 16)"
+        }
+      },
+      {
+        "theme": "dark",
+        "accent": "cyan",
+        "actual": {
+          "background": "rgb(18, 23, 23)",
+          "sidebar": "rgb(14, 19, 19)"
+        }
+      },
+      {
+        "theme": "dark",
+        "accent": "indigo",
+        "actual": {
+          "background": "rgb(18, 18, 23)",
+          "sidebar": "rgb(14, 14, 19)"
+        }
+      },
+      {
+        "theme": "dark",
+        "accent": "orange",
+        "actual": {
+          "background": "rgb(23, 20, 18)",
+          "sidebar": "rgb(19, 16, 14)"
+        }
+      }
+    ]
+  },
+  "fonts": {
+    "at": "2026-10-20T18:07:19.848Z",
+    "passed": true,
+    "measuredCyrillicWidths": [
+      324.1758117675781,
+      335.99993896484375,
+      383.47174072265625
+    ],
+    "actualBodyFont": "\"CodePath Comfortaa\", sans-serif",
+    "editorSize": 28,
+    "editorFamily": "CodePath JetBrains Mono",
+    "independentSettings": true
+  },
+  "motion": {
+    "at": "2026-10-20T18:07:23.129Z",
+    "measuredTransforms": [
+      "matrix(0.134819, 0, 0, 1, 0, 0)",
+      "matrix(0.807978, 0, 0, 1, 0, 0)"
+    ],
+    "synthetic": true,
+    "note": "Actual browser WAAPI sampled at 40 and 300 ms, not a dataset-only assertion"
+  },
+  "audio": {
+    "at": "2026-10-20T18:07:28.393Z",
+    "passed": true,
+    "measuredRealWave": true,
+    "signal": {
+      "contexts": 1,
+      "starts": 16,
+      "peak": 0.061018433421850204,
+      "frequencies": [
+        990,
+        660,
+        831.5549926757812,
+        988.875,
+        660,
+        440,
+        554.3699951171875,
+        659.25,
+        495,
+        330,
+        415.7774963378906,
+        494.4375,
+        990,
+        660,
+        831.5549926757812,
+        988.875
+      ],
+      "masterVolume": 0.20000781118869781
+    },
+    "muteVerified": true,
+    "note": "Actual AudioContext/oscillators/analyser with nonzero samples; physical speaker audibility not verified"
+  },
+  "protectedSources": {
+    "comparedTo": "before-appearance-feedback_7262ea05",
+    "files": 75,
+    "passed": true,
+    "changed": [],
+    "scope": "src/runtime, storage, learning; editor/useSourceDraft; server implementation excluding tests"
+  },
+  "latestTargetedRerun": {
+    "passed": true,
+    "browserTests": 4,
+    "durationSeconds": 23.5,
+    "unitTests": 215,
+    "typecheck": "passed",
+    "note": "Includes actual body-weight450, independent heading700, context-recreation clock reset, all three audio presets, active20%gain, mute/0% and15 rapid rich clicks"
+  }
+}

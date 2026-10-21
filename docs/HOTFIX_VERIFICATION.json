@@ -1,0 +1,2751 @@
+{
+  "at": "2026-10-20T15:28:22.207Z",
+  "scope": "Navigation, persistent generation, Vulkan and editor hotfix; not v0.3.3 or native release",
+  "sources": {
+    "cpu": "C:/Users/Лёша/Downloads/CodePathAI-native-resources/verification-2026-10-20T14-18-11-618Z/LIVE_MODEL_REPORT.json",
+    "gpu": "C:/Users/Лёша/Downloads/CodePathAI-native-resources/generation-benchmark-2026-10-20T14-31-17-757Z/BENCHMARK.json",
+    "gpuFirst": "C:/Users/Лёша/Downloads/CodePathAI-native-resources/generation-benchmark-2026-10-20T14-29-43-436Z/BENCHMARK.json",
+    "live": "C:/Users/Лёша/Downloads/CodePathAI-native-resources/live-learning-2026-10-20T15-20-49-222Z/LIVE_LEARNING.json",
+    "captured": "C:/Users/Лёша/Downloads/CodePathAI-native-resources/CAPTURED_MATERIAL_VERIFICATION.json",
+    "failedLive": "C:/Users/Лёша/Downloads/CodePathAI-native-resources/live-learning-2026-10-20T15-15-05-906Z/LIVE_LEARNING.json"
+  },
+  "cpu": {
+    "at": "2026-10-20T14:18:11.619Z",
+    "synthetic": true,
+    "provider": "embedded",
+    "cloudRequests": 0,
+    "resources": "C:\\Users\\Лёша\\Downloads\\CodePathAI-native-resources\\windows-qwen3-4b-q4km",
+    "profile": "no-repack-small-batch",
+    "startupMs": 4890,
+    "status": {
+      "available": true,
+      "state": "model-visible",
+      "engine": "embedded"
+    },
+    "samples": [
+      {
+        "intent": "help",
+        "durationMs": 14034,
+        "status": 200,
+        "passed": true,
+        "result": {
+          "source": "external-model",
+          "providerKind": "local",
+          "text": "Потому что операции деления выполняются слева направо. Сначала 15 / 6 = 2.5, затем 2.5 / 2 = 1.25. Если бы нужно было разделить 15 на 6 один раз, то должно быть 15 / 6 = 2.5.",
+          "recommendations": []
+        }
+      },
+      {
+        "intent": "curriculum-plan",
+        "durationMs": 40967,
+        "status": 200,
+        "passed": true,
+        "result": {
+          "source": "external-model",
+          "providerKind": "local",
+          "content": {
+            "title": "Понимание расчёта площади прямоугольника",
+            "summary": "Практика с print, переменными, умножением и функциями через примеры.",
+            "modules": [
+              {
+                "id": "introduction-to-geometry",
+                "parentId": null,
+                "title": "Введение в геометрию и площадь прямоугольника"
+              },
+              {
+                "id": "calculating-area",
+                "parentId": "introduction-to-geometry",
+                "title": "Расчёт площади прямоугольника"
+              },
+              {
+                "id": "variables-and-print",
+                "parentId": "calculating-area",
+                "title": "Переменные и print"
+              },
+              {
+                "id": "multiplication-and-functions",
+                "parentId": "calculating-area",
+                "title": "Умножение и функции"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "introduction-to-geometry",
+                "moduleId": "introduction-to-geometry",
+                "title": "Введение в геометрию и площадь прямоугольника",
+                "outcome": "Понимание концепции площади прямоугольника.",
+                "prerequisites": []
+              },
+              {
+                "id": "calculating-area",
+                "moduleId": "calculating-area",
+                "title": "Расчёт площади прямоугольника",
+                "outcome": "Умение вычислять площадь прямоугольника.",
+                "prerequisites": [
+                  "introduction-to-geometry"
+                ]
+              },
+              {
+                "id": "variables-and-print",
+                "moduleId": "variables-and-print",
+                "title": "Переменные и print",
+                "outcome": "Умение использовать переменные и функцию print.",
+                "prerequisites": [
+                  "calculating-area"
+                ]
+              },
+              {
+                "id": "multiplication-and-functions",
+                "moduleId": "multiplication-and-functions",
+                "title": "Умножение и функции",
+                "outcome": "Умение использовать умножение и определение функций.",
+                "prerequisites": [
+                  "variables-and-print"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "intent": "curriculum-material",
+        "durationMs": 52876,
+        "status": 200,
+        "passed": true,
+        "result": {
+          "source": "external-model",
+          "providerKind": "local",
+          "content": {
+            "title": "Расчёт площади прямоугольника",
+            "sections": [
+              {
+                "id": "area-calculation",
+                "title": "Расчёт площади прямоугольника",
+                "body": "Для расчёта площади прямоугольника нужно умножить длину на ширину. Это можно сделать с помощью функции.",
+                "example": "def area(length, width):\n    return length * width\n\nprint(area(5, 3))  # Выведет 15",
+                "explanation": "Функция `area` принимает два аргумента: длину и ширину. Она возвращает произведение этих двух значений. `print` выводит результат на экран."
+              },
+              {
+                "id": "function-call",
+                "title": "Вызов функции",
+                "body": "После определения функции, вы можете её вызвать, передав нужные значения. Это позволяет повторно использовать код для разных расчётов.",
+                "example": "def area(length, width):\n    return length * width\n\nprint(area(4, 6))  # Выведет 24",
+                "explanation": "В этом примере функция `area` вызывается с аргументами 4 и 6. Результат 24 выводится на экран."
+              }
+            ],
+            "question": {
+              "prompt": "Функция вычисляет (length × width). При length = 1, width = 2 какое число она вернёт?",
+              "options": [
+                "1",
+                "3",
+                "2",
+                "4"
+              ],
+              "answer": 2,
+              "explanation": "Подставляем length = 1, width = 2 в (length × width). Получается 2. Ответ вычислен приложением по проверяемой формуле, а не выбран моделью."
+            },
+            "sources": [
+              {
+                "title": "Официальная документация Python",
+                "url": "https://docs.python.org/3/"
+              }
+            ],
+            "practice": {
+              "kind": "python-formula-v1",
+              "parameters": [
+                "length",
+                "width"
+              ],
+              "expression": {
+                "op": "multiply",
+                "value": null,
+                "left": {
+                  "op": "arg",
+                  "value": 0,
+                  "left": null,
+                  "right": null
+                },
+                "right": {
+                  "op": "arg",
+                  "value": 1,
+                  "left": null,
+                  "right": null
+                }
+              },
+              "hints": [
+                "Помните, что площадь прямоугольника равна произведению длины и ширины.",
+                "Напишите функцию, которая принимает длину и ширину и возвращает их произведение.",
+                "Проверьте, что ваша функция правильно вычисляет площадь для разных значений."
+              ],
+              "reference": "def solve(length, width):\n    return (length * width)"
+            }
+          }
+        }
+      }
+    ],
+    "modelOutputs": [
+      {
+        "intent": "help",
+        "output": {
+          "text": "Потому что операции деления выполняются слева направо. Сначала 15 / 6 = 2.5, затем 2.5 / 2 = 1.25. Если бы нужно было разделить 15 на 6 один раз, то должно быть 15 / 6 = 2.5.",
+          "recommendations": []
+        }
+      },
+      {
+        "intent": "curriculum-plan",
+        "output": {
+          "title": "Понимание расчёта площади прямоугольника",
+          "summary": "Практика с print, переменными, умножением и функциями через примеры.",
+          "modules": [
+            {
+              "id": "introduction-to-geometry",
+              "parentId": null,
+              "title": "Введение в геометрию и площадь прямоугольника"
+            },
+            {
+              "id": "calculating-area",
+              "parentId": "introduction-to-geometry",
+              "title": "Расчёт площади прямоугольника"
+            },
+            {
+              "id": "variables-and-print",
+              "parentId": "calculating-area",
+              "title": "Переменные и print"
+            },
+            {
+              "id": "multiplication-and-functions",
+              "parentId": "calculating-area",
+              "title": "Умножение и функции"
+            }
+          ],
+          "nodes": [
+            {
+              "id": "introduction-to-geometry",
+              "moduleId": "introduction-to-geometry",
+              "title": "Введение в геометрию и площадь прямоугольника",
+              "outcome": "Понимание концепции площади прямоугольника.",
+              "prerequisites": []
+            },
+            {
+              "id": "calculating-area",
+              "moduleId": "calculating-area",
+              "title": "Расчёт площади прямоугольника",
+              "outcome": "Умение вычислять площадь прямоугольника.",
+              "prerequisites": [
+                "introduction-to-geometry"
+              ]
+            },
+            {
+              "id": "variables-and-print",
+              "moduleId": "variables-and-print",
+              "title": "Переменные и print",
+              "outcome": "Умение использовать переменные и функцию print.",
+              "prerequisites": [
+                "calculating-area"
+              ]
+            },
+            {
+              "id": "multiplication-and-functions",
+              "moduleId": "multiplication-and-functions",
+              "title": "Умножение и функции",
+              "outcome": "Умение использовать умножение и определение функций.",
+              "prerequisites": [
+                "variables-and-print"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "intent": "curriculum-material",
+        "output": {
+          "title": "Расчёт площади прямоугольника",
+          "sections": [
+            {
+              "id": "area-calculation",
+              "title": "Расчёт площади прямоугольника",
+              "body": "Для расчёта площади прямоугольника нужно умножить длину на ширину. Это можно сделать с помощью функции.",
+              "example": "def area(length, width):\n    return length * width\n\nprint(area(5, 3))  # Выведет 15",
+              "explanation": "Функция `area` принимает два аргумента: длину и ширину. Она возвращает произведение этих двух значений. `print` выводит результат на экран."
+            },
+            {
+              "id": "function-call",
+              "title": "Вызов функции",
+              "body": "После определения функции, вы можете её вызвать, передав нужные значения. Это позволяет повторно использовать код для разных расчётов.",
+              "example": "def area(length, width):\n    return length * width\n\nprint(area(4, 6))  # Выведет 24",
+              "explanation": "В этом примере функция `area` вызывается с аргументами 4 и 6. Результат 24 выводится на экран."
+            }
+          ],
+          "question": {
+            "prompt": "Какова площадь прямоугольника с длиной 6 и шириной 4?",
+            "options": [
+              "24",
+              "10",
+              "12"
+            ],
+            "answer": 0,
+            "explanation": "Площадь прямоугольника рассчитывается как длина умноженная на ширину. 6 * 4 = 24."
+          },
+          "sources": [
+            {
+              "title": "Официальная документация Python",
+              "url": "https://docs.python.org/3/"
+            }
+          ],
+          "practice": {
+            "kind": "python-function",
+            "parameters": [
+              "length",
+              "width"
+            ],
+            "expression": "length * width",
+            "hints": [
+              "Помните, что площадь прямоугольника равна произведению длины и ширины.",
+              "Напишите функцию, которая принимает длину и ширину и возвращает их произведение.",
+              "Проверьте, что ваша функция правильно вычисляет площадь для разных значений."
+            ]
+          }
+        }
+      }
+    ],
+    "inferenceUsage": [
+      {
+        "usage": {
+          "completion_tokens": 86,
+          "prompt_tokens": 767,
+          "total_tokens": 853,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 767,
+          "prompt_ms": 7419.983,
+          "prompt_per_token_ms": 9.674032594524121,
+          "prompt_per_second": 103.36950906760838,
+          "predicted_n": 86,
+          "predicted_ms": 6603.131,
+          "predicted_per_token_ms": 77.68389411764706,
+          "predicted_per_second": 12.872681156863312
+        }
+      },
+      {
+        "usage": {
+          "completion_tokens": 488,
+          "prompt_tokens": 495,
+          "total_tokens": 983,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 495,
+          "prompt_ms": 4379.7,
+          "prompt_per_token_ms": 8.847878787878788,
+          "prompt_per_second": 113.02143982464553,
+          "predicted_n": 488,
+          "predicted_ms": 36564.183,
+          "predicted_per_token_ms": 75.08045790554414,
+          "predicted_per_second": 13.319045033769797
+        }
+      },
+      {
+        "usage": {
+          "completion_tokens": 563,
+          "prompt_tokens": 747,
+          "total_tokens": 1310,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 747,
+          "prompt_ms": 7908.286,
+          "prompt_per_token_ms": 10.586728246318607,
+          "prompt_per_second": 94.45788885227469,
+          "predicted_n": 563,
+          "predicted_ms": 44939.71,
+          "predicted_per_token_ms": 79.96389679715303,
+          "predicted_per_second": 12.50564367237795
+        }
+      }
+    ],
+    "qualityParityVerified": false,
+    "provenance": {
+      "runtime": {
+        "tag": "b11753",
+        "commit": "d8d92973c8c21bb4dd5d592f0fec26fe2cd1e654",
+        "bytes": 23959125,
+        "sha256": "1a88a6a6b7dc18b3b0b064239cfc2d03a3b74e4f565a9b875dadc9cedbc73285",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11753/llama-b11753-bin-win-cpu-x64.zip"
+      },
+      "model": {
+        "id": "qwen3-4b-q4km",
+        "platform": "windows-x64",
+        "repository": "Qwen/Qwen3-4B-GGUF",
+        "revision": "bc640142c66e1fdd12af0bd68f40445458f3869b",
+        "filename": "Qwen3-4B-Q4_K_M.gguf",
+        "bytes": 2497280256,
+        "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+        "license": "Apache-2.0",
+        "source": "https://huggingface.co/Qwen/Qwen3-4B-GGUF",
+        "status": "candidate-not-benchmarked"
+      },
+      "preparedAt": "2026-10-20T11:40:44.830Z",
+      "liveInferenceVerified": false
+    },
+    "materialTopic": {
+      "id": "multiplication-and-functions",
+      "title": "Умножение и функции",
+      "prerequisites": [
+        "variables-and-print"
+      ],
+      "scope": "API smoke of the last proposed topic, not evidence of prerequisite completion"
+    },
+    "passed": true,
+    "note": "Real local HTTP responses, not a quality benchmark. Generated practice still needs independent browser Python preflight before publication.",
+    "memory": {
+      "peakWorkingSetBytes": 4131860480,
+      "workingSetBytes": 4067123200,
+      "privateBytes": 1637011456
+    }
+  },
+  "gpu": {
+    "at": "2026-10-20T14:31:17.758Z",
+    "synthetic": true,
+    "cloudRequests": 0,
+    "backend": "vulkan",
+    "resources": "C:\\Users\\Лёша\\Downloads\\CodePathAI-native-resources\\windows-qwen3-4b-q4km-vulkan",
+    "baseline": "C:\\Users\\Лёша\\Downloads\\CodePathAI-native-resources\\verification-2026-10-20T14-18-11-618Z\\LIVE_MODEL_REPORT.json",
+    "startupMs": 4378,
+    "samples": [
+      {
+        "round": 1,
+        "intent": "curriculum-plan",
+        "durationMs": 5781,
+        "status": 200,
+        "passed": true,
+        "result": {
+          "source": "external-model",
+          "providerKind": "local",
+          "content": {
+            "title": "Понимание расчёта площади прямоугольника",
+            "summary": "Практика с print, переменными, умножением и функциями через задачу расчёта площади прямоугольника.",
+            "modules": [
+              {
+                "id": "introduction-to-geometry",
+                "parentId": null,
+                "title": "Введение в геометрию и задачу площади прямоугольника"
+              },
+              {
+                "id": "basic-operations-with-variables",
+                "parentId": "introduction-to-geometry",
+                "title": "Основные операции с переменными"
+              },
+              {
+                "id": "function-definition-and-use",
+                "parentId": "introduction-to-geometry",
+                "title": "Определение и использование функций"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "understanding-rectangle-area",
+                "moduleId": "introduction-to-geometry",
+                "title": "Понимание площади прямоугольника",
+                "outcome": "Пользователь понимает, как вычислять площадь прямоугольника.",
+                "prerequisites": []
+              },
+              {
+                "id": "using-print-and-variables",
+                "moduleId": "basic-operations-with-variables",
+                "title": "Использование print и переменных",
+                "outcome": "Пользователь может использовать print и переменные для вывода результатов.",
+                "prerequisites": [
+                  "understanding-rectangle-area"
+                ]
+              },
+              {
+                "id": "defining-a-function-for-area",
+                "moduleId": "function-definition-and-use",
+                "title": "Определение функции для площади",
+                "outcome": "Пользователь может определить и использовать функцию для расчёта площади.",
+                "prerequisites": [
+                  "using-print-and-variables"
+                ]
+              }
+            ]
+          }
+        },
+        "input": {
+          "intent": "curriculum-plan",
+          "consent": true,
+          "question": "Предложи короткую персональную программу по моей цели.",
+          "languageId": "dynamic",
+          "completedLessonIds": [],
+          "learningRequest": {
+            "subject": {
+              "kind": "language",
+              "key": "python",
+              "title": "Python"
+            },
+            "goal": "Понимать расчёт площади прямоугольника. Знаком с print, переменными, умножением и функциями, хочу практиковаться.",
+            "level": "familiar",
+            "style": "examples",
+            "locale": "ru"
+          },
+          "curriculum": null,
+          "nodeId": null,
+          "revisionNote": ""
+        }
+      },
+      {
+        "round": 1,
+        "intent": "curriculum-material",
+        "durationMs": 8006,
+        "status": 200,
+        "passed": true,
+        "result": {
+          "source": "external-model",
+          "providerKind": "local",
+          "content": {
+            "title": "Расчёт площади прямоугольника",
+            "sections": [
+              {
+                "id": "area-calculation",
+                "title": "Площадь прямоугольника",
+                "body": "Площадь прямоугольника вычисляется как произведение длины и ширины. В Python это можно сделать с помощью умножения.",
+                "example": "length = 5\nwidth = 3\narea = length * width\nprint(area)",
+                "explanation": "В этом примере мы определяем длину и ширину, затем вычисляем площадь, умножая их, и выводим результат."
+              },
+              {
+                "id": "function-definition",
+                "title": "Определение функции",
+                "body": "Можно создать функцию для вычисления площади прямоугольника. Функция принимает длину и ширину и возвращает площадь.",
+                "example": "def calculate_area(length, width):\n    return length * width\n\nresult = calculate_area(5, 3)\nprint(result)",
+                "explanation": "В этом примере мы определяем функцию calculate_area, которая принимает длину и ширину и возвращает их произведение. Затем мы вызываем эту функцию и выводим результат."
+              }
+            ],
+            "question": {
+              "prompt": "Функция вычисляет (length × width). При length = 1, width = 2 какое число она вернёт?",
+              "options": [
+                "1",
+                "3",
+                "2",
+                "4"
+              ],
+              "answer": 2,
+              "explanation": "Подставляем length = 1, width = 2 в (length × width). Получается 2. Ответ вычислен приложением по проверяемой формуле, а не выбран моделью."
+            },
+            "sources": [
+              {
+                "title": "Официальная документация Python",
+                "url": "https://docs.python.org/3/"
+              }
+            ],
+            "practice": {
+              "kind": "python-formula-v1",
+              "parameters": [
+                "length",
+                "width"
+              ],
+              "expression": {
+                "op": "multiply",
+                "value": null,
+                "left": {
+                  "op": "arg",
+                  "value": 0,
+                  "left": null,
+                  "right": null
+                },
+                "right": {
+                  "op": "arg",
+                  "value": 1,
+                  "left": null,
+                  "right": null
+                }
+              },
+              "hints": [
+                "Помните, что площадь прямоугольника равна произведению длины и ширины.",
+                "Попробуйте определить функцию, которая принимает длину и ширину и возвращает их произведение.",
+                "Проверьте, что ваша функция правильно вычисляет площадь для разных значений длины и ширины."
+              ],
+              "reference": "def solve(length, width):\n    return (length * width)"
+            }
+          }
+        },
+        "input": {
+          "intent": "curriculum-material",
+          "consent": true,
+          "question": "Объясни эту тему и предложи подходящую практику.",
+          "languageId": "dynamic",
+          "completedLessonIds": [],
+          "learningRequest": {
+            "subject": {
+              "kind": "language",
+              "key": "python",
+              "title": "Python"
+            },
+            "goal": "Понимать расчёт площади прямоугольника. Знаком с print, переменными, умножением и функциями, хочу практиковаться.",
+            "level": "familiar",
+            "style": "examples",
+            "locale": "ru"
+          },
+          "curriculum": {
+            "title": "Понимание расчёта площади прямоугольника",
+            "summary": "Практика с print, переменными, умножением и функциями через примеры.",
+            "modules": [
+              {
+                "id": "introduction-to-geometry",
+                "parentId": null,
+                "title": "Введение в геометрию и площадь прямоугольника"
+              },
+              {
+                "id": "calculating-area",
+                "parentId": "introduction-to-geometry",
+                "title": "Расчёт площади прямоугольника"
+              },
+              {
+                "id": "variables-and-print",
+                "parentId": "calculating-area",
+                "title": "Переменные и print"
+              },
+              {
+                "id": "multiplication-and-functions",
+                "parentId": "calculating-area",
+                "title": "Умножение и функции"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "introduction-to-geometry",
+                "moduleId": "introduction-to-geometry",
+                "title": "Введение в геометрию и площадь прямоугольника",
+                "outcome": "Понимание концепции площади прямоугольника.",
+                "prerequisites": []
+              },
+              {
+                "id": "calculating-area",
+                "moduleId": "calculating-area",
+                "title": "Расчёт площади прямоугольника",
+                "outcome": "Умение вычислять площадь прямоугольника.",
+                "prerequisites": [
+                  "introduction-to-geometry"
+                ]
+              },
+              {
+                "id": "variables-and-print",
+                "moduleId": "variables-and-print",
+                "title": "Переменные и print",
+                "outcome": "Умение использовать переменные и функцию print.",
+                "prerequisites": [
+                  "calculating-area"
+                ]
+              },
+              {
+                "id": "multiplication-and-functions",
+                "moduleId": "multiplication-and-functions",
+                "title": "Умножение и функции",
+                "outcome": "Умение использовать умножение и определение функций.",
+                "prerequisites": [
+                  "variables-and-print"
+                ]
+              }
+            ]
+          },
+          "nodeId": "multiplication-and-functions",
+          "revisionNote": ""
+        }
+      },
+      {
+        "round": 2,
+        "intent": "curriculum-plan",
+        "durationMs": 5527,
+        "status": 200,
+        "passed": true,
+        "result": {
+          "source": "external-model",
+          "providerKind": "local",
+          "content": {
+            "title": "Понимание расчёта площади прямоугольника",
+            "summary": "Практика с print, переменными, умножением и функциями через задачу расчёта площади прямоугольника.",
+            "modules": [
+              {
+                "id": "introduction-to-geometry",
+                "parentId": null,
+                "title": "Введение в геометрию и задачу площади прямоугольника"
+              },
+              {
+                "id": "basic-operations-with-variables",
+                "parentId": "introduction-to-geometry",
+                "title": "Основные операции с переменными"
+              },
+              {
+                "id": "function-definition-and-use",
+                "parentId": "introduction-to-geometry",
+                "title": "Определение и использование функций"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "understanding-rectangle-area",
+                "moduleId": "introduction-to-geometry",
+                "title": "Понимание площади прямоугольника",
+                "outcome": "Пользователь понимает, как вычислять площадь прямоугольника.",
+                "prerequisites": []
+              },
+              {
+                "id": "using-print-and-variables",
+                "moduleId": "basic-operations-with-variables",
+                "title": "Использование print и переменных",
+                "outcome": "Пользователь может использовать print и переменные для вывода результатов.",
+                "prerequisites": [
+                  "understanding-rectangle-area"
+                ]
+              },
+              {
+                "id": "defining-and-using-a-function",
+                "moduleId": "function-definition-and-use",
+                "title": "Определение и использование функции",
+                "outcome": "Пользователь может определить и использовать функцию для вычисления площади прямоугольника.",
+                "prerequisites": [
+                  "understanding-rectangle-area",
+                  "using-print-and-variables"
+                ]
+              }
+            ]
+          }
+        },
+        "input": {
+          "intent": "curriculum-plan",
+          "consent": true,
+          "question": "Предложи короткую персональную программу по моей цели.",
+          "languageId": "dynamic",
+          "completedLessonIds": [],
+          "learningRequest": {
+            "subject": {
+              "kind": "language",
+              "key": "python",
+              "title": "Python"
+            },
+            "goal": "Понимать расчёт площади прямоугольника. Знаком с print, переменными, умножением и функциями, хочу практиковаться.",
+            "level": "familiar",
+            "style": "examples",
+            "locale": "ru"
+          },
+          "curriculum": null,
+          "nodeId": null,
+          "revisionNote": ""
+        }
+      },
+      {
+        "round": 2,
+        "intent": "curriculum-material",
+        "durationMs": 7868,
+        "status": 200,
+        "passed": true,
+        "result": {
+          "source": "external-model",
+          "providerKind": "local",
+          "content": {
+            "title": "Расчёт площади прямоугольника",
+            "sections": [
+              {
+                "id": "area-calculation",
+                "title": "Расчёт площади прямоугольника",
+                "body": "Чтобы найти площадь прямоугольника, нужно умножить его длину на ширину. Это можно сделать с помощью функции в Python.",
+                "example": "def area(length, width):\n    return length * width\n\nprint(area(5, 3))  # Вывод: 15",
+                "explanation": "Функция `area` принимает два аргумента: длину и ширину. Она возвращает произведение этих двух значений, что и есть площадь прямоугольника."
+              },
+              {
+                "id": "function-usage",
+                "title": "Использование функции",
+                "body": "Функция может быть использована для расчёта площади в разных ситуациях. Например, можно вычислить площадь комнаты, дачного участка или любого другого прямоугольного объекта.",
+                "example": "def area(length, width):\n    return length * width\n\nprint(area(10, 5))  # Вывод: 50",
+                "explanation": "В этом примере функция `area` вычисляет площадь прямоугольника с длиной 10 и шириной 5. Результатом будет 50."
+              }
+            ],
+            "question": {
+              "prompt": "Функция вычисляет (length × width). При length = 1, width = 2 какое число она вернёт?",
+              "options": [
+                "1",
+                "3",
+                "2",
+                "4"
+              ],
+              "answer": 2,
+              "explanation": "Подставляем length = 1, width = 2 в (length × width). Получается 2. Ответ вычислен приложением по проверяемой формуле, а не выбран моделью."
+            },
+            "sources": [
+              {
+                "title": "Официальная документация Python",
+                "url": "https://docs.python.org/3/"
+              }
+            ],
+            "practice": {
+              "kind": "python-formula-v1",
+              "parameters": [
+                "length",
+                "width"
+              ],
+              "expression": {
+                "op": "multiply",
+                "value": null,
+                "left": {
+                  "op": "arg",
+                  "value": 0,
+                  "left": null,
+                  "right": null
+                },
+                "right": {
+                  "op": "arg",
+                  "value": 1,
+                  "left": null,
+                  "right": null
+                }
+              },
+              "hints": [
+                "Помните, что площадь прямоугольника равна произведению его длины и ширины.",
+                "Функция `area` должна возвращать результат умножения длины на ширину.",
+                "Проверьте, правильно ли вы используете параметры функции."
+              ],
+              "reference": "def solve(length, width):\n    return (length * width)"
+            }
+          }
+        },
+        "input": {
+          "intent": "curriculum-material",
+          "consent": true,
+          "question": "Объясни эту тему и предложи подходящую практику.",
+          "languageId": "dynamic",
+          "completedLessonIds": [],
+          "learningRequest": {
+            "subject": {
+              "kind": "language",
+              "key": "python",
+              "title": "Python"
+            },
+            "goal": "Понимать расчёт площади прямоугольника. Знаком с print, переменными, умножением и функциями, хочу практиковаться.",
+            "level": "familiar",
+            "style": "examples",
+            "locale": "ru"
+          },
+          "curriculum": {
+            "title": "Понимание расчёта площади прямоугольника",
+            "summary": "Практика с print, переменными, умножением и функциями через примеры.",
+            "modules": [
+              {
+                "id": "introduction-to-geometry",
+                "parentId": null,
+                "title": "Введение в геометрию и площадь прямоугольника"
+              },
+              {
+                "id": "calculating-area",
+                "parentId": "introduction-to-geometry",
+                "title": "Расчёт площади прямоугольника"
+              },
+              {
+                "id": "variables-and-print",
+                "parentId": "calculating-area",
+                "title": "Переменные и print"
+              },
+              {
+                "id": "multiplication-and-functions",
+                "parentId": "calculating-area",
+                "title": "Умножение и функции"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "introduction-to-geometry",
+                "moduleId": "introduction-to-geometry",
+                "title": "Введение в геометрию и площадь прямоугольника",
+                "outcome": "Понимание концепции площади прямоугольника.",
+                "prerequisites": []
+              },
+              {
+                "id": "calculating-area",
+                "moduleId": "calculating-area",
+                "title": "Расчёт площади прямоугольника",
+                "outcome": "Умение вычислять площадь прямоугольника.",
+                "prerequisites": [
+                  "introduction-to-geometry"
+                ]
+              },
+              {
+                "id": "variables-and-print",
+                "moduleId": "variables-and-print",
+                "title": "Переменные и print",
+                "outcome": "Умение использовать переменные и функцию print.",
+                "prerequisites": [
+                  "calculating-area"
+                ]
+              },
+              {
+                "id": "multiplication-and-functions",
+                "moduleId": "multiplication-and-functions",
+                "title": "Умножение и функции",
+                "outcome": "Умение использовать умножение и определение функций.",
+                "prerequisites": [
+                  "variables-and-print"
+                ]
+              }
+            ]
+          },
+          "nodeId": "multiplication-and-functions",
+          "revisionNote": ""
+        }
+      }
+    ],
+    "inferenceUsage": [
+      {
+        "usage": {
+          "completion_tokens": 417,
+          "prompt_tokens": 495,
+          "total_tokens": 912,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 495,
+          "prompt_ms": 380.966,
+          "prompt_per_token_ms": 0.7696282828282829,
+          "prompt_per_second": 1299.3285490043731,
+          "predicted_n": 417,
+          "predicted_ms": 5389.831,
+          "predicted_per_token_ms": 12.956324519230769,
+          "predicted_per_second": 77.18238289846194
+        }
+      },
+      {
+        "usage": {
+          "completion_tokens": 618,
+          "prompt_tokens": 747,
+          "total_tokens": 1365,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 747,
+          "prompt_ms": 541.826,
+          "prompt_per_token_ms": 0.7253360107095047,
+          "prompt_per_second": 1378.6713815874468,
+          "predicted_n": 618,
+          "predicted_ms": 7417.919,
+          "predicted_per_token_ms": 12.022559157212317,
+          "predicted_per_second": 83.17696647806481
+        }
+      },
+      {
+        "usage": {
+          "completion_tokens": 426,
+          "prompt_tokens": 495,
+          "total_tokens": 921,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 495,
+          "prompt_ms": 360.69,
+          "prompt_per_token_ms": 0.7286666666666667,
+          "prompt_per_second": 1372.3696248856359,
+          "predicted_n": 426,
+          "predicted_ms": 5089.12,
+          "predicted_per_token_ms": 11.9744,
+          "predicted_per_second": 83.51149118118654
+        }
+      },
+      {
+        "usage": {
+          "completion_tokens": 592,
+          "prompt_tokens": 747,
+          "total_tokens": 1339,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 747,
+          "prompt_ms": 542.843,
+          "prompt_per_token_ms": 0.7266974564926372,
+          "prompt_per_second": 1376.088482305197,
+          "predicted_n": 592,
+          "predicted_ms": 7251.208,
+          "predicted_per_token_ms": 12.269387478849406,
+          "predicted_per_second": 81.50366118307461
+        }
+      }
+    ],
+    "memory": [
+      {
+        "stage": "loaded",
+        "sharedGpuBytes": 4718592,
+        "dedicatedVramBytes": 3818254336,
+        "peakWorkingSetBytes": 2622844928,
+        "gpuCounterInstances": 1,
+        "workingSetBytes": 2622844928,
+        "privateBytes": 3942236160
+      },
+      {
+        "stage": "round-1-curriculum-plan",
+        "sharedGpuBytes": 4718592,
+        "dedicatedVramBytes": 3840249856,
+        "peakWorkingSetBytes": 2698846208,
+        "gpuCounterInstances": 1,
+        "workingSetBytes": 2635022336,
+        "privateBytes": 3979776000
+      },
+      {
+        "stage": "round-1-curriculum-material",
+        "sharedGpuBytes": 6586368,
+        "dedicatedVramBytes": 3843526656,
+        "peakWorkingSetBytes": 2835861504,
+        "gpuCounterInstances": 1,
+        "workingSetBytes": 2772369408,
+        "privateBytes": 4120420352
+      },
+      {
+        "stage": "round-2-curriculum-plan",
+        "sharedGpuBytes": 7512064,
+        "dedicatedVramBytes": 3843526656,
+        "peakWorkingSetBytes": 2974449664,
+        "gpuCounterInstances": 1,
+        "workingSetBytes": 2840031232,
+        "privateBytes": 4188315648
+      },
+      {
+        "stage": "round-2-curriculum-material",
+        "sharedGpuBytes": 7512064,
+        "dedicatedVramBytes": 3843526656,
+        "peakWorkingSetBytes": 2975703040,
+        "gpuCounterInstances": 1,
+        "workingSetBytes": 2774966272,
+        "privateBytes": 4122492928
+      }
+    ],
+    "deviceProof": [
+      "0.00.202.811 I llama_prepare_model_devices: using device Vulkan0 (AMD Radeon RX 7700 XT) (unknown id) - 11312 MiB free",
+      "0.00.402.955 I load_tensors: offloading 35 repeating layers to GPU",
+      "0.00.402.955 I load_tensors: offloaded 37/37 layers to GPU",
+      "0.00.402.958 I load_tensors:      Vulkan0 model buffer size =     0.00 MiB",
+      "0.00.402.959 I load_tensors:  Vulkan_Host model buffer size =     0.00 MiB",
+      "0.00.405.345 I llama_context: Vulkan_Host  output buffer size =     0.58 MiB",
+      "0.00.405.432 I llama_kv_cache:    Vulkan0 KV buffer size =     0.00 MiB"
+    ],
+    "qualityParityVerified": false,
+    "status": {
+      "available": true,
+      "state": "model-visible",
+      "engine": "embedded",
+      "computeBackend": "vulkan"
+    },
+    "passed": true,
+    "note": "Same weights, quantization, context, batch, sampling and task inputs as CPU baseline; model outputs may differ. HTTP/schema checks are not Python preflight or a general pedagogy/quality benchmark. VRAM is sampled per-process Windows GPU counters, not a measured all-time peak."
+  },
+  "gpuFirst": {
+    "at": "2026-10-20T14:29:43.437Z",
+    "synthetic": true,
+    "cloudRequests": 0,
+    "backend": "vulkan",
+    "resources": "C:\\Users\\Лёша\\Downloads\\CodePathAI-native-resources\\windows-qwen3-4b-q4km-vulkan",
+    "baseline": "C:\\Users\\Лёша\\Downloads\\CodePathAI-native-resources\\verification-2026-10-20T14-18-11-618Z\\LIVE_MODEL_REPORT.json",
+    "startupMs": 8125,
+    "samples": [
+      {
+        "round": 1,
+        "intent": "curriculum-plan",
+        "durationMs": 6406,
+        "status": 200,
+        "passed": true,
+        "result": {
+          "source": "external-model",
+          "providerKind": "local",
+          "content": {
+            "title": "Понимание расчёта площади прямоугольника",
+            "summary": "Практика с print, переменными, умножением и функциями через примеры.",
+            "modules": [
+              {
+                "id": "introduction-to-geometry",
+                "parentId": null,
+                "title": "Введение в геометрию и площадь прямоугольника"
+              },
+              {
+                "id": "calculating-area",
+                "parentId": "introduction-to-geometry",
+                "title": "Расчёт площади прямоугольника"
+              },
+              {
+                "id": "variables-and-print",
+                "parentId": "calculating-area",
+                "title": "Переменные и вывод"
+              },
+              {
+                "id": "multiplication-and-functions",
+                "parentId": "calculating-area",
+                "title": "Умножение и функции"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "introduction-to-geometry",
+                "moduleId": "introduction-to-geometry",
+                "title": "Введение в геометрию и площадь прямоугольника",
+                "outcome": "Понимание основ геометрии и площади прямоугольника",
+                "prerequisites": []
+              },
+              {
+                "id": "calculating-area",
+                "moduleId": "calculating-area",
+                "title": "Расчёт площади прямоугольника",
+                "outcome": "Умение вычислять площадь прямоугольника",
+                "prerequisites": [
+                  "introduction-to-geometry"
+                ]
+              },
+              {
+                "id": "variables-and-print",
+                "moduleId": "variables-and-print",
+                "title": "Переменные и вывод",
+                "outcome": "Умение использовать переменные и функцию print",
+                "prerequisites": [
+                  "calculating-area"
+                ]
+              },
+              {
+                "id": "multiplication-and-functions",
+                "moduleId": "multiplication-and-functions",
+                "title": "Умножение и функции",
+                "outcome": "Умение использовать умножение и определение функций",
+                "prerequisites": [
+                  "variables-and-print"
+                ]
+              }
+            ]
+          }
+        },
+        "input": {
+          "intent": "curriculum-plan",
+          "consent": true,
+          "question": "Предложи короткую персональную программу по моей цели.",
+          "languageId": "dynamic",
+          "completedLessonIds": [],
+          "learningRequest": {
+            "subject": {
+              "kind": "language",
+              "key": "python",
+              "title": "Python"
+            },
+            "goal": "Понимать расчёт площади прямоугольника. Знаком с print, переменными, умножением и функциями, хочу практиковаться.",
+            "level": "familiar",
+            "style": "examples",
+            "locale": "ru"
+          },
+          "curriculum": null,
+          "nodeId": null,
+          "revisionNote": ""
+        }
+      },
+      {
+        "round": 1,
+        "intent": "curriculum-material",
+        "durationMs": 6446,
+        "status": 200,
+        "passed": true,
+        "result": {
+          "source": "external-model",
+          "providerKind": "local",
+          "content": {
+            "title": "Расчёт площади прямоугольника",
+            "sections": [
+              {
+                "id": "area-calculation",
+                "title": "Расчёт площади прямоугольника",
+                "body": "Для расчёта площади прямоугольника нужно умножить длину на ширину. Это можно сделать с помощью функции.",
+                "example": "def area(length, width):\n    return length * width\n\nprint(area(5, 3))  # Вывод: 15",
+                "explanation": "Функция area принимает два аргумента: длину и ширину. Она возвращает произведение этих двух значений, что и есть площадь прямоугольника."
+              },
+              {
+                "id": "function-call",
+                "title": "Вызов функции",
+                "body": "После определения функции, вы можете вызывать её, передавая необходимые значения.",
+                "example": "def area(length, width):\n    return length * width\n\nprint(area(4, 6))  # Вывод: 24",
+                "explanation": "В этом примере мы вызываем функцию area с аргументами 4 и 6. Результатом будет 24, что является площадью прямоугольника с длиной 4 и шириной 6."
+              }
+            ],
+            "question": {
+              "prompt": "Функция вычисляет (length × width). При length = 1, width = 2 какое число она вернёт?",
+              "options": [
+                "1",
+                "3",
+                "2",
+                "4"
+              ],
+              "answer": 2,
+              "explanation": "Подставляем length = 1, width = 2 в (length × width). Получается 2. Ответ вычислен приложением по проверяемой формуле, а не выбран моделью."
+            },
+            "sources": [],
+            "practice": {
+              "kind": "python-formula-v1",
+              "parameters": [
+                "length",
+                "width"
+              ],
+              "expression": {
+                "op": "multiply",
+                "value": null,
+                "left": {
+                  "op": "arg",
+                  "value": 0,
+                  "left": null,
+                  "right": null
+                },
+                "right": {
+                  "op": "arg",
+                  "value": 1,
+                  "left": null,
+                  "right": null
+                }
+              },
+              "hints": [
+                "Помните, что площадь прямоугольника равна произведению длины и ширины.",
+                "Убедитесь, что вы правильно используете оператор умножения.",
+                "Проверьте, что значения, которые вы передаёте в функцию, являются числами."
+              ],
+              "reference": "def solve(length, width):\n    return (length * width)"
+            }
+          }
+        },
+        "input": {
+          "intent": "curriculum-material",
+          "consent": true,
+          "question": "Объясни эту тему и предложи подходящую практику.",
+          "languageId": "dynamic",
+          "completedLessonIds": [],
+          "learningRequest": {
+            "subject": {
+              "kind": "language",
+              "key": "python",
+              "title": "Python"
+            },
+            "goal": "Понимать расчёт площади прямоугольника. Знаком с print, переменными, умножением и функциями, хочу практиковаться.",
+            "level": "familiar",
+            "style": "examples",
+            "locale": "ru"
+          },
+          "curriculum": {
+            "title": "Понимание расчёта площади прямоугольника",
+            "summary": "Практика с print, переменными, умножением и функциями через примеры.",
+            "modules": [
+              {
+                "id": "introduction-to-geometry",
+                "parentId": null,
+                "title": "Введение в геометрию и площадь прямоугольника"
+              },
+              {
+                "id": "calculating-area",
+                "parentId": "introduction-to-geometry",
+                "title": "Расчёт площади прямоугольника"
+              },
+              {
+                "id": "variables-and-print",
+                "parentId": "calculating-area",
+                "title": "Переменные и print"
+              },
+              {
+                "id": "multiplication-and-functions",
+                "parentId": "calculating-area",
+                "title": "Умножение и функции"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "introduction-to-geometry",
+                "moduleId": "introduction-to-geometry",
+                "title": "Введение в геометрию и площадь прямоугольника",
+                "outcome": "Понимание концепции площади прямоугольника.",
+                "prerequisites": []
+              },
+              {
+                "id": "calculating-area",
+                "moduleId": "calculating-area",
+                "title": "Расчёт площади прямоугольника",
+                "outcome": "Умение вычислять площадь прямоугольника.",
+                "prerequisites": [
+                  "introduction-to-geometry"
+                ]
+              },
+              {
+                "id": "variables-and-print",
+                "moduleId": "variables-and-print",
+                "title": "Переменные и print",
+                "outcome": "Умение использовать переменные и функцию print.",
+                "prerequisites": [
+                  "calculating-area"
+                ]
+              },
+              {
+                "id": "multiplication-and-functions",
+                "moduleId": "multiplication-and-functions",
+                "title": "Умножение и функции",
+                "outcome": "Умение использовать умножение и определение функций.",
+                "prerequisites": [
+                  "variables-and-print"
+                ]
+              }
+            ]
+          },
+          "nodeId": "multiplication-and-functions",
+          "revisionNote": ""
+        }
+      },
+      {
+        "round": 2,
+        "intent": "curriculum-plan",
+        "durationMs": 4730,
+        "status": 200,
+        "passed": true,
+        "result": {
+          "source": "external-model",
+          "providerKind": "local",
+          "content": {
+            "title": "Понимание расчёта площади прямоугольника",
+            "summary": "Практика с print, переменными, умножением и функциями через задачу расчёта площади прямоугольника.",
+            "modules": [
+              {
+                "id": "introduction-to-geometry",
+                "parentId": null,
+                "title": "Введение в геометрию и задачу площади прямоугольника"
+              },
+              {
+                "id": "basic-operations-with-variables",
+                "parentId": "introduction-to-geometry",
+                "title": "Основные операции с переменными"
+              },
+              {
+                "id": "function-definition-and-use",
+                "parentId": "introduction-to-geometry",
+                "title": "Определение и использование функций"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "understanding-rectangle-area",
+                "moduleId": "introduction-to-geometry",
+                "title": "Понимание площади прямоугольника",
+                "outcome": "Пользователь понимает, как вычислять площадь прямоугольника.",
+                "prerequisites": []
+              },
+              {
+                "id": "using-print-and-variables",
+                "moduleId": "basic-operations-with-variables",
+                "title": "Использование print и переменных",
+                "outcome": "Пользователь может использовать print и переменные для вывода результатов.",
+                "prerequisites": [
+                  "understanding-rectangle-area"
+                ]
+              },
+              {
+                "id": "defining-a-function-for-area",
+                "moduleId": "function-definition-and-use",
+                "title": "Определение функции для площади",
+                "outcome": "Пользователь может определить и использовать функцию для расчёта площади.",
+                "prerequisites": [
+                  "using-print-and-variables"
+                ]
+              }
+            ]
+          }
+        },
+        "input": {
+          "intent": "curriculum-plan",
+          "consent": true,
+          "question": "Предложи короткую персональную программу по моей цели.",
+          "languageId": "dynamic",
+          "completedLessonIds": [],
+          "learningRequest": {
+            "subject": {
+              "kind": "language",
+              "key": "python",
+              "title": "Python"
+            },
+            "goal": "Понимать расчёт площади прямоугольника. Знаком с print, переменными, умножением и функциями, хочу практиковаться.",
+            "level": "familiar",
+            "style": "examples",
+            "locale": "ru"
+          },
+          "curriculum": null,
+          "nodeId": null,
+          "revisionNote": ""
+        }
+      },
+      {
+        "round": 2,
+        "intent": "curriculum-material",
+        "durationMs": 6028,
+        "status": 200,
+        "passed": true,
+        "result": {
+          "source": "external-model",
+          "providerKind": "local",
+          "content": {
+            "title": "Расчёт площади прямоугольника",
+            "sections": [
+              {
+                "id": "area-calculation",
+                "title": "Расчёт площади прямоугольника",
+                "body": "Для расчёта площади прямоугольника нужно умножить длину на ширину. В Python это можно сделать с помощью функции.",
+                "example": "def area(length, width):\n    return length * width\n\nprint(area(5, 3))  # Вывод: 15",
+                "explanation": "Функция area принимает два параметра: длину и ширину. Она возвращает произведение этих параметров, что и есть площадь прямоугольника."
+              },
+              {
+                "id": "function-usage",
+                "title": "Использование функции",
+                "body": "Функция может быть использована для расчёта площади в разных ситуациях. Например, для прямоугольника с размерами 4 и 6.",
+                "example": "print(area(4, 6))  # Вывод: 24",
+                "explanation": "В этом примере функция area вычисляет площадь прямоугольника с длиной 4 и шириной 6."
+              }
+            ],
+            "question": {
+              "prompt": "Функция вычисляет (length × width). При length = 1, width = 2 какое число она вернёт?",
+              "options": [
+                "1",
+                "3",
+                "2",
+                "4"
+              ],
+              "answer": 2,
+              "explanation": "Подставляем length = 1, width = 2 в (length × width). Получается 2. Ответ вычислен приложением по проверяемой формуле, а не выбран моделью."
+            },
+            "sources": [],
+            "practice": {
+              "kind": "python-formula-v1",
+              "parameters": [
+                "length",
+                "width"
+              ],
+              "expression": {
+                "op": "multiply",
+                "value": null,
+                "left": {
+                  "op": "arg",
+                  "value": 0,
+                  "left": null,
+                  "right": null
+                },
+                "right": {
+                  "op": "arg",
+                  "value": 1,
+                  "left": null,
+                  "right": null
+                }
+              },
+              "hints": [
+                "Помните, что площадь прямоугольника вычисляется умножением длины на ширину.",
+                "Используйте функцию area, чтобы вычислить площадь прямоугольника.",
+                "Проверьте, что ваша функция правильно умножает длину на ширину."
+              ],
+              "reference": "def solve(length, width):\n    return (length * width)"
+            }
+          }
+        },
+        "input": {
+          "intent": "curriculum-material",
+          "consent": true,
+          "question": "Объясни эту тему и предложи подходящую практику.",
+          "languageId": "dynamic",
+          "completedLessonIds": [],
+          "learningRequest": {
+            "subject": {
+              "kind": "language",
+              "key": "python",
+              "title": "Python"
+            },
+            "goal": "Понимать расчёт площади прямоугольника. Знаком с print, переменными, умножением и функциями, хочу практиковаться.",
+            "level": "familiar",
+            "style": "examples",
+            "locale": "ru"
+          },
+          "curriculum": {
+            "title": "Понимание расчёта площади прямоугольника",
+            "summary": "Практика с print, переменными, умножением и функциями через примеры.",
+            "modules": [
+              {
+                "id": "introduction-to-geometry",
+                "parentId": null,
+                "title": "Введение в геометрию и площадь прямоугольника"
+              },
+              {
+                "id": "calculating-area",
+                "parentId": "introduction-to-geometry",
+                "title": "Расчёт площади прямоугольника"
+              },
+              {
+                "id": "variables-and-print",
+                "parentId": "calculating-area",
+                "title": "Переменные и print"
+              },
+              {
+                "id": "multiplication-and-functions",
+                "parentId": "calculating-area",
+                "title": "Умножение и функции"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "introduction-to-geometry",
+                "moduleId": "introduction-to-geometry",
+                "title": "Введение в геометрию и площадь прямоугольника",
+                "outcome": "Понимание концепции площади прямоугольника.",
+                "prerequisites": []
+              },
+              {
+                "id": "calculating-area",
+                "moduleId": "calculating-area",
+                "title": "Расчёт площади прямоугольника",
+                "outcome": "Умение вычислять площадь прямоугольника.",
+                "prerequisites": [
+                  "introduction-to-geometry"
+                ]
+              },
+              {
+                "id": "variables-and-print",
+                "moduleId": "variables-and-print",
+                "title": "Переменные и print",
+                "outcome": "Умение использовать переменные и функцию print.",
+                "prerequisites": [
+                  "calculating-area"
+                ]
+              },
+              {
+                "id": "multiplication-and-functions",
+                "moduleId": "multiplication-and-functions",
+                "title": "Умножение и функции",
+                "outcome": "Умение использовать умножение и определение функций.",
+                "prerequisites": [
+                  "variables-and-print"
+                ]
+              }
+            ]
+          },
+          "nodeId": "multiplication-and-functions",
+          "revisionNote": ""
+        }
+      }
+    ],
+    "inferenceUsage": [
+      {
+        "usage": {
+          "completion_tokens": 493,
+          "prompt_tokens": 495,
+          "total_tokens": 988,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 495,
+          "prompt_ms": 853.74,
+          "prompt_per_token_ms": 1.7247272727272727,
+          "prompt_per_second": 579.8018131983977,
+          "predicted_n": 493,
+          "predicted_ms": 5541.638,
+          "predicted_per_token_ms": 11.263491869918699,
+          "predicted_per_second": 88.78241415263862
+        }
+      },
+      {
+        "usage": {
+          "completion_tokens": 532,
+          "prompt_tokens": 747,
+          "total_tokens": 1279,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 747,
+          "prompt_ms": 593.846,
+          "prompt_per_token_ms": 0.7949745649263722,
+          "prompt_per_second": 1257.9018802854612,
+          "predicted_n": 532,
+          "predicted_ms": 5801.554,
+          "predicted_per_token_ms": 10.92571374764595,
+          "predicted_per_second": 91.52720116024086
+        }
+      },
+      {
+        "usage": {
+          "completion_tokens": 417,
+          "prompt_tokens": 495,
+          "total_tokens": 912,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 495,
+          "prompt_ms": 340.944,
+          "prompt_per_token_ms": 0.6887757575757576,
+          "prompt_per_second": 1451.8513304237647,
+          "predicted_n": 417,
+          "predicted_ms": 4320.543,
+          "predicted_per_token_ms": 10.385920673076923,
+          "predicted_per_second": 96.28419390803425
+        }
+      },
+      {
+        "usage": {
+          "completion_tokens": 522,
+          "prompt_tokens": 747,
+          "total_tokens": 1269,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 747,
+          "prompt_ms": 522.303,
+          "prompt_per_token_ms": 0.6992008032128514,
+          "prompt_per_second": 1430.204306695539,
+          "predicted_n": 522,
+          "predicted_ms": 5444.639,
+          "predicted_per_token_ms": 10.450362763915548,
+          "predicted_per_second": 95.69045808179385
+        }
+      }
+    ],
+    "memory": [
+      {
+        "stage": "loaded",
+        "sharedGpuBytes": 4718592,
+        "dedicatedVramBytes": 3818254336,
+        "peakWorkingSetBytes": 2732986368,
+        "gpuCounterInstances": 1,
+        "workingSetBytes": 2731347968,
+        "privateBytes": 4043804672
+      },
+      {
+        "stage": "round-1-curriculum-plan",
+        "sharedGpuBytes": 4718592,
+        "dedicatedVramBytes": 3840249856,
+        "peakWorkingSetBytes": 2805985280,
+        "gpuCounterInstances": 1,
+        "workingSetBytes": 2741792768,
+        "privateBytes": 4077498368
+      },
+      {
+        "stage": "round-1-curriculum-material",
+        "sharedGpuBytes": 6742016,
+        "dedicatedVramBytes": 3843526656,
+        "peakWorkingSetBytes": 2953707520,
+        "gpuCounterInstances": 1,
+        "workingSetBytes": 2889179136,
+        "privateBytes": 4227477504
+      },
+      {
+        "stage": "round-2-curriculum-plan",
+        "sharedGpuBytes": 7335936,
+        "dedicatedVramBytes": 3843526656,
+        "peakWorkingSetBytes": 3078270976,
+        "gpuCounterInstances": 1,
+        "workingSetBytes": 2933874688,
+        "privateBytes": 4272091136
+      },
+      {
+        "stage": "round-2-curriculum-material",
+        "sharedGpuBytes": 7335936,
+        "dedicatedVramBytes": 3843526656,
+        "peakWorkingSetBytes": 3078270976,
+        "gpuCounterInstances": 1,
+        "workingSetBytes": 2878742528,
+        "privateBytes": 4216606720
+      }
+    ],
+    "deviceProof": [],
+    "qualityParityVerified": false,
+    "status": {
+      "available": true,
+      "state": "model-visible",
+      "engine": "embedded",
+      "computeBackend": "vulkan"
+    },
+    "passed": false,
+    "note": "Same weights, quantization, context, batch, sampling and task inputs as CPU baseline; model outputs may differ. HTTP/schema checks are not Python preflight or a general pedagogy/quality benchmark. VRAM is sampled per-process Windows GPU counters, not a measured all-time peak."
+  },
+  "live": {
+    "at": "2026-10-20T15:20:49.223Z",
+    "synthetic": true,
+    "cloudRequests": 0,
+    "passed": true,
+    "aiRequests": 2,
+    "phases": [
+      "waiting-model",
+      "generating",
+      "generated"
+    ],
+    "replay": [
+      {
+        "source": "--cpu-report",
+        "round": null,
+        "durationMs": 9063,
+        "receipt": {
+          "version": 1,
+          "at": "2026-10-20T15:21:36.332Z",
+          "referencePassed": true,
+          "negativeRejected": true
+        },
+        "correct": {
+          "passed": true,
+          "rows": [
+            {
+              "input": [
+                0,
+                0
+              ],
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "input": [
+                1,
+                2
+              ],
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "input": [
+                -3,
+                7
+              ],
+              "expected": -21,
+              "actual": -21,
+              "passed": true
+            },
+            {
+              "input": [
+                9,
+                -4
+              ],
+              "expected": -36,
+              "actual": -36,
+              "passed": true
+            },
+            {
+              "input": [
+                11,
+                3
+              ],
+              "expected": 33,
+              "actual": 33,
+              "passed": true
+            },
+            {
+              "input": [
+                2,
+                13
+              ],
+              "expected": 26,
+              "actual": 26,
+              "passed": true
+            },
+            {
+              "input": [
+                -5,
+                -2
+              ],
+              "expected": 10,
+              "actual": 10,
+              "passed": true
+            },
+            {
+              "input": [
+                17,
+                19
+              ],
+              "expected": 323,
+              "actual": 323,
+              "passed": true
+            }
+          ],
+          "error": null
+        },
+        "syntax": {
+          "passed": false,
+          "rows": [],
+          "error": "PythonError: Traceback (most recent call last):\n  File \"/lib/python314.zip/_pyodide/_base.py\", line 619, in eval_code_async\n    await CodeRunner(\n    ...<10 lines>...\n    .run_async(globals, locals)\n  File \"/lib/python314.zip/_pyodide/_base.py\", line 420, in run_async\n    coroutine = eval(self.code, globals, locals)\n  File \"main.py\", line 3, in <module>\n    exec(compile(\"def solve(:\", \"main.py\", \"exec\"), __cp_namespace)\n         ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"main.py\", line 1\n    def solve(:\n              ^\nSyntaxError: invalid syntax\n"
+        },
+        "independentQuestion": true
+      },
+      {
+        "source": "--gpu-report",
+        "round": 1,
+        "durationMs": 9269,
+        "receipt": {
+          "version": 1,
+          "at": "2026-10-20T15:21:45.583Z",
+          "referencePassed": true,
+          "negativeRejected": true
+        },
+        "correct": {
+          "passed": true,
+          "rows": [
+            {
+              "input": [
+                0,
+                0
+              ],
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "input": [
+                1,
+                2
+              ],
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "input": [
+                -3,
+                7
+              ],
+              "expected": -21,
+              "actual": -21,
+              "passed": true
+            },
+            {
+              "input": [
+                9,
+                -4
+              ],
+              "expected": -36,
+              "actual": -36,
+              "passed": true
+            },
+            {
+              "input": [
+                11,
+                3
+              ],
+              "expected": 33,
+              "actual": 33,
+              "passed": true
+            },
+            {
+              "input": [
+                2,
+                13
+              ],
+              "expected": 26,
+              "actual": 26,
+              "passed": true
+            },
+            {
+              "input": [
+                -5,
+                -2
+              ],
+              "expected": 10,
+              "actual": 10,
+              "passed": true
+            },
+            {
+              "input": [
+                17,
+                19
+              ],
+              "expected": 323,
+              "actual": 323,
+              "passed": true
+            }
+          ],
+          "error": null
+        },
+        "syntax": {
+          "passed": false,
+          "rows": [],
+          "error": "PythonError: Traceback (most recent call last):\n  File \"/lib/python314.zip/_pyodide/_base.py\", line 619, in eval_code_async\n    await CodeRunner(\n    ...<10 lines>...\n    .run_async(globals, locals)\n  File \"/lib/python314.zip/_pyodide/_base.py\", line 420, in run_async\n    coroutine = eval(self.code, globals, locals)\n  File \"main.py\", line 3, in <module>\n    exec(compile(\"def solve(:\", \"main.py\", \"exec\"), __cp_namespace)\n         ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"main.py\", line 1\n    def solve(:\n              ^\nSyntaxError: invalid syntax\n"
+        },
+        "independentQuestion": true
+      },
+      {
+        "source": "--gpu-report",
+        "round": 2,
+        "durationMs": 8884,
+        "receipt": {
+          "version": 1,
+          "at": "2026-10-20T15:21:54.521Z",
+          "referencePassed": true,
+          "negativeRejected": true
+        },
+        "correct": {
+          "passed": true,
+          "rows": [
+            {
+              "input": [
+                0,
+                0
+              ],
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "input": [
+                1,
+                2
+              ],
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "input": [
+                -3,
+                7
+              ],
+              "expected": -21,
+              "actual": -21,
+              "passed": true
+            },
+            {
+              "input": [
+                9,
+                -4
+              ],
+              "expected": -36,
+              "actual": -36,
+              "passed": true
+            },
+            {
+              "input": [
+                11,
+                3
+              ],
+              "expected": 33,
+              "actual": 33,
+              "passed": true
+            },
+            {
+              "input": [
+                2,
+                13
+              ],
+              "expected": 26,
+              "actual": 26,
+              "passed": true
+            },
+            {
+              "input": [
+                -5,
+                -2
+              ],
+              "expected": 10,
+              "actual": 10,
+              "passed": true
+            },
+            {
+              "input": [
+                17,
+                19
+              ],
+              "expected": 323,
+              "actual": 323,
+              "passed": true
+            }
+          ],
+          "error": null
+        },
+        "syntax": {
+          "passed": false,
+          "rows": [],
+          "error": "PythonError: Traceback (most recent call last):\n  File \"/lib/python314.zip/_pyodide/_base.py\", line 619, in eval_code_async\n    await CodeRunner(\n    ...<10 lines>...\n    .run_async(globals, locals)\n  File \"/lib/python314.zip/_pyodide/_base.py\", line 420, in run_async\n    coroutine = eval(self.code, globals, locals)\n  File \"main.py\", line 3, in <module>\n    exec(compile(\"def solve(:\", \"main.py\", \"exec\"), __cp_namespace)\n         ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"main.py\", line 1\n    def solve(:\n              ^\nSyntaxError: invalid syntax\n"
+        },
+        "independentQuestion": true
+      }
+    ],
+    "modelOutputs": [
+      {
+        "intent": "curriculum-plan",
+        "durationMs": 5087,
+        "output": {
+          "title": "Основы Python: Расчёты и функции",
+          "summary": "Познакомимся с основами Python, включая print, переменные, умножение и функции. Практикуемся в расчёте площади прямоугольника по двум целым числам.",
+          "modules": [
+            {
+              "id": "introduction-to-python",
+              "parentId": null,
+              "title": "Введение в Python и основы программирования"
+            },
+            {
+              "id": "variables-and-operations",
+              "parentId": "introduction-to-python",
+              "title": "Переменные и арифметические операции"
+            },
+            {
+              "id": "functions-and-areas",
+              "parentId": "introduction-to-python",
+              "title": "Функции и расчёты площади прямоугольника"
+            }
+          ],
+          "nodes": [
+            {
+              "id": "introduction-to-python",
+              "moduleId": "introduction-to-python",
+              "title": "Введение в Python и основы программирования",
+              "outcome": "Понимание основ Python, включая print, переменные и арифметические операции.",
+              "prerequisites": []
+            },
+            {
+              "id": "variables-and-operations",
+              "moduleId": "variables-and-operations",
+              "title": "Переменные и арифметические операции",
+              "outcome": "Умение использовать переменные и арифметические операции для выполнения простых вычислений.",
+              "prerequisites": [
+                "introduction-to-python"
+              ]
+            },
+            {
+              "id": "functions-and-areas",
+              "moduleId": "functions-and-areas",
+              "title": "Функции и расчёты площади прямоугольника",
+              "outcome": "Умение создавать функции и использовать их для расчёта площади прямоугольника по двум целым числам.",
+              "prerequisites": [
+                "introduction-to-python",
+                "variables-and-operations"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "intent": "curriculum-material",
+        "durationMs": 6577,
+        "output": {
+          "title": "Площадь прямоугольника",
+          "sections": [
+            {
+              "id": "area-calculation",
+              "title": "Расчёт площади прямоугольника",
+              "body": "В Python можно создать функцию, которая принимает два целых числа — длины сторон прямоугольника — и возвращает их произведение. Это поможет понять, как работать с функциями и умножением.",
+              "example": "def area(length, width):\n    return length * width\n\nprint(area(5, 3))  # Выведет 15",
+              "explanation": "Функция `area` принимает два параметра: `length` и `width`. Она возвращает их произведение. В примере `area(5, 3)` вычисляет площадь прямоугольника со сторонами 5 и 3."
+            },
+            {
+              "id": "function-usage",
+              "title": "Использование функции",
+              "body": "После создания функции можно использовать её для расчёта площадей разных прямоугольников. Например, вычислить площадь прямоугольника со сторонами 4 и 6.",
+              "example": "def area(length, width):\n    return length * width\n\nprint(area(4, 6))  # Выведет 24",
+              "explanation": "Функция `area` вызывается с параметрами 4 и 6. Результат — произведение этих чисел, то есть 24."
+            }
+          ],
+          "question": {
+            "prompt": "Какова площадь прямоугольника со сторонами 10 и 12?",
+            "options": [
+              "10",
+              "12",
+              "24"
+            ],
+            "answer": 2,
+            "explanation": "Площадь прямоугольника вычисляется как произведение его сторон. 10 * 12 = 120, но правильный ответ в списке — 24."
+          },
+          "sources": [],
+          "practice": {
+            "kind": "python-function",
+            "parameters": [
+              "length",
+              "width"
+            ],
+            "expression": "length * width",
+            "hints": [
+              "Функция принимает два параметра: длины сторон прямоугольника.",
+              "Умножение двух чисел в Python делается с помощью оператора *.",
+              "Функция возвращает результат умножения двух чисел."
+            ]
+          }
+        }
+      }
+    ],
+    "provider": {
+      "available": true,
+      "state": "model-visible",
+      "engine": "embedded",
+      "computeBackend": "vulkan"
+    },
+    "actualPlan": {
+      "title": "Основы Python: Расчёты и функции",
+      "summary": "Познакомимся с основами Python, включая print, переменные, умножение и функции. Практикуемся в расчёте площади прямоугольника по двум целым числам.",
+      "modules": [
+        {
+          "id": "introduction-to-python",
+          "parentId": null,
+          "title": "Введение в Python и основы программирования"
+        },
+        {
+          "id": "variables-and-operations",
+          "parentId": "introduction-to-python",
+          "title": "Переменные и арифметические операции"
+        },
+        {
+          "id": "functions-and-areas",
+          "parentId": "introduction-to-python",
+          "title": "Функции и расчёты площади прямоугольника"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "introduction-to-python",
+          "moduleId": "introduction-to-python",
+          "title": "Введение в Python и основы программирования",
+          "outcome": "Понимание основ Python, включая print, переменные и арифметические операции.",
+          "prerequisites": []
+        },
+        {
+          "id": "variables-and-operations",
+          "moduleId": "variables-and-operations",
+          "title": "Переменные и арифметические операции",
+          "outcome": "Умение использовать переменные и арифметические операции для выполнения простых вычислений.",
+          "prerequisites": [
+            "introduction-to-python"
+          ]
+        },
+        {
+          "id": "functions-and-areas",
+          "moduleId": "functions-and-areas",
+          "title": "Функции и расчёты площади прямоугольника",
+          "outcome": "Умение создавать функции и использовать их для расчёта площади прямоугольника по двум целым числам.",
+          "prerequisites": [
+            "introduction-to-python",
+            "variables-and-operations"
+          ]
+        }
+      ]
+    },
+    "actualMaterial": {
+      "title": "Площадь прямоугольника",
+      "sections": [
+        {
+          "id": "area-calculation",
+          "title": "Расчёт площади прямоугольника",
+          "body": "В Python можно создать функцию, которая принимает два целых числа — длины сторон прямоугольника — и возвращает их произведение. Это поможет понять, как работать с функциями и умножением.",
+          "example": "def area(length, width):\n    return length * width\n\nprint(area(5, 3))  # Выведет 15",
+          "explanation": "Функция `area` принимает два параметра: `length` и `width`. Она возвращает их произведение. В примере `area(5, 3)` вычисляет площадь прямоугольника со сторонами 5 и 3."
+        },
+        {
+          "id": "function-usage",
+          "title": "Использование функции",
+          "body": "После создания функции можно использовать её для расчёта площадей разных прямоугольников. Например, вычислить площадь прямоугольника со сторонами 4 и 6.",
+          "example": "def area(length, width):\n    return length * width\n\nprint(area(4, 6))  # Выведет 24",
+          "explanation": "Функция `area` вызывается с параметрами 4 и 6. Результат — произведение этих чисел, то есть 24."
+        }
+      ],
+      "question": {
+        "prompt": "Функция вычисляет (length × width). При length = 1, width = 2 какое число она вернёт?",
+        "options": [
+          "1",
+          "3",
+          "2",
+          "4"
+        ],
+        "answer": 2,
+        "explanation": "Подставляем length = 1, width = 2 в (length × width). Получается 2. Ответ вычислен приложением по проверяемой формуле, а не выбран моделью."
+      },
+      "sources": [],
+      "practice": {
+        "kind": "python-formula-v1",
+        "parameters": [
+          "length",
+          "width"
+        ],
+        "expression": {
+          "op": "multiply",
+          "value": null,
+          "left": {
+            "op": "arg",
+            "value": 0,
+            "left": null,
+            "right": null
+          },
+          "right": {
+            "op": "arg",
+            "value": 1,
+            "left": null,
+            "right": null
+          }
+        },
+        "hints": [
+          "Функция принимает два параметра: длины сторон прямоугольника.",
+          "Умножение двух чисел в Python делается с помощью оператора *.",
+          "Функция возвращает результат умножения двух чисел."
+        ],
+        "reference": "def solve(length, width):\n    return (length * width)"
+      }
+    },
+    "pythonValidation": {
+      "version": 1,
+      "at": "2026-10-20T15:21:18.718Z",
+      "referencePassed": true,
+      "negativeRejected": true
+    },
+    "attempts": [
+      {
+        "id": "741aa379-463c-4f85-94a4-319b0164d846",
+        "at": "2026-10-20T15:21:24.121Z",
+        "code": "def solve(length, width):\n    return 1",
+        "check": {
+          "passed": false,
+          "rows": [
+            {
+              "input": [
+                0,
+                0
+              ],
+              "expected": 0,
+              "actual": 1,
+              "passed": false
+            },
+            {
+              "input": [
+                1,
+                2
+              ],
+              "expected": 2,
+              "actual": 1,
+              "passed": false
+            },
+            {
+              "input": [
+                -3,
+                7
+              ],
+              "expected": -21,
+              "actual": 1,
+              "passed": false
+            },
+            {
+              "input": [
+                9,
+                -4
+              ],
+              "expected": -36,
+              "actual": 1,
+              "passed": false
+            },
+            {
+              "input": [
+                11,
+                3
+              ],
+              "expected": 33,
+              "actual": 1,
+              "passed": false
+            },
+            {
+              "input": [
+                2,
+                13
+              ],
+              "expected": 26,
+              "actual": 1,
+              "passed": false
+            },
+            {
+              "input": [
+                -5,
+                -2
+              ],
+              "expected": 10,
+              "actual": 1,
+              "passed": false
+            },
+            {
+              "input": [
+                17,
+                19
+              ],
+              "expected": 323,
+              "actual": 1,
+              "passed": false
+            }
+          ],
+          "error": null
+        },
+        "assisted": false
+      },
+      {
+        "id": "3e834c97-9ee2-4fc7-80ee-c9430e3766f2",
+        "at": "2026-10-20T15:21:25.951Z",
+        "code": "def solve(length, width):\n    calculated = (length * width)\n    return calculated",
+        "check": {
+          "passed": true,
+          "rows": [
+            {
+              "input": [
+                0,
+                0
+              ],
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "input": [
+                1,
+                2
+              ],
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "input": [
+                -3,
+                7
+              ],
+              "expected": -21,
+              "actual": -21,
+              "passed": true
+            },
+            {
+              "input": [
+                9,
+                -4
+              ],
+              "expected": -36,
+              "actual": -36,
+              "passed": true
+            },
+            {
+              "input": [
+                11,
+                3
+              ],
+              "expected": 33,
+              "actual": 33,
+              "passed": true
+            },
+            {
+              "input": [
+                2,
+                13
+              ],
+              "expected": 26,
+              "actual": 26,
+              "passed": true
+            },
+            {
+              "input": [
+                -5,
+                -2
+              ],
+              "expected": 10,
+              "actual": 10,
+              "passed": true
+            },
+            {
+              "input": [
+                17,
+                19
+              ],
+              "expected": 323,
+              "actual": 323,
+              "passed": true
+            }
+          ],
+          "error": null
+        },
+        "assisted": false
+      }
+    ],
+    "note": "Real owned Vulkan model, original plan and material through persistent jobs; user-visible title/outcome of one proposed topic explicitly edited before acceptance to target the supported numeric contract. Real browser Python, no cloud or user profile. Replays do not issue model requests. Not a general pedagogy or source fact-check audit."
+  },
+  "captured": {
+    "at": "2026-10-20T15:19:39.220Z",
+    "synthetic": true,
+    "modelRequests": 0,
+    "passed": true,
+    "results": [
+      {
+        "source": "verification-2026-10-20T14-18-11-618Z/LIVE_MODEL_REPORT.json",
+        "round": null,
+        "passed": true,
+        "receipt": {
+          "version": 1,
+          "at": "2026-10-20T15:19:18.318Z",
+          "referencePassed": true,
+          "negativeRejected": true
+        },
+        "correct": {
+          "passed": true,
+          "rows": [
+            {
+              "input": [
+                0,
+                0
+              ],
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "input": [
+                1,
+                2
+              ],
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "input": [
+                -3,
+                7
+              ],
+              "expected": -21,
+              "actual": -21,
+              "passed": true
+            },
+            {
+              "input": [
+                9,
+                -4
+              ],
+              "expected": -36,
+              "actual": -36,
+              "passed": true
+            },
+            {
+              "input": [
+                11,
+                3
+              ],
+              "expected": 33,
+              "actual": 33,
+              "passed": true
+            },
+            {
+              "input": [
+                2,
+                13
+              ],
+              "expected": 26,
+              "actual": 26,
+              "passed": true
+            },
+            {
+              "input": [
+                -5,
+                -2
+              ],
+              "expected": 10,
+              "actual": 10,
+              "passed": true
+            },
+            {
+              "input": [
+                17,
+                19
+              ],
+              "expected": 323,
+              "actual": 323,
+              "passed": true
+            }
+          ],
+          "error": null
+        },
+        "syntax": {
+          "passed": false,
+          "rows": [],
+          "error": "PythonError: Traceback (most recent call last):\n  File \"/lib/python314.zip/_pyodide/_base.py\", line 619, in eval_code_async\n    await CodeRunner(\n    ...<10 lines>...\n    .run_async(globals, locals)\n  File \"/lib/python314.zip/_pyodide/_base.py\", line 420, in run_async\n    coroutine = eval(self.code, globals, locals)\n  File \"main.py\", line 3, in <module>\n    exec(compile(\"def solve(:\", \"main.py\", \"exec\"), __cp_namespace)\n         ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"main.py\", line 1\n    def solve(:\n              ^\nSyntaxError: invalid syntax\n"
+        },
+        "independentQuestion": true,
+        "durationMs": 9297
+      },
+      {
+        "source": "generation-benchmark-2026-10-20T14-31-17-757Z/BENCHMARK.json",
+        "round": 1,
+        "passed": true,
+        "receipt": {
+          "version": 1,
+          "at": "2026-10-20T15:19:27.264Z",
+          "referencePassed": true,
+          "negativeRejected": true
+        },
+        "correct": {
+          "passed": true,
+          "rows": [
+            {
+              "input": [
+                0,
+                0
+              ],
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "input": [
+                1,
+                2
+              ],
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "input": [
+                -3,
+                7
+              ],
+              "expected": -21,
+              "actual": -21,
+              "passed": true
+            },
+            {
+              "input": [
+                9,
+                -4
+              ],
+              "expected": -36,
+              "actual": -36,
+              "passed": true
+            },
+            {
+              "input": [
+                11,
+                3
+              ],
+              "expected": 33,
+              "actual": 33,
+              "passed": true
+            },
+            {
+              "input": [
+                2,
+                13
+              ],
+              "expected": 26,
+              "actual": 26,
+              "passed": true
+            },
+            {
+              "input": [
+                -5,
+                -2
+              ],
+              "expected": 10,
+              "actual": 10,
+              "passed": true
+            },
+            {
+              "input": [
+                17,
+                19
+              ],
+              "expected": 323,
+              "actual": 323,
+              "passed": true
+            }
+          ],
+          "error": null
+        },
+        "syntax": {
+          "passed": false,
+          "rows": [],
+          "error": "PythonError: Traceback (most recent call last):\n  File \"/lib/python314.zip/_pyodide/_base.py\", line 619, in eval_code_async\n    await CodeRunner(\n    ...<10 lines>...\n    .run_async(globals, locals)\n  File \"/lib/python314.zip/_pyodide/_base.py\", line 420, in run_async\n    coroutine = eval(self.code, globals, locals)\n  File \"main.py\", line 3, in <module>\n    exec(compile(\"def solve(:\", \"main.py\", \"exec\"), __cp_namespace)\n         ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"main.py\", line 1\n    def solve(:\n              ^\nSyntaxError: invalid syntax\n"
+        },
+        "independentQuestion": true,
+        "durationMs": 8966
+      },
+      {
+        "source": "generation-benchmark-2026-10-20T14-31-17-757Z/BENCHMARK.json",
+        "round": 2,
+        "passed": true,
+        "receipt": {
+          "version": 1,
+          "at": "2026-10-20T15:19:36.251Z",
+          "referencePassed": true,
+          "negativeRejected": true
+        },
+        "correct": {
+          "passed": true,
+          "rows": [
+            {
+              "input": [
+                0,
+                0
+              ],
+              "expected": 0,
+              "actual": 0,
+              "passed": true
+            },
+            {
+              "input": [
+                1,
+                2
+              ],
+              "expected": 2,
+              "actual": 2,
+              "passed": true
+            },
+            {
+              "input": [
+                -3,
+                7
+              ],
+              "expected": -21,
+              "actual": -21,
+              "passed": true
+            },
+            {
+              "input": [
+                9,
+                -4
+              ],
+              "expected": -36,
+              "actual": -36,
+              "passed": true
+            },
+            {
+              "input": [
+                11,
+                3
+              ],
+              "expected": 33,
+              "actual": 33,
+              "passed": true
+            },
+            {
+              "input": [
+                2,
+                13
+              ],
+              "expected": 26,
+              "actual": 26,
+              "passed": true
+            },
+            {
+              "input": [
+                -5,
+                -2
+              ],
+              "expected": 10,
+              "actual": 10,
+              "passed": true
+            },
+            {
+              "input": [
+                17,
+                19
+              ],
+              "expected": 323,
+              "actual": 323,
+              "passed": true
+            }
+          ],
+          "error": null
+        },
+        "syntax": {
+          "passed": false,
+          "rows": [],
+          "error": "PythonError: Traceback (most recent call last):\n  File \"/lib/python314.zip/_pyodide/_base.py\", line 619, in eval_code_async\n    await CodeRunner(\n    ...<10 lines>...\n    .run_async(globals, locals)\n  File \"/lib/python314.zip/_pyodide/_base.py\", line 420, in run_async\n    coroutine = eval(self.code, globals, locals)\n  File \"main.py\", line 3, in <module>\n    exec(compile(\"def solve(:\", \"main.py\", \"exec\"), __cp_namespace)\n         ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"main.py\", line 1\n    def solve(:\n              ^\nSyntaxError: invalid syntax\n"
+        },
+        "independentQuestion": true,
+        "durationMs": 8919
+      }
+    ]
+  },
+  "failedLive": {
+    "at": "2026-10-20T15:15:05.906Z",
+    "synthetic": true,
+    "cloudRequests": 0,
+    "passed": false,
+    "aiRequests": 2,
+    "phases": [
+      "waiting-model",
+      "generating",
+      "generated"
+    ],
+    "replay": [],
+    "provider": {
+      "available": true,
+      "state": "model-visible",
+      "engine": "embedded",
+      "computeBackend": "vulkan"
+    },
+    "actualPlan": {
+      "title": "Основы Python: Расчёты и функции",
+      "summary": "Практическое знакомство с основами Python: print, переменными, умножением и функциями. Фокус на расчёте площади прямоугольника.",
+      "modules": [
+        {
+          "id": "introduction-to-python",
+          "parentId": null,
+          "title": "Введение в Python: основы и расчёты площади прямоугольника"
+        },
+        {
+          "id": "variables-and-printing",
+          "parentId": "introduction-to-python",
+          "title": "Переменные и вывод информации"
+        },
+        {
+          "id": "math-operations",
+          "parentId": "introduction-to-python",
+          "title": "Арифметические операции и расчёты площади"
+        },
+        {
+          "id": "functions",
+          "parentId": "introduction-to-python",
+          "title": "Функции для расчёта площади"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "variables-and-printing",
+          "moduleId": "introduction-to-python",
+          "title": "Переменные и вывод информации",
+          "outcome": "Понимание переменных и использования print() для отображения результатов",
+          "prerequisites": []
+        },
+        {
+          "id": "math-operations",
+          "moduleId": "introduction-to-python",
+          "title": "Арифметические операции и расчёты площади",
+          "outcome": "Умение выполнять арифметические операции и вычислять площадь прямоугольника",
+          "prerequisites": [
+            "variables-and-printing"
+          ]
+        },
+        {
+          "id": "functions",
+          "moduleId": "introduction-to-python",
+          "title": "Функции для расчёта площади",
+          "outcome": "Создание функции для расчёта площади прямоугольника",
+          "prerequisites": [
+            "math-operations"
+          ]
+        }
+      ]
+    },
+    "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 0\n\nCall Log:\n- Timeout 150000ms exceeded while waiting on the predicate"
+  }
+}

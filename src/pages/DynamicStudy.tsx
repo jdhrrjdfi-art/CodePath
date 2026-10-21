@@ -1,0 +1,155 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, BookOpen, CircleHelp, Play, Square } from 'lucide-react';
+import type { TutorStatus } from '../ai/contracts';
+import { generationPending, generationTargetKey } from '../ai/generation-jobs';
+import { useGeneration } from '../state/generation-context';
+import { GenerationProgress } from '../components/GenerationProgress';
+import { AiConnection } from '../components/AiConnection';
+import { AiConsentControl } from '../components/TutorPanel';
+import { Button, Loading } from '../components/ui';
+import type { DynamicProgram, FormulaCheck, GeneratedMaterial } from '../domain/dynamic';
+import { formulaLabel, isComputedQuestion } from '../content/dynamic-contract.mjs';
+import { dynamicMaterial, dynamicProgress, dynamicReady, emptyDynamic } from '../learning/dynamic';
+import { checkFormula } from '../learning/dynamic-runtime';
+const SourceEditor = lazy(() => import('../editor/CodeEditor').then(module => ({ default: module.SourceEditor })));
+import { EditorSettingsAccess } from '../components/EditorSettings';
+import { useSurfaceMotion } from '../appearance/motion';
+import { appearanceSettings } from '../appearance/settings';
+import { playSound, prepareSound } from '../audio/interface-sounds';
+import { useSourceDraft } from '../editor/useSourceDraft';
+import type { ConsoleExecution, ExecutionPhase } from '../runtime/contracts';
+import { PythonSession } from '../runtime/python/session';
+import { useLearning } from '../state/learning-context';
+
+export function DynamicStudy({ program, nodeId, status }: { program: DynamicProgram; nodeId: string; status: TutorStatus }) {
+  const { profile } = useLearning();
+  const state = profile.dynamicLearning ?? emptyDynamic();
+  const material = dynamicMaterial(state, program, nodeId);
+  const node = program.accepted?.curriculum.nodes.find(item => item.id === nodeId);
+  const generation = useGeneration();
+  const target = { kind: 'material' as const, programId: program.id, nodeId };
+  const busy = generation.jobs.some(job => generationPending(job) && generationTargetKey(job.target) === generationTargetKey(target));
+  async function generate() {
+    if (!node || !program.accepted || !status.session || !profile.aiConsent?.enabled || busy) return;
+    await generation.start({ intent: 'curriculum-material', request: program.request, curriculum: program.accepted.curriculum, nodeId, revisionNote: '' }, target, status.session);
+  }
+  return <div className="course-page dynamic-page animate-in">
+    <a className="subtle-link" href={'#/studio/' + program.id}><ArrowLeft size={15} />К программе</a>
+    <header className="page-intro"><p className="eyebrow">{program.request.subject.title}</p><h1>{node?.title ?? 'Тема не найдена'}</h1><p>{node?.outcome}</p></header>
+    {!node || !dynamicReady(program, nodeId) ? <p>Эта тема пока не открыта: сначала подготовься по её зависимостям. Другой курс вместо неё не назначается.</p> : material ? <MaterialStudy key={material.id} material={material} program={program} nodeId={nodeId} /> : <section className="dynamic-form panel">
+      <h2>Подготовим только эту тему</h2><p>Модель получит текущую тему и её предварительные темы, твою цель, самооценку и стиль. Черновики и полный профиль не отправляются. Сначала материал проверяется по схеме; все Python-примеры и доступная практика — настоящим исполнителем.</p>
+      <AiConnection status={status} /><AiConsentControl />
+      <p>Для неподдерживаемой практики будет честный статус, без фиктивного запуска. Сохранённый материал можно читать без модели; ничего не генерируется автоматически при перезагрузке.</p>
+      <Button disabled={busy || !status.available || !profile.aiConsent?.enabled} onClick={generate}>{busy ? 'Генерация и проверка материала…' : 'Создать материал с ИИ'}</Button>
+      <GenerationProgress target={target} />
+    </section>}
+  </div>;
+}
+
+function MaterialStudy({ material, program, nodeId }: { material: GeneratedMaterial; program: DynamicProgram; nodeId: string }) {
+  const { dispatchDynamic } = useLearning();
+  const content = material.content;
+  const progress = dynamicProgress(program, nodeId);
+  const [answer, setAnswer] = useState(-1);
+  const [answered, setAnswered] = useState(false);
+  const [tab, setTab] = useState<'theory' | 'code' | 'result'>('theory');
+  function openTab(next: 'theory' | 'code' | 'result') {
+    setTab(next);
+    requestAnimationFrame(() => {
+      const panel = document.querySelector<HTMLElement>(next === 'code' ? '.dynamic-code' : next === 'result' ? '.dynamic-result' : '.dynamic-theory');
+      panel?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      if (next === 'code') document.querySelector<HTMLElement>('.dynamic-code [role="textbox"]')?.focus({ preventScroll: true });
+      else panel?.focus({ preventScroll: true });
+    });
+  }
+  return <>
+    <p className="dynamic-disclosure">Материал создан настоящей {material.providerKind === 'local' ? 'локальной' : 'облачной'} моделью. Объяснения и предложенные источники не прошли независимый фактчекинг. {isComputedQuestion(content) ? 'Числовой вопрос и его ответ составлены приложением по проверяемой формуле.' : 'Вопрос и ответ предложены моделью без независимой предметной проверки. Это самопроверка, не подтверждённое знание.'} Этап подготовки не доказывает владение всей темой.</p>
+    <nav className="dynamic-tabs" aria-label="Разделы темы"><Button variant={tab === 'theory' ? 'primary' : 'secondary'} onClick={() => openTab('theory')}>Теория</Button>{content.practice.kind !== 'unavailable' && <><Button variant={tab === 'code' ? 'primary' : 'secondary'} onClick={() => openTab('code')}>Мой код</Button><Button variant={tab === 'result' ? 'primary' : 'secondary'} onClick={() => openTab('result')}>Результат</Button></>}</nav>
+    {content.practice.kind !== 'unavailable' && !progress.quizPassedAt && <p className="dynamic-unlock-note">Сначала короткий вопрос в теории, затем редактор main.py. Если открыть «Мой код» сейчас, там будет переход к вопросу.</p>}
+    <div className="dynamic-study-grid" data-tab={tab}>
+      <article tabIndex={-1} className="dynamic-theory panel" aria-label="Теория персональной темы">
+        <h2>{content.title}</h2>
+        <nav className="dynamic-topics" aria-label="Содержание теории">{content.sections.map(section => <Button key={section.id} variant="ghost" onClick={() => document.getElementById('dynamic-' + section.id)?.scrollIntoView({ behavior: 'instant', block: 'center' })}><BookOpen size={14} />{section.title}</Button>)}</nav>
+        {content.sections.map(section => <section key={section.id} id={'dynamic-' + section.id}><h3>{section.title}</h3><p>{section.body}</p>{section.example && <pre><code>{section.example}</code></pre>}<p>{section.explanation}</p></section>)}
+        <fieldset id="dynamic-understanding" className="dynamic-question"><legend>{content.question.prompt}</legend>{content.question.options.map((option, index) => <label key={index}><input type="radio" name="dynamic-understanding" checked={answer === index} onChange={() => { setAnswer(index); setAnswered(false); }} />{option}</label>)}<Button disabled={answer < 0} onClick={() => { dispatchDynamic({ kind: 'quiz', programId: program.id, nodeId, answer }); setAnswered(true); }}>Проверить понимание</Button>
+          {answered && <p role="status">{answer === content.question.answer ? 'Ответ подходит. ' : 'Попробуй ещё раз. '}{content.question.explanation}</p>}
+          {progress.quizPassedAt ? <p role="status">Вопрос пройден. Редактор открыт: нажми «К практике». К теории можно возвращаться без потери кода.</p> : <p>Чтобы открыть редактор, выбери ответ и нажми «Проверить понимание». Это подготовка к практике, не проверка твоего кода.</p>}
+        </fieldset>
+        {content.sources.length > 0 && <details><summary>Ссылки от модели · не проверены приложением</summary><ul>{content.sources.map((source, index) => <li key={index}><a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a></li>)}</ul><p>Приложение не открывает эти страницы автоматически и не подтверждает, что они поддерживают каждое утверждение.</p></details>}
+        {content.practice.kind === 'unavailable' ? <p className="dynamic-availability"><strong>Практика пока недоступна.</strong> {content.practice.reason} Этот материал не получает фиктивный зачёт за код.</p> : <Button disabled={!progress.quizPassedAt} onClick={() => openTab('code')}>К практике<ArrowLeft className="dynamic-next-icon" size={15} /></Button>}
+      </article>
+      {content.practice.kind === 'python-formula-v1' && <FormulaWorkspace material={material} program={program} nodeId={nodeId} onTab={openTab} />}
+    </div>
+  </>;
+}
+
+function FormulaWorkspace({ material, program, nodeId, onTab }: { material: GeneratedMaterial; program: DynamicProgram; nodeId: string; onTab: (tab: 'theory' | 'code' | 'result') => void }) {
+  const { dispatchDynamic, profile } = useLearning();
+  const resultSurface = useRef<HTMLElement>(null);
+  const spec = material.content.practice;
+  const progress = dynamicProgress(program, nodeId);
+  const python = spec.kind === 'python-formula-v1';
+  const starter = python ? 'def solve(' + spec.parameters.join(', ') + '):\n    pass\n' : '';
+  const draft = useSourceDraft('python', 'dynamic:' + program.id + ':' + nodeId + ':' + material.id, starter);
+  const [phase, setPhase] = useState<ExecutionPhase>('idle');
+  const [busy, setBusy] = useState(false);
+  const [execution, setExecution] = useState<ConsoleExecution | null>(null);
+  const [check, setCheck] = useState<FormulaCheck | null>(progress.attempts.at(-1)?.check ?? null);
+  const [error, setError] = useState('');
+  const [checkedCode, setCheckedCode] = useState(progress.attempts.at(-1)?.code ?? '');
+  const [solution, setSolution] = useState(false);
+  const controller = useRef<AbortController | null>(null);
+  const session = useRef<PythonSession | null>(null);
+  useSurfaceMotion(resultSurface, busy ? phase : check ?? execution ?? error, check?.passed ? 'success' : busy ? 'run' : 'result', busy || Boolean(check || execution || error));
+  useEffect(() => () => { controller.current?.abort(); session.current?.dispose(); }, []);
+  if (!python) return null;
+  const locked = !progress.quizPassedAt || !material.validation;
+  async function run(grade: boolean) {
+    if (!python || locked || busy || !draft.loaded) return;
+    if (draft.source.length > 12000) { setError('Для этой практики нужен код короче 12 000 символов. Черновик не удалён.'); return; }
+    void prepareSound(appearanceSettings(profile.settings.appearance).sounds);
+    const request = new AbortController(); controller.current = request;
+    setBusy(true); setError(''); setCheck(null); setExecution(null); onTab('result');
+    try {
+      if (grade) {
+        const result = await checkFormula(draft.source, spec, { signal: request.signal, phase: setPhase });
+        request.signal.throwIfAborted(); setCheck(result); setExecution(null); setCheckedCode(draft.source);
+        dispatchDynamic({ kind: 'attempt', programId: program.id, nodeId, code: draft.source, check: result });
+        if (result.passed) playSound('exercise');
+      } else {
+        session.current = new PythonSession();
+        const result = await session.current.run(draft.source, setPhase);
+        request.signal.throwIfAborted(); setExecution(result); setCheck(null);
+      }
+    } catch (problem) { setError(request.signal.aborted ? 'Выполнение остановлено. Код сохранён; результат не засчитан.' : problem instanceof Error ? problem.message : 'Не удалось проверить код'); }
+    finally { session.current?.dispose(); session.current = null; controller.current = null; setBusy(false); }
+  }
+  function stop() { controller.current?.abort(); session.current?.dispose(); }
+  return <div className="dynamic-practice">
+    <section className="dynamic-code panel" aria-label="Редактор персональной практики">
+      <header><h2>Верни значение из функции</h2><Button variant="ghost" onClick={() => { const help = document.getElementById('dynamic-help'); if (help instanceof HTMLDetailsElement) { help.open = true; help.scrollIntoView({ block: 'center' }); } }}><CircleHelp size={17} />Помощь</Button></header>
+      <p className="dynamic-task">Напиши функцию <code>solve({spec.parameters.join(', ')})</code>. Для любых целых входных значений она должна <strong>вернуть</strong> результат: <code>{formulaLabel(spec)}</code>.</p>
+      <p>Используй return, а не только print. Проверяется поведение функции на 8 наборах, а не способ вычисления или владение всем навыком. Условия и ожидаемые значения задаёт формула; ИИ не выставляет оценку.</p>
+      {locked ? <div className="dynamic-editor-locked" role="status"><h3>Редактор пока закрыт</h3>{!material.validation ? <p>У этого материала нет подтверждённой проверки практики. Он не получает зачёт; сохранившийся код не изменён.</p> : <><p>Пройди короткий вопрос в теории, чтобы подготовиться к этому заданию. После ответа здесь появится main.py.</p><Button variant="secondary" onClick={() => { onTab('theory'); requestAnimationFrame(() => { document.getElementById('dynamic-understanding')?.scrollIntoView({ block: 'center' }); document.querySelector<HTMLInputElement>('#dynamic-understanding input')?.focus(); }); }}>Открыть вопрос в теории</Button></>}</div> : <>
+        <EditorSettingsAccess /><p><strong>main.py</strong> · Здесь можно писать и менять Python-код. «Запустить» выполняет программу, «Проверить» вызывает твою функцию на тестовых входах.</p><div className="dynamic-editor"><Suspense fallback={<Loading text="Загружаем редактор…" />}>{!draft.loaded ? <Loading text="Открываем сохранённый код…" /> : <SourceEditor path={'dynamic/' + program.id + '/' + nodeId + '/main.py'} language="python" value={draft.source} onChange={draft.update} onRun={() => run(false)} />}</Suspense></div>
+        <div className="dynamic-actions"><Button data-feedback="run" disabled={!draft.loaded || busy} onClick={() => run(false)}><Play size={15} />Запустить</Button><Button data-feedback="check" disabled={!draft.loaded || busy} variant="secondary" onClick={() => run(true)}>Проверить</Button>{busy && <Button variant="secondary" onClick={stop}><Square size={14} />Остановить</Button>}</div>
+      </>}
+      <small role="status">{draft.status}</small><p>«Запустить» выполняет main.py. Если в нём только определение функции, вывода не будет. «Проверить» вызывает solve с разными входами и сравнивает возвращаемые значения.</p>
+      <details id="dynamic-help"><summary>Подсказки к этой практике</summary><p>Подсказки от модели, без гарантии правильности. Их просмотр учитывается отдельно от самостоятельных попыток.</p>{spec.hints.slice(0, progress.hintLevel).map((hint, index) => <p key={index}>{index + 1}. {hint}</p>)}
+        <Button variant="secondary" disabled={progress.hintLevel >= 3} onClick={() => dispatchDynamic({ kind: 'hint', programId: program.id, nodeId })}>Следующая подсказка</Button>
+        <Button variant="ghost" onClick={() => { dispatchDynamic({ kind: 'solution', programId: program.id, nodeId }); setSolution(true); }}>Показать решение</Button>
+        {solution && <><pre><code>{spec.reference}</code></pre><p>Этот код прошёл тестовые входы. Он не вставляется в редактор. Затем попробуй написать решение самостоятельно; история просмотра сохранится.</p></>}
+      </details>
+    </section>
+    <section ref={resultSurface} tabIndex={-1} className="dynamic-result panel" aria-label="Результат персональной практики" aria-live="polite">
+      <h2>Что получилось</h2>{busy && <p role="status">{phase === 'loading' ? 'Загружаем настоящий Python…' : 'Python выполняет код…'}</p>}
+      {error && <p role="alert">{error}</p>}
+      {execution && <><pre>{execution.stdout || (execution.status === 'success' ? 'Программа завершилась без вывода.' : 'Выполнение не завершилось.')}</pre>{execution.error && <details><summary>Ошибка Python</summary><pre>{execution.error}</pre></details>}</>}
+      {check && <>{checkedCode !== draft.source && <p>Этот результат относится к предыдущей версии кода. После изменений проверь программу ещё раз.</p>}<p className={check.passed ? 'test-success' : 'dynamic-feedback'}>{check.passed ? 'Все тестовые входы прошли. Это фактический результат Python, не оценка ИИ.' : check.error ? 'Python не смог завершить проверку.' : 'Функция вернула другое значение. Сравни вход, ожидаемое и фактическое значение.'}</p>
+        {check.error && <><p>{check.error.trim().split('\n').at(-1)}</p><details><summary>Техническая ошибка Python</summary><pre>{check.error}</pre></details></>}
+        <ul className="dynamic-cases">{check.rows.map((row, index) => <li key={index}>{row.passed ? '✓' : '✗'} Вход: {row.input.join(', ')} · ожидается {row.expected} · получилось {row.actual ?? 'не число'}</li>)}</ul></>}
+      {!busy && !execution && !check && <p>{locked ? 'Результат появится после открытия практики и запуска кода.' : 'Напиши код во вкладке «Мой код», затем нажми «Запустить» или «Проверить».'}</p>}
+      <Button variant="secondary" onClick={() => onTab('code')}>Вернуться к коду</Button><Button variant="ghost" onClick={() => onTab('theory')}>Теория под рукой</Button>
+    </section>
+  </div>;
+}

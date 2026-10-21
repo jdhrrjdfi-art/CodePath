@@ -1,0 +1,16 @@
+name: Improvement
+description: Улучшение существующей функции
+labels: [enhancement]
+body:
+  - type: textarea
+    id: change
+    attributes:
+      label: Что предлагается улучшить и почему
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Как проверить результат и отсутствие регрессий
+    validations:
+      required: true

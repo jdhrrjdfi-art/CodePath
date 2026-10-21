@@ -1,0 +1,14 @@
+{
+  "id": "smollm2-135m-instruct-q3ks",
+  "name": "SmolLM2-135M-Instruct Q3_K_S",
+  "repository": "QuantFactory/SmolLM2-135M-Instruct-GGUF",
+  "revision": "476854d00ede130660aba430d15f9347ad2e7d0e",
+  "filename": "SmolLM2-135M-Instruct.Q3_K_S.gguf",
+  "bytes": 88201792,
+  "sha256": "352142b0127d4e325d99fbd6a9578f940843ec3f9475ce51f023fdfc343afa40",
+  "license": "Apache-2.0",
+  "quality": "experimental-not-a-russian-tutor",
+  "runtimeCommit": "d8d92973c8c21bb4dd5d592f0fec26fe2cd1e654",
+  "runtimeArchiveBytes": 40622444,
+  "runtimeArchiveSha256": "8ca91040d71a81a88fb3102685aeae9df69d7a417192fb56f1fa8077a14b3f00"
+}
