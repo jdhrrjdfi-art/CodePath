@@ -85,8 +85,8 @@ it('prioritizes explicit preview and delays all replacement tones until the reti
   expect(sounds.playSound('preview')).toBe(true); expect(sounds.playSound('lesson')).toBe(true); expect(sounds.playSound('skill')).toBe(true);
   expect(sounds.playSound('toggle')).toBe(false);
   expect(sounds.playSound('preview')).toBe(true); expect(cancel).toHaveBeenCalledTimes(8);
-  expect(stops.filter(at => at === .006)).toHaveLength(8);
-  expect(starts.slice(8).every(at => at >= .006)).toBe(true);
+  expect(stops.filter(at => at === .018)).toHaveLength(8);
+  expect(starts.slice(8).every(at => at >= .018)).toBe(true);
   expect(sounds.playSound('selection')).toBe(true);
-  expect(starts.slice(-2).every(at => at >= .006)).toBe(true);
+  expect(starts.slice(-2).every(at => at >= .018)).toBe(true);
 });

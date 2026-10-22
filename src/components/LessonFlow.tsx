@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Check, CodeXml } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CodeXml } from 'lucide-react';
 import type { LessonFlowDefinition } from '../domain/lesson-flow';
 import { canPractice, getLearningProgress, shouldShowPractice } from '../learning/lesson-flow';
 import { useLearning } from '../state/learning-context';
@@ -52,16 +52,10 @@ export function LessonFlow({ flow, title, courseLink, mode, children, routeBase,
     if (!showPractice) heading.current?.focus();
   }, [showPractice, progress.currentStepId, progress.phase]);
 
-  function revisit() {
-    updateLessonLearning(flow.lessonId, { type: 'visit', stepId: flow.steps[0].id });
-    setSelectedAnswer(null);
-    navigate('theory');
-  }
-
   if (showPractice) return <>
     <div className="lesson-flow-strip">
       <span><Check size={15} />{practiceLabel ?? (python ? practice?.completedAt ? 'Три упражнения пройдены. Можно повторить любое.' : practice?.legacyCompleted ? 'Прошлый результат сохранён · новая практика отдельно' : 'С теорией разобрались. Попробуй в коде.' : profile.completed[flow.lessonId] ? 'Урок уже пройден — можно повторить' : 'Подготовка завершена · ваша практика')}</span>
-      <div><TheoryReference flow={flow} title={title} /><Button variant="ghost" onClick={revisit}><BookOpen size={15} />Повторить теорию</Button><Button variant="ghost" onClick={() => setGuideOpen(true)}>Как пользоваться редактором</Button></div>
+      <div><TheoryReference flow={flow} title={title} /><Button variant="ghost" onClick={() => setGuideOpen(true)}>Как пользоваться редактором</Button></div>
     </div>
     {!python && (automaticGuide || guideOpen) && <EditorGuide onClose={(status) => { updateLessonLearning(flow.lessonId, { type: 'guide', status }); setGuideOpen(false); }} />}
     <LessonGuideContext.Provider value={python ? { open: automaticGuide || guideOpen, close: closeGuide } : null}>{children}</LessonGuideContext.Provider>

@@ -3,6 +3,12 @@ import { accentPalettes, appearanceSettings } from '../appearance/settings';
 import { editorTheme } from './themes';
 import Editor, { loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor/editor/editor.api';
+import 'monaco-editor/editor/contrib/suggest/browser/suggestController.js';
+import 'monaco-editor/editor/contrib/parameterHints/browser/parameterHints.js';
+import 'monaco-editor/editor/contrib/hover/browser/hoverContribution.js';
+import 'monaco-editor/languages/features/typescript/register.js';
+import 'monaco-editor/languages/features/html/register.js';
+import 'monaco-editor/languages/features/css/register.js';
 import 'monaco-editor/languages/definitions/html/register.js';
 import 'monaco-editor/languages/definitions/css/register.js';
 import 'monaco-editor/languages/definitions/javascript/register.js';
@@ -10,12 +16,23 @@ import 'monaco-editor/languages/definitions/python/register.js';
 import 'monaco-editor/languages/definitions/typescript/register.js';
 import 'monaco-editor/languages/definitions/cpp/register.js';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
+import TypeScriptWorker from 'monaco-editor/languages/features/typescript/ts.worker.js?worker';
+import HtmlWorker from 'monaco-editor/languages/features/html/html.worker.js?worker';
+import CssWorker from 'monaco-editor/languages/features/css/css.worker.js?worker';
 import { useEffect, useRef, useState } from 'react';
 import type { CodeFiles, FileName } from '../domain/types';
 import { useLearning } from '../state/learning-context';
 import { Loading } from '../components/ui';
+import { MobileCodeEditor } from './MobileCodeEditor';
+import './register-completions';
+import { usesNativeCodeInput } from './platform';
 
-self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
+self.MonacoEnvironment = { getWorker: (_moduleId, label) => {
+  if (label === 'javascript' || label === 'typescript') return new TypeScriptWorker();
+  if (label === 'html' || label === 'handlebars' || label === 'razor') return new HtmlWorker();
+  if (label === 'css' || label === 'scss' || label === 'less') return new CssWorker();
+  return new EditorWorker();
+} };
 loader.config({ monaco });
 for (const theme of ['dark', 'light'] as const) for (const accent of Object.keys(accentPalettes) as (keyof typeof accentPalettes)[]) {
   monaco.editor.defineTheme('codepath-' + theme + '-' + accent, editorTheme(theme, accent));
@@ -38,6 +55,7 @@ export function SourceEditor({ path, language, value, onChange, onRun }: { path:
   }, [options.fontFamily, options.fontSize]);
   const runRef = useRef(onRun);
   runRef.current = onRun;
+  if (usesNativeCodeInput()) return <MobileCodeEditor key={path} language={language} value={value} onChange={onChange} onRun={onRun} options={options} />;
   return <Editor
     path={path}
     language={language}
@@ -52,9 +70,15 @@ export function SourceEditor({ path, language, value, onChange, onRun }: { path:
       padding: { top: 22, bottom: 22 }, lineNumbersMinChars: 3, folding: false,
       automaticLayout: true, insertSpaces: true,
       overviewRulerLanes: 0, hideCursorInOverviewRuler: true,
-      roundedSelection: true, contextmenu: false, quickSuggestions: false,
+      roundedSelection: true, contextmenu: false,
+      quickSuggestions: { other: true, comments: false, strings: false }, quickSuggestionsDelay: 80,
+      wordBasedSuggestions: 'currentDocument', suggestOnTriggerCharacters: true,
+      acceptSuggestionOnEnter: 'on', tabCompletion: 'on', snippetSuggestions: 'inline',
+      suggestSelection: 'first', fixedOverflowWidgets: true,
+      suggest: { showStatusBar: true, preview: false },
+      parameterHints: { enabled: true, cycle: true }, hover: { enabled: true },
       cursorBlinking: reducedMotion ? 'solid' : options.cursorBlinking,
-      ariaLabel: 'Редактор ' + language, accessibilitySupport: 'on',
+      ariaLabel: 'Редактор ' + language, accessibilitySupport: 'auto',
       scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6 },
     }}
   />;

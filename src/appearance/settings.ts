@@ -1,10 +1,11 @@
 import { typographyPreferences, typographyTokens, type TypographyPreferences } from './typography';
 import { backgroundPreset, type BackgroundPreset } from './backgrounds';
 import { motionStyle, motionSpeed, motionTiming, type MotionStyle, type MotionSpeed } from './motion-presets';
+import { soundPreset, type SoundPreset } from '../audio/sound-presets';
+export type { SoundPreset } from '../audio/sound-presets';
 
 export type AccentColor = keyof typeof accentPalettes;
 export type MotionLevel = 'minimal' | 'standard' | 'rich';
-export type SoundPreset = 'soft' | 'glass' | 'arcade';
 export interface SoundPreferences { enabled: boolean; volume: number; preset?: SoundPreset; learning?: boolean; interactions?: boolean }
 export interface AppearanceSettings {
   version: 1;
@@ -32,7 +33,7 @@ export function soundPreferences(input?: Partial<SoundPreferences>): Required<So
   return {
     enabled: input?.enabled === true,
     volume: typeof input?.volume === 'number' && Number.isFinite(input.volume) ? Math.max(0, Math.min(1, input.volume)) : 0.35,
-    preset: input?.preset === 'glass' || input?.preset === 'arcade' ? input.preset : 'soft',
+    preset: soundPreset(input?.preset),
     learning: input?.learning !== false,
     interactions: input?.interactions === true,
   };
