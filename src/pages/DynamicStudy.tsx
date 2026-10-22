@@ -159,7 +159,7 @@ function FormulaWorkspace({ material, program, nodeId, onTab }: { material: Gene
         {check.error && <><p>{check.error.trim().split('\n').at(-1)}</p><details><summary>Техническая ошибка Python</summary><pre>{check.error}</pre></details></>}
         <ul className="dynamic-cases">{check.rows.map((row, index) => <li key={index}>{row.passed ? '✓' : '✗'} Вход: {row.input.join(', ')} · ожидается {row.expected} · получилось {row.actual ?? 'не число'}</li>)}</ul></>}
       {!busy && !execution && !check && <p>{locked ? 'Результат появится после открытия практики и запуска кода.' : 'Напиши код во вкладке «Мой код», затем нажми «Запустить» или «Проверить».'}</p>}
-      <Button variant="secondary" onClick={() => onTab('code')}>Вернуться к коду</Button><Button variant="ghost" onClick={() => onTab('theory')}>Теория под рукой</Button>
+      <div className="action-group"><Button variant="secondary" onClick={() => onTab('code')}>Вернуться к коду</Button><Button variant="ghost" onClick={() => onTab('theory')}>Теория под рукой</Button></div>
     </section>
   </div>;
 }

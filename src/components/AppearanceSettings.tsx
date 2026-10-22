@@ -1,15 +1,17 @@
-import { Check, CircleCheck, Moon, Sparkles, Sun, Volume2 } from 'lucide-react';
+import { Check, Moon, Sun, Volume2 } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
-import { accentPalettes, appearanceSettings, type AccentColor, type MotionLevel, type SoundPreset } from '../appearance/settings';
+import { accentPalettes, appearanceSettings, type AccentColor, type SoundPreset } from '../appearance/settings';
 import { interfaceFonts, type InterfaceFont, type TypographyPreferences } from '../appearance/typography';
 import { configureSound, playSound, prepareSound } from '../audio/interface-sounds';
 import { useLearning } from '../state/learning-context';
 import { Button, SectionTitle } from './ui';
 import { Select } from './Select';
+import { BackgroundSettings } from './BackgroundSettings';
+import { MotionSettings } from './MotionSettings';
 
 export function AppearanceSettings() {
   const { profile, updateSettings } = useLearning(), value = appearanceSettings(profile.settings.appearance);
-  const [sample, setSample] = useState(0), [audioStatus, setAudioStatus] = useState('');
+  const [audioStatus, setAudioStatus] = useState('');
   const update = (patch: Partial<typeof value>) => updateSettings({ appearance: { ...value, ...patch } });
   const typography = (patch: Partial<TypographyPreferences>) => update({ typography: { ...value.typography, ...patch } });
   const sound = (patch: Partial<typeof value.sounds>) => {
@@ -28,8 +30,9 @@ export function AppearanceSettings() {
       <h3>Акцентный цвет</h3><p>Фон, панели, кнопки и редактор следуют палитре в обеих темах. Цвета ошибок и подсветки кода сохраняют свой смысл.</p>
       <div className="accent-options" role="group" aria-label="Акцентный цвет">{(Object.entries(accentPalettes) as [AccentColor, typeof accentPalettes.sage][]).map(([id, palette]) => <button key={id} className="accent-option" aria-pressed={value.accent === id} onClick={() => update({ accent: id })}><span className="accent-swatch" style={{ '--swatch': palette[profile.settings.theme][0] } as CSSProperties} />{palette.title}{value.accent === id && <Check size={16} />}</button>)}</div>
       <Button variant="secondary" onClick={() => { configureSound(appearanceSettings().sounds); updateSettings({ theme: 'dark', appearance: appearanceSettings() }); }}>Стандартное оформление</Button>
-      <p className="settings-small-print">Возвращает тему, шрифты интерфейса, звуки и анимации к стандартным. Не меняет код, уроки и настройки редактора.</p>
+      <p className="settings-small-print">Возвращает тему, фон, шрифты интерфейса, звуки и анимации к стандартным. Не меняет код, уроки и настройки редактора.</p>
     </section>
+    <BackgroundSettings />
     <section className="settings-section"><SectionTitle title="Шрифты интерфейса" />
       <p>Выбери характер текста и заголовков. Встроенные шрифты работают и с русским, и с английским, без установки на устройство. Шрифт кода меняется отдельно, прямо в редакторе.</p>
       <div className="interface-fonts" role="group" aria-label="Шрифт интерфейса">{(Object.entries(interfaceFonts) as [InterfaceFont, typeof interfaceFonts.system][]).map(([id, font]) => <button className="interface-font-card" key={id} aria-label={'Шрифт: ' + font.title} aria-pressed={value.typography.font === id} onClick={() => typography({ font: id })} style={{ fontFamily: font.stack }}><span>Аа</span><strong>{font.title}</strong>{value.typography.font === id && <Check size={16} />}</button>)}</div>
@@ -40,12 +43,7 @@ export function AppearanceSettings() {
       </div>
       <div className="typography-sample" aria-label="Пример шрифтов интерфейса"><span className="eyebrow">ПРЕДПРОСМОТР</span><h3>Свой ритм. Свой стиль.</h3><p>Разбирайся в новом, пробуй идеи и возвращайся к своему коду. Всё начинается с практики.</p></div>
     </section>
-    <section className="settings-section"><SectionTitle title="Анимации и нажатия" />
-      <div className="setting-row"><div><h3>Анимации</h3><p>Отклик кнопок, волны нажатий и переходы. Не мешают вводу кода. Системное уменьшение движения всегда важнее этих настроек.</p></div><button className="toggle" role="switch" aria-label="Анимации интерфейса" aria-checked={value.motion} onClick={() => update({ motion: !value.motion })}><span /></button></div>
-      <label className="appearance-select">Выразительность анимаций<Select label="Выразительность анимаций" disabled={!value.motion} value={value.motionLevel} onChange={motionLevel => update({ motionLevel: motionLevel as MotionLevel })} options={[{ value: 'minimal', label: 'Минимально' }, { value: 'standard', label: 'Стандартно' }, { value: 'rich', label: 'Выразительно' }]} /></label>
-      <Button variant="secondary" onClick={() => setSample(previous => previous + 1)}><Sparkles size={16} />Предпросмотр анимаций</Button>
-      <div key={sample} className="motion-sample" aria-label="Пример анимации"><CircleCheck size={28} /><div><strong>Так выглядит завершение</strong><p>Это только пример, учебный прогресс не меняется.</p><span className="motion-sample-track"><span /></span></div></div>
-    </section>
+    <MotionSettings />
     <section className="settings-section"><SectionTitle title="Звуки интерфейса" />
       <div className="setting-row"><div><h3>Звуки</h3><p>Короткие оригинальные сигналы. По умолчанию выключены. Не воспроизводятся при открытии приложения или вводе текста.</p></div><button className="toggle" role="switch" aria-label="Звуки интерфейса" aria-checked={value.sounds.enabled} onClick={() => { const sounds = { ...value.sounds, enabled: !value.sounds.enabled }; void prepareSound(sounds); update({ sounds }); setAudioStatus(''); }}><span /></button></div>
       <div className="editor-option-list">

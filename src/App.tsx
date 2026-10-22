@@ -22,6 +22,7 @@ import { pageFromRoute } from './learning/navigation';
 import { needsOnboarding } from './learning/preferences';
 import { Onboarding } from './pages/Onboarding';
 import { displayName } from '../package.json';
+import { ApplicationBackground } from './components/ApplicationBackground';
 
 function Application() {
   const [hash, setHash] = useState(window.location.hash);
@@ -61,4 +62,4 @@ function Application() {
   else content = <Settings />;
   return !ready ? <div className="app-loading">{content}</div> : onboarding ? content : <Shell page={page} routeKey={hash}>{content}</Shell>;
 }
-export default function App() { return <LearningProvider><GenerationProvider><GuidedLearningDriver /><Application /></GenerationProvider></LearningProvider>; }
+export default function App() { return <LearningProvider><ApplicationBackground /><GenerationProvider><GuidedLearningDriver /><Application /></GenerationProvider></LearningProvider>; }

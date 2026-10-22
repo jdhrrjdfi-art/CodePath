@@ -19,12 +19,12 @@ it('publishes CodePath Alpha while retaining installed-app and storage identitie
   const gradle = await readFile('android/app/build.gradle', 'utf8');
   const manifest = await readFile('android/app/src/main/AndroidManifest.xml', 'utf8');
   const database = await readFile('src/storage/database.ts', 'utf8');
-  expect(project).toMatchObject({ name: 'codepath', displayName: 'codepath', releaseChannel: 'alpha', releaseLabel: 'Alpha 3', version: '0.3.2-alpha.3' });
+  expect(project).toMatchObject({ name: 'codepath', displayName: 'CodePath', releaseChannel: 'alpha', releaseLabel: 'Alpha 3', version: '0.3.2-alpha.3' });
   expect(locked.name).toBe(project.name); expect(locked.version).toBe(project.version);
   expect(locked.packages[''].name).toBe(project.name); expect(locked.packages[''].version).toBe(project.version);
   expect(gradle).toContain("applicationId 'dev.codepath.ai.preview'");
   expect(gradle).toContain('versionCode 30204'); expect(gradle).toContain("versionName '" + project.version + "'");
-  expect(manifest).toContain('android:label="codepath"'); expect(manifest).not.toContain('CodePath AI');
+  expect(manifest).toContain('android:label="CodePath"'); expect(manifest).not.toContain('CodePath AI');
   expect(database).toContain("const databaseName = 'codepath-ai'");
   expect(androidOrigin).toBe('https://appassets.androidplatform.net');
   expect(androidApkName).toBe('codepath.apk');

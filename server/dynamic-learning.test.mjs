@@ -1,3 +1,4 @@
+import { listenForHttpTests } from './test-http.mjs';
 import { afterEach, expect, it } from 'vitest';
 import { createTutorServer } from './app.mjs';
 import { activityMaterial, curriculum, learningRequest, material } from '../tests/dynamic-fixtures.mjs';
@@ -7,7 +8,7 @@ const servers = [];
 afterEach(async () => { for (const server of servers.splice(0)) await new Promise(resolve => server.close(resolve)); });
 async function connect(provider, options = {}) {
   const server = createTutorServer({ provider, ...options }); servers.push(server);
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await listenForHttpTests(server);
   const base = 'http://127.0.0.1:' + server.address().port;
   const status = await (await fetch(base + '/api/tutor/status')).json();
   return body => fetch(base + '/api/tutor', { method: 'POST', headers: { Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json', 'X-CodePath-Session': status.session }, body: JSON.stringify(body) });

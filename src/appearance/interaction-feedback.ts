@@ -1,6 +1,8 @@
 import { playSound, prepareSound, type InterfaceSound } from '../audio/interface-sounds';
 import type { AppearanceSettings } from './settings';
 import { stopSurfaceMotion, surfaceMotion } from './motion';
+import { installMotionSurfaces } from './motion-surfaces';
+import { motionTiming } from './motion-presets';
 
 const controls = 'button, a[href], summary, [role="tab"], [role="switch"], [role="radio"], [role="option"], input[type="checkbox"], input[type="radio"], input[type="range"], select';
 export function feedbackKind(element: Element): InterfaceSound {
@@ -14,6 +16,7 @@ export function feedbackKind(element: Element): InterfaceSound {
   return 'tap';
 }
 export function installInteractionFeedback(getSettings: () => AppearanceSettings) {
+  const removeSurfaces = installMotionSurfaces();
   const animations = new Set<Animation>();
   let layer: HTMLDivElement | undefined;
   const reserveAnimation = () => {
@@ -27,22 +30,23 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     for (const animation of animations) animation.cancel();
     animations.clear(); layer?.replaceChildren();
   };
-  const stamp = () => [document.documentElement.dataset.motion, document.documentElement.dataset.motionLevel, document.documentElement.dataset.theme, document.documentElement.dataset.accent].join(':');
+  const stamp = () => [document.documentElement.dataset.motion, document.documentElement.dataset.motionLevel, document.documentElement.dataset.motionStyle, document.documentElement.dataset.motionSpeed, document.documentElement.dataset.theme, document.documentElement.dataset.accent].join(':');
   let mode = stamp();
   const observe = new MutationObserver(() => {
     const next = stamp();
     if (next !== mode || document.documentElement.dataset.motion === 'off') removeAnimations();
     mode = next;
   });
-  observe.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level', 'data-theme', 'data-accent'] });
+  observe.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level', 'data-motion-style', 'data-motion-speed', 'data-theme', 'data-accent'] });
   function animate(element: Element, event: MouseEvent, settings: AppearanceSettings) {
     const deselected = element.matches('input[type="checkbox"]') && !(element as HTMLInputElement).checked;
     element = element.closest('.choice-card') ?? element;
     if (deselected) stopSurfaceMotion(element);
     if (!settings.motion || window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof element.animate !== 'function') return;
     const rich = settings.motionLevel === 'rich', minimal = settings.motionLevel === 'minimal';
+    const timing = motionTiming(settings.motionLevel, settings.motionStyle, settings.motionSpeed);
     reserveAnimation();
-    const pulse = element.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.14)' }, { filter: 'brightness(1)' }], { duration: minimal ? 100 : 180 });
+    const pulse = element.animate([{ boxShadow: '0 0 0 0 var(--accent-soft)' }, { boxShadow: '0 0 0 3px var(--accent-soft)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: timing.duration * .65 });
     animations.add(pulse); void pulse.finished.then(() => animations.delete(pulse), () => animations.delete(pulse));
     if (minimal) return;
     if (!deselected && element.matches('.choice-card, [aria-pressed], [role="tab"], [role="radio"], [role="option"], [aria-current="step"]')) {
@@ -61,7 +65,7 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
       const animation = ring.animate([
         { transform: 'translate(-50%, -50%) scale(.3)', opacity: 0.65 },
         { transform: 'translate(-50%, -50%) scale(' + (rich ? 4 : 2.5) + ')', opacity: 0 },
-      ], { duration: rich ? 380 : 260, delay: index * 40, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'both' });
+      ], { duration: timing.duration, delay: index * 40, easing: timing.easing, fill: 'both' });
       animations.add(animation);
       const finished = () => { ring.remove(); animations.delete(animation); };
       void animation.finished.then(finished, finished);
@@ -82,6 +86,6 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   return () => {
     document.removeEventListener('click', handle, true); document.removeEventListener('change', handle, true);
     document.removeEventListener('visibilitychange', visibility);
-    observe.disconnect(); removeAnimations(); layer?.remove();
+    observe.disconnect(); removeSurfaces(); removeAnimations(); layer?.remove();
   };
 }

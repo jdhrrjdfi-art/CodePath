@@ -1,3 +1,4 @@
+import { listenForHttpTests } from './test-http.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpenRouterProvider, OPENROUTER_MODEL } from './openrouter-provider.mjs';
 import { tutorConfiguration } from './configuration.mjs';
@@ -97,7 +98,7 @@ describe('OpenRouter free-only adapter, controlled tests without a live API key'
     const fetchImpl = vi.fn(async () => json(completion(output)));
     const provider = new OpenRouterProvider({ apiKey: 'placeholder', fetchImpl });
     const server = createTutorServer({ provider }); servers.push(server);
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    await listenForHttpTests(server);
     const base = 'http://127.0.0.1:' + server.address().port;
     const status = await fetch(base + '/api/tutor/status').then(response => response.json());
     expect(status).toMatchObject({ configured: true, providerKind: 'cloud', engine: 'openrouter', state: 'configured', model: OPENROUTER_MODEL });

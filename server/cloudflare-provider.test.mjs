@@ -1,3 +1,4 @@
+import { listenForHttpTests } from './test-http.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CloudflareProvider, CLOUDFLARE_MODEL } from './cloudflare-provider.mjs';
 import { tutorConfiguration } from './configuration.mjs';
@@ -101,7 +102,7 @@ describe('Cloudflare adapter without live requests or secrets', () => {
     let output = sample;
     const fetchImpl = vi.fn(async () => json(completion(output)));
     const server = createTutorServer({ provider: new CloudflareProvider({ ...credentials, fetchImpl }) }); servers.push(server);
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    await listenForHttpTests(server);
     const base = 'http://127.0.0.1:' + server.address().port;
     const status = await fetch(base + '/api/tutor/status').then(response => response.json());
     expect(status).toMatchObject({ configured: true, providerKind: 'cloud', engine: 'cloudflare', model: CLOUDFLARE_MODEL });

@@ -47,5 +47,5 @@ it('does not transform iframe, Monaco or workspace hit-test containers', () => {
   surfaceMotion(current.element, 'result');
   const [frames] = current.animate.mock.calls[0] as unknown as [Keyframe[]];
   expect(frames.every(frame => frame.transform === undefined && frame.filter === undefined)).toBe(true);
-  expect(frames.map(frame => frame.opacity)).toEqual([.35, 1]);
+  expect(frames.map(frame => frame.opacity)).toEqual([1, 1]);
 });

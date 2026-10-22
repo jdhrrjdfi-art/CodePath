@@ -1,3 +1,4 @@
+import { listenForHttpTests } from './test-http.mjs';
 import { creatorPreparedSpecs } from '../src/content/creator-templates.mjs';
 import { preparedSpecs } from '../src/content/exercise-templates.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +8,7 @@ const servers=[];
 afterEach(async()=>{await Promise.all(servers.splice(0).map(server=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve);})));});
 async function start(provider, extra={}) {
   const server=createTutorServer({provider,origin:'http://127.0.0.1:5173',...extra});servers.push(server);
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  await listenForHttpTests(server);
   const base='http://127.0.0.1:'+server.address().port;
   const status=await fetch(base+'/api/tutor/status').then(response=>response.json());
   return {status,send:body=>fetch(base+'/api/tutor',{method:'POST',headers:{'Content-Type':'application/json',Origin:'http://127.0.0.1:5173','X-CodePath-Session':status.session??''},body:JSON.stringify(body)}),base};
