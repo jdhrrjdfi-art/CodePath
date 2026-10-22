@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { createTutorServer } from './app.mjs';
-import { curriculum, learningRequest, material } from '../tests/dynamic-fixtures.mjs';
+import { activityMaterial, curriculum, learningRequest, material } from '../tests/dynamic-fixtures.mjs';
 import { OpenAIProvider } from './provider.mjs';
 import { LMStudioProvider } from './local-provider.mjs';
 const servers = [];
@@ -13,6 +13,28 @@ async function connect(provider, options = {}) {
   return body => fetch(base + '/api/tutor', { method: 'POST', headers: { Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json', 'X-CodePath-Session': status.session }, body: JSON.stringify(body) });
 }
 const body = { intent: 'curriculum-plan', consent: true, question: 'Plan', languageId: 'dynamic', completedLessonIds: [], learningRequest, curriculum: null, nodeId: null, revisionNote: '' };
+it('requires 5-10 activities for the new format, accepts old materials only for old requests, and bounds adaptive facts', async () => {
+  let output = material;
+  const contexts = [];
+  const send = await connect({ kind: 'cloud', respond: async context => { contexts.push(context); return output; } });
+  const input = { ...body, intent: 'curriculum-material', curriculum, nodeId: 'rectangle-area', lessonFormat: 'activities-v1' };
+  expect((await send(input)).status).toBe(502);
+  output = activityMaterial();
+  expect((await send({ ...input, studyFacts: { version: 1, topics: [] } })).status).toBe(200);
+  expect(contexts.at(-1).studyFacts).toEqual({ version: 1, topics: [] });
+  expect((await send({ ...input, studyFacts: { version: 1, topics: [], code: 'private' } })).status).toBe(400);
+});
+it('explains an actual dynamic exercise through the existing tutor contract without inventing a registered course', async () => {
+  const contexts = [];
+  const send = await connect({ kind: 'cloud', respond: async context => { contexts.push(context); return { text: 'Функция вернула сумму, а проверка ждёт произведение. Проверь операцию над сторонами.', recommendations: [] }; } });
+  const help = { consent: true, intent: 'help', question: 'Объясни ошибку', languageId: 'dynamic', completedLessonIds: [], dynamicStudy: { subject: learningRequest.subject, nodeId: 'rectangle-area', title: 'Площадь' }, exercise: { lessonId: 'rectangle-area', exerciseId: 'repair-area', task: 'Вернуть площадь', code: 'def solve(width, height): return width + height', stdout: '', error: '', checks: [{ id: 'case-1', passed: false, message: 'Вход 1, 2; ожидалось 2; вернулось 3' }] } };
+  expect((await send(help)).status).toBe(200);
+  expect(contexts[0].dynamicStudy.nodeId).toBe('rectangle-area'); expect(contexts[0].eligible).toEqual([]);
+  expect((await send({ ...help, consent: false })).status).toBe(400);
+  expect((await send({ ...help, exercise: { ...help.exercise, lessonId: 'another-topic' } })).status).toBe(400);
+  expect((await send({ ...help, dynamicStudy: { ...help.dynamicStudy, unrecognizedField: true } })).status).toBe(400);
+  expect(contexts).toHaveLength(1);
+});
 it('generates unregistered curricula and on-demand content through the protected real HTTP contract', async () => {
   const contexts = [];
   const send = await connect({ kind: 'local', respond: async context => { contexts.push(context); return context.intent === 'curriculum-plan' ? curriculum : material; } });

@@ -32,6 +32,26 @@ export interface DynamicMaterial {
   question: { prompt: string; options: string[]; answer: number; explanation: string };
   sources: { title: string; url: string }[];
   practice: { kind: 'unavailable'; reason: string } | FormulaPractice;
+  activitySet?: { version: 1; items: DynamicActivity[] };
+}
+export interface DynamicActivity {
+  id: string;
+  kind: 'single-choice' | 'multiple-choice' | 'find-error' | 'write-code' | 'repair-code' | 'remove-line';
+  title: string;
+  prompt: string;
+  options: string[];
+  answers: number[];
+  explanation: string;
+  starter: string | null;
+}
+export interface ActivityProgress {
+  hintLevel: number;
+  solutionViewedAt?: string;
+  attempts: { id: string; at: string; passed: boolean; assisted: boolean; answers?: number[]; code?: string; check?: FormulaCheck }[];
+}
+export interface StudyFacts {
+  version: 1;
+  topics: { nodeId: string; title: string; attempts: number; passed: number; independent: number; assisted: number; quizMistakes: number; helpUsed?: boolean; errors: string[] }[];
 }
 export interface FormulaCheck {
   passed: boolean;
@@ -43,15 +63,17 @@ export interface MaterialProgress {
   hintLevel: number;
   solutionViewedAt?: string;
   attempts: { id: string; at: string; code: string; check: FormulaCheck; assisted: boolean }[];
+  activities?: { version: 1; currentId: string; entries: Record<string, ActivityProgress>; completedAt?: string };
 }
 export interface GeneratedMaterial {
   id: string;
   content: DynamicMaterial;
   providerKind: ModelLocation;
   createdAt: string;
-  validation?: { version: 1; at: string; referencePassed: true; negativeRejected: true };
+  validation?: { version: 1; at: string; referencePassed: true; negativeRejected: true; activitySetVersion?: 1 };
 }
 export interface DynamicProgram {
+  guide?: GuidedLearning;
   id: string;
   parentId?: string;
   createdAt: string;
@@ -61,6 +83,21 @@ export interface DynamicProgram {
   accepted?: { at: string; curriculum: Curriculum };
   materials: Record<string, string>;
   progress: Record<string, MaterialProgress>;
+  personalization?: { enabled: boolean; at: string };
+}
+export interface GuidanceDecision {
+  kind: 'continue' | 'reinforce' | 'finish';
+  nextNodeId: string | null;
+  reinforcement: { title: string; outcome: string } | null;
+  reason: string;
+}
+export interface GuidedLearning {
+  version: 1;
+  enabled: boolean;
+  currentNodeId: string;
+  requested: string[];
+  decisions: { id: string; sourceNodeId: string; decision: GuidanceDecision; at: string }[];
+  finishedAt?: string;
 }
 export interface DynamicLearning {
   version: 1;
@@ -68,9 +105,16 @@ export interface DynamicLearning {
   materials: Record<string, GeneratedMaterial>;
 }
 export type DynamicAction =
+  | { kind: 'guided-enable'; programId: string; enabled: boolean }
+  | { kind: 'guided-reserve'; programId: string; key: string }
+  | { kind: 'guided-decision'; programId: string; nodeId: string; id: string; decision: GuidanceDecision }
   | { kind: 'propose'; program: DynamicProgram }
   | { kind: 'accept'; programId: string; curriculum: Curriculum }
   | { kind: 'material'; programId: string; nodeId: string; material: GeneratedMaterial }
   | { kind: 'quiz'; programId: string; nodeId: string; answer: number }
   | { kind: 'hint' | 'solution'; programId: string; nodeId: string }
-  | { kind: 'attempt'; programId: string; nodeId: string; code: string; check: FormulaCheck };
+  | { kind: 'attempt'; programId: string; nodeId: string; code: string; check: FormulaCheck }
+  | { kind: 'personalization'; programId: string; enabled: boolean }
+  | { kind: 'activity-select' | 'activity-hint' | 'activity-solution'; programId: string; nodeId: string; activityId: string }
+  | { kind: 'activity-answer'; programId: string; nodeId: string; activityId: string; answers: number[] }
+  | { kind: 'activity-attempt'; programId: string; nodeId: string; activityId: string; code: string; check: FormulaCheck };

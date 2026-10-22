@@ -19,7 +19,7 @@ export function DailyGoalPicker({ draft, onChange }: { draft: DailyGoalDraft; on
     <p>Можно изменить позже. Это не таймер и не обязательство.</p>
     <div className="daily-goal-options">{[
       { id: 'none' as const, label: 'Пока без цели' }, ...dailyGoalPresets, { id: 'custom' as const, label: 'Свой вариант' },
-    ].map((option) => <label key={option.id}><input type="radio" name="daily-goal" checked={draft.choice === option.id} onChange={() => onChange({ ...draft, choice: option.id })} /><span>{option.label}</span></label>)}</div>
+    ].map((option) => <label key={option.id} data-motion-item><input type="radio" name="daily-goal" checked={draft.choice === option.id} onChange={() => onChange({ ...draft, choice: option.id })} /><span>{option.label}</span></label>)}</div>
     {draft.choice === 'custom' && <label className="custom-goal">Свой вариант, минут<input type="number" inputMode="numeric" min={1} max={1440} step={1} required value={draft.customMinutes} onChange={(event) => onChange({ ...draft, customMinutes: event.target.value })} /></label>}
   </fieldset>;
 }

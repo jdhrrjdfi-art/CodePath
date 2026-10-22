@@ -50,7 +50,7 @@ export function completeOnboarding(profile: Profile, interests: LearningInterest
 export function restoreOnboardingDraft(value: unknown): OnboardingDraft | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const draft = value as OnboardingDraft;
-  if (draft.version !== 1 || !['interests', 'goal'].includes(draft.step) || !Array.isArray(draft.interests) || draft.interests.length > 100 ||
+  if (draft.version !== 1 || !['groups', 'interests', 'goal'].includes(draft.step) || (draft.groupId !== undefined && (typeof draft.groupId !== 'string' || draft.groupId.length > 64)) || !Array.isArray(draft.interests) || draft.interests.length > 100 ||
     !draft.goal || !['none', 'custom', 'five', 'ten-fifteen', 'twenty-thirty'].includes(draft.goal.choice) || typeof draft.goal.customMinutes !== 'string' || draft.goal.customMinutes.length > 8) return undefined;
   const valid = draft.interests.every(interest => interest && typeof interest === 'object' && (
     interest.kind === 'language' ? typeof interest.languageId === 'string' : interest.kind === 'direction' ? typeof interest.directionId === 'string' :

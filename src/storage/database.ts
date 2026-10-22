@@ -1,6 +1,8 @@
 import type { CodeFiles, Profile } from '../domain/types';
 import { createLearningPreferences } from '../learning/preferences';
 import type { SourceDraft } from '../domain/python';
+import { withAutomaticErrorHelp } from '../domain/ai-consent';
+import { isRestorableProfile } from './profile-format';
 
 export function createProfile(): Profile {
   return { version: 1, selectedCourseId: null, learningPreferences: createLearningPreferences(), completed: {}, attempts: [], settings: { theme: 'dark', fontSize: 14, wordWrap: true } };
@@ -10,6 +12,7 @@ const databaseName = 'codepath-ai';
 const epochKey = '__codepath_storage_epoch__';
 type StorageEvent = { kind: 'paused'; reason: string } | { kind: 'reset-complete' };
 const listeners = new Set<(event: StorageEvent) => void>();
+const consentListeners = new Set<() => void>();
 let connection: Promise<IDBDatabase> | undefined;
 let epoch: string | null | undefined;
 let paused = false;
@@ -17,7 +20,12 @@ const channel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'un
 function emit(event: StorageEvent) { listeners.forEach((listener) => listener(event)); }
 if (channel) channel.onmessage = (event) => {
   if (event.data === 'reset-complete') { paused = true; emit({ kind: 'reset-complete' }); }
+  if (event.data === 'ai-consent-changed') consentListeners.forEach(listener => listener());
 };
+export function subscribeAiConsent(listener: () => void) {
+  consentListeners.add(listener);
+  return () => { consentListeners.delete(listener); };
+}
 export function subscribeStorageEvents(listener: (event: StorageEvent) => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
@@ -149,6 +157,48 @@ export async function resetLocalData(): Promise<void> {
   });
 }
 
+export type ConsentChange = 'general' | 'automatic';
+export async function saveLearningProfile(profile: Profile, consentChange?: ConsentChange): Promise<Profile> {
+  requireWritable();
+  const db = await database();
+  requireWritable();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('profile', 'readwrite');
+    const store = transaction.objectStore('profile');
+    let failure: unknown;
+    let saved = profile;
+    const generation = store.get(epochKey);
+    generation.onsuccess = () => {
+      try {
+        checkEpoch(generation.result);
+        const latest = store.get('local');
+        latest.onsuccess = () => {
+          try {
+            if (latest.result !== undefined && !isRestorableProfile(latest.result)) throw new Error('Формат профиля изменился. Обнови приложение перед сохранением.');
+            const stored: Profile | undefined = latest.result;
+            if (consentChange === 'automatic') saved = withAutomaticErrorHelp(stored ?? profile, profile.aiConsent?.automaticErrors?.enabled === true, profile.aiConsent!.at);
+            else if (consentChange === 'general') saved = { ...(stored ?? profile), aiConsent: profile.aiConsent };
+            else {
+              saved = { ...profile };
+              if (stored?.aiConsent) saved.aiConsent = stored.aiConsent;
+              else delete saved.aiConsent;
+            }
+            store.put(saved, 'local');
+          } catch (problem) { failure = problem; transaction.abort(); }
+        };
+      } catch (problem) { failure = problem; transaction.abort(); }
+    };
+    transaction.oncomplete = () => {
+      resolve(saved);
+      if (consentChange) {
+        consentListeners.forEach(listener => listener());
+        try { channel?.postMessage('ai-consent-changed'); } catch {}
+      }
+    };
+    transaction.onerror = () => reject(failure ?? transaction.error);
+    transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('Сохранение прервано.'));
+  });
+}
 export const loadProfile = () => read<Profile>('profile', 'local');
 export const saveProfile = (profile: Profile) => write('profile', 'local', profile);
 export const loadDraft = (id: string) => read<CodeFiles>('drafts', id);

@@ -1,0 +1,13 @@
+{
+  "stage": "Before adaptive AI lesson activities: freeze current UI batch without restoring over working files",
+  "implemented": ["Existing dynamic curriculum/material generation, isolated Python formula checks, server jobs, server-only OpenRouter adapter and opt-in prepared-lesson error helper.", "Current UI batch includes grouped onboarding, language groups, automatic supplementary-course display and expressive motion default; historical data and runtime identifiers preserved."],
+  "changes": ["This is a before-architecture baseline. New adaptive lesson activities have not been implemented yet."],
+  "decisions": ["Freeze allowed source bytes in a separate temporary snapshot workspace so the standard checks can inspect an immutable baseline while development proceeds; do not copy browser databases, secrets, runtime models or build artifacts.", "Use the stock snapshot builder and all its checks, without a custom checkRunner or scanner changes."],
+  "working": ["Most recent focused UI checks passed TypeScript/build, 20 unit, 10 browser and 14 snapshot-infrastructure tests. These are not claims that the full baseline suite passes."],
+  "notWorking": ["Dynamic materials currently have one question and one numeric Python-function practice, not 5-10 independently tracked activities.", "There are no independent executors for every catalog language; generated theory does not make those courses verified."],
+  "bugs": ["Older browser tests still assume the flat first-launch picker and two onboarding steps. The full baseline run may report these stale scenarios as failures; do not call such an archive COMPLETE."],
+  "limitations": ["No user database, real API request, model download, device test or native build is part of the baseline snapshot.", "Git metadata is absent in the temporary frozen copy; the actual project history is left untouched."],
+  "validationNotes": ["All standard gates run on the frozen source copy with existing dependencies; no secret environment file is copied. Browser checks use isolated synthetic profiles and the e2e origin."],
+  "nextSteps": ["Add bounded AI-generated activity sets, separate saved attempts, opt-in factual context and goal-to-program navigation. Keep old material versions readable.", "Run targeted contract/runtime/browser regressions, report unsupported practice honestly, and update final snapshot context before packaging."],
+  "handoff": ["Continue only the current personal AI-learning request; preserve the UI batch and uncommitted work. Never overwrite the main checkout from this archive.", "A failed baseline is retained as FAILED, not represented as a successful final snapshot. Do not expose API credentials or personal learning records."]
+}

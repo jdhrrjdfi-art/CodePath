@@ -8,6 +8,27 @@ import { readStoredProfile } from './onboarding-helpers';
 
 const rgb = (hex: string) => 'rgb(' + hex.slice(1).match(/../g)!.map(value => parseInt(value, 16)).join(', ') + ')';
 
+test('white palette applies neutral surfaces, persists and reaches the actual editor in both themes', async ({ page }) => {
+  const before = await seedSyntheticProfile(page);
+  await page.getByRole('button', { name: 'Жемчуг', exact: true }).click();
+  for (const theme of ['dark', 'light'] as const) {
+    await page.getByRole('button', { name: theme === 'dark' ? 'Тёмная' : 'Светлая', exact: true }).click();
+    const tokens = appearanceTokens(theme, 'white');
+    await expect(page.locator('html')).toHaveAttribute('data-accent', 'white');
+    await expect(page.locator('html')).toHaveCSS('background-color', rgb(tokens['--bg']));
+    await expect(page.locator('.sidebar')).toHaveCSS('background-color', rgb(tokens['--sidebar']));
+    await expect(page.locator('.user-avatar')).toHaveCSS('background-color', rgb(tokens['--accent']));
+    await page.screenshot({ path: 'test-results/white-palette-' + theme + '.png', animations: 'disabled' });
+    await page.goto('/#/playground/python');
+    await expect(page.locator('.monaco-editor .monaco-editor-background').first()).toHaveCSS('background-color', rgb(tokens['--editor']));
+    await page.goto('/#/settings');
+  }
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Жемчуг', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const stored = await readStoredProfile(page);
+  expect(stored.completed).toEqual(before.completed); expect(stored.attempts).toEqual(before.attempts);
+});
+
 test('all surfaces follow every accent in both themes, including real Monaco and mobile', async ({ page }) => {
   await seedSyntheticProfile(page); await page.goto('/#/settings');
   const measurements: unknown[] = [];

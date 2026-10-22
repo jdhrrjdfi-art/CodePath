@@ -6,13 +6,14 @@ import { useLearning } from '../state/learning-context';
 import { Button, ProgressBar, SectionTitle, TopicIcon } from '../components/ui';
 import { openLesson } from '../learning/navigation';
 import type { Course } from '../domain/learning';
+import { topicFacts } from '../learning/dynamic';
 
 
 export function Progress() {
   const { profile } = useLearning();
   const course = getSelectedCourse(profile.selectedCourseId);
   if (!course || course.status === 'planned') {
-    const hasHistory = Object.keys(profile.completed).length > 0 || profile.attempts.length > 0 || Object.values(profile.dynamicLearning?.programs ?? {}).some(program => Object.values(program.progress).some(progress => progress.quizPassedAt || progress.attempts.length));
+    const hasHistory = Object.keys(profile.completed).length > 0 || profile.attempts.length > 0 || Object.values(profile.dynamicLearning?.programs ?? {}).some(program => Object.values(program.progress).some(progress => { const facts = topicFacts(progress); return facts.understood || facts.answered || facts.practice.length; }));
     return <div className="progress-page animate-in">
       <header className="page-intro"><p className="eyebrow">ТВОИ РЕАЛЬНЫЕ РЕЗУЛЬТАТЫ</p><h1>Твой прогресс.</h1><p>{hasHistory ? 'Твои занятия и написанный код сохранены. Результаты персональных программ и навыков собраны в «Моих знаниях».' : 'Здесь появится твой прогресс после первых занятий'}</p></header>
       <a className="button button-primary" href="#/knowledge">Мои знания по языкам</a>

@@ -1,5 +1,6 @@
 import type { DynamicAction } from '../domain/dynamic';
 import { applyDynamic } from '../learning/dynamic';
+import { withAiConsent, withAutomaticErrorHelp } from '../domain/ai-consent';
 import { isRestorableProfile } from '../storage/profile-format';
 import type { ModelLocation } from '../ai/contracts';
 import type { ProgramProposal, ProgramSnapshot } from '../domain/program';
@@ -9,7 +10,7 @@ import { saveLanguageLearning } from '../learning/skills';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Profile, TestResult } from '../domain/types';
-import { createProfile, loadProfile, saveProfile, storageWritable, subscribeStorageEvents } from '../storage/database';
+import { createProfile, loadProfile, saveLearningProfile, storageWritable, subscribeStorageEvents, subscribeAiConsent, type ConsentChange } from '../storage/database';
 import { getCourse, getLesson, getPythonLesson } from '../content/catalog';
 import type { ExerciseAssessment, ExerciseHelpAction } from '../domain/practice';
 import { recordExerciseCheck, startReinforcement, updateExerciseHelp, visitExercise } from '../learning/practice-progress';
@@ -28,7 +29,7 @@ import { installInteractionFeedback } from '../appearance/interaction-feedback';
 import { configureSound, playSound } from '../audio/interface-sounds';
 
 interface LearningState {
-  dispatchDynamic: (action: DynamicAction) => void;
+  dispatchDynamic: (action: DynamicAction) => void | Promise<void>;
   proposeProgram: (languageId: string, proposal: ProgramProposal, kind: ModelLocation, snapshot: ProgramSnapshot) => void;
   decideProgram: (languageId: string, revisionId: string, accept: boolean) => void;
   addVariant: (lessonId: string, parentId: string, spec: VariantSpec, origin: ExerciseVariant['origin'], purpose: ExerciseVariant['purpose'], publication?: VariantPublication) => void;
@@ -39,6 +40,7 @@ interface LearningState {
   profile: Profile;
   updateLanguage: (languageId: string, changes: Partial<LanguageLearning>) => void;
   setAiConsent: (enabled: boolean) => void;
+  setAutomaticErrorHelp: (enabled: boolean) => void;
   ready: boolean;
   storageError: string | null;
   storageSessionIssue: string | null;
@@ -69,6 +71,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const [storageSessionIssue, setStorageSessionIssue] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<LearningState['saveState']>('saved');
   const saveRevision = useRef(0);
+  const consentRevision = useRef(0);
   const notifyStorageError = useCallback(() => {
     setSaveState('error');
     setStorageError('Не удалось сохранить данные в браузере. Проверьте доступ к хранилищу. Перед закрытием скачайте копию кода.');
@@ -102,15 +105,45 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     return () => { disposed = true; canWriteProfile.current = false; memoryOnlyProfile.current = false; };
   }, [notifyStorageError]);
 
-  const update = useCallback((transform: (previous: Profile) => Profile) => {
+  useEffect(() => {
+    if (!ready) return;
+    let disposed = false;
+    function syncConsent() {
+      const revision = consentRevision.current;
+      void loadProfile().then(stored => {
+        if (disposed || revision !== consentRevision.current || !storageWritable()) return;
+        const consent = stored?.aiConsent;
+        if (JSON.stringify(consent) !== JSON.stringify(current.current.aiConsent)) {
+          current.current = { ...current.current, aiConsent: consent };
+          setProfile(current.current);
+        }
+      }).catch(() => { if (!disposed) notifyStorageError(); });
+    }
+    const unsubscribe = subscribeAiConsent(syncConsent);
+    const visible = () => { if (document.visibilityState === 'visible') syncConsent(); };
+    window.addEventListener('focus', syncConsent);
+    document.addEventListener('visibilitychange', visible);
+    syncConsent();
+    return () => { disposed = true; unsubscribe(); window.removeEventListener('focus', syncConsent); document.removeEventListener('visibilitychange', visible); };
+  }, [ready, notifyStorageError]);
+
+  const update = useCallback((transform: (previous: Profile) => Profile, consentChange?: ConsentChange) => {
     if ((!canWriteProfile.current && !memoryOnlyProfile.current) || !storageWritable()) { notifyStorageError(); return; }
     const next = transform(current.current);
+    if (consentChange) consentRevision.current++;
+    const permissionRevision = consentRevision.current;
     current.current = next;
     setProfile(next);
     if (memoryOnlyProfile.current) { setSaveState('error'); return; }
     const revision = ++saveRevision.current;
     setSaveState('saving');
-    void saveProfile(next).then(() => { if (saveRevision.current === revision) setSaveState('saved'); }).catch(notifyStorageError);
+    return saveLearningProfile(next, consentChange).then(saved => {
+      if (consentRevision.current === permissionRevision && JSON.stringify(current.current.aiConsent) !== JSON.stringify(saved.aiConsent)) {
+        current.current = { ...current.current, aiConsent: saved.aiConsent };
+        setProfile(current.current);
+      }
+      if (saveRevision.current === revision) setSaveState('saved');
+    }).catch(notifyStorageError);
   }, [notifyStorageError]);
 
   const dispatchDynamic = useCallback((action: DynamicAction) => update(previous => applyDynamic(previous, action, new Date().toISOString(), crypto.randomUUID())), [update]);
@@ -118,7 +151,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const selectProgramVariant = useCallback((reference: ProgramReference, id: string) => update(previous => selectProgramWork(previous, reference, id)), [update]);
   const proposeProgram = useCallback((languageId: string, proposal: ProgramProposal, kind: ModelLocation, snapshot: ProgramSnapshot) => update(previous => addProgramProposal(previous, languageId, proposal, kind, snapshot, crypto.randomUUID(), new Date().toISOString())), [update]);
   const decideLearningProgram = useCallback((languageId: string, revisionId: string, accept: boolean) => update(previous => decideProgram(previous, languageId, revisionId, accept, new Date().toISOString())), [update]);
-  const setAiConsent = useCallback((enabled: boolean) => update(previous => ({ ...previous, aiConsent: { enabled, at: new Date().toISOString() } })), [update]);
+  const setAiConsent = useCallback((enabled: boolean) => update(previous => withAiConsent(previous, enabled, new Date().toISOString()), 'general'), [update]);
+  const setAutomaticErrorHelp = useCallback((enabled: boolean) => update(previous => withAutomaticErrorHelp(previous, enabled, new Date().toISOString()), 'automatic'), [update]);
 
   const updateSettings = useCallback((settings: Partial<Profile['settings']>) => {
     update((previous) => ({ ...previous, settings: { ...previous.settings, ...settings } }));
@@ -215,7 +249,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     return () => media.removeEventListener('change', apply);
   }, [profile.settings.theme, profile.settings.appearance]);
 
-  return <LearningContext.Provider value={{ dispatchDynamic, proposeProgram, decideProgram: decideLearningProgram, addVariant, selectVariant, selectProgramVariant, requestVariantHelp, checkVariant, profile, updateLanguage, setAiConsent, ready, storageError, storageSessionIssue, saveState, notifyStorageError, updateSettings, selectCourse, recordAttempt, updateLessonLearning, savePreferences, finishOnboarding, deferOnboarding, saveOnboardingDraft, checkExercise, selectExercise, requestExerciseHelp, reinforceExercise }}>{children}</LearningContext.Provider>;
+  return <LearningContext.Provider value={{ dispatchDynamic, proposeProgram, decideProgram: decideLearningProgram, addVariant, selectVariant, selectProgramVariant, requestVariantHelp, checkVariant, profile, updateLanguage, setAiConsent, setAutomaticErrorHelp, ready, storageError, storageSessionIssue, saveState, notifyStorageError, updateSettings, selectCourse, recordAttempt, updateLessonLearning, savePreferences, finishOnboarding, deferOnboarding, saveOnboardingDraft, checkExercise, selectExercise, requestExerciseHelp, reinforceExercise }}>{children}</LearningContext.Provider>;
 }
 
 export function useLearning() {

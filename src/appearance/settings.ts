@@ -21,6 +21,7 @@ export const accentPalettes = {
   cyan: { title: 'Лагуна', hue: 180, dark: ['#8fe5e5', '#103132', '#1c2c2d', '#172426'], light: ['#176868', '#f4ffff', '#dcefee', '#eaf5f4'] },
   indigo: { title: 'Индиго', hue: 235, dark: ['#bec7ff', '#202346', '#22273b', '#1b2030'], light: ['#494b9b', '#fafaff', '#e4e5f7', '#eeeef8'] },
   orange: { title: 'Персик', hue: 23, dark: ['#ffbd91', '#382315', '#30261e', '#261e19'], light: ['#8b461c', '#fff9f4', '#f4e5d9', '#f8efe7'] },
+  white: { title: 'Жемчуг', hue: 0, dark: ['#f5f5f5', '#161616', '#242424', '#1b1b1b'], light: ['#292929', '#ffffff', '#e7e7e7', '#f0f0f0'] },
 };
 export function soundPreferences(input?: Partial<SoundPreferences>): Required<SoundPreferences> {
   return {
@@ -36,7 +37,7 @@ export function appearanceSettings(input?: Partial<AppearanceSettings>): Appeara
     version: 1,
     accent: input?.accent && Object.hasOwn(accentPalettes, input.accent) ? input.accent : 'sage',
     motion: typeof input?.motion === 'boolean' ? input.motion : true,
-    motionLevel: input?.motionLevel === 'minimal' || input?.motionLevel === 'rich' ? input.motionLevel : 'standard',
+    motionLevel: input?.motionLevel === 'minimal' || input?.motionLevel === 'standard' ? input.motionLevel : 'rich',
     typography: typographyPreferences(input?.typography),
     sounds: soundPreferences(input?.sounds),
   };
@@ -53,19 +54,20 @@ function tint(hue: number, saturation: number, lightness: number) {
 }
 export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor) {
   const palette = accentPalettes[accent], [color, text, hero, end] = palette[theme], dark = theme === 'dark';
+  const shade = (saturation: number, lightness: number) => tint(palette.hue, accent === 'white' ? 0 : saturation, lightness);
   return {
     '--accent': color, '--accent-text': text, '--accent-soft': color + '14',
     '--hero': hero, '--hero-end': end, '--accent-selection': color + '55',
-    '--bg': tint(palette.hue, dark ? 14 : 32, dark ? 8 : 97),
-    '--sidebar': tint(palette.hue, dark ? 16 : 25, dark ? 6.5 : 94),
-    '--panel': tint(palette.hue, dark ? 13 : 30, dark ? 11 : 99),
-    '--surface': tint(palette.hue, dark ? 13 : 30, dark ? 11 : 99),
-    '--panel-hover': tint(palette.hue, dark ? 17 : 24, dark ? 15 : 93),
-    '--text': tint(palette.hue, 12, dark ? 94 : 16),
-    '--muted': tint(palette.hue, 10, dark ? 69 : 35),
-    '--quiet': tint(palette.hue, 10, dark ? 65 : 38),
-    '--border': tint(palette.hue, 13, dark ? 22 : 85),
-    '--editor': tint(palette.hue, dark ? 14 : 24, dark ? 8.5 : 99),
+    '--bg': shade(dark ? 14 : 32, dark ? 8 : 97),
+    '--sidebar': shade(dark ? 16 : 25, dark ? 6.5 : 94),
+    '--panel': shade(dark ? 13 : 30, dark ? 11 : 99),
+    '--surface': shade(dark ? 13 : 30, dark ? 11 : 99),
+    '--panel-hover': shade(dark ? 17 : 24, dark ? 15 : 93),
+    '--text': shade(12, dark ? 94 : 16),
+    '--muted': shade(10, dark ? 69 : 35),
+    '--quiet': shade(10, dark ? 65 : 38),
+    '--border': shade(13, dark ? 22 : 85),
+    '--editor': shade(dark ? 14 : 24, dark ? 8.5 : 99),
     '--shadow': dark ? '0 12px 45px #00000024' : '0 12px 45px #0000000b',
   };
 }

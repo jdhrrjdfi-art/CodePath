@@ -22,7 +22,7 @@ export class OpenAIProvider {
     const payload = await response.json();
     if (payload.status !== 'completed') throw new Error('Provider incomplete');
     const text = payload.output?.flatMap(item => item.type === 'message' ? item.content ?? [] : []).filter(item => item.type === 'output_text').map(item => item.text).join('');
-    if (!text || text.length > 16000) throw new Error('Invalid provider output');
+    if (!text || text.length > (context.lessonFormat === 'activities-v1' ? 24000 : 16000)) throw new Error('Invalid provider output');
     return JSON.parse(text);
   }
 }

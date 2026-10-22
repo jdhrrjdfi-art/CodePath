@@ -2,8 +2,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
-  server: { port: 5173, strictPort: true, proxy: { '/api/tutor': 'http://127.0.0.1:8787' } },
+  server: { port: mode === 'e2e' ? 5174 : 5173, strictPort: true, proxy: mode === 'e2e' ? undefined : { '/api/tutor': 'http://127.0.0.1:8787' } },
   build: { chunkSizeWarningLimit: 4000 },
-});
+}));

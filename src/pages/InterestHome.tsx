@@ -1,5 +1,7 @@
 import { InterestIcon } from '../components/InterestPicker';
 import { LanguageGoal } from '../components/LanguageGoal';
+import { LanguageGroups } from '../components/LanguageGroups';
+import { chosenInterests, isSupplementaryCourse } from '../content/supplementary-courses';
 import { ArrowUpRight } from 'lucide-react';
 import { describeInterest } from '../content/interests';
 import { courseHref, getPythonLesson } from '../content/catalog';
@@ -14,7 +16,13 @@ import { canPractice } from '../learning/lesson-flow';
 
 export function InterestHome() {
   const { profile } = useLearning();
-  const interests = (profile.learningPreferences?.interests ?? []).map(describeInterest);
+  const interests = chosenInterests(profile.learningPreferences?.interests ?? []).map(interest => {
+    const item = describeInterest(interest);
+    const courses = item.courses.filter(course => !isSupplementaryCourse(course.id));
+    const onlySupplement = item.courses.length > 0 && courses.length === 0;
+    return { ...item, courses, hasAvailableCourse: courses.some(course => course.status === 'available'),
+      ...(onlySupplement ? { displayStatus: 'Выбери сферу', description: 'Выбери группу ниже: программа и дополнительные материалы зависят от того, что хочешь создавать.' } : {}) };
+  });
   const single = interests.length === 1;
   return <div className="interest-home">
     <header className="interest-home-heading"><p className="eyebrow">ВЫБРАНО ВАМИ</p>
@@ -45,6 +53,7 @@ export function InterestHome() {
         <div className="interest-home-links">{item.courses.map((course) => <a className="subtle-link" href={courseHref(course.id)} key={course.id}>{course.status === 'available' ? 'Открыть: ' : 'О плане: '}{course.title}<ArrowUpRight size={15} /></a>)}</div>
       </article>)}
     </section>
+    <LanguageGroups />
     <footer className="interest-home-footer"><span>{dailyGoalLabel(profile.learningPreferences?.dailyGoal)} · в вашем ритме</span><p>Прежние занятия и результаты остаются доступны в <a href="#/learn">каталоге курсов</a>.</p></footer>
   </div>;
 }

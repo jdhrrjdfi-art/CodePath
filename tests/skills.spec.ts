@@ -105,7 +105,7 @@ test('tutor consent gates data, minimal context is default, failure preserves le
   await expect(page.getByRole('button',{name:'Отправить наставнику',exact:true})).toBeDisabled();
   await page.getByRole('checkbox',{name:/Разрешаю ИИ-обработку/}).check();
   await page.getByRole('button',{name:'Отправить наставнику',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Ответ ИИ · облачная модель · OpenAI',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Ответ ИИ · облачная модель',exact:true})).toBeVisible();
   expect(requests[0].facts).toEqual([]);expect(requests[0].completedLessonIds).toEqual([]);expect(requests[0].goal).toBeUndefined();expect(requests[0].exercise).toBeUndefined();
   await page.getByRole('checkbox',{name:/Отправить сводку/}).check();
   await page.getByRole('button',{name:'Отправить наставнику',exact:true}).click();

@@ -96,7 +96,7 @@ test('explain error lazily opens real tutor contract, requires explicit context 
   await page.route('**/api/tutor/status',route=>{statuses++;return route.fulfill({json:{available:true,providerKind:'cloud',session:'test-only'}});});
   await page.route('**/api/tutor',route=>{sent=route.request().postDataJSON();return route.fulfill({json:{source:'external-model',providerKind:'cloud',text:'Контролируемый тестовый ответ по фактической ошибке. Не живая модель.',recommendations:[]}});});
   await seedSyntheticProfile(page);await page.goto('/#/learn/python-first-program/practice');
-  await expect(page.locator('.monaco-editor')).toBeVisible();expect(statuses).toBe(0);
+  await expect(page.locator('.monaco-editor')).toBeVisible();await expect.poll(()=>statuses).toBeGreaterThan(0);
   await writePython(page,'print(1 + )');await page.getByRole('button',{name:'Проверить',exact:true}).click();
   await expect(page.getByRole('alert',{name:'Ошибка выполнения Python',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Объясни ошибку · ИИ',exact:true}).click();
@@ -104,7 +104,7 @@ test('explain error lazily opens real tutor contract, requires explicit context 
   await expect(page.getByRole('checkbox',{name:/Отправить условие, текущий код/})).not.toBeChecked();
   await page.getByRole('checkbox',{name:/Отправить условие, текущий код/}).check();
   await page.getByRole('button',{name:'Отправить наставнику',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Ответ ИИ · облачная модель · OpenAI',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Ответ ИИ · облачная модель',exact:true})).toBeVisible();
   expect(sent!.exercise.code).toBe('print(1 + )');expect(sent!.exercise.error).toContain('SyntaxError');
   expect(sent!.exercise.checks.every((item:{passed:boolean})=>item.passed===false)).toBe(true);
   expect((await readStoredProfile(page)).attempts.at(-1)!.passed).toBe(false);

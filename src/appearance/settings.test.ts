@@ -27,6 +27,16 @@ function contrast(first: string, second: string) {
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
 describe('complete appearance palettes and compatible preferences', () => {
+  it('keeps the white palette neutral in both themes rather than adding a colored surface tint', () => {
+    expect(appearanceSettings({ accent: 'white' }).accent).toBe('white');
+    for (const theme of ['dark', 'light'] as const) {
+      const tokens = appearanceTokens(theme, 'white');
+      for (const token of ['--bg', '--sidebar', '--panel', '--text', '--muted', '--quiet', '--border', '--editor', '--accent', '--accent-text', '--hero'] as const) {
+        const channels = tokens[token].slice(1).match(/../g)!;
+        expect(channels[0]).toBe(channels[1]); expect(channels[1]).toBe(channels[2]);
+      }
+    }
+  });
   it('commits palette colors together without stopping spatial or action effects', () => {
     const environment = paletteEnvironment();
     applyAppearance('dark', undefined, false);
@@ -41,7 +51,8 @@ describe('complete appearance palettes and compatible preferences', () => {
   });
   it('adds optional features without forcing a font or sound on an old profile', () => {
     const value = appearanceSettings();
-    expect(value).toMatchObject({ version: 1, accent: 'sage', motion: true, motionLevel: 'standard', typography: { font: 'system', headingFont: 'inherit' }, sounds: { enabled: false, volume: .35, learning: true, interactions: false, preset: 'soft' } });
+    expect(value).toMatchObject({ version: 1, accent: 'sage', motion: true, motionLevel: 'rich', typography: { font: 'system', headingFont: 'inherit' }, sounds: { enabled: false, volume: .35, learning: true, interactions: false, preset: 'soft' } });
+    for (const motionLevel of ['minimal', 'standard', 'rich'] as const) expect(appearanceSettings({ motionLevel }).motionLevel).toBe(motionLevel);
     expect(appearanceSettings({ sounds: { enabled: true, volume: 8 } }).sounds.volume).toBe(1);
     expect(soundPreferences({ enabled: false, volume: NaN }).volume).toBe(.35);
     expect(appearanceSettings({ motion: false }).motion).toBe(false);

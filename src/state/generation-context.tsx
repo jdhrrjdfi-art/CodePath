@@ -1,14 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { generationPending, generationRequest, generationTargetKey, readGenerationRegistry, withGenerationLock, writeGenerationRegistry } from '../ai/generation-jobs';
+import { generationEnvelope, generationPending, generationRequest, generationTargetKey, readGenerationRegistry, withGenerationLock, writeGenerationRegistry } from '../ai/generation-jobs';
 import type { GenerationInput, GenerationJob, GenerationPhase, GenerationRegistry, GenerationTarget } from '../ai/generation-jobs';
-import { validateCurriculum, validateMaterial } from '../content/dynamic-contract.mjs';
-import type { Curriculum, DynamicMaterial } from '../domain/dynamic';
+import { dynamicContext, validateCurriculum, validateMaterial } from '../content/dynamic-contract.mjs';
+import { validateGuidance, validateNovelMaterial } from '../content/dynamic-guidance.mjs';
+import type { Curriculum, DynamicMaterial, GuidanceDecision } from '../domain/dynamic';
+import { guidedWork } from '../learning/guided-learning';
 import { preflightMaterial } from '../learning/dynamic-runtime';
 import { loadProfile, storageWritable, subscribeStorageEvents } from '../storage/database';
 import { useLearning } from './learning-context';
 
 interface GenerationState {
+  ready: boolean;
   jobs: GenerationJob[];
   error: string;
   start: (input: GenerationInput, target: GenerationTarget, session: string) => Promise<void>;
@@ -64,6 +67,9 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
   useEffect(() => subscribeStorageEvents(() => cancelAll()), [cancelAll]);
   useEffect(() => { if (learning.ready && !learning.profile.aiConsent?.enabled) cancelAll(); }, [learning.ready, learning.profile.aiConsent?.enabled, cancelAll]);
   useEffect(() => {
+    for (const job of registryRef.current?.jobs ?? []) if (job.target.kind !== 'plan' && job.target.automatic && generationPending(job) && !learning.profile.dynamicLearning?.programs[job.target.programId]?.guide?.enabled) void cancel(job.id);
+  }, [learning.profile.dynamicLearning, cancel]);
+  useEffect(() => {
     if (!learning.ready || learning.storageSessionIssue) return;
     let disposed = false;
     async function tick() {
@@ -88,7 +94,7 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
               if (result.state !== 'generated') { if (job.phase !== result.state) await patch(job.id, { phase: result.state }); return; }
               if (result.result?.source !== 'external-model' || !['local', 'cloud'].includes(result.result.providerKind)) throw new Error('Источник ответа не подтверждён сервером.');
               await patch(job.id, { phase: 'validating', error: undefined });
-              const content = job.input.intent === 'curriculum-plan' ? validateCurriculum(result.result.content) as Curriculum : validateMaterial(result.result.content, job.input.request) as DynamicMaterial;
+              const content = job.input.intent === 'curriculum-plan' ? validateCurriculum(result.result.content) as Curriculum : job.input.intent === 'curriculum-next' ? validateGuidance(result.result.content, dynamicContext(generationEnvelope(job.input))) as GuidanceDecision : validateNovelMaterial(validateMaterial(result.result.content, job.input.request), job.input.recentMaterials) as DynamicMaterial;
               const validation = job.target.kind === 'material' ? await preflightMaterial(content as DynamicMaterial, job.input.request.subject.kind === 'language' && job.input.request.subject.key === 'python', { signal: controller.signal }) : undefined;
               controller.signal.throwIfAborted();
               if (!current.current.profile.aiConsent?.enabled || !storageWritable()) return;
@@ -96,17 +102,20 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
               const stored = await loadProfile();
               controller.signal.throwIfAborted();
               if (!current.current.profile.aiConsent?.enabled || !storageWritable()) return;
+              if (job.target.kind !== 'plan' && job.target.automatic && !current.current.profile.dynamicLearning?.programs[job.target.programId]?.guide?.enabled) { await cancel(job.id); return; }
               if (JSON.stringify(stored) !== JSON.stringify(current.current.profile)) throw new Error('Профиль изменился в другой вкладке. Обнови страницу и проверь сохранённый ответ ещё раз. Новый AI-запрос не нужен.');
               const state = current.current.profile.dynamicLearning;
               if (job.target.kind === 'plan') {
-                if (!state?.programs[job.id]) current.current.dispatchDynamic({ kind: 'propose', program: { id: job.id, parentId: job.target.parentId, createdAt: new Date(job.createdAt).toISOString(), providerKind: result.result.providerKind, request: job.input.request, proposal: content as Curriculum, materials: {}, progress: {} } });
+                if (!state?.programs[job.id]) await current.current.dispatchDynamic({ kind: 'propose', program: { id: job.id, parentId: job.target.parentId, createdAt: new Date(job.createdAt).toISOString(), providerKind: result.result.providerKind, request: job.input.request, proposal: content as Curriculum, materials: {}, progress: {}, ...(job.target.guided ? { guide: { version: 1, enabled: true, currentNodeId: (content as Curriculum).nodes.find(node => !node.prerequisites.length)!.id, requested: [], decisions: [] } } : {}) } });
+              } else if (job.target.kind === 'guidance') {
+                if (!state?.programs[job.target.programId]?.guide?.decisions.some(item => item.id === job.id)) await current.current.dispatchDynamic({ kind: 'guided-decision', programId: job.target.programId, nodeId: job.target.nodeId, id: job.id, decision: content as GuidanceDecision });
               } else if (!state?.programs[job.target.programId]?.materials[job.target.nodeId]) {
-                current.current.dispatchDynamic({ kind: 'material', programId: job.target.programId, nodeId: job.target.nodeId, material: { id: job.id, createdAt: new Date().toISOString(), providerKind: result.result.providerKind, content: content as DynamicMaterial, validation } });
+                await current.current.dispatchDynamic({ kind: 'material', programId: job.target.programId, nodeId: job.target.nodeId, material: { id: job.id, createdAt: new Date().toISOString(), providerKind: result.result.providerKind, content: content as DynamicMaterial, validation } });
               }
               const saved = await loadProfile();
-              if (job.target.kind === 'plan' ? !saved?.dynamicLearning?.programs[job.id] : !saved?.dynamicLearning?.programs[job.target.programId]?.materials[job.target.nodeId]) throw new Error('Материал не сохранён в IndexedDB. Ответ остаётся на сервере до истечения срока; проверь сохранённый ответ ещё раз.');
+              if (job.target.kind === 'plan' ? !saved?.dynamicLearning?.programs[job.id] : job.target.kind === 'guidance' ? !saved?.dynamicLearning?.programs[job.target.programId]?.guide?.decisions.some(item => item.id === job.id) : !saved?.dynamicLearning?.programs[job.target.programId]?.materials[job.target.nodeId]) throw new Error('Материал не сохранён в IndexedDB. Ответ остаётся на сервере до истечения срока; проверь сохранённый ответ ещё раз.');
               await patch(job.id, { phase: 'done', error: undefined });
-              if (job.target.kind === 'plan' && window.location.hash === '#/studio' + (job.target.parentId ? '/' + job.target.parentId : '')) window.location.hash = '/studio/' + job.id;
+              if (job.target.kind === 'plan' && window.location.hash.split('?')[0] === '#/studio' + (job.target.parentId ? '/' + job.target.parentId : '')) window.location.hash = '/studio/' + job.id + (job.target.guided ? '/' + saved!.dynamicLearning!.programs[job.id].guide!.currentNodeId : '');
             } catch (problem) {
               if (controller.signal.aborted || disposed || !storageWritable()) return;
               const failure = problem as Error & { status?: number };
@@ -118,7 +127,7 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
     }
     void tick(); const timer = setInterval(() => { void tick(); }, 1000);
     return () => { disposed = true; clearInterval(timer); for (const controller of active.current.values()) controller.abort(); };
-  }, [learning.ready, learning.storageSessionIssue, observe, patch, cancelAll]);
+  }, [learning.ready, learning.storageSessionIssue, observe, patch, cancelAll, cancel]);
   async function start(input: GenerationInput, target: GenerationTarget, session: string) {
     setError('');
     try {
@@ -127,6 +136,16 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
         if (!(await loadProfile())?.aiConsent?.enabled) throw new Error('Согласие отозвано или не сохранено. Обнови страницу перед новым запросом.');
         const value = await readGenerationRegistry();
         if (value.jobs.some(job => generationPending(job) && generationTargetKey(job.target) === generationTargetKey(target))) { observe(value); return; }
+        if (target.kind !== 'plan' && target.automatic) {
+          const stored = await loadProfile();
+          const state = stored?.dynamicLearning;
+          const program = state?.programs[target.programId];
+          const work = program && state ? guidedWork(program, state) : null;
+          if (!work || generationTargetKey(work.target) !== generationTargetKey(target) || JSON.stringify(work.input) !== JSON.stringify(input)) throw new Error('Автоматический запрос уже начат, остановлен или устарел.');
+          await current.current.dispatchDynamic({ kind: 'guided-reserve', programId: target.programId, key: work.key });
+          const confirmed = await loadProfile();
+          if (!confirmed?.aiConsent?.enabled || !confirmed.dynamicLearning?.programs[target.programId]?.guide?.enabled || !confirmed.dynamicLearning.programs[target.programId].guide?.requested.includes(work.key)) throw new Error('Разрешение автоматического запроса не сохранено. Запрос не отправлен.');
+        }
         const kept = value.jobs.filter(job => generationPending(job));
         const completedSlots = Math.max(0, 7 - kept.length);
         value.jobs = [...(completedSlots ? value.jobs.filter(job => !generationPending(job)).slice(-completedSlots) : []), ...kept];
@@ -146,7 +165,7 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
     } catch (problem) { setError((problem as Error).message); }
   }
   async function reconnect(id: string) { await patch(id, { phase: 'waiting-model', error: undefined }); }
-  return <GenerationContext.Provider value={{ jobs: registry?.jobs ?? [], error, start, cancel, reconnect }}>{children}</GenerationContext.Provider>;
+  return <GenerationContext.Provider value={{ ready: registry !== null, jobs: registry?.jobs ?? [], error, start, cancel, reconnect }}>{children}</GenerationContext.Provider>;
 }
 
 export const generationLabels: Record<GenerationPhase, string> = { 'waiting-model': 'Ожидание модели', generating: 'Модель создаёт материал', validating: 'Проверка структуры и настоящего Python', saving: 'Сохранение в IndexedDB', done: 'Проверено и сохранено', cancelling: 'Останавливаем задачу', failed: 'Материал не опубликован', disconnected: 'Нужно проверить связь с задачей', cancelled: 'Остановлено' };

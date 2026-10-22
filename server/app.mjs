@@ -1,5 +1,6 @@
 import { GenerationJobs, jobIdentifier } from './generation-jobs.mjs';
-import { dynamicContext, validateCurriculum, validateModelMaterial } from '../src/content/dynamic-contract.mjs';
+import { validateGuidance, validateNovelMaterial } from '../src/content/dynamic-guidance.mjs';
+import { dynamicContext, validateCurriculum, validateDynamicStudy, validateModelMaterial } from '../src/content/dynamic-contract.mjs';
 import { hasContradictoryNumericComparison } from './numeric-claims.mjs';
 import { validateProgramProposal, validatedProgramFacts, validatedPreparedLessonIds } from '../src/content/program-contract.mjs';
 import { programTemplateIds } from '../src/content/program-tasks.mjs';
@@ -10,9 +11,9 @@ import skills from '../src/content/skills.json' with { type: 'json' };
 import { availableRecommendations, validateGraph } from '../src/learning/skill-graph.mjs';
 validateGraph(skills);
 
-const intents = new Set(['help','recommend','map-goal','report','exercise-variant','program-plan','curriculum-plan','curriculum-material']);
+const intents = new Set(['help','recommend','map-goal','report','exercise-variant','program-plan','curriculum-plan','curriculum-material','curriculum-next']);
 const boundedText = (value, limit) => typeof value === 'string' && value.length <= limit;
-export function createTutorServer({ provider = null, origin = 'http://127.0.0.1:5173', timeoutMs = 20000, generationTimeoutMs = provider?.engine === 'embedded' ? 120000 : 60000, hourlyLimit = 12, dailyLimit = 30, jobOptions = {}, configurationState = 'not-configured', providerKind = provider?.kind ?? null } = {}) {
+export function createTutorServer({ provider = null, origin = 'http://127.0.0.1:5173', timeoutMs = ['openrouter', 'cloudflare'].includes(provider?.engine) ? 60000 : 20000, generationTimeoutMs = ['openrouter', 'cloudflare'].includes(provider?.engine) ? 180000 : provider?.engine === 'embedded' ? 120000 : 60000, hourlyLimit = 12, dailyLimit = 30, jobOptions = {}, configurationState = 'not-configured', providerKind = provider?.kind ?? null, providerEngine = provider?.engine ?? null } = {}) {
   const session = randomUUID();
   let busy = false;
   let hour = Date.now();
@@ -39,7 +40,7 @@ export function createTutorServer({ provider = null, origin = 'http://127.0.0.1:
       if (provider?.status) {
         try { status = await provider.status(); } catch { status = { available: false, state: 'server-unavailable' }; }
       }
-      return send(200, { ...status, configured: Boolean(provider), providerKind, engine: provider?.engine ?? (providerKind === 'local' ? 'lmstudio' : providerKind === 'cloud' ? 'openai' : null), session: status.available ? session : null });
+      return send(200, { ...status, configured: Boolean(provider), providerKind, engine: providerEngine ?? (providerKind === 'local' ? 'lmstudio' : providerKind === 'cloud' ? 'openai' : null), session: status.available ? session : null });
     }
     const jobPath = request.url?.startsWith('/api/tutor/jobs/') ? request.url.slice('/api/tutor/jobs/'.length) : null;
     const jobId = jobPath && jobIdentifier.test(jobPath) ? jobPath : null;
@@ -70,7 +71,14 @@ export function createTutorServer({ provider = null, origin = 'http://127.0.0.1:
         try { dynamic = dynamicContext(input); } catch { return send(400, { error: 'Недопустимая тема, программа или согласие. Данные не изменены.' }); }
       }
       const language = skills.filter(skill => skill.languageId === input.languageId);
-      if (!dynamic && !language.length) return send(400, { error: 'Для этого языка пока нет зарегистрированных навыков' });
+      let dynamicStudy;
+      if (input.dynamicStudy !== undefined) {
+        try {
+          if (input.languageId !== 'dynamic' || input.intent !== 'help') throw new Error('Invalid study help');
+          dynamicStudy = validateDynamicStudy(input.dynamicStudy);
+        } catch { return send(400, { error: 'Недопустимый контекст помощи по теме.' }); }
+      }
+      if (!dynamic && !dynamicStudy && !language.length) return send(400, { error: 'Для этого языка пока нет зарегистрированных навыков' });
       const completedLessonIds = [...new Set(input.completedLessonIds)].filter(id => language.some(skill => skill.lessonId === id));
       if (completedLessonIds.length !== input.completedLessonIds.length) return send(400, { error: 'Чужие или неизвестные результаты' });
       let preparedLessonIds;
@@ -84,7 +92,7 @@ export function createTutorServer({ provider = null, origin = 'http://127.0.0.1:
       const goal = input.goal;
       if (goal !== undefined && (!boundedText(goal, 600))) return send(400, { error: 'Слишком длинная цель' });
       const exercise = input.exercise;
-      if (exercise !== undefined && (!language.some(skill => skill.lessonId === exercise.lessonId) || !boundedText(exercise.exerciseId,80) ||
+      if (exercise !== undefined && (!(dynamicStudy ? exercise.lessonId === dynamicStudy.nodeId : language.some(skill => skill.lessonId === exercise.lessonId)) || !boundedText(exercise.exerciseId,80) ||
         !boundedText(exercise.code,6000) || !boundedText(exercise.stdout,2000) || !boundedText(exercise.error,2000) ||
         !boundedText(exercise.task,2000) || (exercise.helpLevel !== undefined && (!Number.isInteger(exercise.helpLevel) || exercise.helpLevel < 0 || exercise.helpLevel > 3)) || (exercise.solutionViewed !== undefined && typeof exercise.solutionViewed !== 'boolean'))) return send(400, { error: 'Недопустимый контекст упражнения' });
       const variantSkill = input.intent === 'exercise-variant' ? language.find(skill => skill.id === input.skillId && skill.availability === 'verified' && skill.languageId === 'python') : null;
@@ -118,6 +126,7 @@ export function createTutorServer({ provider = null, origin = 'http://127.0.0.1:
         preparing: language.filter(skill => skill.availability !== 'verified').map(skill => ({ skillId: skill.id, title: skill.title })),
         exercise: exercise ? { lessonId: exercise.lessonId, exerciseId: exercise.exerciseId, task: exercise.task, code: exercise.code, stdout: exercise.stdout, error: exercise.error, helpLevel: exercise.helpLevel ?? 0, solutionViewed: exercise.solutionViewed === true, checks: exercise.checks?.map(check => ({ id: check.id, passed: check.passed, message: check.message })) } : undefined,
         solutionRequested: input.solutionRequested === true,
+        ...(dynamicStudy ? { dynamicStudy } : {}),
       };
       if (jobId) {
         if (!dynamic) return send(400, { error: 'Этот тип запроса не поддерживает фоновые задачи.' });
@@ -133,7 +142,7 @@ export function createTutorServer({ provider = null, origin = 'http://127.0.0.1:
       try {
         const output = await Promise.race([provider.respond(context, controller.signal), new Promise((_, reject) => controller.signal.addEventListener('abort', () => reject(new Error('Timeout')), { once: true }))]);
         if (dynamic) {
-          try { return send(200, { source: 'external-model', providerKind, content: input.intent === 'curriculum-plan' ? validateCurriculum(output) : validateModelMaterial(output, dynamic.learningRequest) }); }
+          try { return send(200, { source: 'external-model', providerKind, content: input.intent === 'curriculum-plan' ? validateCurriculum(output) : input.intent === 'curriculum-next' ? validateGuidance(output, dynamic) : validateNovelMaterial(validateModelMaterial(output, dynamic.learningRequest, dynamic.lessonFormat), dynamic.recentMaterials) }); }
           catch { return send(502, { error: 'Сгенерированный материал не прошёл проверку структуры или доступности практики. Прежняя работа сохранена.' }); }
         }
         if (input.intent === 'program-plan') {

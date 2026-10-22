@@ -7,7 +7,7 @@ test('the real HTTP adapter compiles model arithmetic and independently assesses
   test.setTimeout(90000);
   const wire = { ...material, question: { prompt: '5 * 3?', options: ['10', '12', '24'], answer: 2, explanation: '5 * 3 = 15.' },
     practice: { kind: 'python-function', parameters: ['width', 'height'], expression: 'height * width', hints: material.practice.hints } };
-  const server = createTutorServer({ provider: { kind: 'local', respond: async (context: { intent: string }) => context.intent === 'curriculum-plan' ? curriculum : wire } });
+  const server = createTutorServer({ origin: 'http://127.0.0.1:5174', provider: { kind: 'local', respond: async (context: { intent: string }) => context.intent === 'curriculum-plan' ? curriculum : wire } });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + (server.address() as { port: number }).port;
   try {
@@ -16,7 +16,8 @@ test('the real HTTP adapter compiles model arithmetic and independently assesses
     await page.getByRole('button', { name: 'Продолжить', exact: true }).click(); await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
     await page.getByRole('link', { name: 'Персональная программа с ИИ', exact: true }).click();
     await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('language:python');
-    await page.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).check(); await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
+    await page.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).check(); await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
+    await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
     await page.getByRole('button', { name: 'Принять программу', exact: true }).click(); await page.getByRole('link', { name: 'Открыть тему', exact: true }).first().click();
     await page.getByRole('button', { name: 'Создать материал с ИИ', exact: true }).click();
     await expect(page.getByText('Числовой вопрос и его ответ составлены приложением по проверяемой формуле.', { exact: false })).toBeVisible({ timeout: 30000 });

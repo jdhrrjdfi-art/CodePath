@@ -1,9 +1,17 @@
 import { validateCurriculum, validateLearningRequest, validateMaterial, formulaCases } from '../content/dynamic-contract.mjs';
-import type { DynamicAction, DynamicLearning, DynamicProgram, MaterialProgress } from '../domain/dynamic';
+import { activityAnswer, codeActivity } from '../content/dynamic-activities.mjs';
+import type { ActivityProgress, DynamicAction, DynamicLearning, DynamicProgram, FormulaCheck, FormulaPractice, MaterialProgress } from '../domain/dynamic';
 import type { Profile } from '../domain/types';
+import { checkedDecision, guidedWork } from './guided-learning';
 
 export const emptyDynamic = (): DynamicLearning => ({ version: 1, programs: {}, materials: {} });
 const emptyProgress = (): MaterialProgress => ({ hintLevel: 0, attempts: [] });
+export function topicFacts(progress: MaterialProgress) {
+  const activities = Object.values(progress.activities?.entries ?? {}).flatMap(entry => entry.attempts);
+  const practice = [...progress.attempts.map(attempt => ({ passed: attempt.check.passed, assisted: attempt.assisted })), ...activities.filter(attempt => attempt.check).map(attempt => ({ passed: attempt.check!.passed, assisted: attempt.assisted }))];
+  return { practice, understood: Boolean(progress.quizPassedAt || activities.some(attempt => !attempt.check && attempt.passed)),
+    answered: activities.length, completed: Boolean(progress.activities?.completedAt) };
+}
 export function dynamicMaterial(state: DynamicLearning, program: DynamicProgram, nodeId: string) {
   const id = program.materials[nodeId];
   return id && Object.hasOwn(state.materials, id) ? state.materials[id] : undefined;
@@ -13,7 +21,16 @@ export function dynamicProgress(program: DynamicProgram, nodeId: string): Materi
 }
 export function dynamicReady(program: DynamicProgram, nodeId: string) {
   const node = program.accepted?.curriculum.nodes.find(item => item.id === nodeId);
-  return Boolean(node && node.prerequisites.every(id => Boolean(program.progress[id]?.quizPassedAt)));
+  return Boolean(node && node.prerequisites.every(id => Boolean(program.progress[id]?.activities ? program.progress[id]?.activities?.completedAt : program.progress[id]?.quizPassedAt)));
+}
+export const activityProgress = (program: DynamicProgram, nodeId: string, activityId: string): ActivityProgress => dynamicProgress(program, nodeId).activities?.entries[activityId] ?? { hintLevel: 0, attempts: [] };
+function validateCheck(code: string, check: FormulaCheck, spec: FormulaPractice) {
+  const cases = formulaCases(spec);
+  if (code.length > 12000 || typeof check.error !== 'string' && check.error !== null ||
+    check.rows.length > cases.length || (check.passed && (check.error !== null || check.rows.length !== cases.length)) ||
+    check.rows.some((row, index) => JSON.stringify(row.input) !== JSON.stringify(cases[index].input) || row.expected !== cases[index].expected ||
+      (row.actual !== null && !Number.isSafeInteger(row.actual)) || row.passed !== (row.actual === row.expected)) ||
+    check.passed !== (check.error === null && check.rows.length === cases.length && check.rows.every(row => row.passed))) throw new Error('Недопустимый результат проверки.');
 }
 export function applyDynamic(profile: Profile, action: DynamicAction, at: string, eventId: string): Profile {
   const state = profile.dynamicLearning ?? emptyDynamic();
@@ -28,12 +45,43 @@ export function applyDynamic(profile: Profile, action: DynamicAction, at: string
       (program.parentId && !Object.hasOwn(state.programs, program.parentId))) throw new Error('Предложение не сохранено: проверь версию и лимит программ.');
     const previous = program.parentId ? state.programs[program.parentId] : undefined;
     if (previous && JSON.stringify(previous.request.subject) !== JSON.stringify(program.request.subject)) throw new Error('Новая версия должна оставаться внутри той же темы.');
-    next = { ...state, programs: { ...state.programs, [program.id]: structuredClone(program) } };
+    const saved = structuredClone(program);
+    if (saved.guide) {
+      const first = saved.proposal.nodes.find(node => node.prerequisites.length === 0);
+      if (!first || saved.guide.version !== 1 || saved.guide.enabled !== true || saved.guide.currentNodeId !== first.id || saved.guide.requested.length || saved.guide.decisions.length || saved.guide.finishedAt) throw new Error('Недопустимый автоматический путь.');
+      saved.accepted = { at, curriculum: structuredClone(saved.proposal) };
+      saved.personalization = { enabled: true, at };
+    }
+    next = { ...state, programs: { ...state.programs, [program.id]: saved } };
   } else {
     if (!Object.hasOwn(state.programs, action.programId)) throw new Error('Программа не найдена');
     const current = state.programs[action.programId];
     let program = { ...current };
-    if (action.kind === 'accept') {
+    if (action.kind === 'guided-enable') {
+      if (!current.guide || typeof action.enabled !== 'boolean') throw new Error('Автоматический путь этой версии недоступен.');
+      program.guide = { ...current.guide, enabled: action.enabled };
+      if (action.enabled) program.personalization = { enabled: true, at };
+    } else if (action.kind === 'guided-reserve') {
+      const work = guidedWork(current, state);
+      if (!current.guide || work?.key !== action.key || current.guide.requested.length >= 60) throw new Error('Этот автоматический запрос уже был начат или недоступен.');
+      program.guide = { ...current.guide, requested: [...current.guide.requested, action.key] };
+    } else if (action.kind === 'guided-decision') {
+      if (!current.guide?.enabled || current.guide.currentNodeId !== action.nodeId || !/^[a-f0-9-]{36}$/.test(action.id) || current.guide.decisions.some(item => item.id === action.id)) throw new Error('Следующий шаг устарел или остановлен.');
+      const decision = checkedDecision(current, action.nodeId, action.decision);
+      let nextId = decision.nextNodeId ?? action.nodeId;
+      if (decision.kind === 'reinforce') {
+        const source = current.accepted!.curriculum.nodes.find(node => node.id === action.nodeId)!;
+        nextId = 'review-' + action.id;
+        const nodes = [...current.accepted!.curriculum.nodes];
+        nodes.splice(nodes.findIndex(node => node.id === source.id) + 1, 0, { id: nextId, moduleId: source.moduleId, title: decision.reinforcement!.title, outcome: decision.reinforcement!.outcome, prerequisites: [source.id] });
+        program.accepted = { ...current.accepted!, curriculum: validateCurriculum({ ...current.accepted!.curriculum, nodes }) };
+      }
+      program.guide = { ...current.guide, currentNodeId: nextId, decisions: [...current.guide.decisions, { id: action.id, sourceNodeId: action.nodeId, decision, at }], ...(decision.kind === 'finish' ? { finishedAt: at } : {}) };
+    } else if (action.kind === 'personalization') {
+      if (typeof action.enabled !== 'boolean') throw new Error('Недопустимое разрешение.');
+      program.personalization = { enabled: action.enabled, at };
+      if (!action.enabled && current.guide) program.guide = { ...current.guide, enabled: false };
+    } else if (action.kind === 'accept') {
       if (current.accepted) throw new Error('Принятая версия неизменяема. Создай новое предложение.');
       program.accepted = { at, curriculum: validateCurriculum(action.curriculum) };
     } else {
@@ -45,29 +93,45 @@ export function applyDynamic(profile: Profile, action: DynamicAction, at: string
         if (!['local', 'cloud'].includes(material.providerKind)) throw new Error('Неизвестный источник материала');
         if (content.practice.kind === 'python-formula-v1' && (!material.validation || material.validation.version !== 1 ||
           material.validation.referencePassed !== true || material.validation.negativeRejected !== true)) throw new Error('Нужен реальный preflight практики.');
+        if (content.activitySet?.items.some(codeActivity) && material.validation?.activitySetVersion !== 1) throw new Error('Набор кодовых заданий ещё не проверен исполнителем.');
         const duplicate = Object.values(state.materials).find(item => JSON.stringify(item.content) === JSON.stringify(content));
         const id = duplicate?.id ?? material.id;
         if (!duplicate && (Object.keys(state.materials).length >= 100 || Object.hasOwn(state.materials, id))) throw new Error('Лимит материалов или повторный ID. Существующие данные сохранены.');
         program.materials = { ...current.materials, [action.nodeId]: id };
+        if (content.activitySet) program.progress = { ...current.progress, [action.nodeId]: { ...dynamicProgress(current, action.nodeId), activities: { version: 1, currentId: content.activitySet.items[0].id, entries: {} } } };
         next = { ...state, materials: { ...state.materials, [id]: duplicate ?? structuredClone(material) }, programs: { ...state.programs, [program.id]: program } };
         return persist(profile, next);
       }
       const material = dynamicMaterial(state, current, action.nodeId);
       if (!material) throw new Error('Сначала сохрани материал темы.');
       const progress = { ...dynamicProgress(current, action.nodeId) };
-      if (action.kind === 'quiz') {
+      if ('activityId' in action) {
+        const items = material.content.activitySet?.items;
+        const activity = items?.find(item => item.id === action.activityId);
+        if (!activity || !items || !progress.activities) throw new Error('Задание этой версии не найдено.');
+        const entry = structuredClone(activityProgress(current, action.nodeId, action.activityId));
+        if (action.kind === 'activity-answer') {
+          if (entry.attempts.length >= 200) throw new Error('Лимит попыток. Прежние результаты сохранены.');
+          entry.attempts.push({ id: eventId, at, passed: activityAnswer(activity, action.answers), answers: [...action.answers], assisted: entry.hintLevel > 0 || Boolean(entry.solutionViewedAt) });
+        } else if (action.kind === 'activity-attempt') {
+          if (!codeActivity(activity) || !material.validation || material.content.practice.kind !== 'python-formula-v1' || entry.attempts.length >= 200) throw new Error('Кодовое задание недоступно.');
+          validateCheck(action.code, action.check, material.content.practice);
+          const relatedSolution = items.some(item => codeActivity(item) && progress.activities?.entries[item.id]?.solutionViewedAt);
+          entry.attempts.push({ id: eventId, at, passed: action.check.passed, code: action.code, check: structuredClone(action.check), assisted: entry.hintLevel > 0 || Boolean(entry.solutionViewedAt) || relatedSolution });
+        } else if (action.kind === 'activity-hint') entry.hintLevel = Math.min(3, entry.hintLevel + 1);
+        else if (action.kind === 'activity-solution') entry.solutionViewedAt = at;
+        const entries = { ...progress.activities.entries, [activity.id]: entry };
+        const completed = items.every(item => entries[item.id]?.attempts.some(attempt => attempt.passed));
+        progress.activities = { ...progress.activities, currentId: activity.id, entries, ...(completed ? { completedAt: progress.activities.completedAt ?? at } : {}) };
+      } else if (action.kind === 'quiz') {
         if (action.answer === material.content.question.answer) progress.quizPassedAt = at;
       } else if (action.kind === 'hint') progress.hintLevel = Math.min(3, progress.hintLevel + 1);
       else if (action.kind === 'solution') progress.solutionViewedAt = at;
       else if (action.kind === 'attempt') {
         if (material.content.practice.kind !== 'python-formula-v1' || !material.validation || !progress.quizPassedAt) throw new Error('Практика ещё не открыта.');
-        const cases = formulaCases(material.content.practice);
         const check = action.check;
-        if (action.code.length > 12000 || progress.attempts.length >= 200 || typeof check.error !== 'string' && check.error !== null ||
-          check.rows.length > cases.length || (check.passed && (check.error !== null || check.rows.length !== cases.length)) ||
-          check.rows.some((row, index) => JSON.stringify(row.input) !== JSON.stringify(cases[index].input) || row.expected !== cases[index].expected ||
-            (row.actual !== null && !Number.isSafeInteger(row.actual)) || row.passed !== (row.actual === row.expected)) ||
-          check.passed !== (check.error === null && check.rows.length === cases.length && check.rows.every(row => row.passed))) throw new Error('Недопустимый результат проверки.');
+        if (progress.attempts.length >= 200) throw new Error('Лимит попыток.');
+        validateCheck(action.code, check, material.content.practice);
         progress.attempts = [...progress.attempts, { id: eventId, at, code: action.code, check: structuredClone(check), assisted: progress.hintLevel > 0 || Boolean(progress.solutionViewedAt) }];
       }
       program.progress = { ...current.progress, [action.nodeId]: progress };

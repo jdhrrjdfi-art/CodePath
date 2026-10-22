@@ -23,6 +23,7 @@ test('synthetic profile: cancel keeps everything, confirmed reset removes all us
     next.dynamicLearning = dynamic.dynamicLearning;
     await storage.saveSourceDraft('python', 'dynamic:dynamic-reset:rectangle-area:fixture', 'def solve(width, height): return width * height');
     next.settings.appearance = { version: 1, accent: 'violet', motion: false, sounds: { enabled: true, volume: 0.2 } };
+    next.aiConsent = { enabled: true, at: '2026-10-21T00:00:00Z', automaticErrors: { enabled: true, at: '2026-10-21T00:00:00Z' } };
     await storage.saveProfile(next);
     await storage.saveSourceDraft('python', lesson.id + ':variant-v1:reset-fixture', 'print("Synthetic reset variant")');
   });

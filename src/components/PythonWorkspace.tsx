@@ -7,6 +7,7 @@ import { EditorSettingsAccess } from './EditorSettings';
 import { useSurfaceMotion } from '../appearance/motion';
 import { useRef } from 'react';
 import { TutorPanel } from './TutorPanel';
+import { failureFromAssessment, type TutorFailure } from '../ai/error-help';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, BookOpen, CheckCheck, CircleHelp, CodeXml, Download, Eye, Play, Square } from 'lucide-react';
 import type { PythonExercise, PythonLesson } from '../domain/python';
@@ -41,11 +42,20 @@ function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcem
   const saveStatus = draft.status;
   const [mobileView, setMobileView] = useState<'task' | 'code' | 'preview'>('code');
   const [helpOpen, setHelpOpen] = useState(false);
-  const runtime = useExerciseRuntime(assessment => variantId ? checkVariant(variantId, assessment) : checkExercise(assessment));
+  const [failure, setFailure] = useState<TutorFailure | null>(null);
+  const runtime = useExerciseRuntime(assessment => {
+    if (variantId) checkVariant(variantId, assessment); else checkExercise(assessment);
+    setFailure(failureFromAssessment(assessment, crypto.randomUUID()));
+  });
   useEffect(() => { onBusyChange?.(runtime.busy); }, [runtime.busy, onBusyChange]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
-  const [tutorOpen, setTutorOpen] = useState(false);
-  const [explain, setExplain] = useState(false);
+  const [revealQuestion, setRevealQuestion] = useState(0);
+  const rawFailure = useRef<string | null>(null);
+  useEffect(() => {
+    if (!failure || window.innerWidth > 760) return;
+    const frame = requestAnimationFrame(() => surface.current?.querySelector('.tutor-inline')?.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    return () => cancelAnimationFrame(frame);
+  }, [failure?.id]);
   const guide = usePythonGuide();
   const lessonGuide = useLessonGuide();
   const exerciseProgress = lesson && exercise ? practiceProgress(profile, lesson).exercises[reinforcementOf ?? exercise.id] : undefined;
@@ -53,11 +63,21 @@ function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcem
   const problem = runtime.execution ? rawPythonProblem(runtime.execution) : undefined;
   const diagnosis = runtime.assessment?.diagnosis ?? (problem ? diagnosePythonProblem(problem) : undefined);
 
+  useEffect(() => {
+    if (!lesson || !exercise || runtime.busy || runtime.assessment || !runtime.execution || !rawPythonProblem(runtime.execution)) return;
+    const signature = source + '\0' + runtime.execution.error;
+    if (rawFailure.current === signature) return;
+    rawFailure.current = signature;
+    setFailure({ id: crypto.randomUUID(), exercise: { lessonId: lesson.id, exerciseId: exercise.id, task: exercise.prompt, code: source, stdout: runtime.execution.stdout, error: runtime.execution.error ?? '', helpLevel: help.hintLevel, solutionViewed: Boolean(help.solutionViewedAt || help.relatedSolutionViewedAt) } });
+  }, [runtime.execution, runtime.busy, runtime.assessment, lesson, exercise, source, help]);
+
   function updateSource(value: string) {
-    if (draft.update(value)) runtime.invalidate();
+    if (draft.update(value)) { rawFailure.current = null; setFailure(null); runtime.invalidate(); }
   }
   function execute(check = false) {
     if (runtime.busy) return;
+    setFailure(null);
+    rawFailure.current = null;
     prepareSound(appearanceSettings(profile.settings.appearance).sounds);
     runtime.run(source, check && lesson && exercise ? { lesson, exercise, help, reinforcementOf } : undefined);
     if (window.innerWidth <= 760) setMobileView('preview');
@@ -88,9 +108,9 @@ function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcem
         <div data-guide-target="editor" className="monaco-container"><Suspense fallback={<Loading text="Загружаем редактор…" />}><SourceEditor path={'python/' + id + '/main.py'} language="python" value={source} onChange={updateSource} onRun={() => execute()} /></Suspense></div>
         <div className="editor-status" role="status"><span><span className={saveStatus === 'Не удалось сохранить' ? 'status-dot error-dot' : 'status-dot'} />{saveStatus}</span><span>Python · UTF-8</span></div>
       </section>
-      <PythonResult nextLabel={nextLabel} onExplain={lesson && exercise ? () => { setExplain(true); setTutorOpen(true); setTimeout(() => document.querySelector('.lesson-tutor')?.scrollIntoView({ block: 'nearest', behavior: 'instant' }), 0); } : undefined} runtime={runtime} source={source} exercise={exercise} help={help} onRun={() => execute()} onNext={next} onEdit={edit} onCheck={exercise ? () => execute(true) : undefined} reinforcement={Boolean(reinforcementOf || variantId)} guide={guide.target === 'preview' ? guide.content : null} />
+      <PythonResult nextLabel={nextLabel} onExplain={lesson && exercise ? () => { setRevealQuestion(value => value + 1); setTimeout(() => { document.querySelector('.tutor-inline')?.scrollIntoView({ block: 'nearest', behavior: 'instant' }); document.querySelector<HTMLTextAreaElement>('.tutor-inline textarea')?.focus({ preventScroll: true }); }, 0); } : undefined} runtime={runtime} source={source} exercise={exercise} help={help} onRun={() => execute()} onNext={next} onEdit={edit} onCheck={exercise ? () => execute(true) : undefined} reinforcement={Boolean(reinforcementOf || variantId)} guide={guide.target === 'preview' ? guide.content : null}
+        mentor={lesson && exercise ? <TutorPanel compact failure={failure} revealQuestion={revealQuestion} languageId="python" exercise={{ lessonId: lesson.id, exerciseId: exercise.id, task: exercise.prompt, code: source, stdout: runtime.execution?.stdout ?? '', error: runtime.execution?.error ?? '', helpLevel: help.hintLevel, solutionViewed: Boolean(help.solutionViewedAt || help.relatedSolutionViewedAt), checks: runtime.assessment ? [...runtime.assessment.results.map(result => ({ id: result.id, passed: result.passed, message: result.message })), ...(runtime.assessment.contract?.checks.map(check => ({ id: check.kind, passed: check.passed, message: check.message })) ?? [])].slice(0, 10) : undefined }} onHelp={solution => variantId ? requestVariantHelp(variantId, solution ? 'solution' : 'hint') : requestExerciseHelp(lesson.id, reinforcementOf ?? exercise.id, solution ? 'solution' : 'hint', Boolean(reinforcementOf))} /> : undefined} />
     </div>
-    {lesson && exercise && <details className="lesson-tutor" open={tutorOpen} onToggle={event => setTutorOpen(event.currentTarget.open)}><summary>Вопрос ИИ-наставнику · необязательно</summary>{tutorOpen && <TutorPanel suggestion={explain ? 'explain' : undefined} languageId="python" exercise={{ lessonId: lesson.id, exerciseId: exercise.id, task: exercise.prompt, code: source, stdout: runtime.execution?.stdout ?? '', error: runtime.execution?.error ?? '', helpLevel: help.hintLevel, solutionViewed: Boolean(help.solutionViewedAt || help.relatedSolutionViewedAt), checks: runtime.assessment ? [...runtime.assessment.results.map(result => ({ id: result.id, passed: result.passed, message: result.message })), ...(runtime.assessment.contract?.checks.map(check => ({ id: check.kind, passed: check.passed, message: check.message })) ?? [])].slice(0, 10) : undefined }} onHelp={solution => variantId ? requestVariantHelp(variantId, solution ? 'solution' : 'hint') : requestExerciseHelp(lesson.id, reinforcementOf ?? exercise.id, solution ? 'solution' : 'hint', Boolean(reinforcementOf))} />}</details>}
     <div className="workspace-footer"><span>Код сохраняется на этом устройстве</span>{exercise && <span>Можно вернуться к любому пройденному упражнению</span>}</div>
   </div>;
 }

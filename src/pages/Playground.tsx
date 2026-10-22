@@ -21,7 +21,7 @@ export function Playground({ selection }: { selection?: string }) {
     </nav>
     {!active ? <div className="course-page">
       <header className="page-intro"><p className="eyebrow">СВОБОДНАЯ ПРАКТИКА</p><h1>Ваша песочница.</h1><p>{options.length ? 'Выберите язык. У каждой среды свой код и настоящий результат выполнения.' : 'Вы ещё не выбрали языки для практики. Добавьте интересы в настройках или явно откройте прежнюю веб-среду.'}</p><a className="subtle-link" href="#/settings">Изменить языки<ArrowRight size={15} /></a></header>
-      <div className="playground-choices">{navigation.map((option) => <a className="playground-choice" key={option.id} href={'#/playground/' + option.id}>
+      <div className="playground-choices">{navigation.map((option) => <a className="playground-choice" data-motion-item key={option.id} href={'#/playground/' + option.id}>
         {option.id === 'web' ? <PanelsTopLeft size={24} /> : <LanguageIcon languageId={option.id} />}<span className="choice-status">{option.executorId ? 'Доступно' : 'В разработке'}</span><h2>{option.title}</h2><p>{option.description}</p><span className="subtle-link">{option.executorId ? 'Открыть среду' : 'Посмотреть статус'}<ArrowRight size={15} /></span>
       </a>)}</div>
     </div> : active.executorId === 'pyodide' ? <PythonWorkspace key="python-playground" id="playground" starter={pythonPlaygroundStarter} />

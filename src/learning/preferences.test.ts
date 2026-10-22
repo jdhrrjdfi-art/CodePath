@@ -2,12 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { createProfile, loadDraft, loadProfile, saveDraft, saveProfile } from '../storage/database';
 import { describeInterest, getInterestCourses, getInterestOptions } from '../content/interests';
 import { getSelectedCourse } from '../content/catalog';
-import { createLearningPreferences, dailyGoalLabel, interestKey, needsOnboarding, skipOnboarding, updatePreferences, withLegacyPreferences } from './preferences';
+import { createLearningPreferences, dailyGoalLabel, interestKey, needsOnboarding, restoreOnboardingDraft, skipOnboarding, updatePreferences, withLegacyPreferences } from './preferences';
 import type { Profile } from '../domain/types';
 import type { LearningInterest } from '../domain/preferences';
 import 'fake-indexeddb/auto';
 
 const at = '2026-10-18T20:00:00.000Z';
+it('restores three-step setup and accepts older drafts without a group, rejecting malformed group values', () => {
+  const draft = { version: 1, step: 'groups', groupId: 'games', interests: [{ kind: 'language', languageId: 'cpp' }], goal: { choice: 'none', customMinutes: '' } };
+  expect(restoreOnboardingDraft(draft)).toEqual(draft);
+  const legacy = { ...draft, step: 'goal', groupId: undefined };
+  expect(restoreOnboardingDraft(legacy)).toEqual(legacy);
+  expect(restoreOnboardingDraft({ ...draft, groupId: 4 })).toBeUndefined();
+  expect(restoreOnboardingDraft({ ...draft, groupId: 'x'.repeat(65) })).toBeUndefined();
+});
 const interests: LearningInterest[] = [
   { kind: 'language', languageId: 'python' },
   { kind: 'language', languageId: 'typescript' },

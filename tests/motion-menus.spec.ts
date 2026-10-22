@@ -70,6 +70,37 @@ test('styled menus support keyboard, typeahead, focus, viewport placement and bo
   await writeFile('test-results/menu-verification.json', JSON.stringify({ captures, keyboard: true, axe: true, persisted: true }, null, 2));
 });
 
+test('learning and playground routes bounce like other pages without flashing borders or transforming editors', async ({ page }) => {
+  await probeMotion(page); await seedSyntheticProfile(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const level of ['minimal', 'standard', 'rich']) {
+    await page.goto('/#/settings'); await selectDesignOption(page, 'Выразительность анимаций', level);
+    for (const label of ['Мой путь', 'Песочница']) {
+      await page.getByRole('navigation', { name: 'Основная навигация', exact: true }).getByRole('link', { name: label, exact: true }).click();
+      const sample = await sampleMotion(page, 'page');
+      if (level === 'minimal') {
+        expect(Number(sample.first.opacity)).toBeLessThan(Number(sample.second.opacity));
+        expect(sample.first.transform).toBe('none'); expect(sample.second.transform).toBe('none');
+      } else expect(sample.first.transform).not.toBe(sample.second.transform);
+      expect(sample.first.shadow).toBe('none'); expect(sample.second.shadow).toBe('none');
+      if (level === 'rich') {
+        for (const time of [40, 280]) {
+          await page.evaluate(time => {
+            const entry = (window as any).surfaceAnimations.findLast((entry: any) => entry.element.isConnected && entry.animation.id === 'codepath-page');
+            entry.animation.pause(); entry.animation.currentTime = time;
+          }, time);
+          await page.screenshot({ path: 'test-results/route-bounce-' + (label === 'Мой путь' ? 'learn' : 'playground') + '-' + time + '.png' });
+        }
+      }
+    }
+  }
+  await page.goto('/#/playground/python');
+  await expect(page.locator('.monaco-editor')).toBeVisible();
+  const editorSample = await sampleMotion(page, 'page');
+  expect(Number(editorSample.first.opacity)).toBeLessThan(Number(editorSample.second.opacity));
+  expect(editorSample.first.transform).toBe('none'); expect(editorSample.first.shadow).toBe('none');
+});
+
 test('ordinary routes and theory animate differently at every level, off and reduced motion stop real effects', async ({ page }) => {
   await probeMotion(page); await seedSyntheticProfile(page);
   const measurements = [];
