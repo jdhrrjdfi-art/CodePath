@@ -1,6 +1,80 @@
 #root { min-height: 100dvh; isolation: isolate; }
 .app-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--bg); contain: strict; }
 .app-backdrop-canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+:root { --shell-island: color-mix(in srgb, var(--panel) 38%, transparent); --shell-island-hover: color-mix(in srgb, #ffffff 9%, var(--shell-island)); }
+:root[data-theme="light"] { --shell-island: #ffffff99; --shell-island-hover: #ffffffcc; }
+:root { --glass-control: color-mix(in srgb, var(--panel) 24%, transparent); --glass-menu: color-mix(in srgb, var(--panel) 64%, transparent); }
+.sidebar { background: transparent; border-right: none; padding-top: 0; }
+.topbar { background: transparent; border-bottom: none; backdrop-filter: none; }
+.app-shell :is(.nav-item, .topbar-actions > .icon-button, .profile-settings, .button-secondary, .interest-program-action > .button) {
+  background: var(--shell-island);
+  border: none;
+  border-radius: 14px;
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background-color var(--enter-duration) var(--ease-surface), translate var(--enter-duration) var(--ease-surface);
+}
+.sidebar .brand-link { display: flex; align-items: center; justify-content: center; align-self: center; max-width: 100%; margin: 40px 0; padding: 0; }
+.sidebar .brand { gap: 8px; }
+.sidebar .brand-wordmark { font-size: clamp(26px, 2.22vw, 32px); }
+.sidebar .brand-symbol, .sidebar .brand-symbol svg { width: clamp(34px, 2.92vw, 42px); height: clamp(34px, 2.92vw, 42px); }
+.brand-home-link { background: transparent; border: none; box-shadow: none; backdrop-filter: none; transition: translate var(--enter-duration) var(--ease-surface); }
+.app-shell .brand-home-link:is(:focus, :focus-visible, :active) { outline: none; }
+.brand-home-link:focus-visible .brand { box-shadow: 0 2px 0 var(--accent); }
+.app-shell :is(.workspace-label, .nav-caption, .sidebar-note, .profile-chip, .breadcrumb, .local-status) { background: transparent; border: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.sidebar .nav-caption { align-self: flex-start; margin: 0 0 12px; padding: 8px 12px; }
+.sidebar .nav-item { min-height: 44px; margin-bottom: 8px; }
+.sidebar .nav-item.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--shell-island)); box-shadow: none; }
+.sidebar .profile-chip { margin: 20px 0 0; padding: 12px 8px; gap: 8px; }
+.topbar .breadcrumb { min-height: 44px; padding: 8px 12px; }
+.topbar .local-status { min-height: 44px; padding: 8px 14px; }
+.topbar-actions > .icon-button { width: 44px; height: 44px; }
+.app-shell :is(.nav-item, .topbar-actions > .icon-button, .profile-settings, .button-secondary, .interest-program-action > .button):hover { background: var(--shell-island-hover); }
+.interest-program-action > .button:hover { transform: none; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html[data-motion="on"]:not([data-motion-level="minimal"]) .app-shell :is(.nav-item, .topbar-actions > .icon-button, .profile-settings, .interest-program-action > .button):hover { translate: 0 -2px; }
+  html[data-motion="on"]:not([data-motion-level="minimal"]) .brand-home-link:hover { translate: 0 calc(var(--surface-distance, 10px) * -.2); }
+}
+.app-shell :is(.daily-card, .playground-banner, .direction-card, .planned-course-note, .course-header-card, .course-card, .interest-overview, .preferences-summary, .interest-home-card, .language-group-card, .language-choice-card, .supplementary-courses, .playground-choice, .progress-summary, .progress-ring > span, .stat-card, .empty-state, .skill-card, .skill-node, .knowledge-language, .tutor-panel, .language-goal, .activity-goals, .settings-section, .planned-feature, .dynamic-entry, .dynamic-page .panel, .theme-option, .accent-option, .interface-font-card, .motion-style-option, .background-option, .typography-sample, .task-panel, .theory-content, .python-guide) {
+  background: var(--shell-island);
+  border-color: transparent;
+  box-shadow: none;
+}
+.app-shell :is(.daily-card, .playground-banner, .direction-card, .planned-course-note, .course-header-card, .course-card, .interest-overview, .preferences-summary, .interest-home-card, .language-group-card, .language-choice-card, .supplementary-courses, .playground-choice, .progress-summary, .stat-card, .empty-state, .skill-card, .skill-node, .knowledge-language, .tutor-panel, .language-goal, .activity-goals, .settings-section, .planned-feature, .dynamic-entry, .dynamic-page .panel, .theme-option, .accent-option, .interface-font-card, .motion-style-option, .background-option, .typography-sample, .task-panel, .theory-content, .python-guide):not(:has(.monaco-container, .monaco-editor, iframe)) {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.app-shell :is(button.language-group-card, a.playground-choice, button.theme-option, button.accent-option, button.interface-font-card, button.motion-style-option, button.background-option):hover { background: var(--shell-island-hover); }
+.app-shell :is(.theme-option, .accent-option, .interface-font-card, .motion-style-option, .background-option)[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--shell-island)); }
+.app-shell :is(input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="email"], input[type="url"], input[type="password"], textarea, select, .select-trigger):not(.monaco-editor *, .monaco-container *) {
+  background: var(--glass-control);
+  border-color: transparent;
+  box-shadow: none;
+}
+.app-shell .settings-page .settings-section .preferences-summary { background: transparent; border: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.app-shell .settings-page .settings-section :is(.theme-option, .accent-option, .interface-font-card, .motion-style-option, .background-option, .typography-sample, .motion-style-art, .motion-sample) {
+  background: var(--glass-control);
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.app-shell .settings-page .settings-section :is(.theme-option, .accent-option, .interface-font-card, .motion-style-option, .background-option)[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); }
+.app-shell :is(.editor-toolbar, .preview-address, .test-feedback, .understanding-feedback, .dynamic-question fieldset label, .daily-goal-options label, .interest-option, .motion-sample) { background: var(--glass-control); }
+.app-shell :is(.interest-option.chosen, .dynamic-question fieldset label:has(input:checked), .daily-goal-options label:has(input:checked)) { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); }
+.app-shell :is(pre, .understanding-options label):not(.monaco-editor *, .monaco-container *) { background: var(--glass-control); border-color: transparent; }
+.app-shell .understanding-options label:has(input:checked) { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); border-color: var(--accent); }
+.app-shell .understanding-options label:hover { background: var(--shell-island-hover); }
+.app-shell .code-panel { position: relative; isolation: isolate; background: transparent; border-color: transparent; border-radius: 16px; overflow: hidden; }
+.app-shell .code-panel::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--shell-island); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); pointer-events: none; }
+.app-shell :is(.editor-status, .editor-tabs > button[aria-selected="true"], .console-panel, .editor-settings-access) { background: var(--glass-control); }
+.app-shell .editor-tabs.guide-highlight { outline: none !important; box-shadow: inset 0 -2px 0 var(--accent); }
+.select-menu, .sheet, .confirm-dialog { background: var(--glass-menu); border-color: transparent; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.select-option[data-highlighted="true"] { background: var(--shell-island-hover); outline: none; }
+.sheet :is(.select-trigger, textarea, select, input[type="text"], input[type="number"], .choice-card, .daily-goal-options label):not(.monaco-editor *, .monaco-container *) { background: var(--glass-control); }
+.sheet :is(.choice-card.chosen, .daily-goal-options label:has(input:checked)) { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); }
+.mobile-nav { background: var(--shell-island); border-top-color: transparent; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .setup-screen { background: transparent; }
 .background-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 24px 0 18px; }
 .background-option { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 10px 10px 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); text-align: left; transition: border-color 180ms, background-color 180ms; }

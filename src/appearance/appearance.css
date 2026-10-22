@@ -16,6 +16,24 @@
 .interest-program-action .button { min-height: 50px; padding: 12px 18px; border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); background: var(--panel); box-shadow: none; }
 .interest-program-action .button > svg:first-child { color: var(--accent); }
 .interest-program-action > p { font-size: var(--font-ui-small); color: var(--muted); }
+.interest-hero-title { display: flex; align-items: center; gap: 22px; margin-bottom: 20px; }
+.interest-hero-emblem { flex: 0 0 96px; width: 96px; min-height: 96px; display: grid; place-items: center; color: var(--accent); }
+.interest-hero-emblem > .language-icon, .interest-hero-emblem > svg { width: 92px; height: 92px; }
+.interest-hero-emblem-multiple { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.interest-hero-mini { display: grid; place-items: center; }
+.interest-hero-mini .language-icon, .interest-hero-mini svg { width: 30px; height: 30px; }
+.interest-hero-copy { min-width: 0; }
+.interest-hero-copy .eyebrow { color: var(--muted); font-size: var(--font-ui-small); letter-spacing: 1.2px; }
+.interest-home-heading .interest-hero-copy h1 { margin: 6px 0 0; }
+.interest-home-card .interest-home-icon { width: 88px; height: 88px; flex-shrink: 0; }
+.interest-home-icon > .language-icon { width: 84px; height: 84px; }
+.interest-home-icon > svg { width: 76px; height: 76px; }
+.interest-home-card .interest-home-card-top { margin-bottom: 14px; }
+@media (max-width: 480px) {
+  .interest-hero-title { gap: 16px; }
+  .interest-hero-emblem { flex-basis: 76px; width: 76px; min-height: 76px; }
+  .interest-hero-emblem > .language-icon, .interest-hero-emblem > svg { width: 76px; height: 76px; }
+}
 .interest-overview > p, .interest-daily-goal, .preferences-summary p, .settings-section > p, .setting-row p, .privacy-note p, .planned-feature p, .page-intro > p:last-child, .interest-home-heading > p:not(.eyebrow), .interest-home-card > p, .direction-card > p, .language-course p, .daily-copy > p, .welcome-heading p { font-size: var(--font-ui-body); line-height: 1.7; }
 .workspace-label { white-space: normal; min-width: 0; }
 .workspace-label > div, .profile-chip > div { min-width: 0; overflow-wrap: anywhere; }

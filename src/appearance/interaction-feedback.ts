@@ -45,9 +45,11 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     if (!settings.motion || window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof element.animate !== 'function') return;
     const rich = settings.motionLevel === 'rich', minimal = settings.motionLevel === 'minimal';
     const timing = motionTiming(settings.motionLevel, settings.motionStyle, settings.motionSpeed);
-    reserveAnimation();
-    const pulse = element.animate([{ boxShadow: '0 0 0 0 var(--accent-soft)' }, { boxShadow: '0 0 0 3px var(--accent-soft)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: timing.duration * .65 });
-    animations.add(pulse); void pulse.finished.then(() => animations.delete(pulse), () => animations.delete(pulse));
+    if (!element.matches('.brand-home-link')) {
+      reserveAnimation();
+      const pulse = element.animate([{ boxShadow: '0 0 0 0 var(--accent-soft)' }, { boxShadow: '0 0 0 3px var(--accent-soft)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: timing.duration * .65 });
+      animations.add(pulse); void pulse.finished.then(() => animations.delete(pulse), () => animations.delete(pulse));
+    }
     if (minimal) return;
     if (!deselected && element.matches('.choice-card, [aria-pressed], [role="tab"], [role="radio"], [role="option"], [aria-current="step"]')) {
       surfaceMotion(element.closest('.theme-option, .interface-font-card, .accent-option, .skill-card') ?? element, 'select');

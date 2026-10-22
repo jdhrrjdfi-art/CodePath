@@ -11,12 +11,12 @@ export function editorTheme(theme: 'dark' | 'light', accent: AccentColor): edito
       { token: 'keyword', foreground: 'cea1cc' },
     ] : [{ token: 'comment', foreground: tokens['--quiet'].slice(1), fontStyle: 'italic' }],
     colors: {
-      'editor.background': tokens['--editor'], 'editor.foreground': tokens['--text'],
+      'editor.background': '#00000000', 'editor.foreground': tokens['--text'],
       'editorLineNumber.foreground': tokens['--quiet'], 'editorLineNumber.activeForeground': tokens['--text'],
-      'editor.lineHighlightBackground': tokens['--panel-hover'], 'editor.selectionBackground': tokens['--accent-selection'],
+      'editor.lineHighlightBackground': tokens['--panel-hover'] + '55', 'editor.lineHighlightBorder': '#00000000', 'editor.selectionBackground': tokens['--accent-selection'],
       'editorCursor.foreground': tokens['--accent'], 'editorIndentGuide.background1': tokens['--border'],
       'editorWidget.background': tokens['--panel'], 'editorWidget.border': tokens['--border'],
-      'editorGutter.background': tokens['--editor'], 'minimap.background': tokens['--editor'],
+      'editorGutter.background': '#00000000', 'minimap.background': '#00000000',
     },
   };
 }

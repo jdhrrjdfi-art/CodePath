@@ -25,8 +25,13 @@ export function InterestHome() {
   });
   const single = interests.length === 1;
   return <div className="interest-home">
-    <header className="interest-home-heading"><p className="eyebrow">ВЫБРАНО ВАМИ</p>
-      <h1>{single ? interests[0].title : 'Ваши направления.'}</h1>
+    <header className="interest-home-heading">
+      <div className="interest-hero-title">
+        <div className={'interest-hero-emblem' + (single ? '' : ' interest-hero-emblem-multiple')} aria-hidden="true">
+          {single ? <InterestIcon interest={interests[0].interest} /> : interests.slice(0, 3).map(item => <span className="interest-hero-mini" key={item.key}><InterestIcon interest={item.interest} /></span>)}
+        </div>
+        <div className="interest-hero-copy"><p className="eyebrow">ВЫБРАНО ВАМИ</p><h1>{single ? interests[0].title : 'Ваши направления.'}</h1></div>
+      </div>
       <p>{single ? 'Это ваш выбранный путь. Доступность занятий указана ниже — начинайте, когда будете готовы.' : 'Все ваши интересы на одном месте. Ни один не назначен главным — решайте, с чего начать.'}</p>
       <a className="subtle-link" href="#/settings">Изменить выбор<ArrowUpRight size={15} /></a>
     </header>
