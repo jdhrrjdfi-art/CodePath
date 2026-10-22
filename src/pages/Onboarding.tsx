@@ -7,16 +7,27 @@ import { InterestPicker } from '../components/InterestPicker';
 import { DailyGoalPicker, goalDraft, goalFromDraft } from '../components/DailyGoalPicker';
 import { Button, Logo } from '../components/ui';
 import { useLearning } from '../state/learning-context';
+import { chosenInterests } from '../content/supplementary-courses';
+import { languageGroups } from '../content/language-groups';
+import { LanguageGroupChoices } from '../components/LanguageGroupChoices';
+import { SupplementaryCourses } from '../components/SupplementaryCourses';
 
 export function Onboarding() {
   const { profile, finishOnboarding, deferOnboarding, updateSettings, saveOnboardingDraft, storageError } = useLearning();
-  const [draft, setDraft] = useState<OnboardingDraft>(() => restoreOnboardingDraft(profile.onboardingDraft) ?? {
-    version: 1, step: 'interests', interests: profile.learningPreferences?.interests ?? [], goal: goalDraft(profile.learningPreferences?.dailyGoal),
+  const [draft, setDraft] = useState<OnboardingDraft>(() => {
+    const restored = restoreOnboardingDraft(profile.onboardingDraft);
+    return { ...(restored ?? { version: 1, step: 'groups', goal: goalDraft(profile.learningPreferences?.dailyGoal) }),
+      ...(restored?.step === 'interests' && !restored.groupId ? { step: 'groups' as const } : {}),
+      interests: chosenInterests(restored?.interests ?? profile.learningPreferences?.interests ?? []) };
   });
   const { interests, goal, step } = draft;
+  const steps = [{ id: 'groups', title: 'Группа' }, { id: 'interests', title: 'Языки' }, { id: 'goal', title: 'Ритм' }];
+  const stepIndex = steps.findIndex(item => item.id === step);
+  const groupChosen = ['all', 'custom'].includes(draft.groupId ?? '') || languageGroups.some(group => group.id === draft.groupId);
   const [error, setError] = useState<string | null>(null);
   const screen = useRef<HTMLDivElement>(null), actions = useRef<HTMLDivElement>(null), surface = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null);
   useSurfaceMotion(surface, step, 'reveal');
+  useSurfaceMotion(heading, step, 'reveal');
   useEffect(() => { heading.current?.focus(); window.scrollTo(0, 0); }, [step]);
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -45,21 +56,26 @@ export function Onboarding() {
     {storageError && <div className="setup-storage-error" role="alert"><ShieldCheck size={18} />{storageError}</div>}
     <main id="setup-main" tabIndex={-1} className="setup-main">
       <div className="setup-intro">
-        <h1 ref={heading} tabIndex={-1}>{step === 'interests' ? 'Что хочешь освоить?' : 'Сколько времени тебе удобно уделять?'}</h1>
-        <p>{step === 'interests' ? 'Выбери одно или несколько направлений.' : 'Выбери свой ритм или оставь обучение без расписания.'}</p>
-        <ol className="setup-steps" aria-label="Этапы настройки"><li aria-current={step === 'interests' ? 'step' : undefined}><span>{step === 'goal' ? <Check size={14} /> : '1'}</span><div>Интересы</div></li><li aria-current={step === 'goal' ? 'step' : undefined}><span>2</span><div>Ритм</div></li></ol>
+        <h1 ref={heading} tabIndex={-1}>{step === 'groups' ? 'Что хочешь освоить?' : step === 'interests' ? 'Какие языки изучать?' : 'Сколько времени тебе удобно уделять?'}</h1>
+        <p>{step === 'groups' ? 'Сначала выбери сферу. Языки — на следующем шаге.' : step === 'interests' ? 'Выбери один или несколько языков. Можно вернуться и добавить из другой группы.' : 'Выбери свой ритм или оставь обучение без расписания.'}</p>
+        <ol className="setup-steps" aria-label="Этапы настройки">{steps.map((item, index) => <li key={item.id} aria-current={step === item.id ? 'step' : undefined}><span>{index < stepIndex ? <Check size={14} /> : index + 1}</span><div>{item.title}</div></li>)}</ol>
         <div className="setup-trust"><ShieldCheck size={16} /><span>Без аккаунта. Прогресс на этом устройстве.</span></div>
       </div>
       <div className="setup-surface" ref={surface}>
-        <form id="onboarding-form" onSubmit={event => { event.preventDefault(); if (step === 'interests') { if (interests.length) change({ ...draft, step: 'goal' }); } else finish(); }}>
-          {step === 'interests' ? <InterestPicker variant="onboarding" selected={interests} onChange={interests => change({ ...draft, interests })} /> : <DailyGoalPicker draft={goal} onChange={goal => change({ ...draft, goal })} />}
+        <div className="setup-stage-label" aria-hidden="true"><span>ТВОЙ СТАРТ</span><span>{String(stepIndex + 1).padStart(2, '0')} / 03</span></div>
+        <form id="onboarding-form" onSubmit={event => { event.preventDefault(); if (step === 'groups') { if (groupChosen) change({ ...draft, step: 'interests' }); } else if (step === 'interests') { if (interests.length) change({ ...draft, step: 'goal' }); } else finish(); }}>
+          {step === 'groups' ? <>
+            <LanguageGroupChoices selectedGroupId={draft.groupId ?? ''} selectedLanguageIds={interests.filter(interest => interest.kind === 'language').map(interest => interest.languageId)} onChoose={groupId => change({ ...draft, groupId })} />
+            <div className="setup-alternatives"><Button type="button" variant="secondary" aria-pressed={draft.groupId === 'all'} onClick={() => change({ ...draft, groupId: 'all' })}>Все языки</Button><Button type="button" variant="secondary" aria-pressed={draft.groupId === 'custom'} onClick={() => change({ ...draft, groupId: 'custom' })}>Свой язык или тема</Button></div>
+            <SupplementaryCourses groupId={draft.groupId} onboarding />
+          </> : step === 'interests' ? <InterestPicker key={draft.groupId ?? 'all'} groupId={groupChosen ? draft.groupId : 'all'} variant="onboarding" selected={interests} onChange={interests => change({ ...draft, interests })} /> : <DailyGoalPicker draft={goal} onChange={goal => change({ ...draft, goal })} />}
           {error && <p role="alert" className="preference-error">{error}</p>}
         </form>
       </div>
     </main>
     <div className="setup-actions" ref={actions}><div className="setup-actions-inner">
-      {step === 'interests' ? <><span className="onboarding-count" role="status">Выбрано: {interests.length}</span><Button variant="ghost" type="button" onClick={() => { deferOnboarding(); window.location.hash = '/'; }}>Выберу позже</Button><Button form="onboarding-form" type="submit" disabled={!interests.length}>Продолжить<ArrowRight size={16} /></Button></>
-        : <><Button type="button" variant="ghost" onClick={() => change({ ...draft, step: 'interests' })}><ArrowLeft size={16} />К направлениям</Button><Button form="onboarding-form" type="submit">Завершить настройку<ArrowRight size={16} /></Button></>}
+      {step !== 'goal' ? <>{step === 'interests' && <Button variant="ghost" type="button" onClick={() => change({ ...draft, step: 'groups' })}><ArrowLeft size={16} />К группам</Button>}<span className="onboarding-count" role="status">{step === 'groups' ? 'Шаг 1 из 3' : 'Выбрано: ' + interests.length}</span><Button variant="ghost" type="button" onClick={() => { deferOnboarding(); window.location.hash = '/'; }}>Выберу позже</Button><Button form="onboarding-form" type="submit" disabled={step === 'groups' ? !groupChosen : !interests.length}>Продолжить<ArrowRight size={16} /></Button></>
+        : <><Button type="button" variant="ghost" onClick={() => change({ ...draft, step: 'interests' })}><ArrowLeft size={16} />К языкам</Button><Button form="onboarding-form" type="submit">Завершить настройку<ArrowRight size={16} /></Button></>}
     </div></div>
   </div>;
 }

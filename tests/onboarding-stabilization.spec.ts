@@ -111,6 +111,7 @@ test('touch selection, filters, custom interest and unfinished setup survive rel
   await page.goto('/#/studio');
   const interest = stored.learningPreferences!.interests.find(interest => interest.kind === 'custom')!;
   await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('custom:' + (interest.kind === 'custom' ? interest.id : ''));
+  await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
   await expect(page.getByRole('button', { name: 'Создать программу с ИИ', exact: true })).toBeDisabled();
   await page.goto('/#/settings'); await page.getByRole('button', { name: 'Изменить предпочтения', exact: true }).tap();
   await expect(custom).toBeChecked();

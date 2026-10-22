@@ -1,15 +1,19 @@
 import { dynamicContext } from '../content/dynamic-contract.mjs';
-import type { Curriculum, LearningRequest } from '../domain/dynamic';
+import type { Curriculum, LearningRequest, StudyFacts } from '../domain/dynamic';
 import { loadSourceDraft, saveSourceDraft } from '../storage/database';
 
 export interface GenerationInput {
-  intent: 'curriculum-plan' | 'curriculum-material';
+  intent: 'curriculum-plan' | 'curriculum-material' | 'curriculum-next';
   request: LearningRequest;
   curriculum: Curriculum | null;
   nodeId: string | null;
   revisionNote: string;
+  lessonFormat?: 'activities-v1';
+  studyFacts?: StudyFacts;
+  guidance?: { completedNodeIds: string[]; reinforcedNodeIds: string[] };
+  recentMaterials?: { title: string; examples: string[]; prompts: string[]; explanations?: string[] }[];
 }
-export type GenerationTarget = { kind: 'plan'; parentId?: string } | { kind: 'material'; programId: string; nodeId: string };
+export type GenerationTarget = { kind: 'plan'; parentId?: string; guided?: boolean } | { kind: 'material' | 'guidance'; programId: string; nodeId: string; automatic?: boolean };
 export type GenerationPhase = 'waiting-model' | 'generating' | 'validating' | 'saving' | 'done' | 'failed' | 'disconnected' | 'cancelling' | 'cancelled';
 export interface GenerationJob {
   id: string;
@@ -25,9 +29,9 @@ export interface GenerationRegistry { version: 1; owner: string; jobs: Generatio
 const identifier = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const programIdentifier = /^[a-zA-Z0-9-]{1,100}$/;
 export const generationPending = (job: GenerationJob) => ['waiting-model', 'generating', 'validating', 'saving', 'disconnected', 'cancelling'].includes(job.phase);
-export const generationTargetKey = (target: GenerationTarget) => target.kind === 'plan' ? 'plan:' + (target.parentId ?? 'new') : 'material:' + target.programId + ':' + target.nodeId;
+export const generationTargetKey = (target: GenerationTarget) => target.kind === 'plan' ? 'plan:' + (target.parentId ?? 'new') : target.kind + ':' + target.programId + ':' + target.nodeId;
 export function generationEnvelope(input: GenerationInput) {
-  return { intent: input.intent, consent: true, question: 'Создай персональный учебный материал по подтверждённому запросу.', languageId: 'dynamic', completedLessonIds: [], learningRequest: input.request, curriculum: input.curriculum, nodeId: input.nodeId, revisionNote: input.revisionNote };
+  return { intent: input.intent, consent: true, question: 'Создай персональный учебный материал по подтверждённому запросу.', languageId: 'dynamic', completedLessonIds: [], learningRequest: input.request, curriculum: input.curriculum, nodeId: input.nodeId, revisionNote: input.revisionNote, ...(input.lessonFormat ? { lessonFormat: input.lessonFormat } : {}), ...(input.studyFacts ? { studyFacts: input.studyFacts } : {}), ...(input.guidance ? { guidance: input.guidance } : {}), ...(input.recentMaterials ? { recentMaterials: input.recentMaterials } : {}) };
 }
 export async function readGenerationRegistry(): Promise<GenerationRegistry> {
   const stored = await loadSourceDraft('generation', 'jobs-v1');
@@ -38,10 +42,11 @@ export async function readGenerationRegistry(): Promise<GenerationRegistry> {
   for (const job of value.jobs) {
     if (!identifier.test(job.id) || !identifier.test(job.serverId) || typeof job.session !== 'string' || job.session.length > 200 ||
       !Number.isFinite(job.createdAt) || !['waiting-model', 'generating', 'validating', 'saving', 'done', 'failed', 'disconnected', 'cancelling', 'cancelled'].includes(job.phase) ||
-      !job.target || !['plan', 'material'].includes(job.target.kind)) throw new Error('Неизвестная задача. Запись оставлена без изменений.');
+      !job.target || !['plan', 'material', 'guidance'].includes(job.target.kind) ||
+      (job.target.kind === 'plan' ? job.target.guided !== undefined && typeof job.target.guided !== 'boolean' : job.target.automatic !== undefined && typeof job.target.automatic !== 'boolean')) throw new Error('Неизвестная задача. Запись оставлена без изменений.');
     if (job.target.kind === 'plan' ? job.target.parentId !== undefined && !programIdentifier.test(job.target.parentId) : !programIdentifier.test(job.target.programId) || !/^[a-z][a-z0-9-]{0,59}$/.test(job.target.nodeId)) throw new Error('Недопустимая цель задачи.');
     dynamicContext(generationEnvelope(job.input));
-    if (job.target.kind === 'plan' ? job.input.intent !== 'curriculum-plan' : job.input.intent !== 'curriculum-material' || job.input.nodeId !== job.target.nodeId) throw new Error('Цель задачи не соответствует запросу. Данные не изменены.');
+    if (job.target.kind === 'plan' ? job.input.intent !== 'curriculum-plan' : job.input.intent !== (job.target.kind === 'guidance' ? 'curriculum-next' : 'curriculum-material') || job.input.nodeId !== job.target.nodeId) throw new Error('Цель задачи не соответствует запросу. Данные не изменены.');
   }
   return value;
 }

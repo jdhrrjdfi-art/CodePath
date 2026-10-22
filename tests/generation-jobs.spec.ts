@@ -6,7 +6,7 @@ import { readRecords, seedSyntheticProfile } from './controls-helpers';
 import { readStoredProfile } from './onboarding-helpers';
 
 async function backend(context: BrowserContext, respond: (context: any, signal: AbortSignal) => Promise<unknown>) {
-  const server = createTutorServer({ provider: { kind: 'local', respond }, generationTimeoutMs: 30000 });
+  const server = createTutorServer({ origin: 'http://127.0.0.1:5174', provider: { kind: 'local', respond }, generationTimeoutMs: 30000 });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + (server.address() as { port: number }).port;
   await context.route(/\/api\/tutor(?:\/status|\/jobs\/[a-f0-9-]+)?$/, async route => {
@@ -18,7 +18,8 @@ async function backend(context: BrowserContext, respond: (context: any, signal: 
 async function begin(page: Page) {
   await page.goto('/#/studio');
   await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('language:python');
-  await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
+    await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
 }
 async function write(page: Page, source: string) {
   const editor = page.getByRole('textbox', { name: 'Редактор python', exact: true });
@@ -98,6 +99,7 @@ test('explicit cancellation and consent revocation abort jobs without publishing
     await page.getByRole('button', { name: 'Отменить генерацию', exact: true }).click();
     await expect.poll(() => aborted).toBe(1);
     await expect(page.getByRole('alert').filter({ hasText: 'остановлены' })).toBeVisible();
+    await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
     await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click(); await expect.poll(() => calls).toBe(2);
     await page.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).uncheck();
     await expect.poll(() => aborted).toBe(2); await page.reload();
@@ -145,6 +147,7 @@ test('server restart is reported honestly and reload does not submit the old tas
     await page.waitForTimeout(1200); expect(calls).toBe(1);
     expect((await readStoredProfile(page)).dynamicLearning).toBeUndefined();
     await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('language:python');
+    await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
     await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Принять программу', exact: true })).toBeVisible(); expect(calls).toBe(2);
   } finally { await close(); }
@@ -158,8 +161,10 @@ test('revoking consent in another app tab cancels the model and prevents a stale
     const other = await context.newPage(); await other.goto('/#/studio');
     await other.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).uncheck();
     await expect.poll(() => aborted).toBe(1);
-    await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
-    await expect(page.getByRole('alert').filter({ hasText: 'Согласие отозвано или не сохранено' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ })).not.toBeChecked();
+    await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
+  await expect(page.getByRole('button', { name: 'Создать программу с ИИ', exact: true })).toBeDisabled();
+    await expect(page.getByRole('alert').filter({ hasText: 'согласие отозвано' })).toBeVisible();
     expect(calls).toBe(1); expect((await readStoredProfile(page)).dynamicLearning).toBeUndefined(); await other.close();
   } finally { await close(); }
 });

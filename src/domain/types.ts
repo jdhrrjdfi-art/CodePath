@@ -62,7 +62,7 @@ export interface Profile {
   dynamicLearning?: DynamicLearning;
   exerciseVariants?: VariantCollection;
   languageLearning?: Record<string, LanguageLearning>;
-  aiConsent?: { enabled: boolean; at: string };
+  aiConsent?: { enabled: boolean; at: string; automaticErrors?: { enabled: boolean; at: string } };
   selectedCourseId?: CourseId | null;
   learningPreferences?: LearningPreferences;
   onboardingDraft?: OnboardingDraft;

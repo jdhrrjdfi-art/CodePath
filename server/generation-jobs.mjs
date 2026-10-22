@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { validateCurriculum, validateModelMaterial } from '../src/content/dynamic-contract.mjs';
+import { validateGuidance, validateNovelMaterial } from '../src/content/dynamic-guidance.mjs';
 
 export const jobIdentifier = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -66,16 +67,19 @@ export class GenerationJobs {
       const output = await Promise.race([this.provider.respond(context, signal), aborted]);
       signal.throwIfAborted();
       job.state = 'validating';
-      const content = context.intent === 'curriculum-plan' ? validateCurriculum(output) : validateModelMaterial(output, context.learningRequest);
+      let content;
+      try {
+        content = context.intent === 'curriculum-plan' ? validateCurriculum(output) : context.intent === 'curriculum-next' ? validateGuidance(output, context) : validateNovelMaterial(validateModelMaterial(output, context.learningRequest, context.lessonFormat), context.recentMaterials);
+      } catch { throw Object.assign(new Error('Generated content failed independent contract validation'), { code: 'CONTENT_VALIDATION' }); }
       const result = { source: 'external-model', providerKind: this.providerKind, content };
       if (Buffer.byteLength(JSON.stringify(result)) > this.maxResultBytes) throw new Error('Result exceeded limit');
       signal.throwIfAborted();
       job.result = result;
       job.state = 'generated';
-    } catch {
+    } catch (error) {
       if (job.state !== 'cancelled') {
         job.state = 'failed';
-        job.error = signal.aborted ? 'Истекло время ожидания модели. Частичный материал не опубликован. Повтори запрос вручную.' : 'Модель не ответила или материал не прошёл проверку структуры и практики. Прежняя работа сохранена.';
+        job.error = error?.code === 'PROVIDER_QUOTA' ? 'Бесплатная квота провайдера сейчас недоступна. Подготовленные уроки и сохранённые материалы работают; платного переключения и автоматического повтора нет.' : error?.code === 'CONTENT_VALIDATION' ? 'ИИ ответил, но материал нарушил формат, доступность задания или проверяемый контракт. Такой урок не опубликован. Прежняя работа сохранена; повтор возможен только по твоей кнопке.' : signal.aborted ? 'Истекло время ожидания модели. Частичный материал не опубликован. Повтори запрос вручную.' : 'Модель не ответила или материал не прошёл проверку структуры и практики. Прежняя работа сохранена.';
       }
       delete job.result;
     } finally { clearTimeout(timeout); release(); }

@@ -9,6 +9,32 @@ afterEach(async () => {
   for (const server of servers.splice(0)) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });
 const input = { intent: 'curriculum-plan', consent: true, question: 'Synthetic plan', languageId: 'dynamic', completedLessonIds: [], learningRequest, curriculum: null, nodeId: null, revisionNote: '' };
+it('validates the model-selected next step against the current curriculum and rejects unknown destinations', async () => {
+  let output = { kind: 'continue', nextNodeId: 'compound-area', reinforcement: null, reason: 'Следующая открытая тема.' };
+  let calls = 0;
+  const connection = await connect({ kind: 'cloud', respond: async () => { calls++; return output; } });
+  const request = { ...input, intent: 'curriculum-next', curriculum, nodeId: 'rectangle-area', guidance: { completedNodeIds: ['rectangle-area'], reinforcedNodeIds: [] } };
+  const id = randomUUID();
+  expect((await connection.send('POST', id, request)).status).toBe(202);
+  await expect.poll(async () => (await (await connection.send('GET', id)).json()).state).toBe('generated');
+  expect((await (await connection.send('GET', id)).json()).result.content.nextNodeId).toBe('compound-area');
+  output = { ...output, nextNodeId: 'other-language' };
+  const invalid = randomUUID();
+  expect((await connection.send('POST', invalid, request)).status).toBe(202);
+  await expect.poll(async () => (await (await connection.send('GET', invalid)).json()).state).toBe('failed');
+  expect((await (await connection.send('GET', invalid)).json()).result).toBeUndefined();
+  expect((await connection.send('POST', randomUUID(), { ...request, guidance: { ...request.guidance, completedNodeIds: ['invented'] } })).status).toBe(400);
+  expect((await connection.send('POST', randomUUID(), { ...request, consent: false })).status).toBe(400);
+  expect(calls).toBe(2);
+});
+it('reports free-provider quota failure without publishing a partial result or retrying', async () => {
+  let calls = 0;
+  const connection = await connect({ kind: 'cloud', respond: async () => { calls++; throw Object.assign(new Error('Unavailable quota'), { code: 'PROVIDER_QUOTA' }); } });
+  const id = randomUUID(); await connection.send('POST', id, input);
+  await expect.poll(async () => (await (await connection.send('GET', id)).json()).state).toBe('failed');
+  const output = await (await connection.send('GET', id)).json();
+  expect(output.error).toContain('Бесплатная квота'); expect(output.result).toBeUndefined(); expect(calls).toBe(1);
+});
 async function connect(provider, options = {}) {
   const server = createTutorServer({ provider, ...options }); servers.push(server);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

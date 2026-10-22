@@ -20,6 +20,9 @@ import { useSourceDraft } from '../editor/useSourceDraft';
 import type { ConsoleExecution, ExecutionPhase } from '../runtime/contracts';
 import { PythonSession } from '../runtime/python/session';
 import { useLearning } from '../state/learning-context';
+import { DynamicActivities } from '../components/DynamicActivities';
+import { studyFacts } from '../learning/dynamic-memory';
+import { GuidedCourseStatus } from '../components/GuidedLearning';
 
 export function DynamicStudy({ program, nodeId, status }: { program: DynamicProgram; nodeId: string; status: TutorStatus }) {
   const { profile } = useLearning();
@@ -31,18 +34,18 @@ export function DynamicStudy({ program, nodeId, status }: { program: DynamicProg
   const busy = generation.jobs.some(job => generationPending(job) && generationTargetKey(job.target) === generationTargetKey(target));
   async function generate() {
     if (!node || !program.accepted || !status.session || !profile.aiConsent?.enabled || busy) return;
-    await generation.start({ intent: 'curriculum-material', request: program.request, curriculum: program.accepted.curriculum, nodeId, revisionNote: '' }, target, status.session);
+    await generation.start({ intent: 'curriculum-material', request: program.request, curriculum: program.accepted.curriculum, nodeId, revisionNote: '', lessonFormat: 'activities-v1', ...(program.personalization?.enabled ? { studyFacts: studyFacts(program) } : {}) }, target, status.session);
   }
   return <div className="course-page dynamic-page animate-in">
     <a className="subtle-link" href={'#/studio/' + program.id}><ArrowLeft size={15} />К программе</a>
     <header className="page-intro"><p className="eyebrow">{program.request.subject.title}</p><h1>{node?.title ?? 'Тема не найдена'}</h1><p>{node?.outcome}</p></header>
     {!node || !dynamicReady(program, nodeId) ? <p>Эта тема пока не открыта: сначала подготовься по её зависимостям. Другой курс вместо неё не назначается.</p> : material ? <MaterialStudy key={material.id} material={material} program={program} nodeId={nodeId} /> : <section className="dynamic-form panel">
-      <h2>Подготовим только эту тему</h2><p>Модель получит текущую тему и её предварительные темы, твою цель, самооценку и стиль. Черновики и полный профиль не отправляются. Сначала материал проверяется по схеме; все Python-примеры и доступная практика — настоящим исполнителем.</p>
+      <h2>{program.guide?.enabled ? 'ИИ готовит твой урок' : 'Подготовим только эту тему'}</h2><p>Модель получит текущую тему и её предварительные темы, твою цель, самооценку и стиль. Черновики и полный профиль не отправляются. Сначала материал проверяется по схеме; все Python-примеры и доступная практика — настоящим исполнителем.</p>
       <AiConnection status={status} /><AiConsentControl />
-      <p>Для неподдерживаемой практики будет честный статус, без фиктивного запуска. Сохранённый материал можно читать без модели; ничего не генерируется автоматически при перезагрузке.</p>
-      <Button disabled={busy || !status.available || !profile.aiConsent?.enabled} onClick={generate}>{busy ? 'Генерация и проверка материала…' : 'Создать материал с ИИ'}</Button>
-      <GenerationProgress target={target} />
+      <p>Для неподдерживаемой практики будет честный статус, без фиктивного запуска. Сохранённый материал открывается без нового запроса. Перезагрузка восстанавливает прежнюю задачу.</p>
+      {!program.guide && <><Button disabled={busy || !status.available || !profile.aiConsent?.enabled} onClick={generate}>{busy ? 'Генерация и проверка материала…' : 'Создать материал с ИИ'}</Button><GenerationProgress target={target} /></>}
     </section>}
+    <GuidedCourseStatus program={program} />
   </div>;
 }
 
@@ -62,6 +65,13 @@ function MaterialStudy({ material, program, nodeId }: { material: GeneratedMater
       else panel?.focus({ preventScroll: true });
     });
   }
+  if (content.activitySet) return <>
+    <p className="dynamic-disclosure">Материал и задания созданы настоящей {material.providerKind === 'local' ? 'локальной' : 'облачной'} моделью. Теория и ключи вопросов могут содержать ошибки. Код проверяется независимо настоящим Python, только в рамках показанного контракта.</p>
+    <Button variant="secondary" onClick={() => { const section = document.querySelector<HTMLElement>('.dynamic-activities'); section?.scrollIntoView({ block: 'start' }); section?.focus({ preventScroll: true }); }}>К заданиям</Button>
+    <details className="dynamic-theory panel" open><summary>Вся теория темы</summary>{content.sections.map(section => <section key={section.id}><h2>{section.title}</h2><p>{section.body}</p>{section.example && <pre><code>{section.example}</code></pre>}<p>{section.explanation}</p></section>)}</details>
+    {content.practice.kind === 'unavailable' && <p className="dynamic-availability"><strong>Только теория и самопроверка.</strong> {content.practice.reason} Исполнителя этой практики пока нет; фиктивного зачёта кода не будет.</p>}
+    <DynamicActivities material={material} program={program} nodeId={nodeId} />
+  </>;
   return <>
     <p className="dynamic-disclosure">Материал создан настоящей {material.providerKind === 'local' ? 'локальной' : 'облачной'} моделью. Объяснения и предложенные источники не прошли независимый фактчекинг. {isComputedQuestion(content) ? 'Числовой вопрос и его ответ составлены приложением по проверяемой формуле.' : 'Вопрос и ответ предложены моделью без независимой предметной проверки. Это самопроверка, не подтверждённое знание.'} Этап подготовки не доказывает владение всей темой.</p>
     <nav className="dynamic-tabs" aria-label="Разделы темы"><Button variant={tab === 'theory' ? 'primary' : 'secondary'} onClick={() => openTab('theory')}>Теория</Button>{content.practice.kind !== 'unavailable' && <><Button variant={tab === 'code' ? 'primary' : 'secondary'} onClick={() => openTab('code')}>Мой код</Button><Button variant={tab === 'result' ? 'primary' : 'secondary'} onClick={() => openTab('result')}>Результат</Button></>}</nav>

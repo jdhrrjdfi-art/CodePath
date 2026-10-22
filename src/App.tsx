@@ -17,6 +17,7 @@ import { Settings } from './pages/Settings';
 import { getCourse, getLesson } from './content/catalog';
 import { LearningProvider, useLearning } from './state/learning-context';
 import { GenerationProvider } from './state/generation-context';
+import { GuidedLearningDriver } from './components/GuidedLearning';
 import { pageFromRoute } from './learning/navigation';
 import { needsOnboarding } from './learning/preferences';
 import { Onboarding } from './pages/Onboarding';
@@ -30,7 +31,7 @@ function Application() {
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
   }, []);
-  const [, route, segment, courseId, stepIndex, programMode] = hash.replace('#', '').split('/');
+  const [, route, segment, courseId, stepIndex, programMode] = hash.split('?')[0].replace('#', '').split('/');
   const lessonId = segment === 'courses' ? undefined : segment;
   const page = pageFromRoute(route);
   const lesson = page === 'learn' && lessonId ? getLesson(lessonId) : undefined;
@@ -60,4 +61,4 @@ function Application() {
   else content = <Settings />;
   return !ready ? <div className="app-loading">{content}</div> : onboarding ? content : <Shell page={page} routeKey={hash}>{content}</Shell>;
 }
-export default function App() { return <LearningProvider><GenerationProvider><Application /></GenerationProvider></LearningProvider>; }
+export default function App() { return <LearningProvider><GenerationProvider><GuidedLearningDriver /><Application /></GenerationProvider></LearningProvider>; }

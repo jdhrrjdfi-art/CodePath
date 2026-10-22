@@ -7,6 +7,7 @@ import { Logo } from './ui';
 import { describeInterest } from '../content/interests';
 import { displayName } from '../../package.json';
 import { pageHref } from '../learning/navigation';
+import { chosenInterests } from '../content/supplementary-courses';
 
 export const navigation = [
   { id: 'home', label: 'Главная', icon: House },
@@ -17,13 +18,14 @@ export const navigation = [
 
 export function Shell({ page, routeKey, children }: { page: Page; routeKey: string; children: ReactNode }) {
   const { profile, updateSettings, storageError } = useLearning();
+  const interests = chosenInterests(profile.learningPreferences?.interests ?? []);
   const main = useRef<HTMLElement>(null);
   useSurfaceMotion(main, routeKey, 'page');
   return <div className="app-shell">
     <a href="#main" className="skip-link" onClick={(event) => { event.preventDefault(); document.getElementById('main')?.focus(); }}>К содержимому</a>
     <aside className="sidebar">
       <a href="#/" className="brand-link" aria-label={displayName + ' — главная'}><Logo /></a>
-      <div className="workspace-label"><BookOpen size={18} aria-hidden="true" /><div>Твои интересы<small>{profile.learningPreferences?.interests.length ? profile.learningPreferences.interests.map(interest => describeInterest(interest).title).join(' · ') : 'Выбор остаётся за тобой'}</small></div></div>
+      <div className="workspace-label"><BookOpen size={18} aria-hidden="true" /><div>Твои интересы<small>{interests.length ? interests.map(interest => describeInterest(interest).title).join(' · ') : 'Выбор остаётся за тобой'}</small></div></div>
       <p className="nav-caption">ПРОСТРАНСТВО</p>
       <nav aria-label="Основная навигация">{navigation.map(({ id, label, icon: Icon }) => <a key={id} href={pageHref(id)} className={`nav-item ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined}><Icon size={19} /><span>{label}</span>{page === id && <span className="nav-active-dot" />}</a>)}</nav>
       <div className="sidebar-bottom">

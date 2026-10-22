@@ -34,7 +34,8 @@ async function create(page: Page) {
   await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('language:python');
   await page.getByLabel('Зачем тебе это? Необязательно', { exact: true }).fill('Понимать площадь');
   await page.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).check();
-  await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
+    await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
   const pending = page.getByRole('region', { name: 'Предложение динамической программы', exact: true });
   await expect(pending).toBeVisible(); await pending.getByLabel('Название программы', { exact: true }).fill('Мой принятый маршрут');
   await page.getByRole('button', { name: 'Принять программу', exact: true }).click();
@@ -73,7 +74,8 @@ test('a controlled dynamic curriculum creates a genuinely separate lesson, real 
   expect(state.programs[id].progress['rectangle-area'].attempts.map(attempt => [attempt.check.passed, attempt.assisted])).toEqual([[false, false], [true, false], [true, true]]);
   expect((await readStoredProfile(page)).completed).toEqual({}); expect((await readStoredProfile(page)).attempts).toEqual([]);
   await page.goto('/#/studio/' + id); await page.getByRole('button', { name: 'Предложить изменения с ИИ', exact: true }).click();
-  await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
+    await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Предложение динамической программы', exact: true })).toBeVisible();
   expect(calls[2].revisionNote).toBe('');
   await page.getByRole('button', { name: 'Принять программу', exact: true }).click();
@@ -93,11 +95,13 @@ test('no model and no consent never generate content; unsupported subjects do no
   await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('topic');
   await page.getByLabel('Тема или специализация', { exact: true }).fill('Освещение в WebGL');
   await page.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).check();
+  await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
   await expect(page.getByRole('button', { name: 'Создать программу с ИИ', exact: true })).toBeDisabled(); expect(calls).toEqual([]);
   await page.route('**/api/tutor/status', route => route.fulfill({ json: { available: true, session: 'synthetic-other-topic', providerKind: 'local' } }));
   await page.reload();
   await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('topic'); await page.getByLabel('Тема или специализация', { exact: true }).fill('Освещение в WebGL');
-  await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
+    await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
   await page.getByRole('button', { name: 'Принять программу', exact: true }).click();
   await mockGeneration(page, () => ({ source: 'external-model', providerKind: 'local', content: { ...material, practice: { kind: 'unavailable', reason: 'Нет исполнителя WebGL с проверкой этой задачи.' } } }));
   await page.getByRole('link', { name: 'Открыть тему', exact: true }).first().click();

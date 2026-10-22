@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLearning } from '../state/learning-context';
+import { chosenInterests, isSupplementaryCourse } from '../content/supplementary-courses';
 import { courses, getSelectedCourse } from '../content/catalog';
 import { describeInterest } from '../content/interests';
 import { dailyGoalLabel } from '../learning/preferences';
@@ -10,7 +11,7 @@ import { Sheet } from './Sheet';
 
 export function LearningPreferencesSettings() {
   const { profile, savePreferences, selectCourse, saveState } = useLearning();
-  const saved = profile.learningPreferences;
+  const saved = profile.learningPreferences ? { ...profile.learningPreferences, interests: chosenInterests(profile.learningPreferences.interests) } : undefined;
   const [open, setOpen] = useState(false);
   const [interests, setInterests] = useState(saved?.interests ?? []);
   const [goal, setGoal] = useState(() => goalDraft(saved?.dailyGoal));
@@ -56,7 +57,8 @@ export function LearningPreferencesSettings() {
     <div className="active-course-setting"><label htmlFor="active-course">Активный курс</label><p>Контекст статистики и открытых занятий. Выбранные направления на главной всегда важнее; они не заменяются этим курсом.</p><select id="active-course" value={profile.selectedCourseId ?? ''} onChange={(event) => selectCourse(event.target.value || null)}>
       <option value="">Курс не выбран</option>
       {!knownCourse && <option value={profile.selectedCourseId!}>Сохранённый курс недоступен ({profile.selectedCourseId})</option>}
-      {courses.map((item) => <option key={item.id} value={item.id}>{item.title}{item.status === 'planned' ? ' — запланирован' : ' — доступен'}</option>)}
+      {course && isSupplementaryCourse(course.id) && <option value={course.id} disabled>История: {course.title}</option>}
+      {courses.filter(item => !isSupplementaryCourse(item.id)).map((item) => <option key={item.id} value={item.id}>{item.title}{item.status === 'planned' ? ' — запланирован' : ' — доступен'}</option>)}
     </select><p className="preferences-note">{course?.status === 'planned' ? 'Этот курс пока не готов. Он останется выбранным, без подмены веб-практикумом.' : 'Открытие курса или урока также переключает активный курс, но не добавляет интересы.'}</p></div>
   </section>;
 }

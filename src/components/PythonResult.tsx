@@ -17,8 +17,8 @@ interface PythonRuntimeView {
   assessment?: ExerciseAssessment;
 }
 
-export function PythonResult({ runtime, source, onRun, exercise, help, onNext, nextLabel, guide, onEdit, onCheck, reinforcement, onExplain }: {
-  runtime: PythonRuntimeView; source: string; onRun: () => void; exercise?: PythonExercise; help: ExerciseHelpState; onNext?: () => void; nextLabel?: string; guide?: ReactNode; onEdit?: () => void; onCheck?: () => void; reinforcement?: boolean; onExplain?: () => void;
+export function PythonResult({ runtime, source, onRun, exercise, help, onNext, nextLabel, guide, onEdit, onCheck, reinforcement, onExplain, mentor }: {
+  runtime: PythonRuntimeView; source: string; onRun: () => void; exercise?: PythonExercise; help: ExerciseHelpState; onNext?: () => void; nextLabel?: string; guide?: ReactNode; onEdit?: () => void; onCheck?: () => void; reinforcement?: boolean; onExplain?: () => void; mentor?: ReactNode;
 }) {
   const { saveState } = useLearning();
   const success = runtime.results.length > 0 && runtime.results.every((result) => result.passed);
@@ -55,5 +55,6 @@ export function PythonResult({ runtime, source, onRun, exercise, help, onNext, n
       </>}
       <p className="local-help-label">Разбор по коду и результату · локальные правила, не ИИ</p>
     </div>}
+    {mentor}
   </section>;
 }

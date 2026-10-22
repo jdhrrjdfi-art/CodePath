@@ -8,7 +8,7 @@ export function GenerationProgress({ target }: { target: GenerationTarget }) {
   const job = jobs.filter(item => generationTargetKey(item.target) === generationTargetKey(target)).at(-1);
   return <section className="generation-progress" aria-label="Состояние генерации">
     {error && <p role="alert">{error}</p>}
-    {job && <><p role="status"><strong>{job.phase === 'validating' && job.target.kind === 'plan' ? 'Проверка структуры программы' : generationLabels[job.phase]}</strong></p>
+    {job && <><p role="status"><strong>{job.phase === 'validating' && job.target.kind !== 'material' ? job.target.kind === 'plan' ? 'Проверка структуры программы' : 'Проверка следующего учебного шага' : generationLabels[job.phase]}</strong></p>
       <small>Задача {job.id.slice(0, 8)} · {job.input.request.subject.title}</small>
       <details><summary>Запрос к этой задаче</summary><p>{job.input.request.subject.title} · {job.input.request.goal || 'Цель не указана'}</p></details>
       {generationPending(job) && <p>Можно перейти в другой раздел или вкладку. Модель продолжает работу на сервере. После перезагрузки восстановится эта же задача, без нового запроса. Сервер хранит результат до 30 минут. Если он перезапустится, покажем ошибку, а не начнём генерацию заново.</p>}

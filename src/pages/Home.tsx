@@ -11,6 +11,9 @@ import { InterestOverview } from '../components/InterestOverview';
 import { CourseContextEmpty } from '../components/CourseContextEmpty';
 import { homeUsesInterests } from '../learning/preferences';
 import { InterestHome } from './InterestHome';
+import { LanguageGroups } from '../components/LanguageGroups';
+import { chosenInterests, isSupplementaryCourse } from '../content/supplementary-courses';
+import { GuidedProgramList } from '../components/GuidedLearning';
 
 
 function CodeIllustration() {
@@ -25,9 +28,11 @@ function CodeIllustration() {
 
 export function Home() {
   const { profile } = useLearning();
-  const course = getSelectedCourse(profile.selectedCourseId);
-  if (homeUsesInterests(profile)) return <InterestHome />;
-  if (!course || course.status === 'planned') return <div className="home-page"><CourseContextEmpty course={course} missingCourseId={!course ? profile.selectedCourseId : null} hasInterests={Boolean(profile.learningPreferences?.interests.length)} /><InterestOverview /></div>;
+  const interests = chosenInterests(profile.learningPreferences?.interests ?? []);
+  const course = isSupplementaryCourse(profile.selectedCourseId) ? undefined : getSelectedCourse(profile.selectedCourseId);
+  if (Object.values(profile.dynamicLearning?.programs ?? {}).some(program => program.guide)) return <div className="home-page"><header className="page-intro"><p className="eyebrow">ТВОЁ ОБУЧЕНИЕ</p><h1>Продолжим с твоей целью.</h1><p>ИИ готовит следующие уроки по результатам. Твои программы, код и история сохраняются.</p></header><GuidedProgramList /><InterestOverview /><LanguageGroups /></div>;
+  if (interests.length && homeUsesInterests(profile)) return <InterestHome />;
+  if (!course || course.status === 'planned') return <div className="home-page"><CourseContextEmpty course={course} missingCourseId={!course && !isSupplementaryCourse(profile.selectedCourseId) ? profile.selectedCourseId : null} hasInterests={Boolean(interests.length)} /><InterestOverview /><LanguageGroups /></div>;
   return <AvailableCourseHome course={course} />;
 }
 
@@ -59,6 +64,7 @@ function AvailableCourseHome({ course }: { course: Course }) {
       <div className="recommendation"><div className="recommendation-label"><Sparkles size={16} />{review.length ? 'ВРЕМЯ ЗАКРЕПИТЬ' : 'ПОДСКАЗКА ДЛЯ СТАРТА'}</div><h3>{review.length ? review[0].title : 'Понимание приходит в практике.'}</h3><p>{review.length ? 'Вернитесь к теме: повторение поможет чувствовать себя увереннее.' : 'Меняйте код и наблюдайте за результатом. Самые полезные вопросы начинаются с «а что, если…».'}</p><TextLink onClick={() => openLesson(review[0] ?? next)}>{review.length ? 'Повторить тему' : 'Попробовать сейчас'}</TextLink></div>
     </aside></div>
     <section className="playground-banner"><span className="banner-icon"><CodeXml size={22} /></span><div><h3>А если просто попробовать?</h3><p>Песочница — ваше место для идей. Без заданий и правильных ответов.</p></div><a href="#/playground" className="banner-link">Открыть песочницу<ArrowUpRight size={17} /></a></section>
+    <LanguageGroups />
     <footer className="page-footer"><span><span className="footer-dot" />Прогресс хранится на этом устройстве</span><span>Создавайте. Ошибайтесь. Растите.</span></footer>
   </div>;
 }

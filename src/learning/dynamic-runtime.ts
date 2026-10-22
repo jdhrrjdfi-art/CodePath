@@ -1,4 +1,5 @@
 import { formulaCases } from '../content/dynamic-contract.mjs';
+import { codeActivity } from '../content/dynamic-activities.mjs';
 import { PythonSession } from '../runtime/python/session';
 import type { DynamicMaterial, FormulaCheck, FormulaPractice, GeneratedMaterial } from '../domain/dynamic';
 import type { ConsoleExecution, ExecutionPhase } from '../runtime/contracts';
@@ -79,5 +80,19 @@ export async function preflightMaterial(content: DynamicMaterial, python: boolea
   const negative = await checkFormula(incorrect, spec, bounded);
   signal.throwIfAborted();
   if (negative.error !== null || negative.passed) throw new Error('Отрицательный пример не проверен. Материал не опубликован.');
-  return { version: 1, at: new Date().toISOString(), referencePassed: true, negativeRejected: true };
+  for (const activity of content.activitySet?.items ?? []) {
+    if (!codeActivity(activity) || activity.starter === null) continue;
+    const initial = await checkFormula(activity.starter, spec, bounded);
+    if (initial.passed) throw new Error('Начальный код уже решает задание. Материал не опубликован.');
+    if (activity.kind === 'remove-line') {
+      const lines = activity.starter.split('\n');
+      let repaired = false;
+      for (let index = 0; index < lines.length; index++) {
+        const result = await checkFormula(lines.filter((_, line) => line !== index).join('\n'), spec, bounded);
+        if (result.passed) { repaired = true; break; }
+      }
+      if (!repaired) throw new Error('Удалением одной строки это задание не решается. Материал не опубликован.');
+    }
+  }
+  return { version: 1, at: new Date().toISOString(), referencePassed: true, negativeRejected: true, ...(content.activitySet ? { activitySetVersion: 1 as const } : {}) };
 }

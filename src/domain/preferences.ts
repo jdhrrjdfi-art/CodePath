@@ -13,7 +13,8 @@ export interface DailyGoalDraft {
 
 export interface OnboardingDraft {
   version: 1;
-  step: 'interests' | 'goal';
+  step: 'groups' | 'interests' | 'goal';
+  groupId?: string;
   interests: LearningInterest[];
   goal: DailyGoalDraft;
 }

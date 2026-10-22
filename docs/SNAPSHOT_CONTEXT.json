@@ -1,68 +1,72 @@
 {
-  "stage": "Private GitHub CodePath-AI published, verified PRIVATE/main, collaboration and CI configured; unfinished Android AI preserved",
+  "stage": "Friend testing preview with documented changes since alpha and stricter generated lesson schema; live Qwen quality still blocked, not a release",
   "implemented": [
-    "Existing React/TypeScript/Vite application, three Python and six web lessons, actual Monaco/Pyodide/web execution, independent drafts, progress, routes and settings are preserved.",
-    "Existing catalog has twenty language interests and custom topics, not twenty ready courses or runtimes. Windows Qwen/Vulkan was live-tested in earlier checkpoints; this stage makes no new LLM quality claim.",
-    "Current source version is 0.3.2-alpha.3 / Android 30204. The unfinished optional Android native assistant prototype is retained, default disabled, without weights or binaries. It is not a validated Android release.",
-    "Added private collaboration workflow: CONTRIBUTING, Issue forms, PR template, read-only pinned GitHub Actions CI, source-index security audit with regression tests, strict gitignore and line-ending attributes.",
-    "Actual PRIVATE GitHub repository/main/source upload, successful Ubuntu CI, configured labels/templates/issues and exact Write invitation are verified. Auto-merge disabled; unavailable branch protection disclosed."
+    "Added CHANGES_SINCE_ALPHA.md against initial private import 02a0c0d, separating existing alpha functions from the current UI/AI batch and honest limitations. User authorized publication to a separate private testing branch/PR without merging main.",
+    "Hardened generated JSON Schema by activity kind, bounded answer counts/starters/text, numeric expression character restrictions and three hints. Added regressions for unsupported exponentiation/string formulas and invalid single-choice shapes; persisted validators are unchanged.",
+    "New course requests default to an explicitly disclosed guided mode. One confirmed start generates and accepts a program, opens the first topic and prepares materials through existing persistent generation jobs.",
+    "Added model-authored curriculum-next decisions with server/client validation: continue an eligible node, insert one bounded reinforcement into the same program, or finish only when all topics are completed.",
+    "Added a persisted per-program reservation ledger, pause/cancel/manual retry and no automatic repeat after reload, model failure, quota error or cancellation. Old materials/drafts/evidence are never overwritten.",
+    "Added bounded prior AI examples/prompts/explanations and factual mistakes/help to future requests. New literal duplicates are rejected; old saved duplicate-containing materials remain readable.",
+    "Personal programs are accessible on Home and My Path. Existing manual review mode and all prepared lessons, runtime isolation, Qwen/Vulkan and provider choices are preserved."
   ],
   "changes": [
-    ".gitignore now excludes private/generated/model artifacts and fixes the old snapshots/ rule that incorrectly hid scripts/snapshots from Git; .gitattributes included in snapshot policy.",
-    "scripts/git-audit.mjs and server/git-publication.test.mjs scan staged blob bytes and test secret-safe findings, model/artifact exclusion, real source retention and Windows path handling.",
-    "Existing Android metadata regression updated from stale alpha.2/30203 to already present alpha.3/30204. No runtime, UI, storage or course rewrite.",
-    "Snapshot Git metadata now records an unborn commit as null and handles Windows path case; tested with a new synthetic repository.",
-    "AGENTS, README, CONTRIBUTING, docs/PRODUCT_VISION, ROADMAP, PROJECT_STATE, COLLABORATION and this context describe current state separately from historical checkpoints.",
-    "Current state moved to top of README/vision/roadmap/state, factual remote collaboration report and explicit Android AI/embedded/release limits updated; historical records preserved."
+    "Latest focused edits: dynamic-activities.mjs, dynamic-contract.mjs, dynamic-activities.test.ts, CHANGES_SINCE_ALPHA.md, README, PROJECT_STATE and this context. Existing earlier uncommitted UI/learning/provider changes are preserved for the authorized friend preview.",
+    "Added dynamic-guidance shared contract, guided-learning domain helpers and tests, GuidedLearning driver/status/list and three browser scenarios.",
+    "Extended dynamic types/reducer, existing generation input/registry/provider, profile save completion, DynamicLearning/DynamicStudy/Home/Course/LanguageGoal and factual summaries.",
+    "Extended server jobs/app validation with curriculum-next and explicit contract-failure feedback. Cloudflare curriculum requests ask for JSON Schema; ordinary mentor requests retain JSON object format.",
+    "Updated manual-mode tests to opt out explicitly and retained their real checks. Updated README, PRODUCT_VISION, ROADMAP, PROJECT_STATE, FUNCTIONAL_AUDIT and GUIDED_AI_LEARNING."
   ],
   "decisions": [
-    "User explicitly authorizes initial commit and PRIVATE CodePath-AI creation/push, but not public access, force push, overwriting existing remotes or inviting guessed accounts.",
-    "Verified owner jdhrrjdfi-art authorized through existing Git Credential Manager, without secret output or new account. Exact friend celxca2282-blip receives Write only; pending acceptance.",
-    "No sources restored over the current tree; pending Java/JNI/compact AI work remains documented as experimental. Existing models, user data, signing key and old snapshots are untouched.",
-    "Language runtimes and useful local Android AI are next priorities. Google accounts and cloud sync are future public-Alpha gates, not already implemented or a rewriting of historic internal Alpha APKs."
+    "No second AI/consent/storage stack and no runtime rewrite. Guide is optional v1 metadata in the existing dynamic profile; no IndexedDB migration.",
+    "Generate only the selected active program progressively, not the full catalog at startup. A new model request is separate from restoring a pending/saved result.",
+    "Use one reinforcement per source, at most six per program, at most 30 nodes and 60 automatic reservation keys. These are resource limits, not mastery claims.",
+    "Never repair malformed AI lesson content by guessing answer keys, stripping failed tasks or publishing unsafe code. Deterministic code checks remain authoritative."
   ],
   "working": [
-    "Repository https://github.com/jdhrrjdfi-art/CodePath-AI (ID 1428585724) is PRIVATE, owned by verified jdhrrjdfi-art, default main. Initial remote main SHA matched local 02a0c0dbb142c90e5194419d167196e77c6dfa1d.",
-    "Actual GitHub CI run 39627705220 on Ubuntu completed success for first source commit. Follow-up documentation commit must have its own CI checked; a workflow file alone is not evidence.",
-    "Invitation 338955914 sent only to celxca2282-blip with permission write; pending acceptance at last verification. Seven requested labels, three Issue forms and PR template configured; initial Android AI issue 1 and language runtime issue 2 created.",
-    "Fresh initial full COMPLETE private-collaboration-prepared_9f207468 passed typecheck, 240 unit/integration, build, 103 browser scenarios and 14 archive tests. This final builder supplies another fresh five-gate CHECKS.json.",
-    "Clean local clone installed through npm ci, then passed typecheck, 240 unit/integration, build and 14 archive tests. Source allow-list and Git index matched 377 files, no missing/unexpected source; heuristic secret audit passed."
+    "After schema hardening: fresh TypeScript, 298 unit/integration, production build, 14 snapshot-tool tests and seven targeted real-browser guided/activity regressions passed. Real Python/Monaco and legacy data included; no user profile used.",
+    "GitHub API confirmed repository PRIVATE, main unchanged, auto-merge false and celxca2282-blip has Write. Issue #3 created for independent review; preparation is not proof of a successful push or CI run.",
+    "Fresh 296 unit/integration, TypeScript, production build and 14 snapshot-infrastructure tests passed before this builder.",
+    "Twenty-two targeted browser scenarios passed in one run; after the final small changes all seven guided/activity cases passed again. Real Python/Monaco, old profile compatibility and automatic tutor regressions were included.",
+    "Controlled provider tests verified one-start flow, navigation/browser tabs/reload, inline reinforcement, real facts, pause/resume, explicit cancel/retry and no hidden quota fallback.",
+    "Mobile 390x844 screenshot inspected, no horizontal overflow. Synthetic profiles only; no physical Android claim.",
+    "One authorized live Cloudflare curriculum plan generated a valid seven-node structure in 10246ms."
   ],
   "notWorking": [
-    "GitHub server-enforced private main protection is NOT enabled: the actual PUT returned 403 requiring Pro or public visibility. No purchase and no public conversion. Manual reviewed PRs and successful CI are required by process, but Write users technically can push directly.",
-    "Android embedded AI prototype has no fresh native build, viable Russian tutor quality, offline device or 4GB RAM certification. No new APK produced by this collaboration stage.",
-    "Google accounts/sync, complete localization and all planned language runtimes remain future work. Local development AI server is not a secure public multi-user deployment."
+    "Two real Qwen lesson outputs were received but failed independent contract validation and were NOT published. Current live full-course quality is not verified; all courses must not be labelled ready.",
+    "First lesson call took 15902ms; the separately authorized retry took 23576ms. The first response mixed schema metadata and invalid practice; the retry improved fields but still used unsupported string/input exercises and invalid answer shapes.",
+    "Live curriculum-next was not called because no valid lesson was completed. Exactly three authorized synthetic external requests were made; no additional inference or paid fallback.",
+    "Full historical e2e still includes obsolete onboarding. Before-stage archive has FAILED full e2e; do not turn targeted green tests or COMPLETE packaging into a release-green claim."
   ],
   "bugs": [
-    "Initial fresh unit run exposed one stale alpha.2 metadata assertion (236 pass, one fail); it was aligned with existing source version and rerun successfully.",
-    "Publication regression caught the legacy broad snapshots gitignore rule and case-sensitive Windows Git root comparison; both fixed and covered.",
-    "No newly discovered red local targeted gate remains before final builder; final e2e state is determined only by fresh CHECKS.json, never by old green snapshots."
+    "A new strict novelty check briefly blocked old saved materials with repeated prompts. Removed it from persisted-data validation, retained it for new model outputs, and verified the old profile/Python scenario plus a new regression.",
+    "The current model can produce misleading questions, already-correct repair examples, unsupported operations and unrelated topics despite valid JSON. This is a live pedagogical blocker, not something unit mocks solve.",
+    "Full multi-tab progress merge remains limited; existing consent synchronization and reset barrier are preserved."
   ],
   "limitations": [
-    "Heuristic secret scanning does not prove absence of every obfuscated secret or personal detail. Index file list is manually reviewed; no .env, model, compiled runtime, archives, logs, APK, signing key or user records uploaded.",
-    "GitHub Free may deny server-enforced private branch protection; never buy a plan or make source public to work around it. Manual PR review is not technically equivalent to branch protection.",
-    "No physical Android, speakers, new cloud model, paid request or native inference tested. Preserve codepath-ai database, Android appId, signing identity and secure origin."
+    "No live model inference after this latest schema change. The three previously authorized external requests are exhausted; schema checks and controlled providers do not certify live lesson quality. This preview must remain draft/unmerged until review and required fixes.",
+    "Dynamic code practice remains bounded numeric Python solve functions; code activities of one topic share a contract. Other subjects offer honest theory/model self-checks, not fabricated runtime support.",
+    "Literal novelty within a set and two previous materials does not prove semantic uniqueness. Model-authored theory/keys are not independently fact-checked mastery.",
+    "Cloudflare requires the operator-confirmed free plan; API billing is not independently verified. No purchase, deployment, Android build, new model, account or commit in this stage.",
+    "Need to restart npm run dev:cloudflare after source updates. Existing process does not hot reload server imports. Remote HTTPS backend for Android is still not deployed."
   ],
   "validationNotes": [
-    "First full collaboration snapshot 9f207468 ZIP SHA256 459a1eb74a17dc857696fcca6f995bbc233d87c33ef1943e1e64c1e529edd0c3, all five gates green: 240 unit/integration, 103 e2e, 14 archive tests. Earlier alpha.2 checkpoint 5e7f53ac also verified, not restored over working source.",
-    "GitHub API verified exact owner/private flag/default main and remote SHA. Auto-merge is false. Branch protection API explicitly refused with 403. Invitation is sent, not assumed accepted. Initial actual CI success linked in docs/COLLABORATION.md.",
-    "Existing authorized Git Credential Manager account reused through standard credential access with values kept only in process memory; never printed, committed, added to URL or archived. Extra browser device-login wait was cancelled; no password/token requested in chat.",
-    "Current-state documentation was moved to the BEGINNING of README, vision, roadmap and project state; historical sections retained below. Added current experimental boundaries to Android/AI/release-gates documentation.",
-    "Stock final builder runs all five gates with no source edits during checks. Full browser/reset tests use synthetic profiles, never the real user's in-app browser/IndexedDB.",
-    "After packaging verify ZIP and run 14 archive tests from a new empty extraction before npm ci. Then verify clean install/typecheck/unit/build as appropriate and compare archived source manifest. Save restore report beside snapshot.",
-    "No new live model request, paid API, Android inference, phone test or model/toolchain download in this collaboration task. Physical-device/audio/quality limits remain explicit."
+    "Stock builder runs all standard checks. Historical full Playwright failure is already documented; if the same stale onboarding case reproduces, the owned test run may be stopped and recorded FAILED rather than described as a full pass.",
+    "Before architecture archive: C:/Users/Лёша/Downloads/CodePathAI-snapshots/2026-10-22_19-38-04.997_MSK_v0.3.2-alpha.3_before-guided-ai-learning_ccfab984/project_snapshot.zip; SHA256 a9fe1ef87fcf6732c6a2d7340e8b4b4f1e8653dfd0c315e4646cc39b83c9902f; failed full e2e retained.",
+    "Inspect fresh stock CHECKS.json and checks_passed for the final archive. Known stale full-suite failures may remain; do not bypass the scanner or weaken runtime tests.",
+    "Live raw synthetic responses/metrics are in separate local reports, not secrets, client bundles or snapshots. Published docs record the factual failures and limits.",
+    "Verify the ZIP and restore only to a fresh empty directory, never over the working tree or real user profile."
   ],
   "nextSteps": [
-    "Finish final COMPLETE and restore validation, then verify current remote main commit/tree, PRIVATE, auto-merge off, actual final CI and collaborator invitation state.",
-    "Friend accepts GitHub invitation using celxca2282-blip. Future work uses own branch, agreed Issue, Pull Request, independent review and successful CI; no auto-merge or force push.",
-    "If private branch protection becomes supported later, configure one independent review, stale dismissal, strict CI and conversation resolution without bypassing privacy or purchasing services implicitly.",
-    "Stop after handoff; do not implement the Android AI or next language task automatically."
+    "Publish the reviewed source set to feature/personal-ai-preview and create a draft Pull Request referencing #3, with no secrets, force push, APK release or merge. Inspect actual remote result and CI independently.",
+    "Improve reliable bounded lesson generation and independently checked task capabilities/quiz keys before declaring the AI curriculum ready.",
+    "Any further external model request needs a new user decision; the three-request authorization is fully consumed. Do not silently switch to another or paid provider.",
+    "Update obsolete onboarding/browser scenarios in a dedicated test-maintenance pass and obtain a genuinely green full-suite checkpoint.",
+    "Let the user test the current guided UX after restarting the one-command launcher. Preserve historical courses, drafts and all unrelated changes."
   ],
   "handoff": [
-    "Read the CURRENT FIRST sections of AGENTS, PRODUCT_VISION, ROADMAP, PROJECT_STATE, COLLABORATION and CONTRIBUTING. Older Alpha checkpoints below remain historical.",
-    "The private source is actually uploaded, not just a prepared URL. Verify final HEAD/CI on the server independently; initial CI success cannot be reused as evidence for a later commit.",
-    "celxca2282-blip was invited with Write only. Pending invitation is not an accepted collaborator session; do not grant admin or invite guessed users.",
-    "Never share credentials or actual learner records. Git and the source ZIP do not back up real IndexedDB or signing keys. Restore only into a new empty folder.",
-    "Android assistant prototype remains an experiment and model resources stay external. Preserve all old progress/runtime/security boundaries and snapshots."
+    "Version stays 0.3.2-alpha.3. This is a verified orchestration slice with a live-model quality blocker, not completed Alpha or all-course release.",
+    "Read GUIDED_AI_LEARNING.md, CLOUDFLARE_AI.md, AGENTS and real sources. The model chooses next steps, the app validates IDs/dependencies/evidence and real Python checks code.",
+    "Keep old persisted material validation compatible; apply novelty constraints only to newly generated output. Do not hide the failed live lessons behind a synthetic provider or prepared fallback.",
+    "No user database, secrets, original .env, native runtimes or historical snapshots were reset, restored over, published or removed."
   ]
 }

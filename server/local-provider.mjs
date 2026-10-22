@@ -82,7 +82,7 @@ export class LMStudioProvider {
     const payload = await boundedJson(response);
     const choice = payload.choices?.[0];
     const content = choice?.message?.content;
-    if (choice?.finish_reason !== 'stop' || choice.message.refusal || choice.message.tool_calls?.length || typeof content !== 'string' || !content.trim() || content.length > 16000) throw new Error('Invalid local model output');
+    if (choice?.finish_reason !== 'stop' || choice.message.refusal || choice.message.tool_calls?.length || typeof content !== 'string' || !content.trim() || content.length > (context.lessonFormat === 'activities-v1' ? 24000 : 16000)) throw new Error('Invalid local model output');
     return JSON.parse(content);
   }
 }
