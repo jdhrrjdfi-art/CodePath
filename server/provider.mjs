@@ -1,5 +1,34 @@
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
 import { providerSpecification } from './provider-contract.mjs';
+async function boundedResponse(response) {
+  if (!response.ok || response.redirected) {
+    await response.body?.cancel();
+    const error = new Error('Provider request failed');
+    if ([402, 429].includes(response.status)) error.code = 'PROVIDER_QUOTA';
+    throw error;
+  }
+  if (!response.headers.get('content-type')?.toLowerCase().includes('application/json') || Number(response.headers.get('content-length')) > 131072) {
+    await response.body?.cancel();
+    throw new Error('Invalid provider response');
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('Empty provider response');
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 131072) throw new Error('Provider response exceeds limit');
+      chunks.push(Buffer.from(value));
+    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
 export class OpenAIProvider {
   constructor({ apiKey, model, fetchImpl = fetch }) {
     this.kind = 'cloud';
@@ -10,7 +39,7 @@ export class OpenAIProvider {
   async respond(context, signal) {
     const { schema, instructions } = providerSpecification(context);
     const response = await this.fetchImpl('https://api.openai.com/v1/responses', {
-      method: 'POST', signal,
+      method: 'POST', signal, redirect: 'manual',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.apiKey },
       body: JSON.stringify({ model: this.model, store: false, max_output_tokens: generationTokens(context),
         instructions,
@@ -18,11 +47,13 @@ export class OpenAIProvider {
         text: { format: { type: 'json_schema', name: 'codepath_tutor', strict: true, schema } },
       }),
     });
-    if (!response.ok) { const error = new Error('Provider request failed'); if (response.status === 429) error.code = 'PROVIDER_QUOTA'; throw error; }
-    const payload = await response.json();
+    const payload = await boundedResponse(response);
     if (payload.status !== 'completed') throw new Error('Provider incomplete');
-    const text = payload.output?.flatMap(item => item.type === 'message' ? item.content ?? [] : []).filter(item => item.type === 'output_text').map(item => item.text).join('');
-    if (!text || text.length > (context.lessonFormat === 'activities-v1' ? 24000 : 16000)) throw new Error('Invalid provider output');
+    const messages = payload.output?.filter(item => item.type === 'message');
+    const contents = messages?.[0]?.content;
+    if (messages?.length !== 1 || contents?.length !== 1 || contents[0]?.type !== 'output_text') throw new Error('Invalid provider output');
+    const text = contents[0].text;
+    if (typeof text !== 'string' || !text.trim() || text.length > (context.lessonFormat === 'activities-v1' ? 24000 : 16000)) throw new Error('Invalid provider output');
     return JSON.parse(text);
   }
 }

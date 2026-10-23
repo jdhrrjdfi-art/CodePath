@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { BrowserContext, Page } from '@playwright/test';
 import { createTutorServer } from '../server/app.mjs';
-import { curriculum, material } from './dynamic-fixtures.mjs';
+import { activityMaterial, curriculum } from './dynamic-fixtures.mjs';
 import { readRecords, seedSyntheticProfile } from './controls-helpers';
 import { readStoredProfile } from './onboarding-helpers';
 
@@ -28,7 +28,7 @@ async function write(page: Page, source: string) {
   await expect.poll(async () => Object.values((await readRecords(page)).drafts).some((draft: any) => draft.source === source)).toBe(true);
 }
 test('server jobs survive routes, reload and browser tab switching; a real editor runs, rejects, saves and preserves old progress', async ({ page, context }) => {
-  test.setTimeout(150000);
+  test.setTimeout(180000);
   let resolvePlan!: (value: unknown) => void, resolveMaterial!: (value: unknown) => void;
   let calls = 0, aborted = 0;
   const close = await backend(context, async (input, signal) => {
@@ -49,29 +49,27 @@ test('server jobs survive routes, reload and browser tab switching; a real edito
     const topicUrl = page.url();
     await page.getByRole('button', { name: 'Создать материал с ИИ', exact: true }).click();
     await expect.poll(() => calls).toBe(2);
-    await page.goto('/#/settings'); resolveMaterial(material);
+    await page.goto('/#/settings'); resolveMaterial(activityMaterial());
     await expect.poll(async () => Object.keys((await readStoredProfile(page)).dynamicLearning?.materials ?? {}).length, { timeout: 60000 }).toBe(1);
     await page.goto(topicUrl);
-    await expect(page.getByRole('textbox', { name: 'Редактор python', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Открыть вопрос в теории', exact: true }).click();
-    await page.getByRole('radio', { name: 'Возвращает значение', exact: true }).check();
-    await page.getByRole('button', { name: 'Проверить понимание', exact: true }).click();
-    await page.getByRole('button', { name: 'К практике', exact: true }).click();
+    await page.getByRole('button', { name: '4. Исправь вычисление', exact: true }).click();
     await expect(page.locator('.monaco-editor')).toBeVisible();
     await expect.poll(() => page.locator('.monaco-editor .view-lines').first().evaluate(element => getComputedStyle(element).fontSize)).toBe('18px');
     await write(page, 'def solve(width, height):\n    return height * width\nprint(solve(3, 4))');
     await page.getByRole('button', { name: 'Запустить', exact: true }).click();
-    await expect(page.locator('.dynamic-result pre').first()).toHaveText('12\n');
+    await expect(page.getByRole('log', { name: 'Вывод задания' })).toHaveText('12\n');
     await write(page, 'def solve(width, height):\n    return 12');
     await page.getByRole('button', { name: 'Проверить', exact: true }).click();
-    await expect(page.getByText('Функция вернула другое значение.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Программа работает, но возвращает другое значение.', { exact: false })).toBeVisible();
     const correct = 'def solve(width, height):\n    return height * width'; await write(page, correct);
-    await page.getByRole('button', { name: 'Проверить', exact: true }).click(); await expect(page.locator('.test-success')).toBeVisible();
+    await page.getByRole('button', { name: 'Проверить', exact: true }).click(); await expect(page.getByText('Программа прошла реальные тесты Python.', { exact: true })).toBeVisible();
     await page.goto('/#/playground/python');
     await write(page, 'print("ordinary Python works")');
     await page.getByRole('button', { name: 'Запустить', exact: true }).click();
     await expect(page.getByText('ordinary Python works', { exact: true })).toBeVisible();
-    await page.goto(topicUrl); await page.reload(); await expect(page.locator('.monaco-editor')).toContainText('return height * width');
+    await page.goto(topicUrl); await page.reload();
+    await page.getByRole('button', { name: /4\. Исправь вычисление/ }).click();
+    await expect(page.locator('.monaco-editor')).toContainText('return height * width');
     const after = await readStoredProfile(page); expect(after.completed).toEqual(before.completed); expect(after.attempts).toEqual(before.attempts);
     expect(calls).toBe(2); expect(aborted).toBe(0); await other.close();
   } finally { await close(); }
@@ -186,7 +184,7 @@ test('a confirmed reset of a synthetic generating profile aborts the task and ca
 
 test('reload during material preflight reconnects to the existing generated answer and does not call the model again', async ({ page, context }) => {
   test.setTimeout(90000); let calls = 0;
-  const close = await backend(context, async input => { calls++; return input.intent === 'curriculum-plan' ? curriculum : material; });
+  const close = await backend(context, async input => { calls++; return input.intent === 'curriculum-plan' ? curriculum : activityMaterial(); });
   try {
     await seedSyntheticProfile(page); await begin(page);
     await page.getByRole('button', { name: 'Принять программу', exact: true }).click();

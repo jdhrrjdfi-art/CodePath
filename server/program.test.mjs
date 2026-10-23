@@ -61,7 +61,7 @@ describe('AI Learning Architect contract with explicit test provider, not a live
     expect(context.exercise).toBeUndefined(); expect(context.programFacts).toEqual([]);
   });
   it('uses the actual cloud adapter transport contract for programs without an API request', async () => {
-    const fetchImpl = vi.fn(async () => ({ ok: true, json: async () => ({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(beginner) }] }] }) }));
+    const fetchImpl = vi.fn(async () => Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(beginner) }] }] }));
     const provider = new OpenAIProvider({ apiKey: 'placeholder', model: 'user-selected', fetchImpl });
     expect(await provider.respond({ intent: 'program-plan', programSkills: skills, programFacts: [], startingPoint: 'zero' }, new AbortController().signal)).toEqual(beginner);
     const body = JSON.parse(fetchImpl.mock.calls[0][1].body);

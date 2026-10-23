@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { tutorApi } from '../ai/client';
+import { tutorApi, watchTutorStatus } from '../ai/client';
 import type { DynamicStudyContext, TutorExercise, TutorResponse, TutorStatus } from '../ai/contracts';
 import { languageSkills, readySkills, skillReport } from '../learning/skills';
 import { useLearning } from '../state/learning-context';
@@ -10,6 +10,7 @@ import { isAndroidPreview } from '../platform/environment';
 import { AndroidAssistant } from './AndroidAssistant';
 import { AutomaticErrorGate, automaticHelpEnabled, boundedTutorExercise, errorHelpQuestion, type TutorFailure } from '../ai/error-help';
 import { sameTutorPermission } from '../domain/ai-consent';
+import { tutorClientTimeoutMs } from '../ai/request-timeout';
 import { loadProfile } from '../storage/database';
 
 export function AiConsentControl() {
@@ -47,7 +48,7 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
   async function refreshStatus() {
     statusRequest.current?.abort();
     const controller = new AbortController(); statusRequest.current = controller; setCheckingStatus(true);
-    try { const result = await tutorApi.status(controller.signal); if (!controller.signal.aborted) setStatus(result); }
+    try { await watchTutorStatus(setStatus, controller.signal); }
     catch { if (!controller.signal.aborted) setStatus({ available: false, session: null }); }
     finally { if (!controller.signal.aborted) setCheckingStatus(false); }
   }
@@ -66,7 +67,7 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
       if (controller.signal.aborted) return;
       setError('Наставник не успел ответить. Код сохранён; можешь продолжать или отправить вопрос вручную.');
       controller.abort();
-    }, ['openrouter', 'cloudflare'].includes(status.engine ?? '') ? 65000 : 25000);
+    }, tutorClientTimeoutMs(status.engine));
     setBusy(true); setError(''); setNotice(''); setAnswer(null);
     const facts = !automaticFailure && includeProgress ? languageSkills(languageId).map(skill => {
       const report = skillReport(profile, skill);

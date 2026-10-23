@@ -2,6 +2,20 @@ import { test, expect } from '@playwright/test';
 import { seedSyntheticProfile, writePython } from './controls-helpers';
 import { readStoredProfile } from './onboarding-helpers';
 
+test('settings shows the embedded model becoming ready without sending a prompt', async ({ page }) => {
+  let checks = 0;
+  let prompts = 0;
+  await page.route('**/api/tutor/status', route => route.fulfill({ json: ++checks === 1
+    ? { available: false, configured: true, providerKind: 'local', engine: 'embedded', state: 'model-loading', session: null }
+    : { available: true, configured: true, providerKind: 'local', engine: 'embedded', state: 'model-visible', session: 'synthetic-session' } }));
+  await page.route('**/api/tutor', route => { prompts++; return route.fulfill({ status: 500, json: { error: 'Unexpected request' } }); });
+  await seedSyntheticProfile(page);
+  const connection = page.locator('.settings-page .ai-connection');
+  await expect(connection).toContainText('Подключение: локальная модель');
+  expect(checks).toBeGreaterThanOrEqual(2);
+  expect(prompts).toBe(0);
+});
+
 test('local model UI contract: explicit error context, source label, no authority to pass tests and no auto-send', async ({ page }) => {
   const sent: Record<string, any>[] = [];
   await page.route('**/api/tutor/status', route => route.fulfill({ json: { available: true, configured: true, providerKind: 'local', state: 'model-visible', session: 'synthetic-session' } }));

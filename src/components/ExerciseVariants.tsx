@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TutorStatus, ModelLocation } from '../ai/contracts';
-import { tutorApi } from '../ai/client';
+import { tutorApi, watchTutorStatus } from '../ai/client';
 import { AiConnection } from './AiConnection';
 import type { PythonLesson, PythonExercise } from '../domain/python';
 import type { ExerciseVariant, VariantSpec, PreflightReceipt } from '../domain/variants';
@@ -11,6 +11,7 @@ import { creatorPreparedSpecs } from '../content/creator-templates.mjs';
 import { buildVariantExercise } from '../content/exercise-templates.mjs';
 import { preflightVariant } from '../learning/variant-preflight';
 import { AiConsentControl } from './TutorPanel';
+import { tutorClientTimeoutMs } from '../ai/request-timeout';
 import { Sheet } from './Sheet';
 import { Button } from './ui';
 import type { ProgramReference } from '../domain/program';
@@ -36,7 +37,7 @@ export function ExerciseVariants({ lesson, parentId, purpose, setPurpose, disabl
   useEffect(() => {
     if (!purpose) return;
     const controller = new AbortController();
-    void tutorApi.status(controller.signal).then(setStatus).catch(() => {});
+    void watchTutorStatus(setStatus, controller.signal).catch(() => {});
     return () => { controller.abort(); request.current?.abort(); };
   }, [purpose]);
   useEffect(() => { if (!profile.aiConsent?.enabled && origin.current === 'ai') request.current?.abort(); }, [profile.aiConsent?.enabled]);
@@ -65,7 +66,7 @@ export function ExerciseVariants({ lesson, parentId, purpose, setPurpose, disabl
   async function generate() {
     if (!profile.aiConsent?.enabled || !status.session || !skill || request.current || disabled) return;
     const controller = new AbortController(); request.current = controller; origin.current = 'ai';
-    const timer = setTimeout(() => controller.abort(), 25000);
+    const timer = setTimeout(() => controller.abort(), tutorClientTimeoutMs(status.engine));
     setStage('generating'); setError('');
     try {
       const report = skillReport(profile, skill);

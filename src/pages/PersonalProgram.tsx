@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { tutorApi } from '../ai/client';
+import { tutorApi, watchTutorStatus } from '../ai/client';
 import type { TutorStatus } from '../ai/contracts';
 import { AiConnection, modelLabel } from '../components/AiConnection';
 import { AiConsentControl } from '../components/TutorPanel';
+import { tutorClientTimeoutMs } from '../ai/request-timeout';
 import { LanguageGoal } from '../components/LanguageGoal';
 import { Button } from '../components/ui';
 import { languages } from '../content/catalog';
@@ -38,7 +39,7 @@ export function PersonalProgram({ languageId }: { languageId: string }) {
   const startingPoint = state?.startingPoint ?? 'evidence';
   useEffect(() => {
     const controller = new AbortController();
-    void tutorApi.status(controller.signal).then(setStatus).catch(() => {});
+    void watchTutorStatus(setStatus, controller.signal).catch(() => {});
     return () => { controller.abort(); request.current?.abort(); };
   }, [languageId]);
   useEffect(() => { if (!profile.aiConsent?.enabled) request.current?.abort(); }, [profile.aiConsent?.enabled]);
@@ -50,7 +51,7 @@ export function PersonalProgram({ languageId }: { languageId: string }) {
   async function generate() {
     if (!profile.aiConsent?.enabled || !status.session || busy || !skills.length) return;
     const controller = new AbortController(); request.current = controller;
-    const timer = setTimeout(() => controller.abort(), 25000);
+    const timer = setTimeout(() => controller.abort(), tutorClientTimeoutMs(status.engine));
     setBusy(true); setError('');
     try {
       const output = await tutorApi.generateProgram({
@@ -106,7 +107,7 @@ export function PersonalProgram({ languageId }: { languageId: string }) {
       : <section className="settings-section"><h2>Программа ещё не выбрана</h2><p>Можно учиться через дерево навыков без ИИ. Для персонального AI-предложения нужен подключённый провайдер и отдельный запрос.</p><a className="button button-secondary" href={'#/skills/' + languageId}>Выбрать навыки самому</a></section>}
     {reason && <p role="status">{reason}</p>}
     {pending && <section className="settings-section program-proposal" aria-label="Предложение программы"><h2>Предложение ИИ · версия {pending.version}</h2><p>{pending.proposal.summary}</p>{target(pending)}{steps(pending)}<p>Это ещё не твой маршрут. Принятие не завершает уроки и не запускает код.</p><div className="skill-actions"><Button onClick={() => decide(pending, true)}>Принять программу</Button><Button variant="ghost" onClick={() => decide(pending, false)}>Оставить без изменений</Button></div></section>}
-    <section ref={formRef} className="settings-section" aria-label="Запрос программы"><h2>{active ? 'Пересмотреть программу' : 'Предложение AI Learning Architect'}</h2><AiConnection status={status} refresh={() => void tutorApi.status().then(setStatus).catch(() => setStatus({ available: false, session: null }))} />
+    <section ref={formRef} className="settings-section" aria-label="Запрос программы"><h2>{active ? 'Пересмотреть программу' : 'Предложение AI Learning Architect'}</h2><AiConnection status={status} refresh={() => void watchTutorStatus(setStatus, new AbortController().signal).catch(() => setStatus({ available: false, session: null }))} />
       <p>Смена цели или новые результаты не запускают генерацию автоматически. Принятые шаги открывают отдельные серии: количество и сложность реально управляют практикой, изучение включает теорию, повторение позволяет попробовать самому. Персональные объяснения и короткая диагностика ещё в работе; стиль пока только предложение. Сейчас доступны три навыка Python.</p>
       <label>Как начать?<select value={startingPoint} onChange={event => startPreference(event.target.value as 'zero' | 'evidence')}><option value="zero">С самого начала</option><option value="evidence">Учесть переданные результаты</option></select></label>
       <p>Это предпочтение, а не подтверждение знаний. Короткая практическая диагностика пока не зарегистрирована.</p>

@@ -75,3 +75,6 @@ Checkpoint, lock и старые partial не входят в manifest, но с�
 CPU-пакет и веса сохранены. Добавлен отдельный закреплённый Vulkan runtime b11753, 31 exe/DLL с доверенными SHA. Явная подготовка node scripts/native/prepare-vulkan.mjs --allow-download переиспользует уже проверенные веса hardlink, не скачивает вторую модель. Default launcher предпочитает существующий windows-qwen3-4b-q4km-vulkan; CODEPATH_MODEL_RESOURCES позволяет явно выбрать CPU. Ошибка GPU не переключает в облако.
 
 На RX7700XT подтверждены Vulkan0, 37/37 слоёв, VRAM и последовательная настоящая генерация. Таблица скорости/памяти и первичные источники — GENERATION_HOTFIX.md, raw evidence — HOTFIX_VERIFICATION.json. Бюджет модели/прозрачная память/privilege/env/no-agent/offline/loopback ограничения сохраняются. Это backend веб-разработки, не готовые Windows installer/Android JNI или доказательство для телефона4ГБ.
+# Проверка Windows-модели · 23 октября 2026
+
+На рабочем Windows-хосте Qwen3-4B Q4_K_M с Vulkan ответила на прямой вопрос через реальный UI. Генерация полного урока `activities-v1` вернула 502: независимый валидатор отклонил ответ. Старый короткий формат материала, ранее давший 200, не доказывает готовность актуального урока. Веса хранятся вне Git; отчёты и дальнейшие действия: [AI_REPAIR_2026-10-23.md](AI_REPAIR_2026-10-23.md).

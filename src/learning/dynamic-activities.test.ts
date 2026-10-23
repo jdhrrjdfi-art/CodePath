@@ -18,24 +18,17 @@ function setup() {
   return { dispatch, profile: () => profile, program: () => profile.dynamicLearning!.programs.original };
 }
 describe('versioned model-generated activity sets and factual adaptive memory', () => {
-  it('constrains generated answer and starter shapes by activity kind without tightening saved profiles', () => {
-    const branches = activitySetSchema.properties.items.items.anyOf;
-    for (const branch of branches) {
-      const fields = branch.properties;
-      const kind = fields.kind.enum[0];
-      if (['write-code', 'repair-code', 'remove-line'].includes(kind)) {
-        expect(fields.options.maxItems).toBe(0);
-        expect(fields.answers.maxItems).toBe(0);
-        expect(fields.starter.type).toBe(kind === 'write-code' ? 'null' : 'string');
-      } else {
-        expect(fields.starter.type).toBe('null');
-        expect(fields.answers.minItems).toBe(kind === 'multiple-choice' ? 2 : 1);
-        expect(fields.answers.maxItems).toBe(kind === 'multiple-choice' ? 5 : 1);
-      }
-    }
+  it('keeps a compact model schema while independently enforcing each activity kind', () => {
+    const item = activitySetSchema.properties.items.items;
+    expect('anyOf' in item).toBe(false);
+    expect(item.properties.kind.enum).toEqual(['single-choice', 'multiple-choice', 'find-error', 'write-code', 'repair-code', 'remove-line']);
+    expect(item.required).toHaveLength(8);
     const invalid = structuredClone(content);
     invalid.activitySet!.items[0].answers = [0, 1];
     expect(() => validateMaterial(invalid, request)).toThrow();
+    const repeated = structuredClone(content);
+    repeated.activitySet!.items = repeated.activitySet!.items.map((item, index) => ({ ...item, id: 'same-kind-' + index, kind: 'single-choice', options: ['Yes', 'No'], answers: [0], starter: null }));
+    expect(() => validateMaterial(repeated, request)).toThrow('Нужны разные формы заданий');
     expect(validateMaterial(content, request)).toEqual(content);
   });
   it('excludes observed unsupported model formulas from the requested schema and real parser', () => {

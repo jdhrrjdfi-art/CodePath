@@ -1,51 +1,47 @@
 {
-  "stage": "Unified glass onboarding and tactile non-melodic sounds, October 23",
+  "stage": "Accent layout and local AI handoff, October 23",
   "implemented": [
-    "Common glass tokens reach onboarding panels/cards/footer, existing app sections, native controls, popup menus and sheets. Nested cards avoid repeated blur; selected surfaces preserve accent. Background stays global.",
-    "Twelve material sound profiles replace melodic oscillators: felt, frosted glass, micro click, velvet, ceramic, water, wood, paper, air, deep contact, stone and fabric. Existing saved IDs remain compatible. Events use distinct short envelopes and finite cached buffers.",
-    "Opt-in, gesture, volume, categories, mute, hidden-page suppression and silent typing retained. Preview skips the common button click; no empty-pool retirement delay. Four voices, 85 ms interaction limit, 12 ms retirement ramps, <=204 ms buffers and conservative amplitude.",
-    "Previous local typing animations and editor hover/completion work retained. Found missing Monaco idle contribution services registered explicitly; clean idle route-change regression added."
+    "Accent buttons reserve selection-check space; changing accent no longer shifts rows.",
+    "Windows embedded model resources were installed outside Git and a real tutor answer was obtained from the isolated UI. The local lesson path remains incomplete."
   ],
   "changes": [
-    "src/appearance/backgrounds.css, onboarding.css, interaction-feedback.ts; src/audio/sound-presets.ts, sound-design.ts, interface-sounds.ts and their two test files; components/AppearanceSettings.tsx.",
-    "src/editor/CodeEditor.tsx and monaco.d.ts register CodeLensCache and TreeViewsDnDService. tests/glass-sound-refresh.spec.ts added; appearance-feedback.spec.ts and ui-refresh.spec.ts updated to current transparent surfaces and real AudioBuffers.",
-    "README, docs/APPEARANCE, PROJECT_STATE, PRODUCT_VISION, ROADMAP, GLASS_SOUND_REFRESH and this context updated. Prior uncommitted files preserved; no publication."
+    "AppearanceSettings and CSS reserve checkmark width; browser regression covers all nine accents, two themes, and three viewport widths.",
+    "Embedded server and client timeouts were aligned; forms observe model-loading state. OpenAI response handling rejects redirects, oversized bodies and invalid output.",
+    "The dynamic activity response schema was simplified while independent activity validation and Python preflight remain strict.",
+    "Focused tests and handoff documentation describe confirmed behavior and remaining work; full file list is in docs/AI_REPAIR_2026-10-23.md."
   ],
   "decisions": [
-    "Use existing CSS tokens and Web Audio architecture without adding packages, storage migrations, remote assets or event sounds on typing. HTML iframe output and illustrative theme thumbnails keep their own canvas.",
-    "Use filtered texture plus fast inharmonic resonances rather than twelve transposed melodies. Acoustic pleasantness remains subjective; measured waveform is not physical-speaker listening.",
-    "Common click is suppressed specifically for data-sound-preview controls so preview produces one gesture."
+    "Preserve existing appearance values and user data; do not reset profiles.",
+    "Reject invalid generated lessons rather than presenting them as ready; never silently switch to a paid cloud provider."
   ],
   "working": [
-    "Fresh 324/324 unit/integration in 62 files and production build passed. Two additional sound-presets tests extend the previous 322-test baseline; six engine tests rewritten for finite buffers and retirement.",
-    "26/26 focused browser cases passed in 2.9 min, plus the new clean idle editor-service regression passed separately. After final selection/service fixes, 6/7 checks passed; only the new test initially used an unfocused Monaco native-edit-context visibility assertion, corrected to focus the real editor, then 1/1 passed. Seven final cases cover selection, routes and packaged workers; external report has final counts. 27 unique targeted cases have passed.",
-    "Real AudioContext/AnalyserNode signal, twelve distinct single-buffer previews, duration bound, volume/mute/consent/persistence and silent code typing verified. Both themes screenshots and narrow onboarding frames inspected."
+    "On this tree: typecheck and production build passed; unit tests 328/328, snapshot tests 14/14, focused browser suite 13/13 including accent, local tutor and generation jobs.",
+    "A real Windows Vulkan model answered a direct tutor question in the isolated browser UI. The plan endpoint returned HTTP 200 in live smoke runs."
   ],
   "notWorking": [
-    "Historical full e2e includes old onboarding assumptions; focused cases cannot certify a green release. Stock builder records its actual check status independently.",
-    "Physical Android/iOS and subjective playback on user speakers not tested."
+    "Current activities-v1 lesson generation returned HTTP 502 in live Vulkan smoke because generated activities failed the independent contract.",
+    "Historical full e2e has outdated onboarding expectations; do not infer a green full suite from focused passes."
   ],
   "bugs": [
-    "Removed a needless 12 ms delay before the first preview when no voice is active, with regression.",
-    "Preview button previously also triggered delegated click audio; data-sound-preview now suppresses that duplicate, verified by exact real-buffer start count.",
-    "Nested onboarding blur and high-specificity selection overrides corrected. Monaco CodeLensCache and TreeViewsDnDService explicitly registered after actual idle errors were observed."
+    "Conditional selection icon changed accent button widths and palette wrapping.",
+    "Old direct-question timeouts were shorter than permitted local model generation."
   ],
   "limitations": [
-    "No paid/model API calls, new APK/native builds, device/FPS/battery tests or Git commit/push/merge. Main and prior snapshots unchanged. User browser profile not reset.",
-    "Waveform tests prove finite numeric signals and distinctions, not universal comfort or hardware loudness. Default remains sound OFF; use comfortable device volume.",
-    "Secret scans are heuristic. Source snapshot excludes browser data, runtime bases, environment credentials, logs and ignored QA artifacts."
+    "No live external or paid AI request; no Android inference bridge, physical device test, or APK validation.",
+    "Model weights, runtime files, local .env, snapshots, reports and browser data must remain outside Git and artifact bundle.",
+    "Real activity content is not yet publishable; independent validation correctly fails closed."
   ],
   "validationNotes": [
-    "Run all five stock builder gates; keep failures. If the known legacy onboarding failure is reproduced, stop only the verified-owned remaining e2e process tree and report FAILED/interrupted, never count unrun remainder.",
-    "Freeze sources during packaging. Verify archive, restore into new empty folder, run restored verify and 14 snapshot tests without node_modules.",
-    "Final gate results, archive checksum/COMPLETE, restored verification, screenshot audit and exact test counts recorded externally in GLASS_SOUND_REPORT_2026-10-23.md. COMPLETE means consistent package, not all gates green."
+    "Run typecheck, unit tests, build, focused Playwright checks and stock snapshot builder on this exact tree; read CHECKS.json and verify report for actual results.",
+    "Live model reports are outside the repository under the sibling CodePathAI-native-resources directory; see docs/AI_REPAIR_2026-10-23.md."
   ],
   "nextSteps": [
-    "Keep updated settings available for user preview. Do not expand to lessons/models/publishing under this appearance request.",
-    "Before a release, separately maintain legacy e2e; physical speaker and device tests are manual acceptance, not claimed."
+    "Make current activities-v1 lesson generation pass the independent validator and real UI flow, then review content quality.",
+    "Fix obsolete onboarding e2e expectations and require green CI plus independent review before merging PR #5.",
+    "External API live use requires owner's server-side key and consent; Android needs its own implementation and device verification."
   ],
   "handoff": [
-    "Read GLASS_SOUND_REFRESH.md, CHECKS.json and COMPLETE.json together. Settings > Звуки: enable, select material, comfortable volume and Прослушать. Optional interaction category is separate. Never reset real data to view onboarding.",
-    "Use CodePath-AI-pr4-review; preserve separate main and old archives. Restore only into a new empty folder. Existing uncommitted typing/editor changes are intentionally retained."
+    "Read docs/AI_REPAIR_2026-10-23.md first for exact status, changed files, model reports and owner instructions.",
+    "Preserve the separate main checkout and local data. Restore snapshots only into new empty directories."
   ]
 }
