@@ -1,52 +1,51 @@
 {
-  "stage": "Friend handoff of global backgrounds, selectable animations and all UI changes after PR 4",
+  "stage": "Unified glass onboarding and tactile non-melodic sounds, October 23",
   "implemented": [
-    "MotionSettings is wired into existing AppearanceSettings: smooth, spring, airy, off, three speeds, existing three intensities and actual completion preview. Choice applies globally and persists through appearance v1 optional fields without migration.",
-    "Existing motion hooks now use shared motion-presets plans for pages/onboarding/theory, selection, results, success and progress. Existing interaction installer owns one surface observer for visible cards and delegated details opening/closing; global CSS tokens cover controls, menus and feedback.",
-    "Text surfaces stay opaque; editor/iframe-containing surfaces receive no transform/filter. Minimal uses a short light response. Typing does not trigger effects. Background selection remains independent, with its existing bounded loop.",
-    "Off, OS reduced motion, hidden visibility, style/speed changes and cleanup cancel finite effects. Native disclosure cancellation settles the last requested state; rapid toggles and keyboard remain usable."
+    "Common glass tokens reach onboarding panels/cards/footer, existing app sections, native controls, popup menus and sheets. Nested cards avoid repeated blur; selected surfaces preserve accent. Background stays global.",
+    "Twelve material sound profiles replace melodic oscillators: felt, frosted glass, micro click, velvet, ceramic, water, wood, paper, air, deep contact, stone and fabric. Existing saved IDs remain compatible. Events use distinct short envelopes and finite cached buffers.",
+    "Opt-in, gesture, volume, categories, mute, hidden-page suppression and silent typing retained. Preview skips the common button click; no empty-pool retirement delay. Four voices, 85 ms interaction limit, 12 ms retirement ramps, <=204 ms buffers and conservative amplitude.",
+    "Previous local typing animations and editor hover/completion work retained. Found missing Monaco idle contribution services registered explicitly; clean idle route-change regression added."
   ],
   "changes": [
-    "New appearance/motion-presets.ts and its tests, motion-surfaces.ts, animation-system.css, components/MotionSettings.tsx, tests/animation-system.spec.ts and docs/ANIMATIONS.md.",
-    "Updated appearance/settings.ts, motion.ts/motion.test.ts, interaction-feedback.ts, components/AppearanceSettings.tsx/ui.tsx and main.tsx. Previous branding/background/onboarding fixes are preserved.",
-    "AGENTS, README, PRODUCT_VISION, ROADMAP, PROJECT_STATE, APPEARANCE, MOTION_MENUS and this context updated. No runtime, course, API, storage ID, model, platform or version changes."
+    "src/appearance/backgrounds.css, onboarding.css, interaction-feedback.ts; src/audio/sound-presets.ts, sound-design.ts, interface-sounds.ts and their two test files; components/AppearanceSettings.tsx.",
+    "src/editor/CodeEditor.tsx and monaco.d.ts register CodeLensCache and TreeViewsDnDService. tests/glass-sound-refresh.spec.ts added; appearance-feedback.spec.ts and ui-refresh.spec.ts updated to current transparent surfaces and real AudioBuffers.",
+    "README, docs/APPEARANCE, PROJECT_STATE, PRODUCT_VISION, ROADMAP, GLASS_SOUND_REFRESH and this context updated. Prior uncommitted files preserved; no publication."
   ],
   "decisions": [
-    "Extend the existing UI motion controller instead of adding dependencies, a new router, storage or another persistent animation loop. Keep at most 24 active surface effects, 12 interaction effects and 160 pending entrances.",
-    "Keep reading text opaque even during animations; decorative icons may fade. Protect editor/iframe hit testing and first clicks. Existing appearance reset also restores style and speed without altering editor preferences.",
-    "Use static style illustrations with finite hover/focus previews and a real explicit sample, avoiding permanent decorative loops while reading. Mobile style cards use thumbnail-and-text rows."
+    "Use existing CSS tokens and Web Audio architecture without adding packages, storage migrations, remote assets or event sounds on typing. HTML iframe output and illustrative theme thumbnails keep their own canvas.",
+    "Use filtered texture plus fast inharmonic resonances rather than twelve transposed melodies. Acoustic pleasantness remains subjective; measured waveform is not physical-speaker listening.",
+    "Common click is suppressed specifically for data-sound-preview controls so preview produces one gesture."
   ],
   "working": [
-    "Fresh TypeScript PASS and 313/313 unit/integration PASS in 59 files, including five new normalization/style/speed/editor/contrast regressions.",
-    "Final focused browser run PASS: 32/32 in 3.1 minutes after all source changes. Includes 10 new motion scenarios plus all 22 previous UI/appearance/background cases.",
-    "Actual WAAPI/CSS transforms and disclosure heights measured, all three style geometries differ, text opacity stays 1, saved options and independent background survive reload in both themes. 13 route families, keyboard, cancellation, responsive 320/390/1440 plus prior onboarding 1920, axe, real Monaco editing and actual Python stdout passed."
+    "Fresh 324/324 unit/integration in 62 files and production build passed. Two additional sound-presets tests extend the previous 322-test baseline; six engine tests rewritten for finite buffers and retirement.",
+    "26/26 focused browser cases passed in 2.9 min, plus the new clean idle editor-service regression passed separately. After final selection/service fixes, 6/7 checks passed; only the new test initially used an unfocused Monaco native-edit-context visibility assertion, corrected to focus the real editor, then 1/1 passed. Seven final cases cover selection, routes and packaged workers; external report has final counts. 27 unique targeted cases have passed.",
+    "Real AudioContext/AnalyserNode signal, twelve distinct single-buffer previews, duration bound, volume/mute/consent/persistence and silent code typing verified. Both themes screenshots and narrow onboarding frames inspected."
   ],
   "notWorking": [
-    "Full historical e2e still contains obsolete immediate-language/supplement onboarding selectors. Do not turn focused passes or COMPLETE into a claim of a full green release.",
-    "Live AI remains unconfigured on this machine. No model requests, paid calls, deployment, native build or physical Android/iOS checks in this stage."
+    "Historical full e2e includes old onboarding assumptions; focused cases cannot certify a green release. Stock builder records its actual check status independently.",
+    "Physical Android/iOS and subjective playback on user speakers not tested."
   ],
   "bugs": [
-    "Fixed incomplete accessible names on new style cards found by full axe; names include visible descriptions, no rule disabled.",
-    "Replaced the initial text-opacity/filter effects with opaque spatial/light responses so intermediate text does not lose contrast; five new unit and actual opacity regressions cover the contract.",
-    "New Monaco test initially treated its unfocused zero-sized internal EditContext as the visible editor; now checks the actual editor, focuses and writes real code, and verifies real stdout. A development-only stale Fast Refresh context in the open tab was cleared by reload after module edits; no user data reset."
+    "Removed a needless 12 ms delay before the first preview when no voice is active, with regression.",
+    "Preview button previously also triggered delegated click audio; data-sound-preview now suppresses that duplicate, verified by exact real-buffer start count.",
+    "Nested onboarding blur and high-specificity selection overrides corrected. Monaco CodeLensCache and TreeViewsDnDService explicitly registered after actual idle errors were observed."
   ],
   "limitations": [
-    "Actual device FPS/CPU/battery, physical Android/iOS, human screen-reader and physical speaker checks are not certified. Browser automation measures real rendering in synthetic isolated profiles.",
-    "Functional loading indicators and native system-select behavior are not decorative style loops. Editor-containing disclosures keep native layout; hidden/cleanup behavior is additionally covered by deterministic lifecycle tests.",
-    "Handoff branch ui/white-theme-onboarding is based on PR 4. Main is preserved; no merge, paid requests or user-data deletion. Historical stage reports predate branch publication. See FRIEND_HANDOFF_2026-10-22.md for current transfer details."
+    "No paid/model API calls, new APK/native builds, device/FPS/battery tests or Git commit/push/merge. Main and prior snapshots unchanged. User browser profile not reset.",
+    "Waveform tests prove finite numeric signals and distinctions, not universal comfort or hardware loudness. Default remains sound OFF; use comfortable device volume.",
+    "Secret scans are heuristic. Source snapshot excludes browser data, runtime bases, environment credentials, logs and ignored QA artifacts."
   ],
   "validationNotes": [
-    "Final JSON/screenshots are in ignored artifacts/animation-system; existing background/UI artifacts also refreshed. They are outside source packaging. New tests: five unit and ten browser.",
-    "Run all five stock snapshot commands. If the known obsolete onboarding case is reproduced, the owned remaining e2e process can be stopped and recorded FAILED; never label interrupted e2e passed.",
-    "Freeze sources during builder, scan collected files, verify ZIP, restore into a new empty directory and run restored verify/snapshot tests without node_modules. COMPLETE means a consistent archive, not all-green gates."
+    "Run all five stock builder gates; keep failures. If the known legacy onboarding failure is reproduced, stop only the verified-owned remaining e2e process tree and report FAILED/interrupted, never count unrun remainder.",
+    "Freeze sources during packaging. Verify archive, restore into new empty folder, run restored verify and 14 snapshot tests without node_modules.",
+    "Final gate results, archive checksum/COMPLETE, restored verification, screenshot audit and exact test counts recorded externally in GLASS_SOUND_REPORT_2026-10-23.md. COMPLETE means consistent package, not all gates green."
   ],
   "nextSteps": [
-    "Implementation snapshot fb5fe60f is complete and restored/verified. Handoff documentation and a UI-test readiness fix postdate that ZIP; current app implementation is unchanged. Independent review and full legacy e2e maintenance are required before merge.",
-    "Do not expand this motion request into unrelated AI, courses, native releases or historical full-suite maintenance. Preserve existing user data and all previous work."
+    "Keep updated settings available for user preview. Do not expand to lessons/models/publishing under this appearance request.",
+    "Before a release, separately maintain legacy e2e; physical speaker and device tests are manual acceptance, not claimed."
   ],
   "handoff": [
-    "Use CodePath-AI-pr4-review on ui/white-theme-onboarding; do not overwrite the separate main or older snapshots. Read ANIMATIONS.md and real CHECKS/COMPLETE together.",
-    "Settings > Анимации и нажатия chooses a global style, speed and intensity with preview. Off preserves the last style; background is independent; OS reduced motion takes priority.",
-    "Read docs/FRIEND_HANDOFF_2026-10-22.md for all user changes after PR 4, fresh transfer checks and exact launch instructions. The stacked PR targets feature/personal-ai-preview; do not merge automatically. A completed UI request does not claim a full green release or live AI readiness."
+    "Read GLASS_SOUND_REFRESH.md, CHECKS.json and COMPLETE.json together. Settings > Звуки: enable, select material, comfortable volume and Прослушать. Optional interaction category is separate. Never reset real data to view onboarding.",
+    "Use CodePath-AI-pr4-review; preserve separate main and old archives. Restore only into a new empty folder. Existing uncommitted typing/editor changes are intentionally retained."
   ]
 }

@@ -3,6 +3,7 @@ import type { AppearanceSettings } from './settings';
 import { stopSurfaceMotion, surfaceMotion } from './motion';
 import { installMotionSurfaces } from './motion-surfaces';
 import { motionTiming } from './motion-presets';
+import { installTypingMotion } from './typing-motion';
 
 const controls = 'button, a[href], summary, [role="tab"], [role="switch"], [role="radio"], [role="option"], input[type="checkbox"], input[type="radio"], input[type="range"], select';
 export function feedbackKind(element: Element): InterfaceSound {
@@ -17,6 +18,7 @@ export function feedbackKind(element: Element): InterfaceSound {
 }
 export function installInteractionFeedback(getSettings: () => AppearanceSettings) {
   const removeSurfaces = installMotionSurfaces();
+  const removeTyping = installTypingMotion(getSettings);
   const animations = new Set<Animation>();
   let layer: HTMLDivElement | undefined;
   const reserveAnimation = () => {
@@ -79,7 +81,7 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     if (!element || element.closest('.monaco-editor, [inert], [aria-disabled="true"]') || element.matches(':disabled')) return;
     if (event.type === 'change' && !element.matches('select, input[type="range"]')) return;
     const settings = getSettings();
-    if (settings.sounds.enabled && settings.sounds.interactions) void prepareSound(settings.sounds).then(ready => { if (ready) playSound(feedbackKind(element)); });
+    if (settings.sounds.enabled && settings.sounds.interactions && !element.closest('[data-sound-preview]')) void prepareSound(settings.sounds).then(ready => { if (ready) playSound(feedbackKind(element)); });
     if (event instanceof MouseEvent) animate(element, event, settings);
   }
   document.addEventListener('click', handle, true); document.addEventListener('change', handle, true);
@@ -88,6 +90,6 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   return () => {
     document.removeEventListener('click', handle, true); document.removeEventListener('change', handle, true);
     document.removeEventListener('visibilitychange', visibility);
-    observe.disconnect(); removeSurfaces(); removeAnimations(); layer?.remove();
+    observe.disconnect(); removeTyping(); removeSurfaces(); removeAnimations(); layer?.remove();
   };
 }

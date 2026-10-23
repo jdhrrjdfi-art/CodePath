@@ -20,7 +20,7 @@ async function checkLayout(page: Page) {
     expect(box.y + box.height).toBeLessThanOrEqual(footer!.y + footer!.height);
     expect(box.height).toBeGreaterThanOrEqual(44);
   }
-  await expect(page.locator('.setup-actions-inner')).toHaveCSS('backdrop-filter', 'none');
+  await expect(page.locator('.setup-actions-inner')).toHaveCSS('backdrop-filter', 'blur(12px)');
   await expect(page.locator('.setup-actions-inner')).toHaveCSS('filter', 'none');
 }
 
@@ -39,7 +39,7 @@ for (const width of [320, 390, 1440, 1920]) for (const theme of ['light', 'dark'
     await expect(page.locator('.app-backdrop')).toHaveCSS('pointer-events', 'none');
     await expect(page.getByText('ТВОЙ СТАРТ', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Шаг 1 из 3', { exact: true })).toHaveCount(1);
-    if (theme === 'light') await expect(page.locator('.setup-surface')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(page.locator('.setup-surface')).toHaveCSS('backdrop-filter', 'blur(8px)');
     await checkLayout(page);
     await page.screenshot({ path: `${captures}/${theme}-groups-${width}.png`, animations: 'disabled' });
     await page.getByRole('button', { name: 'Группа: Веб-разработка', exact: true }).click();

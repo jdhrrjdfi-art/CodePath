@@ -1,0 +1,163 @@
+import { expect, test, type Page } from '@playwright/test';
+import { seedSyntheticProfile, readRecords } from './controls-helpers';
+import { mkdir } from 'node:fs/promises';
+import AxeBuilder from '@axe-core/playwright';
+test.beforeAll(async () => { await mkdir('artifacts/typing-motion', { recursive: true }); });
+
+async function open(page: Page) {
+  await seedSyntheticProfile(page); await page.goto('/#/settings');
+  await page.getByRole('textbox', { name: 'Попробовать анимацию букв', exact: true }).focus();
+}
+async function freezeNewGlyphs(page: Page) {
+  await page.evaluate(() => {
+    const native = Element.prototype.animate;
+    (window as any).typingFrames = [];
+    Element.prototype.animate = function(frames, options) {
+      const animation = native.call(this, frames, options);
+      if (this.classList.contains('typing-glyph')) {
+        animation.pause(); animation.currentTime = 60;
+        (window as any).typingFrames.push(frames);
+      }
+      return animation;
+    };
+  });
+}
+
+test('all four styles animate real letters in both themes and persist independently', async ({ page }) => {
+  await open(page); const before = await readRecords(page); await freezeNewGlyphs(page);
+  const input = page.getByRole('textbox', { name: 'Попробовать анимацию букв', exact: true });
+  const frames: string[] = [];
+  for (const theme of ['Светлая', 'Тёмная']) {
+    await page.getByRole('button', { name: theme, exact: true }).click();
+    for (const title of ['Размытие', 'Проявление', 'Лёгкий взлёт', 'Световой след']) {
+      await page.getByRole('button', { name: 'Буквы: ' + title, exact: true }).click();
+      await input.fill(''); await input.pressSequentially('Ж');
+      await expect(page.locator('.typing-glyph')).toHaveText('Ж');
+      await expect(input).toHaveValue('Ж');
+      await expect(input).toHaveClass(/typing-native-masked/);
+      const glyph = page.locator('.typing-glyph');
+      const computed = await glyph.evaluate(node => { const s = getComputedStyle(node); return { opacity: s.opacity, filter: s.filter, transform: s.transform, shadow: s.textShadow }; });
+      frames.push(JSON.stringify(computed));
+      expect(Number(computed.opacity)).toBeGreaterThan(0);
+      await page.locator('section[aria-label="Появление букв"]').screenshot({ path: 'artifacts/typing-motion/' + (theme === 'Светлая' ? 'light' : 'dark') + '-' + frames.length + '.png' });
+      await page.getByRole('heading', { name: 'Ваше пространство.', exact: true }).click();
+      await expect(input).not.toHaveClass(/typing-native-masked/);
+    }
+  }
+  expect(new Set(frames.slice(0, 4)).size).toBe(4);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Буквы: Световой след', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const after = await readRecords(page);
+  expect(after.drafts).toEqual(before.drafts);
+  expect(after.profile.local).toMatchObject({ completed: (before.profile.local as any).completed });
+});
+
+test('off, reduced motion, selection and navigation immediately restore native ink', async ({ page }) => {
+  await open(page); await freezeNewGlyphs(page);
+  const input = page.getByRole('textbox', { name: 'Попробовать анимацию букв', exact: true });
+  await input.pressSequentially('x'); await expect(page.locator('.typing-glyph')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.typing-motion-layer')).toHaveCount(0);
+  await expect(input).not.toHaveClass(/typing-native-masked/);
+  await input.pressSequentially('y'); await expect(page.locator('.typing-motion-layer')).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByRole('button', { name: 'Без анимации букв', exact: true }).click();
+  await input.pressSequentially('z'); await expect(page.locator('.typing-motion-layer')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Буквы: Размытие', exact: true }).click();
+  await input.pressSequentially('a'); await input.press('ControlOrMeta+A');
+  await expect(input).not.toHaveClass(/typing-native-masked/);
+  await input.press('End'); await input.pressSequentially('b');
+  await page.goto('/#/playground/python'); await expect(page.locator('.typing-motion-layer')).toHaveCount(0);
+});
+
+test('Monaco animates inserted code glyphs without moving its box or losing undo and execution', async ({ page }) => {
+  await open(page); await page.goto('/#/playground/python'); await freezeNewGlyphs(page);
+  const input = page.getByRole('textbox', { name: 'Редактор python', exact: true });
+  await input.focus(); await input.press('ControlOrMeta+A'); await page.keyboard.insertText('print("ok")');
+  await input.press('Escape'); await input.press('ControlOrMeta+End');
+  const box = await page.locator('.monaco-editor').boundingBox();
+  await page.keyboard.type('#');
+  await expect(page.locator('.typing-code-glyph')).toHaveText('#');
+  await expect(page.locator('.typing-code-masked').first()).toHaveCSS('opacity', '0');
+  expect(await page.locator('.monaco-editor').boundingBox()).toEqual(box);
+  await expect(page.locator('.typing-code-glyph')).toHaveCSS('font-size', '18px');
+  expect(await page.locator('.typing-code-glyph').evaluate(node => getComputedStyle(node).fontFamily)).toBe(await page.locator('.view-lines').first().evaluate(node => getComputedStyle(node).fontFamily));
+  await page.screenshot({ path: 'artifacts/typing-motion/monaco.png' });
+  await input.press('ControlOrMeta+Z'); await expect(page.locator('.typing-code-glyph')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Запустить', exact: true }).click();
+  await expect(page.getByRole('log', { name: 'Вывод программы Python' })).toContainText('ok');
+});
+
+test('page scrolling and editor settings cancel code ink without leaving hidden tokens', async ({ page }) => {
+  await open(page); await page.goto('/#/playground/python'); await freezeNewGlyphs(page);
+  const input = page.getByRole('textbox', { name: 'Редактор python', exact: true });
+  await input.focus(); await input.press('ControlOrMeta+A'); await page.keyboard.type('x');
+  await expect(page.locator('.typing-code-glyph')).toBeVisible();
+  await page.evaluate(() => document.dispatchEvent(new Event('scroll')));
+  await expect(page.locator('.typing-code-glyph')).toHaveCount(0);
+  await expect(page.locator('.typing-code-masked')).toHaveCount(0);
+});
+
+test('native Android textarea preserves composition, caret, fast input and saved source', async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36', viewport: { width: 390, height: 844 } });
+  const page = await context.newPage(); await seedSyntheticProfile(page);
+  await page.goto('/#/playground/python'); await freezeNewGlyphs(page);
+  const input = page.getByRole('textbox', { name: 'Редактор python', exact: true });
+  await input.fill(''); await input.dispatchEvent('compositionstart');
+  await input.fill('привет'); await expect(page.locator('.typing-motion-layer')).toHaveCount(0);
+  await input.dispatchEvent('compositionend', { data: 'привет' });
+  await expect(input).toHaveValue('привет');
+  await expect(page.locator('.typing-glyph').first()).toBeVisible();
+  await input.press('Escape'); await input.fill('print("быстрый ввод")');
+  await expect.poll(async () => (await readRecords(page)).drafts['source:python:playground']).toMatchObject({ source: 'print("быстрый ввод")' });
+  expect(await input.evaluate((field: HTMLTextAreaElement) => field.selectionStart)).toBe('print("быстрый ввод")'.length);
+  await input.press('ControlOrMeta+A'); await expect(input).not.toHaveClass(/typing-native-masked/);
+  await page.reload(); await expect(input).toHaveValue('print("быстрый ввод")');
+  await context.close();
+});
+
+test('settings fit narrow screens, remain keyboard accessible and pass axe', async ({ page }) => {
+  await open(page);
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const section = page.locator('section[aria-label="Появление букв"]');
+    await section.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    for (const button of await section.locator('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  const button = page.getByRole('button', { name: 'Буквы: Лёгкий взлёт', exact: true });
+  await button.focus(); await button.press('Enter');
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  expect((await new AxeBuilder({ page }).include('section[aria-label="Появление букв"]').withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
+});
+
+test('letters finish cleanly and textarea wrapping, long paste, deletion and password stay native', async ({ page }) => {
+  await open(page);
+  const input = page.getByRole('textbox', { name: 'Попробовать анимацию букв', exact: true });
+  await input.pressSequentially('Abc');
+  await expect(page.locator('.typing-motion-layer')).toHaveCount(0, { timeout: 2000 });
+  await expect(input).not.toHaveClass(/typing-native-masked/);
+  await input.fill('a'.repeat(200)); await expect(page.locator('.typing-motion-layer')).toHaveCount(0);
+  await input.press('Backspace'); await expect(page.locator('.typing-motion-layer')).toHaveCount(0);
+  await input.evaluate(field => { field.setAttribute('type', 'password'); });
+  await input.pressSequentially('private'); await expect(page.locator('.typing-motion-layer')).toHaveCount(0);
+  await input.evaluate(field => { field.setAttribute('type', 'text'); });
+});
+
+test('ordinary goal text and numeric preferences animate through the global listener and save normally', async ({ page }) => {
+  await open(page); await page.goto('/#/'); await freezeNewGlyphs(page);
+  await page.locator('.language-goal summary').click();
+  const goal = page.locator('.language-goal textarea');
+  await goal.fill(''); await goal.pressSequentially('Новая цель');
+  await expect(goal).toHaveClass(/typing-native-masked/);
+  await expect(goal).toHaveValue('Новая цель');
+  await page.getByRole('button', { name: 'Сохранить цель', exact: true }).click();
+  await expect.poll(async () => (await readRecords(page)).profile.local).toMatchObject({ languageLearning: { python: { goal: { description: 'Новая цель' } } } });
+  await page.goto('/#/settings'); await freezeNewGlyphs(page);
+  await page.getByRole('button', { name: 'Изменить предпочтения', exact: true }).click();
+  await page.getByRole('radio', { name: 'Свой вариант', exact: true }).check();
+  const minutes = page.getByRole('spinbutton', { name: 'Свой вариант, минут', exact: true });
+  await minutes.fill('27'); await expect(minutes).toHaveClass(/typing-native-masked/);
+  await page.getByRole('button', { name: 'Сохранить предпочтения', exact: true }).click();
+  await expect.poll(async () => (await readRecords(page)).profile.local).toMatchObject({ learningPreferences: { dailyGoal: { kind: 'custom', minutes: 27 } } });
+});

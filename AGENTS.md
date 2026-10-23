@@ -26,10 +26,45 @@
 
 ## Проверки и изменения
 
-По прямому запросу пользователя общие стили анимаций применять через существующий motion controller и CSS-токены по всему приложению. Сохранять выбор style/speed/intensity и независимость фона; проверять настоящие кадры/редактор/отмену, не только атрибуты. Текст не приглушать во время чтения, Monaco/iframe не смещать, на ввод не реагировать эффектами. Реестр: docs/ANIMATIONS.md.
+По прямому запросу пользователя общие стили анимаций применять через существующий motion controller и CSS-токены по всему приложению. Сохранять выбор style/speed/intensity и независимость фона; проверять настоящие кадры/редактор/отмену, не только атрибуты. Текст не приглушать во время чтения, Monaco/iframe не смещать. Уточнение 23 октября разрешает отдельные короткие анимации новых букв при вводе во всех полях и коде, с выбором четырёх стилей; прежнее правило «на ввод не реагировать эффектами» отменено только для визуального появления новых символов. Звук на ввод не добавлять. Реестры: docs/ANIMATIONS.md и docs/TYPING_MOTION.md.
 
 Для совместной разработки соблюдать CONTRIBUTING.md: новая архитектура сначала обсуждается в Issue, затем отдельная ветка и Pull Request с независимым review и зелёным CI. Не включать auto-merge и не обходить проверки прямым push в main. Разрешение на первый приватный импорт не разрешает публичный доступ или дальнейшее изменение участников. Только точный ник друга и Write, без Admin. Перед commit выполнить node scripts/git-audit.mjs --staged и просмотреть индекс. Снапшоты остаются отдельными локальными копиями. Незавершённый Android AI-прототип сохранять и маркировать экспериментальным, не выдавать за проверенный релиз.
 
 Не коммитьте, не публикуйте проект и не меняйте пользовательские данные без разрешения. Проверяйте относящиеся к задаче изменения. Тесты снапшотов: npm run test:snapshots. Не добавляйте зависимости без необходимости.
 
 Разрушительные проверки сброса выполняйте только в новом изолированном Playwright-контексте с синтетическим профилем или в fake-indexeddb. Никогда не используйте реальный браузерный профиль, открытую пользовательскую вкладку/in-app browser или пользовательскую IndexedDB. Изменение версии базы при явном сбросе и маркер поколения защищают от старых вкладок; не заменяйте их простой очисткой без барьера записей. Подробности: docs/USER_DATA.md.
+
+
+
+
+# Development Guidelines
+
+## Goal
+Deliver correct, maintainable solutions with efficient
+context usage and minimal unnecessary work.
+
+## Context
+- Inspect only files relevant to the task.
+- Use targeted searches before broad repository scans.
+- Reuse already established project knowledge.
+- Avoid rereading unchanged files without reason.
+- Read additional documentation only when relevant.
+
+## Implementation
+- Prefer focused changes over unnecessary rewrites.
+- Follow existing project architecture.
+- Reuse existing utilities and dependencies.
+- Avoid unrelated refactoring.
+- Make reasonable implementation decisions independently.
+
+## Verification
+- Run relevant tests after changes.
+- Prefer targeted checks for small modifications.
+- Run broader tests for architectural changes.
+- Investigate repeated failures instead of blindly retrying.
+
+## Communication
+- Keep progress updates concise.
+- Avoid dumping complete files or long logs.
+- Summarize changes and verification briefly.
+- Never sacrifice correctness or security to save tokens.

@@ -6,5 +6,6 @@ import './appearance/appearance.css';
 import './appearance/onboarding.css';
 import './appearance/backgrounds.css';
 import './appearance/animation-system.css';
+import './appearance/typing-motion.css';
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

@@ -1,33 +1,31 @@
 export interface SoundTimbre {
   title: string;
   description: string;
-  wave: 'sine' | 'triangle';
-  pitch: number;
-  attack: number;
-  interactionDuration: number;
-  duration: number;
-  spacing: number;
-  peak: number;
-  harmonics?: readonly number[];
+  family: 'felt' | 'glass' | 'micro' | 'velvet' | 'ceramic' | 'water' | 'wood' | 'paper' | 'air' | 'deep' | 'stone' | 'fabric';
+  cutoff: number;
+  noise: number;
+  body: number;
+  modes: readonly number[];
+  damping: number;
+  length: number;
 }
 
+// Saved IDs remain valid; each material has its own excitation and damping.
 export const soundPresets = {
-  soft: { title: 'Мягкий', description: 'Тёплые округлые ноты и спокойное затухание.', wave: 'sine', pitch: 1, attack: .026, interactionDuration: .22, duration: .4, spacing: .09, peak: .1 },
-  glass: { title: 'Стеклянный', description: 'Лёгкий звон без резкого удара, с мягким послезвучием.', wave: 'sine', pitch: 1.5, attack: .028, interactionDuration: .27, duration: .48, spacing: .095, peak: .088 },
-  arcade: { title: 'Игровой', description: 'Дружелюбные игровые нотки без колкого писка.', wave: 'triangle', pitch: .75, attack: .022, interactionDuration: .19, duration: .32, spacing: .075, peak: .085 },
-  velvet: { title: 'Бархат', description: 'Низкий, обволакивающий и очень мягкий отклик.', wave: 'sine', pitch: .625, attack: .042, interactionDuration: .3, duration: .52, spacing: .105, peak: .105, harmonics: [1, .06, .02] },
-  pearl: { title: 'Жемчужный', description: 'Округлый светлый тон с деликатным мерцанием.', wave: 'sine', pitch: 1.125, attack: .03, interactionDuration: .24, duration: .44, spacing: .085, peak: .095, harmonics: [1, .18, .06, .02] },
-  dew: { title: 'Роса', description: 'Невесомые водяные капли с плавным растворением.', wave: 'sine', pitch: 1.25, attack: .024, interactionDuration: .25, duration: .46, spacing: .11, peak: .09, harmonics: [1, 0, .07] },
-  bamboo: { title: 'Бамбук', description: 'Тихий деревянный отклик, короткий и собранный.', wave: 'sine', pitch: .75, attack: .018, interactionDuration: .17, duration: .28, spacing: .07, peak: .1, harmonics: [1, .22, .08, .025] },
-  piano: { title: 'Камерный', description: 'Мягкий фортепианный оттенок для спокойной работы.', wave: 'sine', pitch: .875, attack: .022, interactionDuration: .26, duration: .48, spacing: .1, peak: .095, harmonics: [1, .4, .14, .05, .015] },
-  aurora: { title: 'Сияние', description: 'Воздушные протяжные ноты, без резких переходов.', wave: 'sine', pitch: 1, attack: .048, interactionDuration: .34, duration: .6, spacing: .12, peak: .085, harmonics: [1, .08, .025] },
-  cosmos: { title: 'Орбита', description: 'Глубокий спокойный синтезатор с мягким хвостом.', wave: 'sine', pitch: .5, attack: .038, interactionDuration: .3, duration: .54, spacing: .11, peak: .105, harmonics: [1, 0, .2, .04] },
-  marimba: { title: 'Маримба', description: 'Уютные деревянные переливы с округлой атакой.', wave: 'sine', pitch: 1, attack: .02, interactionDuration: .2, duration: .36, spacing: .08, peak: .095, harmonics: [1, 0, .24, 0, .08] },
-  lofi: { title: 'Лоу-фай', description: 'Приглушённый ретро-тон — тёплый, мягкий и ненавязчивый.', wave: 'triangle', pitch: .625, attack: .034, interactionDuration: .26, duration: .44, spacing: .095, peak: .085 },
+  soft: { title: 'Мягкое касание', description: 'Приглушённый контакт с мягкой поверхностью, без нот.', family: 'felt', cutoff: 820, noise: 1, body: .12, modes: [190, 470], damping: 95, length: 1 },
+  glass: { title: 'Матовое стекло', description: 'Короткий шорох и сухой стеклянный контакт без звона.', family: 'glass', cutoff: 2100, noise: .75, body: .24, modes: [910, 1730, 2570], damping: 155, length: .85 },
+  arcade: { title: 'Микроклик', description: 'Собранный тихий щелчок маленького механизма, без писка.', family: 'micro', cutoff: 1300, noise: .95, body: .08, modes: [510], damping: 170, length: .65 },
+  velvet: { title: 'Бархат', description: 'Плотное мягкое касание с очень коротким низким хвостом.', family: 'velvet', cutoff: 420, noise: 1.2, body: .09, modes: [140, 310], damping: 85, length: 1.15 },
+  pearl: { title: 'Фарфор', description: 'Округлый керамический контакт с приглушённой поверхностью.', family: 'ceramic', cutoff: 1550, noise: .55, body: .32, modes: [610, 1370, 2210], damping: 125, length: .9 },
+  dew: { title: 'Капля', description: 'Короткий водяной пузырёк и лёгкий воздушный след.', family: 'water', cutoff: 1100, noise: .55, body: .3, modes: [480, 1130], damping: 65, length: 1.1 },
+  bamboo: { title: 'Дерево', description: 'Сухое негромкое постукивание по дереву, без музыкального тона.', family: 'wood', cutoff: 1300, noise: .5, body: .38, modes: [330, 790, 1460], damping: 145, length: .8 },
+  piano: { title: 'Бумага', description: 'Небольшой бумажный шорох с мягким краем.', family: 'paper', cutoff: 1700, noise: 1.5, body: 0, modes: [], damping: 160, length: 1.1 },
+  aurora: { title: 'Воздух', description: 'Тихий короткий вздох воздуха, без протяжного синтезатора.', family: 'air', cutoff: 950, noise: 1.3, body: 0, modes: [], damping: 160, length: 1.2 },
+  cosmos: { title: 'Глубокое касание', description: 'Мягкий низкий контакт без гула и долгого резонанса.', family: 'deep', cutoff: 520, noise: .65, body: .25, modes: [115, 245], damping: 110, length: .95 },
+  marimba: { title: 'Камень', description: 'Короткая шероховатая фактура с плотным затуханием.', family: 'stone', cutoff: 1850, noise: .85, body: .22, modes: [420, 1030, 1870], damping: 180, length: .75 },
+  lofi: { title: 'Ткань', description: 'Рассеянный шорох ткани — мягкий и неброский.', family: 'fabric', cutoff: 650, noise: 1.6, body: 0, modes: [], damping: 120, length: 1.05 },
 } as const satisfies Record<string, SoundTimbre>;
-
 export type SoundPreset = keyof typeof soundPresets;
-
 export function soundPreset(input: unknown): SoundPreset {
   return typeof input === 'string' && Object.hasOwn(soundPresets, input) ? input as SoundPreset : 'soft';
 }

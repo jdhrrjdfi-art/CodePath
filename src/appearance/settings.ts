@@ -2,6 +2,7 @@ import { typographyPreferences, typographyTokens, type TypographyPreferences } f
 import { backgroundPreset, type BackgroundPreset } from './backgrounds';
 import { motionStyle, motionSpeed, motionTiming, type MotionStyle, type MotionSpeed } from './motion-presets';
 import { soundPreset, type SoundPreset } from '../audio/sound-presets';
+import { typingStyle, type TypingStyle } from './typing-presets';
 export type { SoundPreset } from '../audio/sound-presets';
 
 export type AccentColor = keyof typeof accentPalettes;
@@ -15,6 +16,7 @@ export interface AppearanceSettings {
   motionStyle?: MotionStyle;
   motionSpeed?: MotionSpeed;
   background?: BackgroundPreset;
+  typingStyle?: TypingStyle;
   typography: TypographyPreferences;
   sounds: SoundPreferences;
 }
@@ -38,7 +40,7 @@ export function soundPreferences(input?: Partial<SoundPreferences>): Required<So
     interactions: input?.interactions === true,
   };
 }
-export function appearanceSettings(input?: Partial<AppearanceSettings>): AppearanceSettings & { background: BackgroundPreset; motionStyle: MotionStyle; motionSpeed: MotionSpeed } {
+export function appearanceSettings(input?: Partial<AppearanceSettings>): AppearanceSettings & { background: BackgroundPreset; motionStyle: MotionStyle; motionSpeed: MotionSpeed; typingStyle: TypingStyle } {
   return {
     version: 1,
     accent: input?.accent && Object.hasOwn(accentPalettes, input.accent) ? input.accent : 'sage',
@@ -47,6 +49,7 @@ export function appearanceSettings(input?: Partial<AppearanceSettings>): Appeara
     motionStyle: motionStyle(input?.motionStyle),
     motionSpeed: motionSpeed(input?.motionSpeed),
     background: backgroundPreset(input?.background),
+    typingStyle: typingStyle(input?.typingStyle),
     typography: typographyPreferences(input?.typography),
     sounds: soundPreferences(input?.sounds),
   };
@@ -85,6 +88,7 @@ export function applyAppearance(theme: 'dark' | 'light', input: AppearanceSettin
   const paletteChanged = root.dataset.theme !== theme || root.dataset.accent !== value.accent;
   root.dataset.theme = theme; root.dataset.accent = value.accent;
   root.dataset.background = value.background;
+  root.dataset.typingStyle = value.typingStyle;
   root.dataset.motion = !value.motion || reducedMotion ? 'off' : 'on';
   root.dataset.motionLevel = !value.motion || reducedMotion ? 'off' : value.motionLevel;
   root.dataset.motionStyle = value.motionStyle; root.dataset.motionSpeed = value.motionSpeed;

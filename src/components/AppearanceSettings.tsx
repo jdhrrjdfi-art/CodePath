@@ -5,6 +5,7 @@ import { interfaceFonts, type InterfaceFont, type TypographyPreferences } from '
 import { configureSound, playSound, prepareSound } from '../audio/interface-sounds';
 import type { InterfaceSound } from '../audio/interface-sounds';
 import { soundPresets } from '../audio/sound-presets';
+import { TypingSettings } from './TypingSettings';
 import { useLearning } from '../state/learning-context';
 import { Button, SectionTitle } from './ui';
 import { Select } from './Select';
@@ -14,7 +15,7 @@ import { MotionSettings } from './MotionSettings';
 export function AppearanceSettings() {
   const { profile, updateSettings } = useLearning(), value = appearanceSettings(profile.settings.appearance);
   const [audioStatus, setAudioStatus] = useState('');
-  const [previewKind, setPreviewKind] = useState<InterfaceSound>('preview');
+  const [previewKind, setPreviewKind] = useState<InterfaceSound>('tap');
   const update = (patch: Partial<typeof value>) => updateSettings({ appearance: { ...value, ...patch } });
   const typography = (patch: Partial<TypographyPreferences>) => update({ typography: { ...value.typography, ...patch } });
   const sound = (patch: Partial<typeof value.sounds>) => {
@@ -47,8 +48,9 @@ export function AppearanceSettings() {
       <div className="typography-sample" aria-label="Пример шрифтов интерфейса"><span className="eyebrow">ПРЕДПРОСМОТР</span><h3>Свой ритм. Свой стиль.</h3><p>Разбирайся в новом, пробуй идеи и возвращайся к своему коду. Всё начинается с практики.</p></div>
     </section>
     <MotionSettings />
+    <TypingSettings />
     <section className="settings-section"><SectionTitle title="Звуки интерфейса" />
-      <div className="setting-row"><div><h3>Звуки</h3><p>Короткие оригинальные сигналы. По умолчанию выключены. Не воспроизводятся при открытии приложения или вводе текста.</p></div><button className="toggle" role="switch" aria-label="Звуки интерфейса" aria-checked={value.sounds.enabled} onClick={() => { const sounds = { ...value.sounds, enabled: !value.sounds.enabled }; void prepareSound(sounds); update({ sounds }); setAudioStatus(''); }}><span /></button></div>
+      <div className="setting-row"><div><h3>Звуки</h3><p>Короткие мягкие отклики без мелодий: касания, щелчки и шорохи. По умолчанию выключены. Не воспроизводятся при открытии приложения или вводе текста.</p></div><button className="toggle" role="switch" aria-label="Звуки интерфейса" aria-checked={value.sounds.enabled} onClick={() => { const sounds = { ...value.sounds, enabled: !value.sounds.enabled }; void prepareSound(sounds); update({ sounds }); setAudioStatus(''); }}><span /></button></div>
       <div className="editor-option-list">
         <label className="editor-option-check"><input type="checkbox" checked={value.sounds.learning !== false} onChange={event => sound({ learning: event.target.checked })} />Успехи в обучении</label>
         <label className="editor-option-check"><input type="checkbox" checked={value.sounds.interactions === true} onChange={event => sound({ interactions: event.target.checked })} />Нажатия и переключения</label>
@@ -56,8 +58,8 @@ export function AppearanceSettings() {
       <p className="settings-small-print">Нажатия озвучивают кнопки, вкладки, ссылки и переключатели, но не каждую букву в редакторе. Быстрые повторы ограничены, чтобы сигналы не накладывались.</p>
       <label className="appearance-select">Звуковой пресет<Select label="Звуковой пресет" value={value.sounds.preset ?? 'soft'} onChange={preset => { sound({ preset: preset as SoundPreset }); setAudioStatus(''); }} options={Object.entries(soundPresets).map(([id, preset]) => ({ value: id, label: preset.title }))} /></label>
       <p className="settings-small-print">{soundPresets[value.sounds.preset ?? 'soft'].description}</p>
-      <label className="appearance-select">Что прослушать<Select label="Что прослушать" value={previewKind} onChange={kind => { setPreviewKind(kind as InterfaceSound); setAudioStatus(''); }} options={[{ value: 'preview', label: 'Мелодия пресета' }, { value: 'tap', label: 'Нажатие кнопки' }, { value: 'toggle', label: 'Переключатель' }, { value: 'selection', label: 'Выбор предмета' }, { value: 'tab', label: 'Переключение вкладки' }, { value: 'navigation', label: 'Переход на страницу' }, { value: 'expand', label: 'Открытие панели' }, { value: 'run', label: 'Запуск кода' }, { value: 'check', label: 'Проверка решения' }, { value: 'exercise', label: 'Правильный ответ' }, { value: 'error', label: 'Ошибка' }, { value: 'lesson', label: 'Завершение урока' }, { value: 'skill', label: 'Освоенный навык' }]} /></label>
-      <div className="sound-volume"><label htmlFor="interface-volume">Громкость звуков · {Math.round(value.sounds.volume * 100)}%</label><input id="interface-volume" type="range" min="0" max="100" step="1" disabled={!value.sounds.enabled} value={Math.round(value.sounds.volume * 100)} onChange={event => sound({ volume: Number(event.target.value) / 100 })} /><Button variant="secondary" disabled={!value.sounds.enabled || value.sounds.volume === 0} onClick={() => void previewSound()}><Volume2 size={16} />Прослушать</Button></div>
+      <label className="appearance-select">Что прослушать<Select label="Что прослушать" value={previewKind} onChange={kind => { setPreviewKind(kind as InterfaceSound); setAudioStatus(''); }} options={[{ value: 'preview', label: 'Короткое касание (образец)' }, { value: 'tap', label: 'Нажатие кнопки' }, { value: 'toggle', label: 'Переключатель' }, { value: 'selection', label: 'Выбор предмета' }, { value: 'tab', label: 'Переключение вкладки' }, { value: 'navigation', label: 'Переход на страницу' }, { value: 'expand', label: 'Открытие панели' }, { value: 'run', label: 'Запуск кода' }, { value: 'check', label: 'Проверка решения' }, { value: 'exercise', label: 'Правильный ответ' }, { value: 'error', label: 'Ошибка' }, { value: 'lesson', label: 'Завершение урока' }, { value: 'skill', label: 'Освоенный навык' }]} /></label>
+      <div className="sound-volume"><label htmlFor="interface-volume">Громкость звуков · {Math.round(value.sounds.volume * 100)}%</label><input id="interface-volume" type="range" min="0" max="100" step="1" disabled={!value.sounds.enabled} value={Math.round(value.sounds.volume * 100)} onChange={event => sound({ volume: Number(event.target.value) / 100 })} /><Button data-sound-preview variant="secondary" disabled={!value.sounds.enabled || value.sounds.volume === 0} onClick={() => void previewSound()}><Volume2 size={16} />Прослушать</Button></div>
       <p role="status" className="settings-small-print">{audioStatus}</p>
     </section>
   </>;

@@ -3,6 +3,9 @@ import { accentPalettes, appearanceSettings } from '../appearance/settings';
 import { editorTheme } from './themes';
 import Editor, { loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor/editor/editor.api';
+// Register services before any editor creates its contribution instances.
+import 'monaco-editor/editor/contrib/codelens/browser/codeLensCache.js';
+import 'monaco-editor/editor/common/services/treeViewsDndService.js';
 import 'monaco-editor/editor/contrib/suggest/browser/suggestController.js';
 import 'monaco-editor/editor/contrib/parameterHints/browser/parameterHints.js';
 import 'monaco-editor/editor/contrib/hover/browser/hoverContribution.js';
@@ -26,6 +29,7 @@ import { Loading } from '../components/ui';
 import { MobileCodeEditor } from './MobileCodeEditor';
 import './register-completions';
 import { usesNativeCodeInput } from './platform';
+import { installEditorTypingMotion } from './typing-motion';
 
 self.MonacoEnvironment = { getWorker: (_moduleId, label) => {
   if (label === 'javascript' || label === 'typescript') return new TypeScriptWorker();
@@ -54,6 +58,8 @@ export function SourceEditor({ path, language, value, onChange, onRun }: { path:
     return () => { active = false; };
   }, [options.fontFamily, options.fontSize]);
   const runRef = useRef(onRun);
+  const appearanceRef = useRef(appearance);
+  appearanceRef.current = appearance;
   runRef.current = onRun;
   if (usesNativeCodeInput()) return <MobileCodeEditor key={path} language={language} value={value} onChange={onChange} onRun={onRun} options={options} />;
   return <Editor
@@ -63,7 +69,7 @@ export function SourceEditor({ path, language, value, onChange, onRun }: { path:
     theme={'codepath-' + profile.settings.theme + '-' + appearance.accent}
     loading={<Loading text="Загружаем редактор…" />}
     onChange={(value) => onChange(value ?? '')}
-    onMount={(editor) => { void document.fonts.ready.then(() => monaco.editor.remeasureFonts()); if (runRef.current) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current?.()); }}
+    onMount={(editor) => { installEditorTypingMotion(editor, () => appearanceRef.current); void document.fonts.ready.then(() => monaco.editor.remeasureFonts()); if (runRef.current) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current?.()); }}
     options={{
       ...options,
       scrollBeyondLastLine: false, 
@@ -76,7 +82,7 @@ export function SourceEditor({ path, language, value, onChange, onRun }: { path:
       acceptSuggestionOnEnter: 'on', tabCompletion: 'on', snippetSuggestions: 'inline',
       suggestSelection: 'first', fixedOverflowWidgets: true,
       suggest: { showStatusBar: true, preview: false },
-      parameterHints: { enabled: true, cycle: true }, hover: { enabled: true },
+      parameterHints: { enabled: true, cycle: true }, hover: { enabled: 'on' },
       cursorBlinking: reducedMotion ? 'solid' : options.cursorBlinking,
       ariaLabel: 'Редактор ' + language, accessibilitySupport: 'auto',
       scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6 },
