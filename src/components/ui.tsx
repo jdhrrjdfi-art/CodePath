@@ -1,3 +1,4 @@
+import { t } from "../i18n/locale";
 import { ArrowUpRight, Check, CodeXml, LoaderCircle } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { useRef } from 'react';
@@ -18,7 +19,7 @@ export function ProgressBar({ value, label }: { value: number; label: string }) 
   useSurfaceMotion(bar, value, 'progress');
   return <div className="progress-track" role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}><span ref={bar} style={{ width: `${value}%` }} /></div>;
 }
-export function Loading({ text = 'Готовим ваше пространство…' }: { text?: string }) {
+export function Loading({ text = t("Готовим ваше пространство…") }: { text?: string }) {
   return <div className="loading-state" role="status"><LoaderCircle className="spin" size={24} /><span>{text}</span></div>;
 }
 export function SectionTitle({ eyebrow, title, children }: { eyebrow?: string; title: string; children?: ReactNode }) {

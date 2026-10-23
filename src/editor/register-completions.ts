@@ -1,6 +1,7 @@
 import * as monaco from 'monaco-editor/editor/editor.api';
 import { codeCompletions, completionLanguages, completionPrefix } from './completions';
 import { pythonSignature } from './python-intelligence';
+import { t } from '../i18n/locale';
 
 const providers = completionLanguages.filter(language => language === 'python' || language === 'cpp').map(language => monaco.languages.registerCompletionItemProvider(language, {
   triggerCharacters: ['.'],
@@ -38,7 +39,7 @@ providers.push(monaco.languages.registerSignatureHelpProvider('python', {
   signatureHelpTriggerCharacters: ['(', ','], signatureHelpRetriggerCharacters: [','],
   provideSignatureHelp(model, position) {
     const signature = pythonSignature(model.getValue(), model.getOffsetAt(position));
-    return signature ? { value: { signatures: [{ label: signature.label, documentation: signature.description,
+    return signature ? { value: { signatures: [{ label: signature.label, documentation: t(signature.description),
       parameters: signature.parameters.map(label => ({ label })) }], activeSignature: 0, activeParameter: signature.activeParameter }, dispose() {} } : undefined;
   },
 }));

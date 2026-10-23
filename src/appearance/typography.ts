@@ -1,5 +1,6 @@
+import { t } from "../i18n/locale";
 export const interfaceFonts = {
-  system: { title: 'Системный', stack: '"Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif' },
+  system: { get title() { return t("Системный"); }, stack: '"Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif' },
   manrope: { title: 'Manrope', stack: '"CodePath Manrope", sans-serif' },
   golos: { title: 'Golos Text', stack: '"CodePath Golos Text", sans-serif' },
   comfortaa: { title: 'Comfortaa', stack: '"CodePath Comfortaa", sans-serif' },

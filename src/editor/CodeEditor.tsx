@@ -1,3 +1,4 @@
+import { t } from "../i18n/locale";
 import { editorOptions } from './preferences';
 import { accentPalettes, appearanceSettings } from '../appearance/settings';
 import { editorTheme } from './themes';
@@ -67,7 +68,7 @@ export function SourceEditor({ path, language, value, onChange, onRun }: { path:
     language={language}
     value={value}
     theme={'codepath-' + profile.settings.theme + '-' + appearance.accent}
-    loading={<Loading text="Загружаем редактор…" />}
+    loading={<Loading text={t("Загружаем редактор…")} />}
     onChange={(value) => onChange(value ?? '')}
     onMount={(editor) => { installEditorTypingMotion(editor, () => appearanceRef.current); void document.fonts.ready.then(() => monaco.editor.remeasureFonts()); if (runRef.current) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current?.()); }}
     options={{
@@ -84,7 +85,7 @@ export function SourceEditor({ path, language, value, onChange, onRun }: { path:
       suggest: { showStatusBar: true, preview: false },
       parameterHints: { enabled: true, cycle: true }, hover: { enabled: 'on' },
       cursorBlinking: reducedMotion ? 'solid' : options.cursorBlinking,
-      ariaLabel: 'Редактор ' + language, accessibilitySupport: 'auto',
+      ariaLabel: t("Редактор ") + language, accessibilitySupport: 'auto',
       scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6 },
     }}
   />;

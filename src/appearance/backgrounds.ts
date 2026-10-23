@@ -1,9 +1,10 @@
+import { t } from "../i18n/locale";
 export const backgroundPresets = {
-  flow: { title: 'Живой поток', description: 'Плавные ленты света и плывущие частицы.' },
-  constellation: { title: 'Созвездия', description: 'Частицы соединяются в меняющиеся узоры.' },
-  aurora: { title: 'Сияние', description: 'Мягкие волны цвета и световая пыль.' },
-  orbits: { title: 'Орбиты', description: 'Абстрактные дуги и движущиеся спутники.' },
-  none: { title: 'Чистый', description: 'Ровный фон без частиц и декора.' },
+  flow: { get title() { return t("Живой поток"); }, get description() { return t("Плавные ленты света и плывущие частицы."); } },
+  constellation: { get title() { return t("Созвездия"); }, get description() { return t("Частицы соединяются в меняющиеся узоры."); } },
+  aurora: { get title() { return t("Сияние"); }, get description() { return t("Мягкие волны цвета и световая пыль."); } },
+  orbits: { get title() { return t("Орбиты"); }, get description() { return t("Абстрактные дуги и движущиеся спутники."); } },
+  none: { get title() { return t("Чистый"); }, get description() { return t("Ровный фон без частиц и декора."); } },
 } as const;
 export type BackgroundPreset = keyof typeof backgroundPresets;
 

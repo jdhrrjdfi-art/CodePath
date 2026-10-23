@@ -1,3 +1,4 @@
+import { t } from "../i18n/locale";
 import { useEffect, useRef, useState } from 'react';
 import { generationPending, generationTargetKey } from '../ai/generation-jobs';
 import { tutorApi } from '../ai/client';
@@ -42,10 +43,10 @@ export function GuidedProgramList() {
   const { profile } = useLearning();
   const programs = Object.values(profile.dynamicLearning?.programs ?? {}).filter(program => program.guide && program.accepted).reverse();
   if (!programs.length) return null;
-  return <section className="dynamic-library panel" aria-label="Твои персональные курсы"><h2>Твои персональные курсы</h2><ul>{programs.map(program => {
+  return <section className="dynamic-library panel" aria-label={t("Твои персональные курсы")}><h2>{t("Твои персональные курсы")}</h2><ul>{programs.map(program => {
     const node = program.accepted!.curriculum.nodes.find(item => item.id === program.guide!.currentNodeId);
-    return <li key={program.id}><a href={'#/studio/' + program.id + '/' + program.guide!.currentNodeId}><span>{program.accepted!.curriculum.title}<small>{program.request.subject.title} · {program.guide!.finishedAt ? 'Темы программы выполнены' : node?.title ?? 'Продолжить обучение'}</small></span></a></li>;
-  })}</ul><p>Программа и материалы созданы ИИ под твою цель. Пройденные уроки не переписываются, а закрепление добавляется в этот же маршрут.</p></section>;
+    return <li key={program.id}><a href={'#/studio/' + program.id + '/' + program.guide!.currentNodeId}><span>{program.accepted!.curriculum.title}<small>{program.request.subject.title} · {program.guide!.finishedAt ? t("Темы программы выполнены") : node?.title ?? t("Продолжить обучение")}</small></span></a></li>;
+  })}</ul><p>{t("Программа и материалы созданы ИИ под твою цель. Пройденные уроки не переписываются, а закрепление добавляется в этот же маршрут.")}</p></section>;
 }
 
 export function GuidedCourseStatus({ program }: { program: DynamicProgram }) {
@@ -63,19 +64,19 @@ export function GuidedCourseStatus({ program }: { program: DynamicProgram }) {
     if (!work || work.target.kind === 'plan') return;
     try {
       const status = await tutorApi.status();
-      if (!status.available || !status.session) throw new Error('ИИ недоступен. Сохранённые уроки и проверки продолжают работать.');
+      if (!status.available || !status.session) throw new Error(t("ИИ недоступен. Сохранённые уроки и проверки продолжают работать."));
       await generation.start(work.input, { ...work.target, automatic: false }, status.session);
     } catch (problem) { setError((problem as Error).message); }
   }
-  return <section className="panel guided-course-status" aria-label="ИИ ведёт программу">
-    <h2>{guide.finishedAt ? 'Все темы этой программы выполнены' : 'ИИ ведёт твою программу'}</h2>
-    <label className="tutor-choice"><input type="checkbox" checked={guide.enabled} onChange={event => { void dispatchDynamic({ kind: 'guided-enable', programId: program.id, enabled: event.target.checked }); }} />Автоматически готовить следующие уроки и закрепление</label>
-    <p>Передаются цель и сводка результатов этой программы, без исходников. Запросы расходуют квоту. После ошибки или отмены повтор — только по твоей кнопке; отключить можно здесь или отозвать разрешение ИИ в настройках.</p>
-    {guide.decisions.at(-1) && <p>Почему этот шаг: {guide.decisions.at(-1)!.decision.reason}</p>}
-    {current && !guide.finishedAt && !viewingCurrent && <a className="button button-primary" href={'#/studio/' + program.id + '/' + current.id}>Продолжить: {current.title}</a>}
+  return <section className="panel guided-course-status" aria-label={t("ИИ ведёт программу")}>
+    <h2>{guide.finishedAt ? t("Все темы этой программы выполнены") : t("ИИ ведёт твою программу")}</h2>
+    <label className="tutor-choice"><input type="checkbox" checked={guide.enabled} onChange={event => { void dispatchDynamic({ kind: 'guided-enable', programId: program.id, enabled: event.target.checked }); }} />{t("Автоматически готовить следующие уроки и закрепление")}</label>
+    <p>{t("Передаются цель и сводка результатов этой программы, без исходников. Запросы расходуют квоту. После ошибки или отмены повтор — только по твоей кнопке; отключить можно здесь или отозвать разрешение ИИ в настройках.")}</p>
+    {guide.decisions.at(-1) && <p>{t("Почему этот шаг: ")}{guide.decisions.at(-1)!.decision.reason}</p>}
+    {current && !guide.finishedAt && !viewingCurrent && <a className="button button-primary" href={'#/studio/' + program.id + '/' + current.id}>{t("Продолжить: ")}{current.title}</a>}
     {work && <GenerationProgress target={work.target} />}
-    {blocked && guide.enabled && <Button disabled={!profile.aiConsent?.enabled || generation.jobs.some(generationPending)} onClick={() => void retry()}>Повторить подготовку с ИИ</Button>}
+    {blocked && guide.enabled && <Button disabled={!profile.aiConsent?.enabled || generation.jobs.some(generationPending)} onClick={() => void retry()}>{t("Повторить подготовку с ИИ")}</Button>}
     {error && <p role="alert">{error}</p>}
-    {guide.finishedAt && <p>Это выполнение твоей программы, не владение всем языком. Любую тему можно открыть снова; прежний код сохранён.</p>}
+    {guide.finishedAt && <p>{t("Это выполнение твоей программы, не владение всем языком. Любую тему можно открыть снова; прежний код сохранён.")}</p>}
   </section>;
 }

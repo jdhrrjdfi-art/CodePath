@@ -1,16 +1,17 @@
+import { t } from "../i18n/locale";
 import type { LearningInterest } from '../domain/preferences';
 import { getCourse } from './catalog';
 import { WEB_COURSE_ID } from './course-ids';
 
-export const commonSupplement = { id: 'computer-science', title: 'Основы информатики', description: 'Логика, алгоритмы и устройство компьютера. Общая основа для всех.', courseId: 'cs-foundations' };
+export const commonSupplement = { id: 'computer-science', get title() { return t("Основы информатики"); }, get description() { return t("Логика, алгоритмы и устройство компьютера. Общая основа для всех."); }, courseId: 'cs-foundations' };
 export const groupSupplements = [
-  { id: 'web', title: 'Веб-практикум', description: 'Дополнительная практика HTML, CSS и JavaScript для веб-разработки.', courseId: WEB_COURSE_ID },
-  { id: 'ai', title: 'Математика для ИИ и данных', description: 'Вероятности, статистика и работа с данными.' },
-  { id: 'apps', title: 'Архитектура приложений', description: 'Интерфейсы, состояние и взаимодействие частей приложения.' },
-  { id: 'games', title: 'Игровая логика и механики', description: 'Игровой цикл, события и правила игрового мира.' },
-  { id: 'graphics', title: 'Основы 3D и графики', description: 'Координаты, преобразования, свет и построение сцены.' },
-  { id: 'systems', title: 'Системы, сети и командная строка', description: 'Процессы, сети и автоматизация рабочего окружения.' },
-  { id: 'embedded', title: 'Электроника и микроконтроллеры', description: 'Сигналы, датчики и взаимодействие программы с устройством.' },
+  { id: 'web', get title() { return t("Веб-практикум"); }, get description() { return t("Дополнительная практика HTML, CSS и JavaScript для веб-разработки."); }, courseId: WEB_COURSE_ID },
+  { id: 'ai', get title() { return t("Математика для ИИ и данных"); }, get description() { return t("Вероятности, статистика и работа с данными."); } },
+  { id: 'apps', get title() { return t("Архитектура приложений"); }, get description() { return t("Интерфейсы, состояние и взаимодействие частей приложения."); } },
+  { id: 'games', get title() { return t("Игровая логика и механики"); }, get description() { return t("Игровой цикл, события и правила игрового мира."); } },
+  { id: 'graphics', get title() { return t("Основы 3D и графики"); }, get description() { return t("Координаты, преобразования, свет и построение сцены."); } },
+  { id: 'systems', get title() { return t("Системы, сети и командная строка"); }, get description() { return t("Процессы, сети и автоматизация рабочего окружения."); } },
+  { id: 'embedded', get title() { return t("Электроника и микроконтроллеры"); }, get description() { return t("Сигналы, датчики и взаимодействие программы с устройством."); } },
 ] as const;
 
 export function supplementaryForGroup(groupId?: string) {

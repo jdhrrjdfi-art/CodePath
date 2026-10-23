@@ -1,3 +1,4 @@
+import { t } from "../i18n/locale";
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { codeCompletions, completionPrefix } from './completions';
@@ -151,7 +152,7 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options }: 
         </div>
       </div>
       <textarea ref={inputRef} defaultValue={initialValue.current} className="mobile-code-input"
-        aria-label={'Редактор ' + language} aria-describedby={helpId}
+        aria-label={t("Редактор ") + language} aria-describedby={helpId}
         aria-autocomplete="list" aria-haspopup="listbox" aria-controls={suggestions.length ? helpId + '-list' : undefined}
         aria-activedescendant={suggestions.length ? helpId + '-option-' + selected : undefined}
         autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false}
@@ -167,7 +168,7 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options }: 
           setSignature(undefined);
         }}
       />
-      {suggestions.length > 0 && <div ref={menuRef} className="mobile-code-completions" id={helpId + '-list'} role="listbox" aria-label="Дополнение кода" style={popup}>
+      {suggestions.length > 0 && <div ref={menuRef} className="mobile-code-completions" id={helpId + '-list'} role="listbox" aria-label={t("Дополнение кода")} style={popup}>
         {suggestions.map((entry, index) => <div key={entry.label} id={helpId + '-option-' + index}
           role="option" aria-selected={selected === index} className="mobile-code-completion"
           onPointerDown={event => event.preventDefault()} onClick={() => accept(entry)}>
@@ -177,12 +178,12 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options }: 
         </div>)}
       </div>}
       {signature && !suggestions.length && <div className="mobile-code-completions mobile-code-signature" style={popup} role="status">
-        <strong>{signature.label}</strong><span>{signature.description}</span>
+        <strong>{signature.label}</strong><span>{t(signature.description)}</span>
       </div>}
     </div>
-    <div className="mobile-code-suggestions" role="group" aria-label="Подсказки по коду">
-      <button type="button" onPointerDown={event => event.preventDefault()} onClick={indent} aria-label="Вставить отступ">Tab</button>
-      <span id={helpId}>Подсказки: Enter или касание · Ctrl+Space</span>
+    <div className="mobile-code-suggestions" role="group" aria-label={t("Подсказки по коду")}>
+      <button type="button" onPointerDown={event => event.preventDefault()} onClick={indent} aria-label={t("Вставить отступ")}>Tab</button>
+      <span id={helpId}>{t("Подсказки: Enter или касание · Ctrl+Space")}</span>
     </div>
   </section>;
 }

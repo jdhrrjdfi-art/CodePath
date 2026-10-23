@@ -1,4 +1,5 @@
 import type { EditorPreferences } from '../editor/preferences';
+import type { InterfaceLanguage } from '../i18n/locale';
 import type { DynamicLearning } from './dynamic';
 import type { LanguageLearning } from './skills';
 import type { VariantCollection } from './variants';
@@ -70,7 +71,7 @@ export interface Profile {
   lessonPractice?: Record<string, LessonPracticeProgress>;
   completed: Record<string, string>;
   attempts: Attempt[];
-  settings: { theme: Theme; fontSize: number; wordWrap: boolean; editor?: EditorPreferences; appearance?: AppearanceSettings };
+  settings: { theme: Theme; interfaceLanguage?: InterfaceLanguage; demoAccount?: boolean; forecastLanguage?: string; forecastGoals?: Record<string, { goal: string; daysPerWeek: number; groupId?: string }>; fontSize: number; wordWrap: boolean; editor?: EditorPreferences; appearance?: AppearanceSettings };
 }
 export interface RuntimeReport {
   channel: 'codepath-runtime';

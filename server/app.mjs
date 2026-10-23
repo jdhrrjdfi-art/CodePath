@@ -64,6 +64,7 @@ export function createTutorServer({ provider = null, origin = 'http://127.0.0.1:
         chunks.push(chunk);
       }
       const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (input.interfaceLanguage !== undefined && !['ru', 'en'].includes(input.interfaceLanguage)) return send(400, { error: 'Invalid interface language' });
       if (input.consent !== true || !intents.has(input.intent) || !boundedText(input.question, 1000) || !input.question.trim() ||
         !boundedText(input.languageId, 50) || !Array.isArray(input.completedLessonIds) || input.completedLessonIds.length > 30) return send(400, { error: 'Проверь согласие и поля запроса' });
       let dynamic = null;
@@ -119,7 +120,7 @@ export function createTutorServer({ provider = null, origin = 'http://127.0.0.1:
         } catch { return send(400, { error: 'Недопустимый контекст программы' }); }
       }
       const evidenceIds = new Set([...completedLessonIds.map(id => 'completed:' + id), ...facts.flatMap(fact => fact.evidenceIds)]);
-      const context = dynamic ?? { ...(variantSkill ? { allowedTemplates: requestedTemplate ? [requestedTemplate] : allowedTemplates, recentTemplateIds } : {}), ...(input.intent === 'program-plan' ? { programFacts, startingPoint, previousProgram, programSkills: language.map(skill => ({ id: skill.id, title: skill.title, prerequisites: skill.prerequisites, availability: skill.availability, lessonId: skill.lessonId })) } : {}), skillId: variantSkill?.id, languageId: input.languageId, intent: input.intent, question: input.question, goal,
+      const context = dynamic ?? { ...(variantSkill ? { allowedTemplates: requestedTemplate ? [requestedTemplate] : allowedTemplates, recentTemplateIds } : {}), ...(input.intent === 'program-plan' ? { programFacts, startingPoint, previousProgram, programSkills: language.map(skill => ({ id: skill.id, title: skill.title, prerequisites: skill.prerequisites, availability: skill.availability, lessonId: skill.lessonId })) } : {}), locale: input.interfaceLanguage === 'en' ? 'en' : 'ru', skillId: variantSkill?.id, languageId: input.languageId, intent: input.intent, question: input.question, goal,
         preparedLessonIds, preparationNote: 'Подготовка по фактической практике позволяет пробовать следующий навык. Она не является завершением авторского урока или доказательством самостоятельного владения.',
         facts: facts.map(fact => ({ skillId: fact.skillId, passed: fact.passed, independent: fact.independent, assisted: fact.assisted, difficulties: fact.difficulties, evidenceIds: fact.evidenceIds })),
         completedLessonIds, eligible: eligible.map(skill => ({ skillId: skill.id, lessonId: skill.lessonId, title: skill.title })),

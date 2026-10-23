@@ -18,7 +18,8 @@ it('applies speed consistently while keeping all durations bounded', () => {
   for (const level of ['minimal', 'standard', 'rich']) for (const style of ['smooth', 'spring', 'airy']) {
     const durations = ['fast', 'normal', 'slow'].map(speed => motionTiming(level, style, speed, true).duration);
     expect(durations[0]).toBeLessThan(durations[1]); expect(durations[1]).toBeLessThan(durations[2]);
-    expect(durations[0]).toBeGreaterThanOrEqual(77); expect(durations[2]).toBeLessThanOrEqual(560);
+    expect(durations[0]).toBeGreaterThanOrEqual(77); expect(durations[2]).toBeLessThanOrEqual(960);
+    expect(durations[2]).toBe(Math.round(durations[1] * 2.4));
   }
 });
 it('minimal and editor surfaces never move or blur for any style and event', () => {

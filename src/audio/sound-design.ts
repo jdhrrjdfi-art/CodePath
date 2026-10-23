@@ -1,6 +1,6 @@
+import { soundPhrases, type SoundNote } from './sound-phrases';
 import { soundPresets, type SoundPreset } from './sound-presets';
 export type InterfaceSound = 'exercise' | 'lesson' | 'skill' | 'tap' | 'toggle' | 'selection' | 'tab' | 'error' | 'navigation' | 'expand' | 'run' | 'check' | 'preview';
-// One tactile gesture per event. No scales, arpeggios or sequenced notes.
 export const soundEvents = {
   tap: { seconds: .052, shape: 'contact', strength: .8 },
   toggle: { seconds: .074, shape: 'switch', strength: .8 },
@@ -16,53 +16,51 @@ export const soundEvents = {
   error: { seconds: .085, shape: 'cushion', strength: .7 },
   preview: { seconds: .052, shape: 'contact', strength: .8 },
 } as const;
+const eventColor: Record<InterfaceSound, number> = {
+  tap: 1, preview: 1, toggle: 1.08, selection: 1.14, tab: .9, navigation: .82,
+  expand: .94, run: 1.04, check: 1.12, exercise: 1.06, lesson: .96, skill: 1.1, error: .76,
+};
+export function soundDuration(preset: SoundPreset, kind: InterfaceSound) {
+  const material = soundPresets[preset];
+  return Math.max(...soundPhrases[kind].map(note => note.at * material.length + Math.max(note.duration * material.length, material.minimum)));
+}
 
 export function renderSound(preset: SoundPreset, kind: InterfaceSound, sampleRate: number): Float32Array {
-  const material: import('./sound-presets').SoundTimbre = soundPresets[preset], event = soundEvents[kind];
-  const seconds = event.seconds * material.length;
-  const count = Math.ceil(seconds * sampleRate), result = new Float32Array(count);
-  let seed = 0x6d2b79f5, low = 0, slow = 0, dc = 0;
-  const coefficient = 1 - Math.exp(-2 * Math.PI * material.cutoff / sampleRate);
-  for (let i = 0; i < count; i++) {
-    const t = i / sampleRate, u = i / Math.max(1, count - 1);
-    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
-    const noise = (seed >>> 0) / 2147483648 - 1;
-    low += coefficient * (noise - low); slow += .025 * (low - slow);
-    const texture = (low - slow * .6) * material.noise;
-    let body = 0;
-    for (let mode = 0; mode < material.modes.length; mode++) {
-      const frequency = material.modes[mode];
-      const glide = material.family === 'water' ? 1 - u * .45 : 1;
-      body += Math.sin(2 * Math.PI * frequency * t * glide) * Math.exp(-t * material.damping * (1 + mode * .7)) / (mode + 1);
+  const material = soundPresets[preset], event = soundEvents[kind];
+  const result = new Float32Array(Math.ceil(soundDuration(preset, kind) * sampleRate));
+  const notes: readonly SoundNote[] = soundPhrases[kind];
+  for (const note of notes) {
+    const seconds = Math.max(note.duration * material.length, material.minimum);
+    const count = Math.ceil(seconds * sampleRate);
+    const start = Math.round(note.at * material.length * sampleRate);
+    const frequency = material.frequency * Math.sqrt(eventColor[kind]) * 2 ** (note.interval / 12);
+    let phase = 0;
+    for (let index = 0; index < count && start + index < result.length; index++) {
+      const time = index / sampleRate, progress = index / Math.max(1, count - 1);
+      const instantaneousFrequency = frequency * (1 + material.sweep * Math.exp(-time * 30) + (note.glide ?? 0) * progress);
+      phase += 2 * Math.PI * instantaneousFrequency / sampleRate;
+      let tone = 0;
+      for (let harmonic = 0; harmonic < material.harmonics.length; harmonic++) {
+        if (instantaneousFrequency * (harmonic + 1) >= sampleRate * .45) continue;
+        tone += material.harmonics[harmonic] * Math.sin(phase * (harmonic + 1)) * Math.exp(-progress * harmonic * 1.1);
+      }
+      const decay = kind === 'lesson' || kind === 'skill' || kind === 'exercise' ? material.decay * .6 : material.decay;
+      const envelope = Math.exp(-progress * decay);
+      const edge = Math.sin(Math.min(1, time / material.attack) * Math.PI / 2) ** 2
+        * Math.sin(Math.min(1, (seconds - time) / .025) * Math.PI / 2) ** 2;
+      result[start + index] += tone * envelope * edge * note.gain;
     }
-    const rough = material.family === 'paper' ? (.35 + .65 * Math.abs(Math.sin(t * 193)))
-      : material.family === 'fabric' ? (.6 + .4 * Math.sin(t * 307) ** 2) : 1;
-    let envelope: number;
-    switch (event.shape) {
-      case 'brush': envelope = Math.sin(Math.PI * u) ** 2; break;
-      case 'air': envelope = Math.sin(Math.PI * u) ** 1.7; break;
-      case 'open': envelope = Math.sin(Math.PI * u) ** .9 * (1 - u); break;
-      case 'switch': envelope = Math.exp(-(((u - .16) / .11) ** 2)) + .55 * Math.exp(-(((u - .56) / .13) ** 2)); break;
-      case 'pop': envelope = Math.sin(Math.PI * Math.min(1, u * 3)) * Math.exp(-u * 4) + .15 * Math.sin(Math.PI * u); break;
-      case 'press': envelope = Math.sin(Math.PI * u) * Math.exp(-u * 4); break;
-      case 'closure': envelope = Math.sin(Math.PI * u) ** .7 * Math.exp(-u * 5); break;
-      case 'resolve': envelope = Math.sin(Math.PI * u) * Math.exp(-u * 2); break;
-      case 'settle': envelope = Math.sin(Math.PI * u) ** .8 * Math.exp(-u * 2.8); break;
-      case 'bloom': envelope = Math.sin(Math.PI * u) ** 1.5 * Math.exp(-u); break;
-      case 'cushion': envelope = Math.sin(Math.PI * u) * Math.exp(-u * 6); break;
-      default: envelope = Math.exp(-u * 7);
-    }
-    // Raised-cosine start/end prevent clicks even for the shortest contact.
-    const edge = Math.sin(Math.min(1, t / .004) * Math.PI / 2) ** 2
-      * Math.sin(Math.min(1, (seconds - t) / .012) * Math.PI / 2) ** 2;
-    const raw = (texture * rough + body * material.body) * envelope * edge;
-    dc += .002 * (raw - dc); result[i] = (raw - dc) * edge;
   }
-  let peak = 0;
-  for (const sample of result) peak = Math.max(peak, Math.abs(sample));
-  const gain = peak ? .095 * event.strength / peak : 0;
-  for (let i = 0; i < result.length; i++) result[i] *= gain;
-  // Exact silence at buffer edges also protects the playback stop boundary.
+  const dcCoefficient = 1 - Math.exp(-2 * Math.PI * 14 / sampleRate);
+  let dc = 0, peak = 0;
+  for (let index = 0; index < result.length; index++) {
+    dc += dcCoefficient * (result[index] - dc);
+    const edge = Math.sin(Math.min(1, (result.length - 1 - index) / (sampleRate * .012)) * Math.PI / 2) ** 2;
+    result[index] = (result[index] - dc) * edge;
+    peak = Math.max(peak, Math.abs(result[index]));
+  }
+  const gain = peak ? .28 * event.strength / peak : 0;
+  for (let index = 0; index < result.length; index++) result[index] *= gain;
   result[0] = 0; result[result.length - 1] = 0;
   return result;
 }

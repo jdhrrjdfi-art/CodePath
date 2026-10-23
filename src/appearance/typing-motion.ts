@@ -5,15 +5,20 @@ const cleanups = new Set<() => void>();
 export function registerTypingCleanup(cleanup: () => void) { cleanups.add(cleanup); return () => cleanups.delete(cleanup); }
 export function cancelTypingMotion() { for (const cleanup of cleanups) cleanup(); }
 export function typingEnabled(settings: AppearanceSettings) {
-  return settings.motion && typingStyle(settings.typingStyle) !== 'none' && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return settings.motion && typingStyle(settings.typingStyle) !== 'none' && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    && (!document.querySelector('dialog[open]') || typeof HTMLElement.prototype.showPopover === 'function');
 }
 export function typingLayer() {
   const layer = document.createElement('div');
   layer.className = 'typing-motion-layer'; layer.setAttribute('aria-hidden', 'true'); layer.setAttribute('data-motion-ignore', '');
-  document.body.append(layer); return layer;
+  const modal = document.querySelector('dialog[open]');
+  if (modal) layer.setAttribute('popover', 'manual');
+  document.body.append(layer);
+  if (modal) layer.showPopover();
+  return layer;
 }
 export function animateTypingGlyph(glyph: HTMLElement, settings: AppearanceSettings) {
-  const plan = typingPlan(typingStyle(settings.typingStyle), settings.motionSpeed, settings.motionLevel === 'minimal');
+  const plan = typingPlan(typingStyle(settings.typingStyle), settings.typingSpeed ?? settings.motionSpeed, settings.motionLevel === 'minimal');
   return glyph.animate(plan.frames, plan.options);
 }
 
@@ -97,7 +102,7 @@ export function installTypingMotion(getSettings: () => AppearanceSettings) {
   const selection = () => { const field = document.activeElement; if (editable(field) && field.selectionStart !== field.selectionEnd) clear(); };
   const visibility = () => { if (document.hidden) cancelTypingMotion(); };
   const observe = new MutationObserver(() => cancelTypingMotion());
-  observe.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level', 'data-motion-speed', 'data-typing-style', 'data-theme', 'data-accent', 'data-interface-font'] });
+  observe.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level', 'data-motion-speed', 'data-typing-style', 'data-typing-speed', 'data-theme', 'data-accent', 'data-interface-font'] });
   document.addEventListener('focusin', focus, true); document.addEventListener('focusout', blur, true);
   document.addEventListener('beforeinput', beforeInput, true); document.addEventListener('input', input, true);
   document.addEventListener('compositionstart', start, true); document.addEventListener('compositionend', end, true);

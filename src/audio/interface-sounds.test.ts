@@ -31,7 +31,7 @@ describe('short material UI sounds', () => {
     expect(await sounds.prepareSound({ enabled: true, volume: .35 })).toBe(false);
     expect(env.construct).not.toHaveBeenCalled(); expect(sounds.playSound('tap')).toBe(false);
   });
-  it('plays one finite buffer per event, never a sequence of notes, and respects mute/zero', async () => {
+  it('plays one finite buffer per event and respects mute/zero', async () => {
     const env = environment(), sounds = await import('./interface-sounds');
     await sounds.prepareSound({ enabled: true, volume: .2 });
     expect(sounds.playSound('lesson')).toBe(true); expect(env.starts).toHaveLength(1);

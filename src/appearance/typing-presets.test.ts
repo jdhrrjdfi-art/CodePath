@@ -10,11 +10,18 @@ it('gives all four styles distinct finite frames and minimal no blur or spatial 
   const styles = ['blur', 'fade', 'rise', 'glow'] as const;
   expect(new Set(styles.map(style => JSON.stringify(typingPlan(style).frames))).size).toBe(4);
   for (const style of styles) {
-    expect(typingPlan(style, 'slow').options.duration).toBeLessThanOrEqual(280);
+    expect(typingPlan(style, 'slow').options.duration).toBe(504);
     expect(typingPlan(style, 'fast').options.duration).toBeLessThan(typingPlan(style).options.duration);
     expect(typingPlan(style, 'slow', true).frames[0]).toMatchObject({ filter: 'blur(0px)', transform: 'translateY(0px) scale(1)' });
     expect(typingPlan(style).frames[1]).toMatchObject({ opacity: 1, filter: 'blur(0px)' });
   }
+});
+it('preserves the previous speed until a separate typing speed is chosen', () => {
+  expect(appearanceSettings({ motionSpeed: 'slow' }).typingSpeed).toBe('slow');
+  expect(appearanceSettings({ motionSpeed: 'fast', typingSpeed: 'slow' }).typingSpeed).toBe('slow');
+  expect(appearanceSettings().typingSpeed).toBe('normal');
+  expect(typingPlan('fade', 'fast').options.duration).toBe(147);
+  expect(typingPlan('fade', 'normal').options.duration).toBe(210);
 });
 it('finds the actual insertion or replacement without changing existing text', () => {
   expect(insertedText('abcd', 'abXcd')).toEqual({ start: 2, text: 'X' });

@@ -1,4 +1,5 @@
 import type { CodeCompletion } from './completions';
+import { t } from '../i18n/locale';
 
 const functions = (entries: [string, string, string[]][], kind: CodeCompletion['kind'] = 'method'): CodeCompletion[] => entries.map(([label, description, parameters]) => ({
   label, text: label + '()', cursor: label.length + 1, description, kind, parameters,
@@ -93,7 +94,7 @@ function receiverMembers(source: string, receiver: string) {
   const block = body.join('\n');
   const entries: CodeCompletion[] = symbols(block).filter(entry => entry.kind === 'function' && !entry.label.startsWith('__')).map(entry => ({ ...entry, kind: 'method' as const }));
   for (const match of block.matchAll(/\bself\.([\p{ID_Continue}_]+)\s*=/gu)) {
-    if (!entries.some(entry => entry.label === match[1])) entries.push({ label: match[1], text: match[1], description: 'Поле класса ' + type, kind: 'property' });
+    if (!entries.some(entry => entry.label === match[1])) entries.push({ label: match[1], text: match[1], description: t('Поле класса ') + type, kind: 'property' });
   }
   return entries;
 }

@@ -3,18 +3,18 @@ import { soundPresets, soundPreset, type SoundPreset } from './sound-presets';
 import { soundPreferences } from '../appearance/settings';
 import { renderSound, soundEvents, type InterfaceSound } from './sound-design';
 
-it('keeps all twelve saved IDs, normalizes unknown values and never enables audio', () => {
-  expect(Object.keys(soundPresets)).toHaveLength(12);
+it('keeps saved IDs and adds twenty distinct presets without enabling audio', () => {
+  expect(Object.keys(soundPresets)).toHaveLength(20);
   for (const preset of Object.keys(soundPresets)) expect(soundPreferences({ preset: soundPreset(preset) })).toMatchObject({ preset, enabled: false });
   for (const invalid of ['__proto__', 'unknown', undefined]) expect(soundPreset(invalid)).toBe('soft');
 });
 it('renders every material/event at real sample rates with silence at edges and conservative peak headroom', () => {
   for (const preset of Object.keys(soundPresets) as SoundPreset[]) for (const kind of Object.keys(soundEvents) as InterfaceSound[]) for (const rate of [22050, 48000]) {
     const data = renderSound(preset, kind, rate);
-    expect(data.length / rate).toBeLessThanOrEqual(.205);
+    expect(data.length / rate).toBeLessThanOrEqual(1);
     expect(data[0]).toBe(0); expect(data.at(-1)).toBe(0);
     expect(data.every(Number.isFinite)).toBe(true);
-    expect(Math.max(...data.map(Math.abs)) * 4).toBeLessThan(.34);
+    expect(Math.max(...data.map(Math.abs)) * 4).toBeLessThan(.96);
     expect(Math.abs(data.reduce((sum, x) => sum + x, 0) / data.length)).toBeLessThan(.005);
   }
 });
@@ -24,12 +24,27 @@ it('uses materially different waveforms rather than twelve pitch shifts', () => 
     const data = renderSound(preset as SoundPreset, 'tap', 24000);
     return JSON.stringify(Array.from(data.filter((_, index) => index % 19 === 0)).map(x => Math.round(x * 1e5)));
   }));
-  expect(fingerprints.size).toBe(12);
-  expect(soundPresets.piano.modes).toHaveLength(0); expect(soundPresets.aurora.modes).toHaveLength(0);
+  expect(fingerprints.size).toBe(20);
+  expect(Object.values(soundPresets).every(preset => preset.harmonics[0] === 1)).toBe(true);
   expect(soundPresets.lofi.family).toBe('fabric'); expect(soundPresets.dew.family).toBe('water');
 });
-it('distinguishes event envelopes at the same material and has no melodic note sequences', () => {
+it('distinguishes scenario phrases and keeps preview identical to the real tap', () => {
   const kinds: InterfaceSound[] = ['tap', 'toggle', 'selection', 'tab', 'navigation', 'expand', 'run', 'check', 'exercise', 'lesson', 'skill', 'error'];
   expect(new Set(kinds.map(kind => JSON.stringify(renderSound('soft', kind, 22050).slice(0, 1200)))).size).toBe(kinds.length);
   expect(renderSound('soft', 'preview', 22050)).toEqual(renderSound('soft', 'tap', 22050));
+});
+it('makes completion longer than errors and routine actions at every preset', () => {
+  for (const preset of Object.keys(soundPresets) as SoundPreset[]) {
+    const duration = (kind: InterfaceSound) => renderSound(preset, kind, 24000).length;
+    expect(duration('lesson')).toBeGreaterThan(duration('error') * 2);
+    expect(duration('error')).toBeGreaterThan(duration('tap') * 1.5);
+    expect(duration('skill')).toBeGreaterThan(duration('exercise'));
+  }
+});
+it('gives materials distinct contact lengths instead of squeezing every preview into one click', () => {
+  const duration = (preset: SoundPreset) => renderSound(preset, 'tap', 48000).length / 48000;
+  expect(duration('aurora')).toBeGreaterThan(duration('arcade') * 3);
+  expect(duration('piano')).toBeGreaterThan(duration('bamboo') * 1.5);
+  expect(duration('glass')).toBeGreaterThan(duration('soft'));
+  expect(duration('dew')).toBeGreaterThanOrEqual(.12);
 });

@@ -1,3 +1,4 @@
+import { t } from "../i18n/locale";
 import type { DailyGoal, LearningInterest, LearningPreferences, OnboardingDraft } from '../domain/preferences';
 import type { Profile } from '../domain/types';
 
@@ -23,9 +24,9 @@ export function needsOnboarding(profile: Profile) {
 
 export function updatePreferences(profile: Profile, interests: LearningInterest[], dailyGoal: DailyGoal | null, at: string): Profile {
   for (const interest of interests) {
-    if (interest.kind === 'custom' && (!interest.id || interest.id.length > 100 || !interest.title.trim() || interest.title.length > 150 || !['language', 'topic'].includes(interest.subjectKind))) throw new Error('Укажи название до 150 символов.');
+    if (interest.kind === 'custom' && (!interest.id || interest.id.length > 100 || !interest.title.trim() || interest.title.length > 150 || !['language', 'topic'].includes(interest.subjectKind))) throw new Error(t("Укажи название до 150 символов."));
   }
-  if (dailyGoal?.kind === 'custom' && (!Number.isInteger(dailyGoal.minutes) || dailyGoal.minutes < 1 || dailyGoal.minutes > 1440)) throw new Error('Укажите целое число минут от 1 до 1440.');
+  if (dailyGoal?.kind === 'custom' && (!Number.isInteger(dailyGoal.minutes) || dailyGoal.minutes < 1 || dailyGoal.minutes > 1440)) throw new Error(t("Укажите целое число минут от 1 до 1440."));
   const preferences = profile.learningPreferences ?? createLearningPreferences();
   const uniqueInterests = [...new Map(interests.map((interest) => [interestKey(interest), interest])).values()];
   return {
@@ -66,12 +67,12 @@ export function homeUsesInterests(profile: Profile) {
 }
 
 export const dailyGoalPresets = [
-  { id: 'five', label: '5 минут' },
-  { id: 'ten-fifteen', label: '10–15 минут' },
-  { id: 'twenty-thirty', label: '20–30 минут' },
+  { id: 'five', get label() { return t("5 минут"); } },
+  { id: 'ten-fifteen', get label() { return t("10–15 минут"); } },
+  { id: 'twenty-thirty', get label() { return t("20–30 минут"); } },
 ] as const;
 
 export function dailyGoalLabel(goal: DailyGoal | null | undefined) {
-  if (!goal) return 'Без ежедневной цели';
-  return goal.kind === 'custom' ? goal.minutes + ' минут' : dailyGoalPresets.find((preset) => preset.id === goal.id)?.label ?? 'Цель недоступна в этой версии';
+  if (!goal) return t("Без ежедневной цели");
+  return goal.kind === 'custom' ? goal.minutes + t(" минут") : dailyGoalPresets.find((preset) => preset.id === goal.id)?.label ?? t("Цель недоступна в этой версии");
 }

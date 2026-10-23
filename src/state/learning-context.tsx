@@ -1,4 +1,6 @@
+import { t } from "../i18n/locale";
 import type { DynamicAction } from '../domain/dynamic';
+import { setInterfaceLanguage } from '../i18n/locale';
 import { applyDynamic } from '../learning/dynamic';
 import { withAiConsent, withAutomaticErrorHelp } from '../domain/ai-consent';
 import { isRestorableProfile } from '../storage/profile-format';
@@ -74,7 +76,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const consentRevision = useRef(0);
   const notifyStorageError = useCallback(() => {
     setSaveState('error');
-    setStorageError('Не удалось сохранить данные в браузере. Проверьте доступ к хранилищу. Перед закрытием скачайте копию кода.');
+    setStorageError(t("Не удалось сохранить данные в браузере. Проверьте доступ к хранилищу. Перед закрытием скачайте копию кода."));
   }, []);
 
   useEffect(() => subscribeStorageEvents((event) => {
@@ -93,13 +95,13 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         current.current = restored;
         setProfile(restored);
       } else {
-        setStorageSessionIssue('Формат локального профиля не поддерживается этой версией. Данные и код оставлены без изменений; запись поверх них не начата. Нужна проверка формата или совместимая версия приложения.');
+        setStorageSessionIssue(t("Формат локального профиля не поддерживается этой версией. Данные и код оставлены без изменений; запись поверх них не начата. Нужна проверка формата или совместимая версия приложения."));
       }
     }).catch(() => {
       if (!disposed) {
         memoryOnlyProfile.current = true;
         setSaveState('error');
-        setStorageError('Не удалось сохранить данные в браузере. Не удалось прочитать локальный профиль. Можно продолжить без сохранения: изменения профиля в этом сеансе остаются только в памяти и не заменят прежние записи. Перед закрытием скачай свой код. Для восстановления сохранения проверь доступ к хранилищу и обнови страницу.');
+        setStorageError(t("Не удалось сохранить данные в браузере. Не удалось прочитать локальный профиль. Можно продолжить без сохранения: изменения профиля в этом сеансе остаются только в памяти и не заменят прежние записи. Перед закрытием скачай свой код. Для восстановления сохранения проверь доступ к хранилищу и обнови страницу."));
       }
     }).finally(() => { if (!disposed) setReady(true); });
     return () => { disposed = true; canWriteProfile.current = false; memoryOnlyProfile.current = false; };
@@ -239,6 +241,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   }, [update]);
 
   useEffect(() => installInteractionFeedback(() => appearanceSettings(current.current.settings.appearance)), []);
+
+  useLayoutEffect(() => { setInterfaceLanguage(profile.settings.interfaceLanguage); }, [profile.settings.interfaceLanguage]);
 
   useLayoutEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');

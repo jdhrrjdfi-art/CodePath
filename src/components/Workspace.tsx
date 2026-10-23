@@ -1,3 +1,4 @@
+import { t } from "../i18n/locale";
 import { isAndroidPreview } from '../platform/environment';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, CheckCheck, CodeXml, Download, Eye, LoaderCircle, Play, RotateCcw, ShieldCheck } from 'lucide-react';
@@ -35,7 +36,7 @@ export function Workspace({ id, starter, lesson, mode }: { id: string; starter: 
     loadDraft(id).then((stored) => { if (!disposed) setInitial(stored ?? { ...starter }); }).catch(() => { notifyStorageError(); if (!disposed) setInitial({ ...starter }); });
     return () => { disposed = true; };
   }, [id, starter, notifyStorageError]);
-  return initial ? <WorkspaceEditor initial={initial} id={id} starter={starter} lesson={lesson} mode={mode} /> : <Loading text="Открываем ваши файлы…" />;
+  return initial ? <WorkspaceEditor initial={initial} id={id} starter={starter} lesson={lesson} mode={mode} /> : <Loading text={t("Открываем ваши файлы…")} />;
 }
 
 function WorkspaceEditor({ initial, id, starter, lesson, mode }: { initial: CodeFiles; id: string; starter: CodeFiles; lesson?: Lesson; mode?: 'javascript' }) {
@@ -44,12 +45,13 @@ function WorkspaceEditor({ initial, id, starter, lesson, mode }: { initial: Code
   const [file, setFile] = useState<FileName>(lesson?.topic === 'CSS' ? 'css' : lesson?.topic === 'JavaScript' || mode === 'javascript' ? 'javascript' : 'html');
   const [mobileView, setMobileView] = useState<'task' | 'code' | 'preview'>('code');
   const [resetOpen, setResetOpen] = useState(false);
-  const [saveStatus, setSaveStatus] = useState('Все изменения сохранены');
+  const [saveStatus, setSaveStatus] = useState(t("Все изменения сохранены"));
   const saveRevision = useRef(0);
   const onChecked = (results: TestResult[]) => {
     if (lesson) {
       recordAttempt(lesson.id, results);
       if (results.length && results.every(result => result.passed)) playSound(profile.completed[lesson.id] ? 'exercise' : 'lesson');
+      else if (results.some(result => !result.passed)) playSound('error');
     }
   };
   const runtime = useRuntime(onChecked);
@@ -72,15 +74,15 @@ function WorkspaceEditor({ initial, id, starter, lesson, mode }: { initial: Code
       }
     };
     window.addEventListener('keydown', close);
-    return () => { window.removeEventListener('keydown', close); document.querySelector<HTMLButtonElement>('[aria-label="Вернуть исходный код"]')?.focus(); };
+    return () => { window.removeEventListener('keydown', close); document.querySelector<HTMLButtonElement>('[data-reset-code]')?.focus(); };
   }, [resetOpen]);
 
   function updateFiles(nextFiles: CodeFiles) {
     setFiles(nextFiles);
     runtime.invalidate();
-    setSaveStatus('Сохраняем…');
+    setSaveStatus(t("Сохраняем…"));
     const revision = ++saveRevision.current;
-    void saveDraft(id, nextFiles).then(() => { if (saveRevision.current === revision) setSaveStatus('Все изменения сохранены'); }).catch(() => { if (saveRevision.current === revision) setSaveStatus('Не удалось сохранить'); notifyStorageError(); });
+    void saveDraft(id, nextFiles).then(() => { if (saveRevision.current === revision) setSaveStatus(t("Все изменения сохранены")); }).catch(() => { if (saveRevision.current === revision) setSaveStatus(t("Не удалось сохранить")); notifyStorageError(); });
   }
   function execute(check = false) {
     void prepareSound(appearanceSettings(profile.settings.appearance).sounds);
@@ -88,15 +90,15 @@ function WorkspaceEditor({ initial, id, starter, lesson, mode }: { initial: Code
     if (window.innerWidth <= 760) setMobileView('preview');
   }
   return <div className={`learning-page ${lesson ? '' : 'free-workspace'}`}>
-    <div className="workspace-heading"><div className="workspace-title"><a href={course ? courseHref(course.id) : '#/'} className="icon-button" aria-label="Назад"><ArrowLeft size={19} /></a><div><div className="workspace-eyebrow">{lesson ? `${course?.title.toLocaleUpperCase('ru')} / ЗАНЯТИЕ ${lessonIndex + 1} ИЗ ${courseLessons.length}` : 'HTML / CSS / JAVASCRIPT'}</div><h1>{lesson?.title ?? (mode === 'javascript' ? 'Песочница JavaScript' : 'Веб-песочница')}</h1></div></div><div className="workspace-actions">{!isAndroidPreview() && (<button className="icon-button" aria-label="Скачать код" title="Скачать все файлы в JSON" onClick={() => downloadJson(`codepath-${id}.json`, files)}><Download size={18} /></button>)}<Button data-feedback="run" data-guide-target="run" variant="secondary" onClick={() => execute()} disabled={runtime.status === 'running'}><Play size={15} />Запустить<span className="keyboard-hint">⌘ ↵</span></Button>{lesson && <Button data-feedback="check" data-guide-target="check" onClick={() => execute(true)} disabled={runtime.status === 'running'}>{runtime.status === 'running' ? <LoaderCircle size={16} className="spin" /> : <CheckCheck size={16} />}Проверить</Button>}</div></div>
+    <div className="workspace-heading"><div className="workspace-title"><a href={course ? courseHref(course.id) : '#/'} className="icon-button" aria-label={t("Назад")}><ArrowLeft size={19} /></a><div><div className="workspace-eyebrow">{lesson ? ["", (course?.title.toLocaleUpperCase('ru')), t(" / ЗАНЯТИЕ "), (lessonIndex + 1), t(" ИЗ "), (courseLessons.length), ""].join('') : 'HTML / CSS / JAVASCRIPT'}</div><h1>{lesson?.title ?? (mode === 'javascript' ? t("Песочница JavaScript") : t("Веб-песочница"))}</h1></div></div><div className="workspace-actions">{!isAndroidPreview() && (<button className="icon-button" aria-label={t("Скачать код")} title={t("Скачать все файлы в JSON")} onClick={() => downloadJson(`codepath-${id}.json`, files)}><Download size={18} /></button>)}<Button data-feedback="run" data-guide-target="run" variant="secondary" onClick={() => execute()} disabled={runtime.status === 'running'}><Play size={15} />{t("Запустить")}<span className="keyboard-hint">⌘ ↵</span></Button>{lesson && <Button data-feedback="check" data-guide-target="check" onClick={() => execute(true)} disabled={runtime.status === 'running'}>{runtime.status === 'running' ? <LoaderCircle size={16} className="spin" /> : <CheckCheck size={16} />}{t("Проверить")}</Button>}</div></div>
     {lesson && !getLessonFlow(lesson.id) && <div className="workspace-theory-access"><TheoryReference title={lesson.title} theory={lesson.theory} /></div>}
-    {!lesson && <p className="playground-support">{mode === 'javascript' ? 'JavaScript выполняется в веб-среде. HTML и CSS доступны для страницы; этот черновик независим от общей веб-песочницы.' : 'Эта песочница выполняет только HTML, CSS и JavaScript. Python доступен отдельно в выборе среды.'}</p>}
-    <div className="mobile-workspace-tabs" aria-label="Панели рабочего пространства">{lesson && <button aria-pressed={mobileView === 'task'} onClick={() => setMobileView('task')}><BookOpen size={16} />Задание</button>}<button data-guide-panel="code" aria-pressed={mobileView === 'code'} onClick={() => setMobileView('code')}><CodeXml size={16} />Код</button><button data-guide-panel="preview" aria-pressed={mobileView === 'preview'} onClick={() => setMobileView('preview')}><Eye size={16} />Результат</button></div>
+    {!lesson && <p className="playground-support">{mode === 'javascript' ? t("JavaScript выполняется в веб-среде. HTML и CSS доступны для страницы; этот черновик независим от общей веб-песочницы.") : t("Эта песочница выполняет только HTML, CSS и JavaScript. Python доступен отдельно в выборе среды.")}</p>}
+    <div className="mobile-workspace-tabs" aria-label={t("Панели рабочего пространства")}>{lesson && <button aria-pressed={mobileView === 'task'} onClick={() => setMobileView('task')}><BookOpen size={16} />{t("Задание")}</button>}<button data-guide-panel="code" aria-pressed={mobileView === 'code'} onClick={() => setMobileView('code')}><CodeXml size={16} />{t("Код")}</button><button data-guide-panel="preview" aria-pressed={mobileView === 'preview'} onClick={() => setMobileView('preview')}><Eye size={16} />{t("Результат")}</button></div>
     <div className="workspace-layout" data-mobile-view={mobileView}>
       {lesson && <TaskPanel lesson={lesson} onEdit={() => setMobileView('code')} />}
-      <section className="code-panel" aria-label="Редактор кода">
+      <section className="code-panel" aria-label={t("Редактор кода")}>
         <div className="editor-toolbar">
-          <div data-guide-target="files" className="editor-tabs" role="tablist" aria-label="Файлы проекта" onKeyDown={(event) => {
+          <div data-guide-target="files" className="editor-tabs" role="tablist" aria-label={t("Файлы проекта")} onKeyDown={(event) => {
             const order: FileName[] = ['html', 'css', 'javascript'];
             if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
             event.preventDefault();
@@ -106,17 +108,17 @@ function WorkspaceEditor({ initial, id, starter, lesson, mode }: { initial: Code
           }}>
             {(['html', 'css', 'javascript'] as const).map((item) => <button key={item} id={`tab-${item}`} role="tab" aria-controls="editor-panel" aria-selected={file === item} tabIndex={file === item ? 0 : -1} onClick={() => setFile(item)}><span className={`file-dot file-${item}`} />{fileNames[item]}</button>)}
           </div>
-          <EditorSettingsAccess /><button className="reset-button" aria-label="Вернуть исходный код" title="Вернуть исходный код" onClick={() => setResetOpen(true)}><RotateCcw size={15} /></button>
+          <EditorSettingsAccess /><button className="reset-button" data-reset-code aria-label={t("Вернуть исходный код")} title={t("Вернуть исходный код")} onClick={() => setResetOpen(true)}><RotateCcw size={15} /></button>
         </div>
         <div data-guide-target="editor" className="monaco-container" id="editor-panel" role="tabpanel" aria-labelledby={`tab-${file}`}>
-          <Suspense fallback={<Loading text="Загружаем редактор…" />}><CodeEditor files={files} file={file} id={id} onChange={(value) => updateFiles({ ...files, [file]: value })} onRun={() => execute()} /></Suspense>
+          <Suspense fallback={<Loading text={t("Загружаем редактор…")} />}><CodeEditor files={files} file={file} id={id} onChange={(value) => updateFiles({ ...files, [file]: value })} onRun={() => execute()} /></Suspense>
         </div>
-        <div className="editor-status" role="status"><span><span className={saveStatus === 'Не удалось сохранить' ? 'status-dot error-dot' : 'status-dot'} />{saveStatus}</span><span>UTF-8<span className="status-spacer">·</span>{file === 'javascript' ? 'JavaScript' : file.toUpperCase()}</span></div>
+        <div className="editor-status" role="status"><span><span className={saveStatus === t("Не удалось сохранить") ? 'status-dot error-dot' : 'status-dot'} />{saveStatus}</span><span>UTF-8<span className="status-spacer">·</span>{file === 'javascript' ? 'JavaScript' : file.toUpperCase()}</span></div>
       </section>
       <RuntimePreview runtime={runtime} onRun={() => execute()} next={next} />
     </div>
-    {mobileView === 'preview' && <div className="result-mobile-actions mobile-panel-action"><Button variant="secondary" onClick={() => setMobileView('code')}>Вернуться к коду</Button></div>}
-    <div className="workspace-footer"><span><ShieldCheck size={13} />Изолированная среда · HTML / CSS / JavaScript</span><span>{lesson && profile.completed[lesson.id] ? 'Занятие завершено ✓' : 'Ваш код сохраняется автоматически'}</span></div>
-    {resetOpen && <div className="modal-backdrop" onClick={() => setResetOpen(false)}><div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="reset-title" onClick={(event) => event.stopPropagation()}><RotateCcw size={25} /><h2 id="reset-title">Начнём с чистого листа?</h2><p>Код этого занятия заменится исходной заготовкой. Завершённые занятия и история сохранятся.</p><div><Button variant="secondary" autoFocus onClick={() => setResetOpen(false)}>Оставить мой код</Button><Button onClick={() => { updateFiles({ ...starter }); setResetOpen(false); }}>Вернуть заготовку</Button></div></div></div>}
+    {mobileView === 'preview' && <div className="result-mobile-actions mobile-panel-action"><Button variant="secondary" onClick={() => setMobileView('code')}>{t("Вернуться к коду")}</Button></div>}
+    <div className="workspace-footer"><span><ShieldCheck size={13} />{t("Изолированная среда · HTML / CSS / JavaScript")}</span><span>{lesson && profile.completed[lesson.id] ? t("Занятие завершено ✓") : t("Ваш код сохраняется автоматически")}</span></div>
+    {resetOpen && <div className="modal-backdrop" onClick={() => setResetOpen(false)}><div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="reset-title" onClick={(event) => event.stopPropagation()}><RotateCcw size={25} /><h2 id="reset-title">{t("Начнём с чистого листа?")}</h2><p>{t("Код этого занятия заменится исходной заготовкой. Завершённые занятия и история сохранятся.")}</p><div><Button variant="secondary" autoFocus onClick={() => setResetOpen(false)}>{t("Оставить мой код")}</Button><Button onClick={() => { updateFiles({ ...starter }); setResetOpen(false); }}>{t("Вернуть заготовку")}</Button></div></div></div>}
   </div>;
 }

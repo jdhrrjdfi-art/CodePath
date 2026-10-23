@@ -1,3 +1,4 @@
+import { interfaceLanguage, t } from "../i18n/locale";
 import { useEffect, useState } from 'react';
 import { ArrowRight, BookOpen, Sparkles } from 'lucide-react';
 import { generationPending, generationTargetKey } from '../ai/generation-jobs';
@@ -25,7 +26,7 @@ export function DynamicLearning({ programId, nodeId }: { programId?: string; nod
   const requestedLanguage = languages.find(language => language.kind === 'programming' && language.id === query.get('language'));
   const savedGoal = requestedLanguage ? profile.languageLearning?.[requestedLanguage.id]?.goal : undefined;
   const groupSeed = groupProgramSeed(query.get('language'), query.get('group'));
-  const goalTitles = { language: 'Изучить язык с нуля', work: 'Использовать язык в работе', projects: 'Создавать свои проекты', skill: 'Освоить конкретный навык', improve: 'Усовершенствовать знания', custom: 'Своя цель', unsure: 'Пока не определился' };
+  const goalTitles = { language: t("Изучить язык с нуля"), work: t("Использовать язык в работе"), projects: t("Создавать свои проекты"), skill: t("Освоить конкретный навык"), improve: t("Усовершенствовать знания"), custom: t("Своя цель"), unsure: t("Пока не определился") };
   const initial = requestedLanguage ? { languageId: requestedLanguage.id, groupId: groupSeed?.groupId ?? 'all', goal: [savedGoal ? savedGoal.description.trim() || goalTitles[savedGoal.kind] : '', groupSeed?.goal ?? ''].filter(Boolean).join('\n').slice(0, 600) } : groupSeed;
   const state = profile.dynamicLearning ?? emptyDynamic();
   const program = programId && Object.hasOwn(state.programs, programId) ? state.programs[programId] : undefined;
@@ -45,29 +46,29 @@ export function DynamicLearning({ programId, nodeId }: { programId?: string; nod
 
   async function generate(input: LearningRequest, note: string, includeProgress: boolean, guided: boolean) {
     if (!status.available || !status.session || !profile.aiConsent?.enabled || busy) return;
-    const facts = includeProgress && revisionOf ? Object.entries(revisionOf.progress).map(([id, progress]) => id + ': вопрос=' + Boolean(progress.quizPassedAt) + ', попыток=' + progress.attempts.length + ', успешных=' + progress.attempts.filter(attempt => attempt.check.passed).length + ', без помощи=' + progress.attempts.filter(attempt => attempt.check.passed && !attempt.assisted).length).join('; ') : '';
+    const facts = includeProgress && revisionOf ? Object.entries(revisionOf.progress).map(([id, progress]) => id + t(": вопрос=") + Boolean(progress.quizPassedAt) + t(", попыток=") + progress.attempts.length + t(", успешных=") + progress.attempts.filter(attempt => attempt.check.passed).length + t(", без помощи=") + progress.attempts.filter(attempt => attempt.check.passed && !attempt.assisted).length).join('; ') : '';
     try {
       await generation.start({ intent: 'curriculum-plan', request: validateLearningRequest(input), curriculum: revisionOf?.accepted?.curriculum ?? null, nodeId: null,
         revisionNote: [note, facts].filter(Boolean).join('\n').slice(0, 1000), lessonFormat: 'activities-v1', ...(includeProgress && revisionOf ? { studyFacts: studyFacts({ ...revisionOf, personalization: { enabled: true, at: '' } }) } : {}) }, { ...target, guided }, status.session);
     } catch (problem) { setError((problem as Error).message); }
   }
   return <div className="course-page dynamic-page animate-in">
-    <header className="page-intro"><p className="eyebrow">ПЕРСОНАЛЬНОЕ ОБУЧЕНИЕ</p><h1>Учиться под свою цель.</h1><p>Выбери тему и расскажи, что хочется уметь. ИИ составит программу, подготовит теорию и разные задания, а после темы предложит следующий шаг или встроит закрепление в этот же маршрут.</p></header>
+    <header className="page-intro"><p className="eyebrow">{t("ПЕРСОНАЛЬНОЕ ОБУЧЕНИЕ")}</p><h1>{t("Учиться под свою цель.")}</h1><p>{t("Выбери тему и расскажи, что хочется уметь. ИИ составит программу, подготовит теорию и разные задания, а после темы предложит следующий шаг или встроит закрепление в этот же маршрут.")}</p></header>
     {error && <p role="alert" className="error-banner">{error}</p>}
-    {programId && !program && <p role="alert">Программа не найдена. Ничего не заменено другим курсом.</p>}
+    {programId && !program && <p role="alert">{t("Программа не найдена. Ничего не заменено другим курсом.")}</p>}
     {program && !revisionOf ? <ProgramReview key={program.id} program={program} onAccept={curriculum => {
       try { dispatchDynamic({ kind: 'accept', programId: program.id, curriculum }); setError(''); } catch (problem) { setError((problem as Error).message); }
     }} onRevise={() => setRevisionOf(program)} /> : <>
-      <AiConnection status={status} refresh={() => { void tutorApi.status().then(setStatus).catch(() => setError('Не удалось проверить подключение.')); }} />
+      <AiConnection status={status} refresh={() => { void tutorApi.status().then(setStatus).catch(() => setError(t("Не удалось проверить подключение."))); }} />
       <AiConsentControl />
       <ProgramRequest key={revisionOf?.id ?? 'new:' + (initial?.languageId ?? '') + ':' + (initial?.groupId ?? '')} initial={initial} previous={revisionOf} busy={busy} available={Boolean(profile.aiConsent?.enabled && status.available && status.session)} onGenerate={generate} />
       <GenerationProgress target={target} />
-      {revisionOf && !busy && <Button variant="ghost" onClick={() => setRevisionOf(null)}>Вернуться к принятой версии</Button>}
+      {revisionOf && !busy && <Button variant="ghost" onClick={() => setRevisionOf(null)}>{t("Вернуться к принятой версии")}</Button>}
     </>}
-    <section className="dynamic-library" aria-label="Сохранённые программы"><h2>Мои программы</h2>
-      {!Object.keys(state.programs).length && <p>Пока пусто. Генерация не начинается без твоего действия и подключённой модели. <a href="#/learn">Подготовленные уроки работают без ИИ.</a></p>}
-      <ul>{[...Object.values(state.programs)].reverse().map(item => <li key={item.id}><a href={'#/studio/' + item.id}><BookOpen size={16} /><span>{item.accepted?.curriculum.title ?? item.proposal.title}<small>{item.request.subject.title} · {item.accepted ? 'Принята' : 'Предложение'} · {new Date(item.createdAt).toLocaleDateString()}</small></span><ArrowRight size={16} /></a></li>)}</ul>
-      {program && <a className="subtle-link" href="#/studio">Другая программа</a>}
+    <section className="dynamic-library" aria-label={t("Сохранённые программы")}><h2>{t("Мои программы")}</h2>
+      {!Object.keys(state.programs).length && <p>{t("Пока пусто. Генерация не начинается без твоего действия и подключённой модели. ")}<a href="#/learn">{t("Подготовленные уроки работают без ИИ.")}</a></p>}
+      <ul>{[...Object.values(state.programs)].reverse().map(item => <li key={item.id}><a href={'#/studio/' + item.id}><BookOpen size={16} /><span>{item.accepted?.curriculum.title ?? item.proposal.title}<small>{item.request.subject.title} · {item.accepted ? t("Принята") : t("Предложение")} · {new Date(item.createdAt).toLocaleDateString()}</small></span><ArrowRight size={16} /></a></li>)}</ul>
+      {program && <a className="subtle-link" href="#/studio">{t("Другая программа")}</a>}
     </section>
   </div>;
 }
@@ -80,7 +81,7 @@ function ProgramRequest({ previous, initial, available, busy, onGenerate }: { pr
   const [goal, setGoal] = useState(previous?.request.goal ?? initial?.goal ?? '');
   const [level, setLevel] = useState<LearningRequest['level']>(previous?.request.level ?? 'beginner');
   const [style, setStyle] = useState<LearningRequest['style']>(previous?.request.style ?? 'step-by-step');
-  const [locale, setLocale] = useState<LearningRequest['locale']>(previous?.request.locale ?? 'ru');
+  const [locale, setLocale] = useState<LearningRequest['locale']>(previous?.request.locale ?? interfaceLanguage(profile.settings.interfaceLanguage));
   const [note, setNote] = useState('');
   const [progress, setProgress] = useState(false);
   const [guided, setGuided] = useState(!previous);
@@ -89,18 +90,18 @@ function ProgramRequest({ previous, initial, available, busy, onGenerate }: { pr
   const custom = customInterests.find(interest => subject === 'custom:' + interest.id);
   const selected = previous?.request.subject ?? (custom ? { kind: custom.subjectKind, key: 'custom-' + custom.id, title: custom.title } : language ? { kind: 'language' as const, key: language.id, title: language.title } : discipline ? { kind: 'discipline' as const, key: discipline.id, title: discipline.title } : topic.trim() ? { kind: 'topic' as const, key: 'custom-topic', title: topic.trim() } : null);
   return <form className="dynamic-form panel" onSubmit={event => { event.preventDefault(); if (selected) onGenerate({ subject: selected, goal, level, style, locale }, note, progress, guided); }}>
-    <h2>{previous ? 'Предложить новую версию' : 'Начать персональное обучение'}</h2>
-    {previous ? <p>Тема: {previous.request.subject.title}. Прежняя версия, результаты и код не изменятся. Новая начнёт действовать только после принятия.</p> : <>
-      <label>Что изучать<select required value={subject} onChange={event => setSubject(event.target.value)}><option value="">Выбери сам</option><optgroup label="Языки из существующего каталога">{languages.filter(item => item.kind === 'programming').map(item => <option key={item.id} value={'language:' + item.id}>{item.title}</option>)}</optgroup>{customInterests.length > 0 && <optgroup label="Твои направления">{customInterests.map(interest => <option key={interest.id} value={'custom:' + interest.id}>{interest.title}</option>)}</optgroup>}<optgroup label="Направления">{studyDomains.map(item => <option key={item.id} value={'discipline:' + item.id}>{item.title}</option>)}</optgroup><option value="topic">Другая тема или специализация</option></select></label>
-      {subject === 'topic' && <label>Тема или специализация<input value={topic} maxLength={150} required onChange={event => setTopic(event.target.value)} placeholder="Например, освещение в WebGL" /></label>}
+    <h2>{previous ? t("Предложить новую версию") : t("Начать персональное обучение")}</h2>
+    {previous ? <p>{t("Тема: ")}{previous.request.subject.title}{t(". Прежняя версия, результаты и код не изменятся. Новая начнёт действовать только после принятия.")}</p> : <>
+      <label>{t("Что изучать")}<select required value={subject} onChange={event => setSubject(event.target.value)}><option value="">{t("Выбери сам")}</option><optgroup label={t("Языки из существующего каталога")}>{languages.filter(item => item.kind === 'programming').map(item => <option key={item.id} value={'language:' + item.id}>{item.title}</option>)}</optgroup>{customInterests.length > 0 && <optgroup label={t("Твои направления")}>{customInterests.map(interest => <option key={interest.id} value={'custom:' + interest.id}>{interest.title}</option>)}</optgroup>}<optgroup label={t("Направления")}>{studyDomains.map(item => <option key={item.id} value={'discipline:' + item.id}>{item.title}</option>)}</optgroup><option value="topic">{t("Другая тема или специализация")}</option></select></label>
+      {subject === 'topic' && <label>{t("Тема или специализация")}<input value={topic} maxLength={150} required onChange={event => setTopic(event.target.value)} placeholder={t("Например, освещение в WebGL")} /></label>}
     </>}
-    <label>Зачем тебе это? Необязательно<textarea maxLength={600} value={goal} onChange={event => setGoal(event.target.value)} placeholder="Что хочется уметь делать" /></label>
-    <div className="dynamic-fields"><label>Знакомство с темой<select value={level} onChange={event => setLevel(event.target.value as LearningRequest['level'])}><option value="beginner">Начинаю с нуля</option><option value="familiar">Немного знаком</option><option value="experienced">Есть опыт</option></select></label><label>Как объяснять<select value={style} onChange={event => setStyle(event.target.value as LearningRequest['style'])}><option value="step-by-step">По шагам</option><option value="examples">Больше примеров</option><option value="concise">Кратко</option></select></label><label>Язык материалов<select value={locale} onChange={event => setLocale(event.target.value as LearningRequest['locale'])}><option value="ru">Русский</option><option value="en">English</option></select></label></div>
-    {previous && <><label>Что изменить<textarea maxLength={600} value={note} onChange={event => setNote(event.target.value)} /></label><label className="dynamic-check"><input type="checkbox" checked={progress} onChange={event => setProgress(event.target.checked)} />Передать сводку попыток этой программы, без кода</label></>}
-    <p className="dynamic-disclosure">Отправятся выбранная тема, цель, самооценка и стиль{previous ? ', прежняя программа и пожелания к изменению' : ''}. Полный профиль, черновики и история браузера не отправляются. Генерация зависит от подключённой модели; это не готовый статический курс.</p>
-    <label className="tutor-choice"><input type="checkbox" checked={guided} onChange={event => setGuided(event.target.checked)} />ИИ ведёт обучение: готовит уроки и закрепление автоматически</label>
-    <p>{guided ? 'Нажимая «Начать обучение», ты разрешаешь принять программу и готовить следующие темы по сводке твоих результатов, без кода. Каждый урок сохраняется. Это несколько запросов к модели, не бесплатный безлимит; после ошибки или отмены автоматического повтора нет. Пауза доступна в программе.' : 'Сначала увидишь предложение и сможешь отредактировать его. Каждый материал запрашивается вручную.'}</p>
-    <Button type="submit" disabled={!available || !selected || busy}><Sparkles size={16} />{busy ? 'ИИ составляет программу…' : guided ? 'Начать обучение с ИИ' : 'Создать программу с ИИ'}</Button>
+    <label>{t("Зачем тебе это? Необязательно")}<textarea maxLength={600} value={goal} onChange={event => setGoal(event.target.value)} placeholder={t("Что хочется уметь делать")} /></label>
+    <div className="dynamic-fields"><label>{t("Знакомство с темой")}<select value={level} onChange={event => setLevel(event.target.value as LearningRequest['level'])}><option value="beginner">{t("Начинаю с нуля")}</option><option value="familiar">{t("Немного знаком")}</option><option value="experienced">{t("Есть опыт")}</option></select></label><label>{t("Как объяснять")}<select value={style} onChange={event => setStyle(event.target.value as LearningRequest['style'])}><option value="step-by-step">{t("По шагам")}</option><option value="examples">{t("Больше примеров")}</option><option value="concise">{t("Кратко")}</option></select></label><label>{t("Язык материалов")}<select value={locale} onChange={event => setLocale(event.target.value as LearningRequest['locale'])}><option value="ru">{t("Русский")}</option><option value="en">English</option></select></label></div>
+    {previous && <><label>{t("Что изменить")}<textarea maxLength={600} value={note} onChange={event => setNote(event.target.value)} /></label><label className="dynamic-check"><input type="checkbox" checked={progress} onChange={event => setProgress(event.target.checked)} />{t("Передать сводку попыток этой программы, без кода")}</label></>}
+    <p className="dynamic-disclosure">{t("Отправятся выбранная тема, цель, самооценка и стиль")}{previous ? t(", прежняя программа и пожелания к изменению") : ''}{t(". Полный профиль, черновики и история браузера не отправляются. Генерация зависит от подключённой модели; это не готовый статический курс.")}</p>
+    <label className="tutor-choice"><input type="checkbox" checked={guided} onChange={event => setGuided(event.target.checked)} />{t("ИИ ведёт обучение: готовит уроки и закрепление автоматически")}</label>
+    <p>{guided ? t("Нажимая «Начать обучение», ты разрешаешь принять программу и готовить следующие темы по сводке твоих результатов, без кода. Каждый урок сохраняется. Это несколько запросов к модели, не бесплатный безлимит; после ошибки или отмены автоматического повтора нет. Пауза доступна в программе.") : t("Сначала увидишь предложение и сможешь отредактировать его. Каждый материал запрашивается вручную.")}</p>
+    <Button type="submit" disabled={!available || !selected || busy}><Sparkles size={16} />{busy ? t("ИИ составляет программу…") : guided ? t("Начать обучение с ИИ") : t("Создать программу с ИИ")}</Button>
   </form>;
 }
 
@@ -117,24 +118,24 @@ function ProgramReview({ program, onAccept, onRevise }: { program: DynamicProgra
     const module = curriculum.modules.find(item => item.id === id)!;
     return (module.parentId ? modulePath(module.parentId) + ' / ' : '') + module.title;
   }
-  return <section className="dynamic-program panel" aria-label={program.accepted ? 'Принятая динамическая программа' : 'Предложение динамической программы'}>
-    <p className="eyebrow">{program.accepted ? 'ТВОЙ МАРШРУТ' : 'ПРЕДЛОЖЕНИЕ ИИ'} · {modelLabel(program.providerKind)}</p>
-    {program.accepted ? <h2>{curriculum.title}</h2> : <label>Название программы<input aria-label="Название программы" maxLength={150} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} /></label>}
-    <p>{curriculum.summary}</p><p>Тема: {program.request.subject.title}. Цель: {program.request.goal || 'Не указана'}.</p>
+  return <section className="dynamic-program panel" aria-label={program.accepted ? t("Принятая динамическая программа") : t("Предложение динамической программы")}>
+    <p className="eyebrow">{program.accepted ? t("ТВОЙ МАРШРУТ") : t("ПРЕДЛОЖЕНИЕ ИИ")} · {modelLabel(program.providerKind)}</p>
+    {program.accepted ? <h2>{curriculum.title}</h2> : <label>{t("Название программы")}<input aria-label={t("Название программы")} maxLength={150} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} /></label>}
+    <p>{curriculum.summary}</p><p>{t("Тема: ")}{program.request.subject.title}{t(". Цель: ")}{program.request.goal || t("Не указана")}.</p>
     <GuidedCourseStatus program={program} />
-    <label className="tutor-choice"><input type="checkbox" checked={program.personalization?.enabled ?? false} onChange={event => dispatchDynamic({ kind: 'personalization', programId: program.id, enabled: event.target.checked })} />Учитывать мои результаты при создании следующих тем</label>
-    <p>С разрешения отправляется краткая сводка только этой программы: попытки, трудности и помощь, без исходников и полного профиля. Материалы уже пройденных тем не переписываются. Отдельный авторазбор кода включается рядом с заданием.</p>
-    {program.accepted && <p role="status">Тем с проверкой понимания: {studied} из {curriculum.nodes.length}. Успешных практических попыток: {passed.length}, без помощи: {independent.length}. Это не процент владения языком.</p>}
+    <label className="tutor-choice"><input type="checkbox" checked={program.personalization?.enabled ?? false} onChange={event => dispatchDynamic({ kind: 'personalization', programId: program.id, enabled: event.target.checked })} />{t("Учитывать мои результаты при создании следующих тем")}</label>
+    <p>{t("С разрешения отправляется краткая сводка только этой программы: попытки, трудности и помощь, без исходников и полного профиля. Материалы уже пройденных тем не переписываются. Отдельный авторазбор кода включается рядом с заданием.")}</p>
+    {program.accepted && <p role="status">{t("Тем с проверкой понимания: ")}{studied}{t(" из ")}{curriculum.nodes.length}{t(". Успешных практических попыток: ")}{passed.length}{t(", без помощи: ")}{independent.length}{t(". Это не процент владения языком.")}</p>}
     <ol className="dynamic-nodes">{curriculum.nodes.map((node, index) => {
       const material = dynamicMaterial(state, program, node.id), progress = dynamicProgress(program, node.id);
       return <li key={node.id}><span className="eyebrow">{modulePath(node.moduleId)}</span>
-        {program.accepted ? <h3>{index + 1}. {node.title}</h3> : <label>Тема {index + 1}<input value={node.title} maxLength={150} onChange={event => setDraft({ ...draft, nodes: draft.nodes.map(item => item.id === node.id ? { ...item, title: event.target.value } : item) })} /></label>}
-        {program.accepted ? <p>{node.outcome}</p> : <label>Чему учиться<textarea maxLength={400} value={node.outcome} onChange={event => setDraft({ ...draft, nodes: draft.nodes.map(item => item.id === node.id ? { ...item, outcome: event.target.value } : item) })} /></label>}
-        {node.prerequisites.length > 0 && <small>Подготовка: {node.prerequisites.map(id => curriculum.nodes.find(item => item.id === id)?.title).join(', ')}. В новых темах нужны все задания; прошлые результаты прежних версий сохранены.</small>}
-        {program.accepted && <><p>{material?.content.activitySet ? 'Выполнено заданий: ' + material.content.activitySet.items.filter(item => progress.activities?.entries[item.id]?.attempts.some(attempt => attempt.passed)).length + ' из ' + material.content.activitySet.items.length : material ? progress.attempts.some(attempt => attempt.check.passed) ? 'Есть успешная практическая проверка' : progress.quizPassedAt ? 'Проверка понимания пройдена' : 'Материал сохранён' : 'Материал ещё не сгенерирован'}</p>{dynamicReady(program, node.id) ? <a className="button button-secondary" href={'#/studio/' + program.id + '/' + node.id}>{material ? 'Продолжить тему' : 'Открыть тему'}<ArrowRight size={15} /></a> : <p>Сначала подготовься по указанным темам.</p>}</>}
+        {program.accepted ? <h3>{index + 1}. {node.title}</h3> : <label>{t("Тема ")}{index + 1}<input value={node.title} maxLength={150} onChange={event => setDraft({ ...draft, nodes: draft.nodes.map(item => item.id === node.id ? { ...item, title: event.target.value } : item) })} /></label>}
+        {program.accepted ? <p>{node.outcome}</p> : <label>{t("Чему учиться")}<textarea maxLength={400} value={node.outcome} onChange={event => setDraft({ ...draft, nodes: draft.nodes.map(item => item.id === node.id ? { ...item, outcome: event.target.value } : item) })} /></label>}
+        {node.prerequisites.length > 0 && <small>{t("Подготовка: ")}{node.prerequisites.map(id => curriculum.nodes.find(item => item.id === id)?.title).join(', ')}{t(". В новых темах нужны все задания; прошлые результаты прежних версий сохранены.")}</small>}
+        {program.accepted && <><p>{material?.content.activitySet ? t("Выполнено заданий: ") + material.content.activitySet.items.filter(item => progress.activities?.entries[item.id]?.attempts.some(attempt => attempt.passed)).length + t(" из ") + material.content.activitySet.items.length : material ? progress.attempts.some(attempt => attempt.check.passed) ? t("Есть успешная практическая проверка") : progress.quizPassedAt ? t("Проверка понимания пройдена") : t("Материал сохранён") : t("Материал ещё не сгенерирован")}</p>{dynamicReady(program, node.id) ? <a className="button button-secondary" href={'#/studio/' + program.id + '/' + node.id}>{material ? t("Продолжить тему") : t("Открыть тему")}<ArrowRight size={15} /></a> : <p>{t("Сначала подготовься по указанным темам.")}</p>}</>}
       </li>;
     })}</ol>
     {error && <p role="alert">{error}</p>}
-    {!program.accepted ? <><p>Можно изменить названия и цели тем. Принятие сохраняет эту версию, но не засчитывает знания и не запускает генерацию всех материалов.</p><Button onClick={() => { try { onAccept(validateCurriculum(draft)); } catch (problem) { setError((problem as Error).message); } }}>Принять программу</Button></> : <Button variant="secondary" onClick={onRevise}>Предложить изменения с ИИ</Button>}
+    {!program.accepted ? <><p>{t("Можно изменить названия и цели тем. Принятие сохраняет эту версию, но не засчитывает знания и не запускает генерацию всех материалов.")}</p><Button onClick={() => { try { onAccept(validateCurriculum(draft)); } catch (problem) { setError((problem as Error).message); } }}>{t("Принять программу")}</Button></> : <Button variant="secondary" onClick={onRevise}>{t("Предложить изменения с ИИ")}</Button>}
   </section>;
 }

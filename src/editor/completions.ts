@@ -1,4 +1,5 @@
 import { pythonCompletions, pythonSymbols } from './python-intelligence';
+import { t } from '../i18n/locale';
 
 export interface CodeCompletion {
   label: string;
@@ -83,7 +84,7 @@ export function codeCompletions(language: string, prefix: string, source = '', o
   const normalized = prefix.toLowerCase();
   const contextual = language === 'python' ? pythonCompletions(source, offset) : null;
   const matches = (entry: CodeCompletion) => (entry.filterText ?? entry.label).toLowerCase().startsWith(normalized);
-  if (contextual !== null) return contextual.filter(matches);
+  if (contextual !== null) return contextual.filter(matches).map(entry => ({ ...entry, description: t(entry.description) }));
   const entries = [...(language === 'python' ? pythonSymbols(source) : []), ...(catalogue[language] ?? [])];
   const labels = new Set(entries.map(entry => entry.label));
   for (const identifier of documentIdentifiers(source, language)) {
@@ -95,7 +96,7 @@ export function codeCompletions(language: string, prefix: string, source = '', o
   return entries.filter(entry => {
     if (!matches(entry) || unique.has(entry.label)) return false;
     unique.add(entry.label); return true;
-  });
+  }).map(entry => ({ ...entry, description: t(entry.description) }));
 }
 
 function documentIdentifiers(source: string, language: string) {

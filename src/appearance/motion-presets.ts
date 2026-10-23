@@ -1,16 +1,18 @@
+import { t } from "../i18n/locale";
 export type MotionStyle = 'smooth' | 'spring' | 'airy';
 export type MotionSpeed = 'slow' | 'normal' | 'fast';
 export type MotionEvent = 'page' | 'reveal' | 'run' | 'result' | 'success' | 'lesson' | 'select' | 'item' | 'menu' | 'progress';
 export const motionStyles = {
-  smooth: { title: 'Плавный', description: 'Мягкое скольжение и спокойные переходы.', easing: 'cubic-bezier(.2,.8,.2,1)' },
-  spring: { title: 'Пружинный', description: 'Упругие карточки и выразительный отклик.', easing: 'cubic-bezier(.22,1,.36,1)' },
-  airy: { title: 'Воздушный', description: 'Мягкое приближение и лёгкое парение.', easing: 'cubic-bezier(.16,1,.3,1)' },
+  smooth: { get title() { return t("Плавный"); }, get description() { return t("Мягкое скольжение и спокойные переходы."); }, easing: 'cubic-bezier(.2,.8,.2,1)' },
+  spring: { get title() { return t("Пружинный"); }, get description() { return t("Упругие карточки и выразительный отклик."); }, easing: 'cubic-bezier(.22,1,.36,1)' },
+  airy: { get title() { return t("Воздушный"); }, get description() { return t("Мягкое приближение и лёгкое парение."); }, easing: 'cubic-bezier(.16,1,.3,1)' },
 };
 export const motionStyle = (value: unknown): MotionStyle => value === 'spring' || value === 'airy' ? value : 'smooth';
 export const motionSpeed = (value: unknown): MotionSpeed => value === 'slow' || value === 'fast' ? value : 'normal';
+export const motionSpeedMultiplier = (value: unknown): number => motionSpeed(value) === 'slow' ? 2.4 : motionSpeed(value) === 'fast' ? .7 : 1;
 export function motionTiming(level: string | undefined, style: unknown, speed: unknown, celebration = false) {
   const minimal = level === 'minimal', rich = level === 'rich', preset = motionStyle(style);
-  const multiplier = motionSpeed(speed) === 'slow' ? 1.4 : motionSpeed(speed) === 'fast' ? .7 : 1;
+  const multiplier = motionSpeedMultiplier(speed);
   return { duration: Math.round((minimal ? 110 : rich ? celebration ? 400 : 360 : 240) * multiplier),
     easing: minimal ? 'ease-out' : motionStyles[preset].easing, preset, minimal, rich };
 }

@@ -1,15 +1,18 @@
+import { t } from "../i18n/locale";
+import { motionSpeedMultiplier } from './motion-presets';
+
 export const typingStyles = {
-  blur: { title: 'Размытие', description: 'Буква возникает из мягкого расфокуса.' },
-  fade: { title: 'Проявление', description: 'Чистое и быстрое появление из прозрачности.' },
-  rise: { title: 'Лёгкий взлёт', description: 'Буква поднимается и мягко встаёт на место.' },
-  glow: { title: 'Световой след', description: 'Короткое сияние собирается в чёткий символ.' },
+  blur: { get title() { return t("Размытие"); }, get description() { return t("Буква возникает из мягкого расфокуса."); } },
+  fade: { get title() { return t("Проявление"); }, get description() { return t("Чистое и быстрое появление из прозрачности."); } },
+  rise: { get title() { return t("Лёгкий взлёт"); }, get description() { return t("Буква поднимается и мягко встаёт на место."); } },
+  glow: { get title() { return t("Световой след"); }, get description() { return t("Короткое сияние собирается в чёткий символ."); } },
 };
 export type TypingStyle = keyof typeof typingStyles | 'none';
 export function typingStyle(value: unknown): TypingStyle {
   return value === 'fade' || value === 'rise' || value === 'glow' || value === 'none' ? value : 'blur';
 }
 export function typingPlan(style: TypingStyle, speed?: string, minimal = false) {
-  const duration = Math.round((minimal ? 100 : 210) * (speed === 'slow' ? 1.3 : speed === 'fast' ? .7 : 1));
+  const duration = Math.round((minimal ? 100 : 210) * motionSpeedMultiplier(speed));
   const clear = { opacity: 1, filter: 'blur(0px)', transform: 'translateY(0px) scale(1)', textShadow: '0 0 0 transparent' };
   const first: Keyframe = minimal || style === 'fade' ? { ...clear, opacity: 0 }
     : style === 'rise' ? { ...clear, opacity: 0, transform: 'translateY(5px) scale(.94)' }

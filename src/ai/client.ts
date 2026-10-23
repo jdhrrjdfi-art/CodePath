@@ -1,3 +1,4 @@
+import { currentInterfaceLanguage } from '../i18n/locale';
 import { validateProgramProposal } from '../content/program-contract.mjs';
 import type { ProgramFact, ProgramProposal } from '../domain/program';
 import type { Skill } from '../domain/skills';
@@ -14,14 +15,14 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
     return body as TutorStatus;
   },
   async generateProgram(request, languageSkills, session, signal) {
-    const response = await fetch('/api/tutor', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': session }, body: JSON.stringify({ ...request, intent: 'program-plan' }) });
+    const response = await fetch('/api/tutor', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': session }, body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage(), intent: 'program-plan' }) });
     const body = await response.json();
     if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Не удалось получить программу');
     if (body.source !== 'external-model' || !['local','cloud'].includes(body.providerKind)) throw new Error('Источник программы не подтверждён сервером');
     return { providerKind: body.providerKind, proposal: validateProgramProposal(body.proposal, languageSkills, request.completedLessonIds as string[], request.programFacts as ProgramFact[], request.startingPoint as string, request.preparedLessonIds as string[] | undefined) as ProgramProposal };
   },
   async generateVariant(request, session, signal) {
-    const response = await fetch('/api/tutor', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': session }, body: JSON.stringify({ ...request, intent: 'exercise-variant' }) });
+    const response = await fetch('/api/tutor', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': session }, body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage(), intent: 'exercise-variant' }) });
     const body = await response.json();
     if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Не удалось получить вариант');
     if (body.source !== 'external-model' || !['local','cloud'].includes(body.providerKind)) throw new Error('Неизвестный источник варианта');
@@ -32,7 +33,7 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
   async ask(request, session, signal) {
     const response = await fetch('/api/tutor', { method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': session },
-      body: JSON.stringify(request),
+      body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage() }),
     });
     const body = await response.json();
     if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Наставник сейчас недоступен');

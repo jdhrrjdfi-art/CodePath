@@ -2,6 +2,13 @@ import { dynamicSpecification } from '../src/content/dynamic-contract.mjs';
 import { programSchema } from '../src/content/program-contract.mjs';
 import { variantSchema } from '../src/content/exercise-templates.mjs';
 export function providerSpecification(context) {
+  const specification = baseSpecification(context);
+  if (context.intent?.startsWith('curriculum-')) return specification;
+  return { ...specification, instructions: specification.instructions.replace(/Говори по-русски[^.]*\./g, 'Use a calm, friendly tone.') +
+    (context.locale === 'en' ? ' Write all user-facing explanations, summaries and reasons in English. Preserve programming identifiers, source code and exact required output strings.' : ' Отвечай по-русски. Не изменяй идентификаторы, исходный код и точные строки результата из условия.') };
+}
+
+function baseSpecification(context) {
   if (context.intent?.startsWith('curriculum-')) return dynamicSpecification(context);
   if (context.intent === 'program-plan') return {
     schema: programSchema(context.programSkills),

@@ -1,4 +1,5 @@
-.typing-motion-layer { position: fixed; inset: 0; pointer-events: none; z-index: 10000; contain: layout style; }
+.typing-motion-layer { position: fixed; inset: 0; margin: 0; padding: 0; border: 0; max-width: none; max-height: none; background: transparent; color: inherit; overflow: visible; pointer-events: none; z-index: 10000; contain: layout style; }
+.typing-motion-layer::backdrop { background: transparent; pointer-events: none; }
 .typing-field-clip, .typing-code-clip { position: absolute; overflow: hidden; pointer-events: none; }
 .typing-field-mirror { box-sizing: border-box; margin: 0; border: 0; }
 .typing-glyph { display: inline-block; white-space: pre; transform-origin: 50% 65%; vertical-align: baseline; }
@@ -10,6 +11,8 @@
 .typing-style-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .typing-style-choice small { color: var(--muted); line-height: 1.5; }
 .typing-style-letter { display: block; font-size: 30px; line-height: 1.2; color: var(--accent); }
+.typing-style-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.typing-style-title svg { flex-shrink: 0; color: var(--accent); }
 .typing-preview { width: 100%; min-height: 52px; padding: 14px 16px; font-size: 20px; margin: 12px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--glass-control); color: var(--text); }
 .typing-preview:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 700px) { .typing-style-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

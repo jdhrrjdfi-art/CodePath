@@ -116,6 +116,9 @@
 :root[data-theme] .settings-section .typing-style-choice[aria-pressed="true"] {
   background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); border-color: var(--accent); box-shadow: none;
 }
+.app-shell .settings-page .settings-section .typing-style-choice[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 20%, var(--glass-control)); border-color: transparent;
+}
 :is(.app-shell, .setup-screen) :is(.choice-card, .language-group-card):hover { background: var(--shell-island-hover); }
 .setup-screen :is(.button-secondary, .button-ghost, .icon-button) {
   background: var(--shell-island); border-color: transparent; box-shadow: none;

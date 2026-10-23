@@ -15,6 +15,16 @@ async function start(provider, extra={}) {
 }
 const request={consent:true,intent:'recommend',languageId:'python',question:'Что дальше?',completedLessonIds:['python-first-program'],facts:[]};
 describe('real HTTP tutor contract with injected test-only provider',()=>{
+  it('validates the interface locale and forwards it without changing legacy requests', async () => {
+    const provider = { respond: vi.fn(async () => ({ text: 'Try the next step.', recommendations: [] })) };
+    const api = await start(provider);
+    expect((await api.send({ ...request, intent: 'help', interfaceLanguage: 'en' })).status).toBe(200);
+    expect(provider.respond.mock.calls[0][0].locale).toBe('en');
+    expect((await api.send({ ...request, interfaceLanguage: { injected: 'en' } })).status).toBe(400);
+    expect(provider.respond).toHaveBeenCalledTimes(1);
+    expect((await api.send({ ...request, intent: 'help' })).status).toBe(200);
+    expect(provider.respond.mock.calls[1][0].locale).toBe('ru');
+  });
   it('does not show the contradictory numerical claim observed in an actual model reply', async () => {
     let text = 'Поэтому `15 / 6 / 2` не равно `15 / (6 * 2)`.';
     const api = await start({ respond: async () => ({ text, recommendations: [] }) });
