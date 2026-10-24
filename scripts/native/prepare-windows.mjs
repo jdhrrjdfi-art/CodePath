@@ -80,7 +80,7 @@ export async function prepareWindows({ output, allowDownload = false, maxModelBy
   if (extracted.status !== 0) throw new Error('Runtime extraction failed. Existing files retained; no executable started.');
   console.log('Downloading ' + model.filename + ' (' + model.bytes + ' bytes, within the explicit budget).');
   const modelUrl = source === 'modelscope' ? 'https://modelscope.cn/models/' + model.repository + '/resolve/master/' + model.filename : 'https://huggingface.co/' + model.repository + '/resolve/' + model.revision + '/' + model.filename + '?download=true';
-  await downloadRanges(modelUrl, path.join(models, 'model.gguf'), model, { chunkBytes: 2097152, concurrency: 4, onRetry: (index, attempt) => console.log('Retry model range ' + index + ' (' + attempt + '/3)'), onProgress: percent => console.log('Model ' + percent + '%') });
+  await downloadRanges(modelUrl, path.join(models, 'model.gguf'), model, { chunkBytes: 2097152, concurrency: 12, onRetry: (index, attempt) => console.log('Retry model range ' + index + ' (' + attempt + '/3)'), onProgress: percent => console.log('Model ' + percent + '%') });
   const licenseSources = {
     'runtime.txt': 'https://raw.githubusercontent.com/ggml-org/llama.cpp/' + runtimeArtifact.commit + '/LICENSE',
     'model.txt': 'https://huggingface.co/Qwen/Qwen3-4B/resolve/1cfa9a7208912126459214e8b04321603b3df60c/LICENSE',

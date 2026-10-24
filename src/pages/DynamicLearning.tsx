@@ -1,10 +1,10 @@
 import { interfaceLanguage, t } from "../i18n/locale";
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, BookOpen, Sparkles } from 'lucide-react';
 import { generationPending, generationTargetKey } from '../ai/generation-jobs';
 import { useGeneration } from '../state/generation-context';
 import { GenerationProgress } from '../components/GenerationProgress';
-import { tutorApi } from '../ai/client';
+import { watchTutorStatus } from '../ai/client';
 import type { TutorStatus } from '../ai/contracts';
 import { AiConnection, modelLabel } from '../components/AiConnection';
 import { AiConsentControl } from '../components/TutorPanel';
@@ -31,15 +31,21 @@ export function DynamicLearning({ programId, nodeId }: { programId?: string; nod
   const state = profile.dynamicLearning ?? emptyDynamic();
   const program = programId && Object.hasOwn(state.programs, programId) ? state.programs[programId] : undefined;
   const [status, setStatus] = useState<TutorStatus>({ available: false, session: null });
+  const statusRequest = useRef<AbortController | null>(null);
+  function refreshStatus() {
+    statusRequest.current?.abort();
+    const controller = new AbortController();
+    statusRequest.current = controller;
+    void watchTutorStatus(setStatus, controller.signal).catch(() => { if (!controller.signal.aborted) setError(t('Не удалось проверить подключение.')); });
+  }
   const [error, setError] = useState('');
   const [revisionOf, setRevisionOf] = useState<DynamicProgram | null>(null);
   const generation = useGeneration();
   const target = { kind: 'plan' as const, parentId: revisionOf?.id };
   const busy = generation.jobs.some(job => generationPending(job) && generationTargetKey(job.target) === generationTargetKey(target));
   useEffect(() => {
-    const controller = new AbortController();
-    void tutorApi.status(controller.signal).then(setStatus).catch(() => {});
-    return () => { controller.abort(); };
+    refreshStatus();
+    return () => { statusRequest.current?.abort(); };
   }, []);
   useEffect(() => { setError(''); setRevisionOf(null); }, [programId, nodeId]);
   if (program && nodeId) return <DynamicStudy key={program.id + ':' + nodeId} program={program} nodeId={nodeId} status={status} />;
@@ -59,7 +65,7 @@ export function DynamicLearning({ programId, nodeId }: { programId?: string; nod
     {program && !revisionOf ? <ProgramReview key={program.id} program={program} onAccept={curriculum => {
       try { dispatchDynamic({ kind: 'accept', programId: program.id, curriculum }); setError(''); } catch (problem) { setError((problem as Error).message); }
     }} onRevise={() => setRevisionOf(program)} /> : <>
-      <AiConnection status={status} refresh={() => { void tutorApi.status().then(setStatus).catch(() => setError(t("Не удалось проверить подключение."))); }} />
+      <AiConnection status={status} refresh={refreshStatus} />
       <AiConsentControl />
       <ProgramRequest key={revisionOf?.id ?? 'new:' + (initial?.languageId ?? '') + ':' + (initial?.groupId ?? '')} initial={initial} previous={revisionOf} busy={busy} available={Boolean(profile.aiConsent?.enabled && status.available && status.session)} onGenerate={generate} />
       <GenerationProgress target={target} />

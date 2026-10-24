@@ -33,6 +33,6 @@ it('custom names never alias registered languages, executors or courses', () => 
   const updated = updatePreferences(createProfile(), [interest], null, 'now');
   expect(updated.learningPreferences?.interests).toEqual([interest]);
   expect(describeInterest(interest)).toMatchObject({ title: 'Python', courses: [], hasAvailableCourse: false, displayStatus: 'Практика не готова' });
-  expect(selectedPlaygrounds([interest])).toEqual([{ id: 'custom-not-python', title: 'Python', executorId: undefined, description: 'Свой интерес сохранён. Исполнитель и проверенная практика пока не готовы.' }]);
+  expect(selectedPlaygrounds([interest])).toEqual([{ id: 'custom-not-python', title: 'Python', executorId: undefined, description: 'Свой интерес сохранён. Исполнитель и проверенная практика пока не готовы' }]);
   expect(() => updatePreferences(createProfile(), [{ ...interest, title: 'x'.repeat(151) }], null, 'now')).toThrow();
 });

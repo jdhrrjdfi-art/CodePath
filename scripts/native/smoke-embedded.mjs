@@ -48,7 +48,7 @@ try {
   if (proposal) {
     const node = proposal.content.nodes.at(-1);
     report.materialTopic = node ? { id: node.id, title: node.title, prerequisites: node.prerequisites, scope: 'API smoke of the last proposed topic, not evidence of prerequisite completion' } : null;
-    if (node) await send({ ...envelope, intent: 'curriculum-material', question: 'Объясни эту тему и предложи подходящую практику.', curriculum: proposal.content, nodeId: node.id });
+    if (node) await send({ ...envelope, intent: 'curriculum-material', question: 'Объясни эту тему и предложи подходящую практику.', curriculum: proposal.content, nodeId: node.id, lessonFormat: 'activities-v1' });
   }
   report.passed = report.samples.length === 3 && report.samples.every(sample => sample.passed);
   report.note = 'Real local HTTP responses, not a quality benchmark. Generated practice still needs independent browser Python preflight before publication.';

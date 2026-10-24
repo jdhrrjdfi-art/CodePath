@@ -1181,6 +1181,8 @@ small { font-size: var(--font-ui-small); }
 .accent-options { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 24px; }
 .accent-option { display: flex; align-items: center; gap: 9px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); cursor: pointer; }
 .accent-option[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.accent-option svg { flex-shrink: 0; visibility: hidden; }
+.accent-option[aria-pressed="true"] svg { visibility: visible; }
 .accent-swatch { width: 17px; height: 17px; border-radius: 50%; background: var(--swatch); }
 .sound-volume { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: 20px; }
 .sound-volume input { accent-color: var(--accent); max-width: 100%; }

@@ -4,7 +4,7 @@ import { createProfile } from '../src/storage/database';
 
 export async function seedSyntheticProfile(page: Page) {
   await page.goto('/#/settings');
-  await expect(page.getByRole('heading', { name: 'Ваше пространство.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ваше пространство', exact: true })).toBeVisible();
   const at = '2026-10-19T00:00:00Z';
   const profile = createProfile();
   profile.languageLearning = { python: { version: 1, path: { skillIds: ["python.print"], currentSkillId: "python.print" }, goal: { kind: "projects", description: "Synthetic goal" }, activityGoals: [{ period: "day", target: 2, enabled: true }] } };
@@ -32,7 +32,7 @@ export async function seedSyntheticProfile(page: Page) {
     request.onerror = () => reject(request.error);
   }), profile);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Ваше пространство.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ваше пространство', exact: true })).toBeVisible();
   return profile;
 }
 

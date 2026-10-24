@@ -13,7 +13,8 @@ validateGraph(skills);
 
 const intents = new Set(['help','recommend','map-goal','report','exercise-variant','program-plan','curriculum-plan','curriculum-material','curriculum-next']);
 const boundedText = (value, limit) => typeof value === 'string' && value.length <= limit;
-export function createTutorServer({ provider = null, origin = 'http://127.0.0.1:5173', timeoutMs = ['openrouter', 'cloudflare'].includes(provider?.engine) ? 60000 : 20000, generationTimeoutMs = ['openrouter', 'cloudflare'].includes(provider?.engine) ? 180000 : provider?.engine === 'embedded' ? 120000 : 60000, hourlyLimit = 12, dailyLimit = 30, jobOptions = {}, configurationState = 'not-configured', providerKind = provider?.kind ?? null, providerEngine = provider?.engine ?? null } = {}) {
+export const tutorRequestTimeoutMs = engine => engine === 'embedded' ? 120000 : ['openrouter', 'cloudflare'].includes(engine) ? 60000 : 20000;
+export function createTutorServer({ provider = null, origin = 'http://127.0.0.1:5173', timeoutMs = tutorRequestTimeoutMs(provider?.engine), generationTimeoutMs = ['openrouter', 'cloudflare'].includes(provider?.engine) ? 180000 : provider?.engine === 'embedded' ? 120000 : 60000, hourlyLimit = 12, dailyLimit = 30, jobOptions = {}, configurationState = 'not-configured', providerKind = provider?.kind ?? null, providerEngine = provider?.engine ?? null } = {}) {
   const session = randomUUID();
   let busy = false;
   let hour = Date.now();

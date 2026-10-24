@@ -41,3 +41,13 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
     return body as TutorResponse;
   },
 };
+
+export async function watchTutorStatus(onStatus: (status: TutorStatus) => void, signal: AbortSignal, load = tutorApi.status, wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))) {
+  while (!signal.aborted) {
+    const status = await load(signal);
+    if (signal.aborted) return;
+    onStatus(status);
+    if (signal.aborted || status.state !== 'model-loading') return;
+    await wait(1000);
+  }
+}

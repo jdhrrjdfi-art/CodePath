@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { localizePreparedContent } from '../i18n/prepared-content';
 import { firstPythonFlow, firstPythonLesson, PYTHON_COURSE_ID } from '../content/python-course';
 import { getCourseLessons, getCourseModules, getLessonFeedback } from '../content/catalog';
 import { createProfile } from '../storage/database';
@@ -21,7 +22,7 @@ describe('first Python learning slice', () => {
     profile.attempts.push({ lessonId: 'hello-web', passed: false, at, failedTests: ['heading'] });
     expect(getCourseLessons(PYTHON_COURSE_ID).map(lesson => lesson.id)).toEqual([firstPythonLesson.id, 'python-variables', 'python-arithmetic']);
     expect(getCourseModules(PYTHON_COURSE_ID)[0].lessonIds).toEqual([firstPythonLesson.id, 'python-variables', 'python-arithmetic']);
-    expect(recommendLesson(profile, PYTHON_COURSE_ID)).toEqual(firstPythonLesson);
+    expect(recommendLesson(profile, PYTHON_COURSE_ID)).toEqual(localizePreparedContent(firstPythonLesson));
     expect(courseProgress(profile, PYTHON_COURSE_ID).percent).toBe(0);
     profile.completed[firstPythonLesson.id] = at;
     expect(courseProgress(profile, PYTHON_COURSE_ID).percent).toBe(33);

@@ -1,4 +1,6 @@
 export const english: Readonly<Record<string, string>> = {
+  "ПО ЖЕЛАНИЮ": "OPTIONAL",
+  "На компьютере может работать встроенная локальная модель или выбранный API через сервер CodePath. Без ИИ работают обычные проверки и локальные подсказки. Код отправляется модели только после отдельного выбора в форме запроса.": "Your computer can use a bundled local model or a selected API through the CodePath server. Regular checks and local hints work without AI. Code is sent to the model only when explicitly selected in the request form.",
 "Твоя цель и прогноз обучения": "Your goal and learning forecast",
 "Ориентиры на день, неделю и месяц - не обязательство и не оценка владения языком": "Daily, weekly and monthly estimates - not an obligation or a language mastery grade",
 "Выберите язык": "Choose a language",
