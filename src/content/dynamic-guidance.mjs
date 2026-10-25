@@ -34,7 +34,7 @@ export function validateRecentMaterials(value) {
   if (!Array.isArray(value) || value.length > 2 || value.some(item => !exact(item, ['title', 'examples', 'prompts', ...(Object.hasOwn(item ?? {}, 'explanations') ? ['explanations'] : [])]) || !text(item.title, 150) ||
     (item.explanations !== undefined && (!Array.isArray(item.explanations) || item.explanations.length > 2 || item.explanations.some(body => !text(body, 500)))) ||
     !Array.isArray(item.examples) || item.examples.length > 3 || item.examples.some(example => !text(example, 500)) ||
-    !Array.isArray(item.prompts) || item.prompts.length > 6 || item.prompts.some(prompt => !text(prompt, 600)))) throw new Error('Недопустимый контекст разнообразия.');
+    !Array.isArray(item.prompts) || item.prompts.length > 10 || item.prompts.some(prompt => !text(prompt, 600)))) throw new Error('Недопустимый контекст разнообразия.');
   return structuredClone(value);
 }
 export function validateNovelMaterial(material, recent = []) {

@@ -1,6 +1,19 @@
 import { t } from "../i18n/locale";
 import type { DailyGoal, LearningInterest, LearningPreferences, OnboardingDraft } from '../domain/preferences';
 import type { Profile } from '../domain/types';
+import {courses,getCourse} from '../content/catalog';
+
+export function alignSelectedLanguage(profile:Profile):Profile {
+  const ids=profile.learningPreferences?.interests.filter(interest=>interest.kind==='language').map(interest=>interest.languageId)??[];
+  if(!ids.length)return profile;
+  const current=getCourse(profile.selectedCourseId??'');
+  const languageId=ids.includes(profile.settings.forecastLanguage??'')?profile.settings.forecastLanguage:ids[0];
+  const candidates=courses.filter(course=>course.languageIds.length===1&&ids.includes(course.languageIds[0]));
+  const course=current?.languageIds.length===1&&current.languageIds[0]===languageId?current:candidates.find(course=>course.languageIds[0]===languageId);
+  const courseId=course?.id??null;
+  if(profile.selectedCourseId===courseId&&profile.settings.forecastLanguage===languageId)return profile;
+  return {...profile,selectedCourseId:courseId,settings:{...profile.settings,forecastLanguage:languageId}};
+}
 
 export function createLearningPreferences(): LearningPreferences {
   return { version: 1, interests: [], dailyGoal: null, onboarding: null };
@@ -14,7 +27,7 @@ export function interestKey(interest: LearningInterest) {
 }
 
 export function withLegacyPreferences(profile: Profile, at: string): Profile {
-  if (profile.learningPreferences) return profile;
+  if (profile.learningPreferences) return alignSelectedLanguage(profile);
   return { ...profile, learningPreferences: { ...createLearningPreferences(), onboarding: { status: 'legacy', at } } };
 }
 
@@ -29,13 +42,14 @@ export function updatePreferences(profile: Profile, interests: LearningInterest[
   if (dailyGoal?.kind === 'custom' && (!Number.isInteger(dailyGoal.minutes) || dailyGoal.minutes < 1 || dailyGoal.minutes > 1440)) throw new Error(t("Укажите целое число минут от 1 до 1440."));
   const preferences = profile.learningPreferences ?? createLearningPreferences();
   const uniqueInterests = [...new Map(interests.map((interest) => [interestKey(interest), interest])).values()];
-  return {
+  return alignSelectedLanguage({
     ...profile,
+    selectedCourseId: !uniqueInterests.some(interest=>interest.kind==='language') && profile.learningPreferences?.interests.some(interest=>interest.kind==='language') ? null : profile.selectedCourseId,
     learningPreferences: {
       ...preferences, interests: uniqueInterests, dailyGoal,
       onboarding: preferences.onboarding ?? { status: 'completed', at },
     },
-  };
+  });
 }
 
 export function skipOnboarding(profile: Profile, at: string): Profile {
@@ -45,13 +59,14 @@ export function skipOnboarding(profile: Profile, at: string): Profile {
 
 export function completeOnboarding(profile: Profile, interests: LearningInterest[], dailyGoal: DailyGoal | null, at: string): Profile {
   const next = updatePreferences(profile, interests, dailyGoal, at);
-  return { ...next, onboardingDraft: undefined, selectedCourseId: null, learningPreferences: { ...next.learningPreferences!, onboarding: { status: 'completed', at } } };
+  return { ...next, aiSetup: profile.onboardingDraft?.ai ?? profile.aiSetup ?? profile.aiSetupDemo, onboardingDraft: undefined, learningPreferences: { ...next.learningPreferences!, onboarding: { status: 'completed', at } } };
 }
 
 export function restoreOnboardingDraft(value: unknown): OnboardingDraft | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const draft = value as OnboardingDraft;
-  if (draft.version !== 1 || !['groups', 'interests', 'goal'].includes(draft.step) || (draft.groupId !== undefined && (typeof draft.groupId !== 'string' || draft.groupId.length > 64)) || !Array.isArray(draft.interests) || draft.interests.length > 100 ||
+  if (draft.ai !== undefined && (!draft.ai || !['local', 'api', 'none'].includes(draft.ai.mode) || !['qwen3-4b-q4km', 'qwen3-1.7b-q4km', 'qwen3-06b-q8', 'qwen3-1.7b-q8'].includes(draft.ai.modelId))) return undefined;
+  if (draft.version !== 1 || !['groups', 'interests', 'goal', 'ai'].includes(draft.step) || (draft.groupId !== undefined && (typeof draft.groupId !== 'string' || draft.groupId.length > 64)) || !Array.isArray(draft.interests) || draft.interests.length > 100 ||
     !draft.goal || !['none', 'custom', 'five', 'ten-fifteen', 'twenty-thirty'].includes(draft.goal.choice) || typeof draft.goal.customMinutes !== 'string' || draft.goal.customMinutes.length > 8) return undefined;
   const valid = draft.interests.every(interest => interest && typeof interest === 'object' && (
     interest.kind === 'language' ? typeof interest.languageId === 'string' : interest.kind === 'direction' ? typeof interest.directionId === 'string' :

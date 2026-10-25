@@ -73,16 +73,16 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor) {
   return {
     '--accent': color, '--accent-text': text, '--accent-soft': color + '14',
     '--hero': hero, '--hero-end': end, '--accent-selection': color + '55',
-    '--bg': shade(dark ? 14 : 6, dark ? 8 : 98),
-    '--sidebar': shade(dark ? 16 : 8, dark ? 6.5 : 97),
-    '--panel': dark ? shade(13, 11) : '#ffffff',
-    '--surface': dark ? shade(13, 11) : '#ffffff',
+    '--bg': shade(dark ? 14 : 22, dark ? 8 : 94),
+    '--sidebar': shade(dark ? 16 : 20, dark ? 6.5 : 94),
+    '--panel': dark ? shade(13, 11) : shade(10, 97),
+    '--surface': dark ? shade(13, 11) : shade(10, 97),
     '--panel-hover': shade(dark ? 17 : 18, dark ? 15 : 96),
     '--text': shade(dark ? 12 : 4, dark ? 94 : 15),
     '--muted': shade(dark ? 10 : 4, dark ? 69 : 34),
     '--quiet': shade(dark ? 10 : 4, dark ? 65 : 38),
     '--border': shade(dark ? 13 : 8, dark ? 22 : 87),
-    '--editor': dark ? shade(14, 8.5) : '#ffffff',
+    '--editor': dark ? shade(14, 8.5) : shade(8, 97),
     '--shadow': dark ? '0 12px 45px #00000024' : '0 12px 45px #0000000b',
   };
 }

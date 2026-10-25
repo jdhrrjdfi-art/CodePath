@@ -14,7 +14,7 @@ export function editorTheme(theme: 'dark' | 'light', accent: AccentColor): edito
     colors: {
       'editor.background': '#00000000', 'editor.foreground': tokens['--text'],
       'editorLineNumber.foreground': tokens['--quiet'], 'editorLineNumber.activeForeground': tokens['--text'],
-      'editor.lineHighlightBackground': tokens['--panel-hover'] + '55', 'editor.lineHighlightBorder': '#00000000', 'editor.selectionBackground': tokens['--accent-selection'],
+      'editor.lineHighlightBackground': '#00000000', 'editor.lineHighlightBorder': '#00000000', 'editor.selectionBackground': tokens['--accent-selection'],
       'editorCursor.foreground': tokens['--accent'], 'editorIndentGuide.background1': tokens['--border'],
       'editorWidget.background': glass, 'editorWidget.border': tokens['--border'],
       'editorSuggestWidget.background': glass, 'editorSuggestWidget.border': '#00000000',

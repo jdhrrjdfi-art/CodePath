@@ -1,7 +1,19 @@
 import { expect, it } from 'vitest';
 import { soundPresets, soundPreset, type SoundPreset } from './sound-presets';
 import { soundPreferences } from '../appearance/settings';
-import { renderSound, soundEvents, type InterfaceSound } from './sound-design';
+import { renderSound, renderStereoSound, soundEvents, type InterfaceSound } from './sound-design';
+
+it('adds distinct stereo reflections with a quiet finite tail and preserves headroom',()=>{
+  for(const preset of ['soft','glass','cloud','cosmos'] as const)for(const kind of ['tap','lesson'] as const){
+    const dry=renderSound(preset,kind,48000),[left,right]=renderStereoSound(preset,kind,48000);
+    expect(left.length).toBe(right.length);expect(left.length).toBeGreaterThan(dry.length);
+    expect(left.every(Number.isFinite)&&right.every(Number.isFinite)).toBe(true);
+    expect(left[0]).toBe(0);expect(right[0]).toBe(0);expect(left.at(-1)).toBe(0);expect(right.at(-1)).toBe(0);
+    let width=0,tail=0,peak=0;
+    for(let i=0;i<left.length;i++){width+=(left[i]-right[i])**2;peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]));if(i>=dry.length)tail+=left[i]**2+right[i]**2;}
+    expect(width).toBeGreaterThan(.001);expect(tail).toBeGreaterThan(.00001);expect(peak*4).toBeLessThan(.96);
+  }
+});
 
 it('keeps saved IDs and adds twenty distinct presets without enabling audio', () => {
   expect(Object.keys(soundPresets)).toHaveLength(20);

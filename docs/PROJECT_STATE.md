@@ -1,4 +1,22 @@
+## Передача текущих изменений - 25 октября 2026
+
+Сохранены аккаунты и автоматическое восстановление профиля, единые предпочтения, AI-прогноз, изменения звуков/анимаций и мобильного редактора. Светлая тема получила более заметный фон и мягкие поверхности, полосы вывода убраны с сохранением стеклянной панели, стыки workspace выпрямлены. Готовый блок подсказок и объяснения по локальным правилам убраны из практики: помощь выбранной модели предлагается после ошибки и отправляется только после согласия. Реальные проверки Python сохранены
+
+Новые генерируемые материалы запрашивают 5-10 различных заданий с отдельным seed и проверкой повторов. Старые подготовленные уроки по-прежнему содержат три упражнения. Уникальность между всеми аккаунтами не гарантируется. Живая генерация после этих правок не проверена, перезапуск ранее заблокированного runtime не выполнялся
+
+Текущие проверки: TypeScript и 64 целевых теста прошли; аудит 115 файлов до обновления документации без находок. Полный e2e и новый COMPLETE-снапшот в этом быстром сохранении не выполнялись
+
 # Объединённый срез · 24 октября 2026
+
+## Настройка ИИ из приложения · 24 октября
+
+После ритма добавлен четвёртый шаг: выбор локальной модели/API/отключения. Прямой вход `#/onboarding?step=ai`. Реальный серверный менеджер определяет проверенные установленные пакеты, скачивает выбранный вариант по явной кнопке с SHA-256, поддерживает паузу/повтор по checkpoint, переключает движок без перезапуска приложения и без облачного fallback. В каталоге четыре Windows GGUF до 3 ГБ; уже установленная Qwen3-4B Vulkan обнаружена и дала реальный ответ HTTP200 за 1,37с. Для трёх дополнительных вариантов полного скачивания/оценки качества в этом срезе не было. Android и EXE-упаковка не реализовывались этим изменением.
+
+API-ключ вводится в password-поле и остаётся только в памяти сервера до закрытия; в профиль/экспорт/диск не записывается. После перезапуска выбранный API остаётся без подключения до повторного ввода ключа. OpenRouter использует прежнюю free-модель; Cloudflare требует подтверждения Workers Free; OpenAI - явного подтверждения тарифа. Живые облачные запросы не выполнялись. Origin, loopback Host, management session и смена inference session защищают настройку; текущие запросы блокируют смену провайдера. Согласия/учебные результаты не изменяются настройкой подключения.
+
+Проверки нового среза: 352/352 unit/integration, production build, четыре изолированных Chromium-сценария; завершающие изменения проверены относящимися к ним тестами и typecheck. Полный e2e/snapshot-gate этого среза не запускался. Старый COMPLETE не является проверкой этих новых исходников. Подробности - EMBEDDED_AI.md.
+
+## Предыдущий merge
 
 Совмещены 14d83b6 и 0902a31 с сохранением обеих историй. Разрешены пересечения в локализованном интерфейсе, настройках ИИ, палитре, тестах и документации. Сохранены прогнозы, RU/EN, демо-вход только localhost, отдельные настройки onboarding, звуки и runtime. Перенесены фиксация геометрии акцентов, наблюдение загрузки локального ИИ, увеличенные согласованные таймауты, ограничение ответа провайдера и схема заданий со строгой независимой валидацией. Ручное обновление статуса отменяется при уходе со страницы. Дополнительно исправлен нулевой размер popover-слоя анимации букв в модальных окнах.
 
@@ -335,4 +353,26 @@ HOTFIX_VERIFICATION.json сохраняет CPU/GPU/живойUI/отдельн�
 ## 23 октября · быстрые правки стеклянного интерфейса
 
 Продолжается ветка PR #5 `ui/white-theme-onboarding`, база `5ca7989`. Уточнения пользователя: прозрачные общие панели/поля, статичные ненажимаемые подписи, увеличенный логотип без квадратной рамки и блока интересов, крупные значки выбранного языка без свечения/линии. Последняя правка включает прозрачность Monaco и примеров/ответов теории; по прямому запросу пользователя она передаётся без тестов и без нового полного снапшота. Готовность не подтверждена. Реестр изменений и точная граница проверок — FRIEND_HANDOFF_2026-10-23.md. Учебные данные, исполнитель и внешние AI-запросы не менялись.
+
+# 24 October 2026 - real Google account integration under human sign-in verification
+
+Latest request: automatic account restore/save (manual sync controls removed), separate guest/account profile scopes, guest JSON import beside export, and release of a username on logout. Account release 5 is active; profiles/progress were preserved and backed up. The requested one-time bulk clear of existing usernames was blocked by automatic command review and was not performed. Details and limits: ACCOUNTS.md.
+
+Latest addition: direct Google/e-mail provider icons and email OTP flow. Gmail sender authentication and a self-addressed test message succeeded; 15 focused unit tests, 4 isolated account browser tests and production build passed. The human email-code flow still needs the owner's check. Google/e-mail identities are not silently merged. FirstVDS account release 4 is active; mail credentials remain outside Git/snapshots. Details: ACCOUNTS.md.
+
+Google Identity Services, signed identity verification, HttpOnly server sessions, unique usernames, explicitly enabled progress sync and an owner-only summary API/UI are implemented. Account storage is a separate loopback-only FirstVDS service reached from the current localhost UI over SSH. Existing local data and other server applications are preserved. Details, operational paths, backups, checks and limitations: [ACCOUNTS.md](ACCOUNTS.md).
+
+A real Google button loaded in isolated Chrome without an origin error; automated identity tests use generated signing keys and synthetic users. The owner's real sign-in still needs human verification. The owner allow-list is empty until the exact verified account is selected. There is no public HTTPS endpoint, native auth completion, generated-program sync, cloud deletion flow or new COMPLETE snapshot claim.
+
+# Profile photos and owner directory - 2026-10-25
+
+Profile tile now has a theme-coloured border and glass background. Profile dialog supports a cropped photo, username edits and sign-out. Owner-only Accounts panel shows usernames, avatars, aggregate progress, active course and selected settings. Access requires server-configured verified identity, never a nickname. Google and email identities remain separate profiles.
+
+Account service release 6 deployed after a private SQLite backup, with owner configuration outside Git. Email owner access refreshes existing sessions; Google needs one fresh sign-in to pin the authoritative verified identity. All six service/timer checks remained active. Public HTTPS, APK/EXE native authentication and cross-provider profile linking remain unfinished.
+
+Focused verification: TypeScript and production build passed, 19 account/email unit tests passed, five existing account browser tests passed and the new owner/photo browser test passed after correcting its generated image fixture. Mobile directory inspected in an isolated synthetic browser. No new COMPLETE snapshot created for this iteration, no commit/push performed.
+
+# Goal progress layout and strict AI forecasts - 2026-10-25
+
+Progress now gates on a saved learning goal, with grouped language selection and goal/rhythm/AI configuration in Settings. The main view places real programme completion on the left and three verified AI outcomes on the right. Forecasts use existing providers, explicit saved consent, bounded statistics, private per-account local caching and no formula fallback. Runtime activation is pending: automatic command review blocked the requested AI-process restart without details. The live old backend is still running; new-schema live generation is unverified. Details: AI_FORECAST.md. No commit/push or new COMPLETE snapshot.
 

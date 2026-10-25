@@ -31,12 +31,12 @@ describe('voluntary learning preferences', () => {
     expect(getSelectedCourse(profile.selectedCourseId)).toBeUndefined();
   });
 
-  it('stores every selected interest once without activating courses or marking skills', () => {
+  it('stores selected interests and selects the matching course without marking skills', () => {
     const original = createProfile();
     const profile = updatePreferences(original, [...interests, interests[0]], { kind: 'preset', id: 'ten-fifteen' }, at);
     expect(profile.learningPreferences?.interests).toEqual(interests);
     expect(profile.learningPreferences?.onboarding).toEqual({ status: 'completed', at });
-    expect(profile.selectedCourseId).toBeNull();
+    expect(profile.selectedCourseId).toBe('python-basics');
     expect(profile.completed).toBe(original.completed);
     expect(profile.attempts).toBe(original.attempts);
     expect(original.learningPreferences?.interests).toEqual([]);
@@ -68,7 +68,7 @@ describe('voluntary learning preferences', () => {
     expect(restored.learningPreferences?.onboarding?.status).toBe('legacy');
     expect(needsOnboarding(restored)).toBe(false);
     const edited = updatePreferences(restored, interests, null, at);
-    expect(edited.selectedCourseId).toBe('web-workshop');
+    expect(edited.selectedCourseId).toBe('python-basics');
     expect(edited.completed).toBe(old.completed);
     expect(withLegacyPreferences(edited, at)).toBe(edited);
     expect(withLegacyPreferences({ ...old, selectedCourseId: undefined }, at).selectedCourseId).toBeUndefined();
@@ -84,11 +84,11 @@ describe('voluntary learning preferences', () => {
     expect(getSelectedCourse(unknown.selectedCourseId)).toBeUndefined();
   });
 
-  it('lets users remove all interests without clearing existing practice or the active course', () => {
+  it('lets users remove interests and course selection without clearing existing practice', () => {
     const prepared = updatePreferences({ ...createProfile(), selectedCourseId: 'web-workshop', completed: { 'hello-web': at } }, interests, { kind: 'custom', minutes: 17 }, at);
     const cleared = updatePreferences(prepared, [], null, at);
     expect(cleared.learningPreferences?.interests).toEqual([]);
-    expect(cleared.selectedCourseId).toBe('web-workshop');
+    expect(cleared.selectedCourseId).toBeNull();
     expect(cleared.completed).toEqual({ 'hello-web': at });
   });
 

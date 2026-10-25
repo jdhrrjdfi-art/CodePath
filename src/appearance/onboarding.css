@@ -64,7 +64,8 @@
 
 .setup-surface .language-group-card[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); }
 .setup-actions { display: block; position: fixed; z-index: 20; left: max(20px, env(safe-area-inset-left)); right: max(20px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
-.setup-actions-inner { display: flex; align-items: center; justify-content: flex-end; gap: 16px; max-width: 1208px; width: 100%; margin: 0 auto; padding: 14px 20px; background: var(--glass-menu); border: 1px solid transparent; border-radius: 18px; box-shadow: none; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.setup-actions-inner { display: flex; align-items: center; justify-content: flex-end; gap: 16px; max-width: 1208px; width: 100%; margin: 0 auto; padding: 14px 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.setup-actions-inner > .button-primary { margin-left: auto; }
 .setup-actions .button { min-height: 48px; font-size: 14px; }
 .setup-actions .button-primary { min-width: 165px; box-shadow: none; }
 .setup-actions .onboarding-count { margin-right: auto; font-size: var(--font-ui-small); color: var(--muted); }

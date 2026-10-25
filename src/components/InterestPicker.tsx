@@ -1,3 +1,4 @@
+import {revealNavigationTarget} from '../appearance/navigation-target';
 import { t } from "../i18n/locale";
 import { useId, useRef, useState } from 'react';
 import { useSurfaceMotion } from '../appearance/motion';
@@ -78,7 +79,7 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
       })}</div> : <p role="status">{t("В этой группе пока нет языков.")}</p>}
       {filter !== 'groups' && group.title === (activeGroup?.title ?? t("Языки программирования")) && languageOptions.length > 4 && <div className="language-list-actions">
         {limit < languageOptions.length && <Button type="button" variant="secondary" aria-controls={listId} aria-expanded={limit > 4} onClick={() => setLimit(previous => previous + 4)}>{t("Ещё языки · ")}{languageOptions.length - limit}</Button>}
-        {limit > 4 && <Button type="button" variant="ghost" aria-controls={listId} aria-expanded="true" onClick={() => { setLimit(4); const title = surface.current?.querySelector<HTMLElement>('.interest-group legend'); title?.focus({ preventScroll: true }); title?.scrollIntoView({ block: 'center' }); }}><ChevronUp size={16} />{t("Свернуть список")}</Button>}
+        {limit > 4 && <Button type="button" variant="ghost" aria-controls={listId} aria-expanded="true" onClick={() => { setLimit(4); const title = surface.current?.querySelector<HTMLElement>('.interest-group legend'); title?.focus({ preventScroll: true }); revealNavigationTarget(title,{block:'center'}); }}><ChevronUp size={16} />{t("Свернуть список")}</Button>}
         <span className="language-list-count">{t("Показано ")}{Math.min(limit, languageOptions.length)}{t(" из ")}{languageOptions.length}</span>
       </div>}
     </fieldset>)}

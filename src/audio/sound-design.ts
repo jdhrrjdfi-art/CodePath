@@ -64,3 +64,36 @@ export function renderSound(preset: SoundPreset, kind: InterfaceSound, sampleRat
   result[0] = 0; result[result.length - 1] = 0;
   return result;
 }
+
+// Keep the direct sound centred; only the quiet room reflections spread to the sides.
+export function renderStereoSound(preset: SoundPreset, kind: InterfaceSound, sampleRate: number): [Float32Array, Float32Array] {
+  const dry=renderSound(preset,kind,sampleRate),material=soundPresets[preset];
+  const spacious=['lesson','skill','exercise','preview'].includes(kind);
+  const tail=spacious ? .65 : .32, feedback=spacious ? .69 : .56, wet=spacious ? .42 : .28;
+  const count=dry.length+Math.ceil(tail*sampleRate);
+  const left=new Float32Array(count),right=new Float32Array(count);
+  const delays=[.0173,.0239,.0311,.0417].map(seconds=>new Float32Array(Math.max(1,Math.round(seconds*Math.sqrt(material.length)*sampleRate))));
+  const damp=new Float64Array(4),values=new Float64Array(4);
+  const smoothing=1-Math.exp(-2*Math.PI*3800/sampleRate);
+  const early=[.009,.014,.021,.029].map(seconds=>Math.round(seconds*sampleRate));
+  let peak=0,dryPeak=0;
+  for(let index=0;index<count;index++){
+    const direct=dry[index]??0;
+    dryPeak=Math.max(dryPeak,Math.abs(direct));
+    let sum=0;
+    for(let line=0;line<4;line++){
+      const delayed=delays[line][index%delays[line].length];
+      damp[line]+=smoothing*(delayed-damp[line]);values[line]=damp[line];sum+=values[line];
+    }
+    // Orthogonal feedback diffuses reflections without accumulating energy.
+    for(let line=0;line<4;line++)delays[line][index%delays[line].length]=direct*.45+feedback*(sum*.5-values[line]);
+    const fade=Math.sin(Math.min(1,(count-1-index)/(sampleRate*.025))*Math.PI/2)**2;
+    const l=direct*.92+.16*(dry[index-early[0]]??0)+.07*(dry[index-early[2]]??0)+wet*(values[0]+values[1]-values[2])*.5;
+    const r=direct*.92+.16*(dry[index-early[1]]??0)+.07*(dry[index-early[3]]??0)+wet*(values[2]+values[3]-values[1])*.5;
+    left[index]=l*fade;right[index]=r*fade;peak=Math.max(peak,Math.abs(left[index]),Math.abs(right[index]));
+  }
+  const gain=peak?Math.min(1,dryPeak/peak):1;
+  for(let index=0;index<count;index++){left[index]*=gain;right[index]*=gain;}
+  left[0]=right[0]=left[count-1]=right[count-1]=0;
+  return [left,right];
+}

@@ -1,4 +1,6 @@
 import { t } from "../i18n/locale";
+import { mergeAccountProgressWithLocal, type AccountProgress } from '../accounts/progress.js';
+import {preservePrivateCode,type PortableState} from '../accounts/portable-state.js';
 import type { DynamicAction } from '../domain/dynamic';
 import { setInterfaceLanguage } from '../i18n/locale';
 import { applyDynamic } from '../learning/dynamic';
@@ -20,7 +22,7 @@ import { getLessonFlow } from '../content/lesson-flows';
 import { applyLearningEvent } from '../learning/lesson-flow';
 import type { LessonLearningEvent } from '../domain/lesson-flow';
 import type { DailyGoal, LearningInterest, OnboardingDraft } from '../domain/preferences';
-import { completeOnboarding, skipOnboarding, updatePreferences, withLegacyPreferences } from '../learning/preferences';
+import { alignSelectedLanguage, completeOnboarding, skipOnboarding, updatePreferences, withLegacyPreferences } from '../learning/preferences';
 
 import type { VariantSpec, ExerciseVariant, VariantPublication } from '../domain/variants';
 import { createVariant, chooseVariant, variantHelp, checkVariant as recordVariant } from '../learning/variants';
@@ -31,6 +33,7 @@ import { installInteractionFeedback } from '../appearance/interaction-feedback';
 import { configureSound, playSound } from '../audio/interface-sounds';
 
 interface LearningState {
+  mergeCloudProgress: (progress: AccountProgress,state?:PortableState|null,stateRevision?:number) => void | Promise<void>;
   dispatchDynamic: (action: DynamicAction) => void | Promise<void>;
   proposeProgram: (languageId: string, proposal: ProgramProposal, kind: ModelLocation, snapshot: ProgramSnapshot) => void;
   decideProgram: (languageId: string, revisionId: string, accept: boolean) => void;
@@ -51,6 +54,7 @@ interface LearningState {
   updateSettings: (settings: Partial<Profile['settings']>) => void;
   selectCourse: (courseId: string | null) => void;
   savePreferences: (interests: LearningInterest[], dailyGoal: DailyGoal | null) => void;
+  saveAiSetup: (choice: NonNullable<Profile['aiSetup']>) => void;
   finishOnboarding: (interests: LearningInterest[], dailyGoal: DailyGoal | null) => void;
   deferOnboarding: () => void;
   saveOnboardingDraft: (draft: OnboardingDraft) => void;
@@ -81,7 +85,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => subscribeStorageEvents((event) => {
     if (event.kind === 'paused') setStorageSessionIssue(event.reason);
-    else { window.location.hash = '/'; window.location.reload(); }
+    else { if(event.kind==='reset-complete')window.location.hash = '/'; window.location.reload(); }
   }), []);
 
   useEffect(() => {
@@ -148,6 +152,10 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     }).catch(notifyStorageError);
   }, [notifyStorageError]);
 
+  useEffect(()=>{
+    if(ready&&!storageSessionIssue&&alignSelectedLanguage(profile)!==profile)update(previous=>alignSelectedLanguage(previous));
+  },[ready,storageSessionIssue,profile.selectedCourseId,profile.learningPreferences,profile.settings.forecastLanguage,update]);
+
   const dispatchDynamic = useCallback((action: DynamicAction) => update(previous => applyDynamic(previous, action, new Date().toISOString(), crypto.randomUUID())), [update]);
   const updateLanguage = useCallback((languageId: string, changes: Partial<LanguageLearning>) => update(previous => saveLanguageLearning(previous, languageId, changes)), [update]);
   const selectProgramVariant = useCallback((reference: ProgramReference, id: string) => update(previous => selectProgramWork(previous, reference, id)), [update]);
@@ -159,6 +167,14 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const updateSettings = useCallback((settings: Partial<Profile['settings']>) => {
     update((previous) => ({ ...previous, settings: { ...previous.settings, ...settings } }));
   }, [update]);
+  const mergeCloudProgress = useCallback((progress: AccountProgress,state?:PortableState|null,stateRevision?:number) => update(previous => {
+    const merged=mergeAccountProgressWithLocal(previous,progress);
+    if(state){
+      Object.assign(merged,preservePrivateCode(previous,state));
+      merged.settings={...state.settings,forecastAi:previous.settings.forecastAi,cloudSyncAccountId:previous.settings.cloudSyncAccountId,cloudStateRevision:stateRevision??previous.settings.cloudStateRevision};
+    }else if(stateRevision!==undefined)merged.settings={...previous.settings,cloudStateRevision:stateRevision};
+    return JSON.stringify(previous)===JSON.stringify(merged)?previous:merged;
+  }), [update]);
 
   const addVariant = useCallback((lessonId: string, parentId: string, spec: VariantSpec, origin: ExerciseVariant['origin'], purpose: ExerciseVariant['purpose'], publication?: VariantPublication) => {
     const lesson = getPythonLesson(lessonId);
@@ -219,6 +235,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     update((previous) => ({ ...previous, selectedCourseId: courseId }));
   }, [update]);
 
+  const saveAiSetup = useCallback((choice:NonNullable<Profile['aiSetup']>)=>update(previous=>({...previous,aiSetup:choice})),[update]);
   const savePreferences = useCallback((interests: LearningInterest[], dailyGoal: DailyGoal | null) => {
     update((previous) => updatePreferences(previous, interests, dailyGoal, new Date().toISOString()));
   }, [update]);
@@ -253,7 +270,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     return () => media.removeEventListener('change', apply);
   }, [profile.settings.theme, profile.settings.appearance]);
 
-  return <LearningContext.Provider value={{ dispatchDynamic, proposeProgram, decideProgram: decideLearningProgram, addVariant, selectVariant, selectProgramVariant, requestVariantHelp, checkVariant, profile, updateLanguage, setAiConsent, setAutomaticErrorHelp, ready, storageError, storageSessionIssue, saveState, notifyStorageError, updateSettings, selectCourse, recordAttempt, updateLessonLearning, savePreferences, finishOnboarding, deferOnboarding, saveOnboardingDraft, checkExercise, selectExercise, requestExerciseHelp, reinforceExercise }}>{children}</LearningContext.Provider>;
+  return <LearningContext.Provider value={{ mergeCloudProgress, dispatchDynamic, proposeProgram, decideProgram: decideLearningProgram, addVariant, selectVariant, selectProgramVariant, requestVariantHelp, checkVariant, profile, updateLanguage, setAiConsent, setAutomaticErrorHelp, ready, storageError, storageSessionIssue, saveState, notifyStorageError, updateSettings, selectCourse, recordAttempt, updateLessonLearning, savePreferences, finishOnboarding, deferOnboarding, saveOnboardingDraft, checkExercise, selectExercise, requestExerciseHelp, reinforceExercise, saveAiSetup }}>{children}</LearningContext.Provider>;
 }
 
 export function useLearning() {

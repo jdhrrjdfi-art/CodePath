@@ -71,7 +71,7 @@ export class GenerationJobs {
       try {
         content = context.intent === 'curriculum-plan' ? validateCurriculum(output) : context.intent === 'curriculum-next' ? validateGuidance(output, context) : validateNovelMaterial(validateModelMaterial(output, context.learningRequest, context.lessonFormat), context.recentMaterials);
       } catch { throw Object.assign(new Error('Generated content failed independent contract validation'), { code: 'CONTENT_VALIDATION' }); }
-      const result = { source: 'external-model', providerKind: this.providerKind, content };
+      const result = { source: 'external-model', providerKind: this.provider?.kind ?? this.providerKind, content };
       if (Buffer.byteLength(JSON.stringify(result)) > this.maxResultBytes) throw new Error('Result exceeded limit');
       signal.throwIfAborted();
       job.result = result;

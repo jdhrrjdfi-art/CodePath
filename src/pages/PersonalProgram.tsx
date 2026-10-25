@@ -1,3 +1,4 @@
+import {revealNavigationTarget} from '../appearance/navigation-target';
 import { dateLocale, t } from "../i18n/locale";
 import { useEffect, useRef, useState } from 'react';
 import { tutorApi, watchTutorStatus } from '../ai/client';
@@ -79,7 +80,7 @@ export function PersonalProgram({ languageId }: { languageId: string }) {
   }
   function openGoal() {
     const details = goalRef.current?.querySelector('details');
-    if (details) { details.open = true; details.scrollIntoView({ block: 'start' }); }
+    if (details) { details.open = true; revealNavigationTarget(details); }
   }
   function steps(revision: ProgramRevision) {
     return <ol className="program-steps">{revision.proposal.steps.map((step, index) => {
@@ -104,7 +105,7 @@ export function PersonalProgram({ languageId }: { languageId: string }) {
   }
   return <div className="course-page personal-program">
     <header className="page-intro"><p className="eyebrow">{t("ТОЛЬКО ВНУТРИ ВЫБРАННОГО ЯЗЫКА")}</p><h1>{t("Моя программа · ")}{languages.find(item => item.id === languageId)?.title ?? languageId}</h1><p>{t("Модель предлагает будущие шаги. Только ты решаешь, принимать ли их; код и прежние результаты не переписываются.")}</p></header>
-    <div className="skill-actions"><Button variant="secondary" onClick={() => formRef.current?.scrollIntoView({ block: 'start' })}>{t("Что изучать дальше?")}</Button><Button variant="ghost" onClick={openGoal}>{t("Изменить цель")}</Button><a className="button button-secondary" href={'#/skills/' + languageId}>{t("Другой путь")}</a><a className="subtle-link" href="#/knowledge">{t("Мои знания")}</a></div>
+    <div className="skill-actions"><Button variant="secondary" onClick={() => revealNavigationTarget(formRef.current)}>{t("Что изучать дальше?")}</Button><Button variant="ghost" onClick={openGoal}>{t("Изменить цель")}</Button><a className="button button-secondary" href={'#/skills/' + languageId}>{t("Другой путь")}</a><a className="subtle-link" href="#/knowledge">{t("Мои знания")}</a></div>
     <div ref={goalRef}><LanguageGoal key={languageId} languageId={languageId} /></div>
     <section className="settings-section"><h2>{t("На что опираемся")}</h2><p>{t("Текущий выбор: ")}{skills.find(skill => skill.id === language?.path.currentSkillId)?.title ?? t("тема ещё не выбрана")}.</p>
       <p>{snapshot.facts.some(fact => fact.independent >= 3 && fact.transfer >= 1) ? t("Есть несколько самостоятельных решений и проверка в другой задаче. Это основания для следующего шага, не оценка знания всего языка.") : t("Для оценки самостоятельности пока недостаточно новых проверок. Пройденные уроки сохранены.")}</p>

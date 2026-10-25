@@ -1,6 +1,31 @@
 import { expect, test } from '@playwright/test';
 import { seedSyntheticProfile, readRecords } from './controls-helpers';
 
+test('skipped language selection resumes as grouped settings without restarting onboarding', async ({page})=>{
+  await page.route('**/api/**',route=>route.fulfill({json:{available:false,configured:false,session:null}}));
+  await page.goto('/#/onboarding');
+  await page.getByRole('button',{name:'Выберу позже',exact:true}).click();
+  await page.goto('/#/progress');
+  await expect(page.getByText('Выбери свою цель обучения в настройках',{exact:true})).toBeVisible();
+  await expect(page.getByRole('combobox',{name:'Язык',exact:true})).toHaveCount(0);
+  await page.getByRole('link',{name:'Выбрать цель обучения',exact:true}).click();
+  await expect(page).toHaveURL(/settings\?section=learning/);
+  const dialog=page.getByRole('dialog',{name:'Изменить предпочтения',exact:true});
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button',{name:'Изменить предпочтения',exact:true}).click();
+  await expect(dialog.locator('.language-group-card')).toHaveCount(7);
+  await dialog.getByRole('button',{name:'Группа: ИИ и данные',exact:true}).click();
+  await dialog.getByRole('checkbox',{name:/Python/}).check();
+  await dialog.getByRole('button',{name:'Сохранить предпочтения',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/progress$/);
+  await expect(page.getByText('Выбери свою цель обучения в настройках',{exact:true})).toBeVisible();
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await page.getByRole('link',{name:'Выбрать цель обучения',exact:true}).click();
+  await page.getByRole('button',{name:'Изменить предпочтения',exact:true}).click();
+  await expect(page.locator('.preferences-sheet textarea')).toBeVisible();
+});
+
 test('home and My path group languages, match real courses and prefill AI without sending a request', async ({ page }) => {
   let modelRequests = 0;
   await page.route('**/api/**', route => {

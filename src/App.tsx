@@ -26,6 +26,7 @@ import { needsOnboarding } from './learning/preferences';
 import { Onboarding } from './pages/Onboarding';
 import { displayName } from '../package.json';
 import { ApplicationBackground } from './components/ApplicationBackground';
+import { AccountProvider } from './accounts/account-context';
 
 function Application() {
   const language = useInterfaceLanguage();
@@ -53,7 +54,7 @@ function Application() {
   if (storageSessionIssue) return <div className="storage-session-screen"><h1>{t("Нужно обновить приложение")}</h1><p role="alert">{storageSessionIssue}</p><Button onClick={() => window.location.reload()}>{t("Обновить приложение")}</Button></div>;
   let content;
   if (!ready) content = <Loading />;
-  else if (page === 'home') content = onboarding ? <Onboarding /> : <Home />;
+  else if (page === 'home') content = onboarding ? <Onboarding key={/[?&](?:preview|step)=ai(?:&|$)/.test(hash) ? 'ai-setup' : 'setup'} /> : <Home />;
   else if (page === 'learn') {
     if (route === 'studio') content = <DynamicLearning programId={segment} nodeId={courseId} />;
     else if (route === 'program') content = courseId ? <ProgramPractice key={segment + ':' + courseId + ':' + stepIndex} reference={{languageId:segment ?? '', revisionId:courseId, stepIndex:/^\d+$/.test(stepIndex ?? '') ? Number(stepIndex) : -1}} mode={programMode} /> : <PersonalProgram key={segment} languageId={segment ?? ''} />;
@@ -68,4 +69,4 @@ function Application() {
   if (ready && onboardingSettings) return <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" aria-label={t('Назад')} title={t('Назад')}><ArrowLeft size={22} aria-hidden="true" /></a></header><main className="setup-settings-layout" id="main">{content}</main></div>;
   return !ready ? <div className="app-loading">{content}</div> : onboarding ? content : <Shell page={page} routeKey={hash}>{content}</Shell>;
 }
-export default function App() { return <LearningProvider><ApplicationBackground /><GenerationProvider><GuidedLearningDriver /><Application /></GenerationProvider></LearningProvider>; }
+export default function App() { return <LearningProvider><AccountProvider><ApplicationBackground /><GenerationProvider><GuidedLearningDriver /><Application /></GenerationProvider></AccountProvider></LearningProvider>; }

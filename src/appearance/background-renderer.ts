@@ -8,14 +8,15 @@ export function drawBackground(context: CanvasRenderingContext2D, width: number,
   context.clearRect(0, 0, width, height);
   if (options.preset === 'none') return;
   const rgb = channels(options.accent), alternate = [rgb[2], rgb[1], rgb[0]], dark = options.theme === 'dark';
-  const strength = dark ? 1 : .52;
+  // Dark accents need less dilution on the light canvas to retain the same depth.
+  const strength = dark ? 1 : 1.35;
   const glow = (x: number, y: number, radius: number, shade: number[], alpha: number) => {
     const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
     gradient.addColorStop(0, color(shade, alpha * strength)); gradient.addColorStop(1, color(shade, 0));
     context.fillStyle = gradient; context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   };
-  glow(width * (.22 + Math.sin(time * .19) * .12), height * (.28 + Math.cos(time * .14) * .14), Math.max(width, height) * .58, rgb, .15);
-  glow(width * (.82 + Math.cos(time * .16) * .1), height * (.72 + Math.sin(time * .17) * .16), Math.max(width, height) * .44, alternate, .12);
+  glow(width * (.22 + Math.sin(time * .19) * .12), height * (.28 + Math.cos(time * .14) * .14), Math.max(width, height) * .58, rgb, dark ? .15 : .21);
+  glow(width * (.82 + Math.cos(time * .16) * .1), height * (.72 + Math.sin(time * .17) * .16), Math.max(width, height) * .44, alternate, dark ? .12 : .16);
 
   if (options.preset === 'flow') {
     const bands = 3;

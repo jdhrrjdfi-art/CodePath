@@ -18,7 +18,7 @@ export function AiConnection({ status, refresh, checking = false, compact = fals
       <p>{status.configured ? t("Реквизиты настроены; действительность ключа, доступность и квота проверяются при отправке, а не этим статусом.") : t("Проверь CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID и подтверждение Workers Free в .env.cloudflare.local. Запуск: npm run server:cloudflare. Ключ не вводится в приложение.")}</p>
       <p>{t("Бесплатная квота ограничена. На Workers Free запросы сверх квоты останавливаются; на платном тарифе возможны расходы. Не меняй тариф без проверки серверной конфигурации. Обработка отправленных данных зависит от правил Cloudflare.")}</p>
     </>}
-    {status.engine === 'embedded' && <p>{t("Встроенный движок llama.cpp. Пакет модели проверяется локально; приложение не скачивает модель и не обращается к облаку.")}</p>}
+    {status.engine === 'embedded' && <p>{t('Модель работает на этом устройстве через llama.cpp')}</p>}
     {status.engine === 'embedded' && status.state === 'model-loading' && <p>{t("Проверяем пакет и загружаем модель. Через несколько секунд проверь подключение снова.")}</p>}
     {status.engine === 'embedded' && ['bundle-missing', 'bundle-invalid', 'platform-unsupported', 'engine-failed', 'engine-stopped'].includes(status.state ?? '') && <p>{t("Встроенный ИИ недоступен: пакет модели, платформа или запуск не прошли проверку. Подготовленные уроки работают. Это ещё не готовая нативная сборка.")}</p>}
     {status.state === 'invalid-configuration' && <p>{t("Проверь серверные настройки провайдера. Секреты вводятся только в локальный .env, не в приложение.")}</p>}
@@ -28,6 +28,7 @@ export function AiConnection({ status, refresh, checking = false, compact = fals
   </>;
   const refreshButton = refresh && <Button variant="ghost" disabled={checking} onClick={refresh}>{checking ? t("Проверяю подключение…") : t("Проверить подключение")}</Button>;
   return <div className="ai-connection">
+    <a className="button button-secondary" href="#/settings?section=ai">{t('Настроить ИИ')}</a>
     <p role="status">{status.available ? (['openrouter', 'cloudflare'].includes(status.engine ?? '') ? t("Настроено: ") : t("Подключение: ")) + modelLabel(status.providerKind, status.engine) : t("ИИ-наставник пока не подключён")}</p>
     {compact ? <details className="tutor-connection-details"><summary>{t("Подключение и приватность")}</summary>{explanation}{refreshButton}</details> : <>{explanation}{refreshButton}</>}
   </div>;

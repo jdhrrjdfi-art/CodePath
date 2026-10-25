@@ -12,8 +12,8 @@ function environment(active = true) {
       const gain = { gain: { value: 1, setTargetAtTime: vi.fn(), cancelScheduledValues: vi.fn(), setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() }, connect: vi.fn(), disconnect: vi.fn() };
       gains.push(gain); return gain;
     }
-    createBuffer(_channels: number, count: number) {
-      const data = new Float32Array(count); samples.push(data); return { getChannelData: () => data };
+    createBuffer(channels: number, count: number) {
+      const data = Array.from({length:channels},()=>new Float32Array(count)); samples.push(...data); return { getChannelData: (channel:number) => data[channel] };
     }
     createBufferSource() {
       return { buffer: null, loop: false, connect: vi.fn(), disconnect: vi.fn(), onended: null,

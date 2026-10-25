@@ -67,11 +67,13 @@ export interface Profile {
   selectedCourseId?: CourseId | null;
   learningPreferences?: LearningPreferences;
   onboardingDraft?: OnboardingDraft;
+  aiSetupDemo?: import('./preferences').AiSetupChoice;
+  aiSetup?: import('./preferences').AiSetupChoice;
   lessonLearning?: Record<string, LessonLearningProgress>;
   lessonPractice?: Record<string, LessonPracticeProgress>;
   completed: Record<string, string>;
   attempts: Attempt[];
-  settings: { theme: Theme; interfaceLanguage?: InterfaceLanguage; demoAccount?: boolean; forecastLanguage?: string; forecastGoals?: Record<string, { goal: string; daysPerWeek: number; groupId?: string }>; fontSize: number; wordWrap: boolean; editor?: EditorPreferences; appearance?: AppearanceSettings };
+  settings: { forecastAi?: Record<string, { enabled: boolean; revision?: number; analysis?: import('../learning/ai-forecast').ForecastAnalysis }>; theme: Theme; interfaceLanguage?: InterfaceLanguage; demoAccount?: boolean; demoUsername?: string; cloudSyncAccountId?: string; cloudStateRevision?:number; forecastLanguage?: string; forecastGoals?: Record<string, { goal: string; daysPerWeek: number; groupId?: string }>; fontSize: number; wordWrap: boolean; editor?: EditorPreferences; appearance?: AppearanceSettings };
 }
 export interface RuntimeReport {
   channel: 'codepath-runtime';

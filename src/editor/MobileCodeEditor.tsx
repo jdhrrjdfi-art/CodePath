@@ -15,6 +15,7 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options }: 
   const mirrorRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
+  const lastSelection = useRef<{start:number;end:number}|undefined>(undefined);
   const helpId = useId();
   const initialValue = useRef(value);
   const [source, setSource] = useState(value);
@@ -79,12 +80,14 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options }: 
     setPopup({ left: Math.max(8, Math.min(left, input.clientWidth - width - 8)),
       top: above ? Math.max(0, top - maxHeight) : top + lineHeight, width, maxHeight });
   };
-  const publish = () => {
+  const publish = (suggest = true) => {
     const input = inputRef.current;
     if (!input) return;
     setSource(input.value);
+    lastSelection.current={start:input.selectionStart,end:input.selectionEnd};
     latestChange.current(input.value);
-    refreshSuggestions();
+    if(suggest&&!composing.current)refreshSuggestions();
+    else {setSuggestions([]);setSignature(undefined);}
   };
   const insert = (text: string, start: number, end: number, cursor = text.length) => {
     const input = inputRef.current;
@@ -129,7 +132,8 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options }: 
       if (suggestions.length || signature) { event.preventDefault(); event.stopPropagation(); }
       setSuggestions([]);
       setSignature(undefined);
-      setSignature(undefined);
+    } else if(event.key==='Backspace'||event.key==='Delete'){
+      setSuggestions([]);setSignature(undefined);
     } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.length) {
       event.preventDefault();
       setSelected(index => (index + (event.key === 'ArrowDown' ? 1 : suggestions.length - 1)) % suggestions.length);
@@ -157,11 +161,11 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options }: 
         aria-activedescendant={suggestions.length ? helpId + '-option-' + selected : undefined}
         autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false}
         wrap={wrapped ? 'soft' : 'off'} inputMode="text"
-        onChange={publish} onKeyDown={keyDown}
-        onCompositionStart={() => { composing.current = true; }}
+        onChange={event=>publish(!/^(delete|history)/.test((event.nativeEvent as InputEvent).inputType??''))} onKeyDown={keyDown}
+        onCompositionStart={() => { composing.current = true;setSuggestions([]);setSignature(undefined); }}
         onCompositionEnd={() => { composing.current = false; publish(); }}
-        onSelect={() => refreshSuggestions()}
-        onBlur={() => { composing.current = false; publish(); setSuggestions([]); setSignature(undefined); }}
+        onSelect={event=>{const input=event.currentTarget;if(lastSelection.current?.start!==input.selectionStart||lastSelection.current?.end!==input.selectionEnd){lastSelection.current={start:input.selectionStart,end:input.selectionEnd};setSuggestions([]);setSignature(undefined);}}}
+        onBlur={() => { composing.current = false; publish(false); setSuggestions([]); setSignature(undefined); }}
         onScroll={event => {
           if (mirrorRef.current) mirrorRef.current.style.transform = 'translate(' + -event.currentTarget.scrollLeft + 'px,' + -event.currentTarget.scrollTop + 'px)';
           setSuggestions([]);

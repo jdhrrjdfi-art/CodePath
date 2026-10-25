@@ -11,9 +11,15 @@ export interface DailyGoalDraft {
   customMinutes: string;
 }
 
+export interface AiSetupChoice {
+  mode: 'local' | 'api' | 'none';
+  modelId: 'qwen3-4b-q4km' | 'qwen3-1.7b-q4km' | 'qwen3-06b-q8' | 'qwen3-1.7b-q8';
+}
+
 export interface OnboardingDraft {
   version: 1;
-  step: 'groups' | 'interests' | 'goal';
+  step: 'groups' | 'interests' | 'goal' | 'ai';
+  ai?: AiSetupChoice;
   groupId?: string;
   interests: LearningInterest[];
   goal: DailyGoalDraft;

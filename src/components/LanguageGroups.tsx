@@ -1,3 +1,4 @@
+import {revealNavigationTarget} from '../appearance/navigation-target';
 import { t } from "../i18n/locale";
 import { useId, useRef, useState } from 'react';
 import { useSurfaceMotion } from '../appearance/motion';
@@ -36,7 +37,7 @@ export function LanguageGroups() {
       })}</div>
       {choices.length > 4 && <div className="language-list-actions">
         {limit < choices.length && <Button variant="secondary" aria-controls={listId} aria-expanded={limit > 4} onClick={() => setLimit(previous => previous + 4)}>{t("Ещё языки · ")}{choices.length - limit}</Button>}
-        {limit > 4 && <Button variant="ghost" aria-controls={listId} aria-expanded="true" onClick={() => { setLimit(4); const title = surface.current?.querySelector<HTMLElement>('.language-group-heading h3'); title?.focus({ preventScroll: true }); title?.scrollIntoView({ block: 'center' }); }}><ChevronUp size={16} />{t("Свернуть список")}</Button>}
+        {limit > 4 && <Button variant="ghost" aria-controls={listId} aria-expanded="true" onClick={() => { setLimit(4); const title = surface.current?.querySelector<HTMLElement>('.language-group-heading h3'); title?.focus({ preventScroll: true }); revealNavigationTarget(title,{block:'center'}); }}><ChevronUp size={16} />{t("Свернуть список")}</Button>}
         <span className="language-list-count">{t("Показано ")}{Math.min(limit, choices.length)}{t(" из ")}{choices.length}</span>
       </div>}
       <p className="language-group-note">{t("Выбор группы не добавляет языки в твои интересы и не меняет прогресс. Для ИИ откроется форма с выбранным языком и целью, без автоматической отправки.")}</p>

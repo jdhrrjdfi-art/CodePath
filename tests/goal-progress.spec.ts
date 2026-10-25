@@ -1,0 +1,50 @@
+import {test,expect} from '@playwright/test';
+import {seedSyntheticProfile} from './controls-helpers';
+
+test('goal settings return to a real progress ring and cached goals from the selected AI',async({page})=>{
+  let prompts=0;
+  await page.route('**/api/accounts/**',route=>route.fulfill({json:{configured:false,user:null}}));
+  await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:true,session:'test',providerKind:'local',engine:'embedded',model:'test-model'}}));
+  await page.route('**/api/tutor',route=>{prompts++;const body=route.request().postDataJSON();expect(body.intent).toBe('report');expect(body.exercise).toBeUndefined();expect(JSON.parse(body.goal).target).toBe('Научиться писать небольшие программы');return route.fulfill({json:{source:'external-model',providerKind:'local',text:JSON.stringify({day:'Разобрать вывод и написать пример',week:'Закрепить переменные на практике',month:'Собрать маленькую программу'}),recommendations:[]}});});
+  await seedSyntheticProfile(page);await page.goto('/#/progress');
+  await expect(page.locator('.language-progress-panel')).toContainText('Python');
+  await expect(page.locator('.progress-page').getByRole('combobox')).toHaveCount(0);
+  await expect(page.getByText('Выбери свою цель обучения в настройках',{exact:true})).toBeVisible();expect(prompts).toBe(0);
+  await page.getByRole('link',{name:'Выбрать цель обучения',exact:true}).click();
+  await expect(page.locator('#preferences-settings')).toHaveClass(/navigation-target-highlight/);
+  await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBe(0);
+  await expect(page.locator('#preferences-settings')).not.toHaveClass(/navigation-target-highlight/);
+  await page.getByRole('button',{name:'Изменить предпочтения',exact:true}).click();
+  const form=page.getByRole('dialog',{name:'Изменить предпочтения',exact:true});
+  await expect(form.locator('.preferences-step')).toHaveCount(4);
+  await expect(form.locator('.language-group-grid')).toHaveCount(0);
+  await expect(page.locator('.settings-page .learning-forecast')).toHaveCount(0);
+  await expect(page.locator('#active-course')).toHaveCount(0);
+  await form.getByRole('textbox').fill('Научиться писать небольшие программы');
+  await form.getByRole('checkbox').check();
+  await form.getByRole('button',{name:'Сохранить предпочтения',exact:true}).click();
+  await expect(page).toHaveURL(/#\/progress$/);
+  await expect(page.locator('.ai-periods .forecast-card')).toHaveCount(3);
+  await expect(page.locator('.ai-periods')).toContainText('Собрать маленькую программу');
+  await expect(page.locator('.language-progress-panel [role=progressbar]')).toBeVisible();
+  expect(prompts).toBe(1);
+  const left=await page.locator('.language-progress-panel').boundingBox(),right=await page.locator('.goal-progress-details').boundingBox();
+  expect(right!.x).toBeGreaterThanOrEqual(left!.x+left!.width+20);
+  await page.reload();await expect(page.locator('.ai-periods')).toContainText('Собрать маленькую программу');expect(prompts).toBe(1);
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.locator('body').evaluate(element=>element.scrollWidth<=window.innerWidth)).toBe(true);
+  await page.screenshot({path:'test-results/goal-progress-mobile.png',fullPage:true});
+});
+
+test('an incomplete AI response is shown as an error and never retried on reload',async({page})=>{
+  let prompts=0;
+  await page.route('**/api/accounts/**',route=>route.fulfill({json:{configured:false,user:null}}));
+  await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:true,session:'test',providerKind:'local',engine:'embedded',model:'test-model'}}));
+  await page.route('**/api/tutor',route=>{prompts++;return route.fulfill({json:{source:'external-model',providerKind:'local',text:'Обычный текст без трёх целей',recommendations:[]}});});
+  await seedSyntheticProfile(page);await page.goto('/#/progress');await page.getByRole('link',{name:'Выбрать цель обучения',exact:true}).click();
+  await page.getByRole('button',{name:'Изменить предпочтения',exact:true}).click();
+  const form=page.getByRole('dialog',{name:'Изменить предпочтения',exact:true});await form.getByRole('textbox').fill('Изучить Python');await form.getByRole('checkbox').check();await form.getByRole('button',{name:'Сохранить предпочтения',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('ИИ вернул неполный прогноз');
+  await expect(page.locator('.ai-periods')).not.toContainText('Обычный текст');expect(prompts).toBe(1);
+  await page.reload();await expect(page.getByRole('alert')).toContainText('ИИ вернул неполный прогноз');expect(prompts).toBe(1);
+});

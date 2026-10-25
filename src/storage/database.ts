@@ -10,7 +10,7 @@ export function createProfile(): Profile {
 
 const databaseName = 'codepath-ai';
 const epochKey = '__codepath_storage_epoch__';
-type StorageEvent = { kind: 'paused'; reason: string } | { kind: 'reset-complete' };
+type StorageEvent = { kind: 'paused'; reason: string } | { kind: 'reset-complete' } | {kind:'profile-replaced'};
 const listeners = new Set<(event: StorageEvent) => void>();
 const consentListeners = new Set<() => void>();
 let connection: Promise<IDBDatabase> | undefined;
@@ -20,6 +20,7 @@ const channel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'un
 function emit(event: StorageEvent) { listeners.forEach((listener) => listener(event)); }
 if (channel) channel.onmessage = (event) => {
   if (event.data === 'reset-complete') { paused = true; emit({ kind: 'reset-complete' }); }
+  if (event.data === 'profile-replaced') { paused=true;emit({kind:'profile-replaced'}); }
   if (event.data === 'ai-consent-changed') consentListeners.forEach(listener => listener());
 };
 export function subscribeAiConsent(listener: () => void) {
@@ -200,6 +201,30 @@ export async function saveLearningProfile(profile: Profile, consentChange?: Cons
   });
 }
 export const loadProfile = () => read<Profile>('profile', 'local');
+export const loadScopedProfile=(scope:string)=>read<Profile>('profile','scope:'+scope);
+// Replace only the profile. Drafts stay intact; an epoch barrier rejects old-tab writes.
+export async function replaceLocalProfile(next:Profile):Promise<void>{
+  if(!isRestorableProfile(next))throw new Error('Некорректный профиль');
+  requireWritable();const db=await database();requireWritable();
+  await new Promise<void>((resolve,reject)=>{
+    const transaction=db.transaction('profile','readwrite'),store=transaction.objectStore('profile');let failure:unknown;
+    const generation=store.get(epochKey);
+    generation.onsuccess=()=>{
+      try{
+        checkEpoch(generation.result);
+        const old=store.get('local');
+        old.onsuccess=()=>{
+          try{
+            if(old.result&&isRestorableProfile(old.result))store.put(old.result,'scope:'+(old.result.settings.cloudSyncAccountId?'account:'+old.result.settings.cloudSyncAccountId:'guest'));
+            store.put(next,'local');store.put(crypto.randomUUID(),epochKey);
+          }catch(error){failure=error;transaction.abort();}
+        };
+      }catch(error){failure=error;transaction.abort();}
+    };
+    transaction.oncomplete=()=>resolve();transaction.onerror=transaction.onabort=()=>reject(failure??transaction.error??new Error('Замена профиля не выполнена'));
+  });
+  paused=true;try{channel?.postMessage('profile-replaced');}catch{}emit({kind:'profile-replaced'});
+}
 export const saveProfile = (profile: Profile) => write('profile', 'local', profile);
 export const loadDraft = (id: string) => read<CodeFiles>('drafts', id);
 export const saveDraft = (id: string, files: CodeFiles) => write('drafts', id, files);

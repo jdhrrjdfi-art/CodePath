@@ -2,7 +2,7 @@ import { t } from "../i18n/locale";
 import { Check, Moon, Sun, Volume2 } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { accentPalettes, appearanceSettings, type AccentColor, type SoundPreset } from '../appearance/settings';
-import { interfaceFonts, type InterfaceFont, type TypographyPreferences } from '../appearance/typography';
+import { headingWeights, interfaceFonts, type InterfaceFont, type TypographyPreferences } from '../appearance/typography';
 import { configureSound, playSound, prepareSound } from '../audio/interface-sounds';
 import type { InterfaceSound } from '../audio/interface-sounds';
 import { soundPresets } from '../audio/sound-presets';
@@ -45,7 +45,7 @@ export function AppearanceSettings() {
       <div className="editor-settings-grid">
         <label>{t("Шрифт заголовков")}<Select label={t("Шрифт заголовков")} value={value.typography.headingFont} onChange={headingFont => typography({ headingFont: headingFont as TypographyPreferences['headingFont'] })} options={[{ value: 'inherit', label: t("Как основной текст") }, ...Object.entries(interfaceFonts).map(([id, font]) => ({ value: id, label: font.title }))]} /></label>
         <label>{t("Насыщенность текста")}<Select label={t("Насыщенность текста")} value={String(value.typography.bodyWeight)} onChange={bodyWeight => typography({ bodyWeight: Number(bodyWeight) })} options={[400, 450, 500].map(weight => ({ value: String(weight), label: weight === 400 ? t("Обычная") : weight === 450 ? t("Средняя") : t("Выразительная") }))} /></label>
-        <label>{t("Насыщенность заголовков")}<Select label={t("Насыщенность заголовков")} value={String(value.typography.headingWeight)} onChange={headingWeight => typography({ headingWeight: Number(headingWeight) })} options={[500, 600, 650, 700].map(weight => ({ value: String(weight), label: String(weight) }))} /></label>
+        <label>{t("Насыщенность заголовков")}<Select label={t("Насыщенность заголовков")} value={String(value.typography.headingWeight)} onChange={headingWeight => typography({ headingWeight: Number(headingWeight) })} options={(headingWeights.includes(value.typography.headingWeight as typeof headingWeights[number]) ? [...headingWeights] : [...headingWeights, value.typography.headingWeight].sort((a, b) => a - b)).map(weight => ({ value: String(weight), label: String(weight) }))} /></label>
       </div>
       <div className="typography-sample" aria-label={t("Пример шрифтов интерфейса")}><span className="eyebrow">{t("ПРЕДПРОСМОТР")}</span><h3>{t("Свой ритм. Свой стиль.")}</h3><p>{t("Разбирайся в новом, пробуй идеи и возвращайся к своему коду. Всё начинается с практики.")}</p></div>
     </section>

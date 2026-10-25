@@ -67,30 +67,32 @@ describe('complete appearance palettes and compatible preferences', () => {
       expect(Object.keys(tokens).length).toBeGreaterThan(15);
     }
   });
-  it('keeps accents and surroundings coherent while sharing white panels in light mode', () => {
+  it('keeps accents and surroundings coherent with softly tinted reading surfaces', () => {
     for (const theme of ['light', 'dark'] as const) {
       const sage = appearanceTokens(theme, 'sage'), violet = appearanceTokens(theme, 'violet');
       for (const token of ['--panel-hover', '--hero'] as const) expect(violet[token]).not.toBe(sage[token]);
       for (const token of ['--panel', '--editor'] as const) {
-        if (theme === 'light') { expect(violet[token]).toBe('#ffffff'); expect(sage[token]).toBe('#ffffff'); }
-        else expect(violet[token]).not.toBe(sage[token]);
+        expect(violet[token]).not.toBe(sage[token]);
       }
     }
   });
-  it('uses white reading and editing surfaces and nearly neutral surroundings for every light accent', () => {
+  it('uses soft white reading and editing surfaces and gentle accent-tinted surroundings for every light accent', () => {
     for (const accent of Object.keys(accentPalettes) as (keyof typeof accentPalettes)[]) {
       const tokens = appearanceTokens('light', accent);
-      expect(tokens['--panel']).toBe('#ffffff');
-      expect(tokens['--surface']).toBe('#ffffff');
-      expect(tokens['--editor']).toBe('#ffffff');
+      for (const surface of ['--panel', '--surface', '--editor'] as const) {
+        expect(luminance(tokens[surface])).toBeGreaterThan(.90);
+        expect(luminance(tokens[surface])).toBeLessThan(.97);
+      }
       const channels = tokens['--bg'].slice(1).match(/../g)!.map(value => parseInt(value, 16));
-      expect(Math.min(...channels)).toBeGreaterThanOrEqual(248);
-      expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(2);
+      expect(Math.min(...channels)).toBeGreaterThanOrEqual(235);
+      expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(8);
     }
   });
   it('normalizes unrecognized settings and keeps interface typography independent of editor preferences', () => {
     expect(typographyPreferences({ font: 'missing', headingFont: '__proto__', bodyWeight: 900 } as never)).toEqual(typographyPreferences());
     expect(typographyTokens({ font: 'manrope', headingFont: 'comfortaa', bodyWeight: 450, headingWeight: 700 })).toMatchObject({ '--font-sans': '"CodePath Manrope", sans-serif', '--font-heading': '"CodePath Comfortaa", sans-serif', '--font-body-weight': '450', '--font-heading-weight': '700' });
+    expect(typographyTokens({ headingFont: 'comfortaa', headingWeight: 1500 })).toMatchObject({ '--font-heading-weight': '700' });
+    expect(typographyPreferences({ headingWeight: 1500 }).headingWeight).toBe(900);
     expect(soundPreferences({ enabled: true, volume: -2, preset: 'unknown' } as never)).toMatchObject({ volume: 0, preset: 'soft' });
   });
 });

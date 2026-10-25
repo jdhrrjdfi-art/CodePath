@@ -17,7 +17,6 @@ export function goalFromDraft(draft: DailyGoalDraft): DailyGoal | null {
 
 export function DailyGoalPicker({ draft, onChange }: { draft: DailyGoalDraft; onChange: (draft: DailyGoalDraft) => void }) {
   return <fieldset className="daily-goal-picker"><legend>{t("Твой ежедневный ориентир")}</legend>
-    <p>{t("Можно изменить позже. Это не таймер и не обязательство.")}</p>
     <div className="daily-goal-options">{[
       { id: 'none' as const, label: t("Пока без цели") }, ...dailyGoalPresets, { id: 'custom' as const, label: t("Свой вариант") },
     ].map((option) => <label key={option.id} data-motion-item><input type="radio" name="daily-goal" checked={draft.choice === option.id} onChange={() => onChange({ ...draft, choice: option.id })} /><span>{option.label}</span></label>)}</div>

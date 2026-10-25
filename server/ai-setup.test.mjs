@@ -1,0 +1,96 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { request as httpRequest } from 'node:http';
+import { AiSetup } from './ai-setup.mjs';
+import { createTutorServer } from './app.mjs';
+import { listenForHttpTests } from './test-http.mjs';
+const folders = [], servers = [], managers = [];
+afterEach(async () => {
+  for (const manager of managers.splice(0)) manager.dispose();
+  for (const server of servers.splice(0)) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+  for (const folder of folders.splice(0)) {
+    if (!folder.startsWith(path.join(tmpdir(), 'codepath-setup-'))) throw new Error('Unsafe fixture');
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+async function fixture(extra = {}) {
+  const root = await mkdtemp(path.join(tmpdir(), 'codepath-setup-')); folders.push(root);
+  const settingsFile = path.join(root, 'settings.json');
+  const manager = new AiSetup({ root, settingsFile, ...extra }); managers.push(manager);
+  return { root, settingsFile, manager };
+}
+it('detects a verified installed package without invoking any download', async () => {
+  const prepare = vi.fn();
+  const verify = vi.fn(async () => ({ modelId: 'qwen3-4b-q4km' }));
+  const { root, manager } = await fixture({ prepare, verify });
+  const bundle = path.join(root, 'windows-qwen3-4b-q4km-vulkan');
+  await mkdir(bundle); await writeFile(path.join(bundle, 'bundle.json'), '{}');
+  expect((await manager.catalog()).models).toHaveLength(4);
+  expect((await manager.catalog()).models[0].installed).toBe(true);
+  manager.startDownload('qwen3-4b-q4km'); await manager.download.promise;
+  expect(manager.publicDownload().state).toBe('installed');
+  expect(prepare).not.toHaveBeenCalled();
+});
+it('reports actual downloader progress, aborts and allows explicit resume', async () => {
+  const prepare = vi.fn(({ onProgress, signal }) => {
+    onProgress(37);
+    return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(new Error('Aborted')), { once: true }));
+  });
+  const { manager } = await fixture({ prepare });
+  expect(() => manager.startDownload('../../unknown')).toThrow();
+  manager.startDownload('qwen3-06b-q8');
+  await vi.waitFor(() => expect(manager.publicDownload().percent).toBe(37));
+  expect(() => manager.startDownload('qwen3-1.7b-q8')).toThrow();
+  await manager.pauseDownload();
+  expect(manager.publicDownload().state).toBe('paused');
+  manager.prepare = vi.fn(async ({ onProgress }) => onProgress(100));
+  manager.startDownload('qwen3-06b-q8'); await manager.download.promise;
+  expect(manager.publicDownload().state).toBe('installed');
+});
+it('keeps API keys only in memory, disables real inference and does not fallback on restart', async () => {
+  const dispose = vi.fn();
+  const { manager, settingsFile, root } = await fixture({ provider: { kind: 'local', engine: 'embedded', dispose } });
+  await manager.select({ mode: 'api', provider: 'openrouter', apiKey: 'placeholder' });
+  expect(manager.kind).toBe('cloud');
+  const saved = await readFile(settingsFile, 'utf8');
+  expect(saved).not.toContain('placeholder');
+  expect(JSON.stringify(await manager.catalog())).not.toContain('placeholder');
+  expect(dispose).toHaveBeenCalledOnce();
+  const restarted = new AiSetup({ provider: { kind: 'local', dispose }, root, settingsFile }); managers.push(restarted);
+  await restarted.restore();
+  expect((await restarted.status()).available).toBe(false);
+  await manager.select({ mode: 'none' });
+  expect((await manager.status()).state).toBe('disabled');
+  await expect(manager.respond({})).rejects.toThrow();
+});
+it('requires explicit cloud billing confirmation and rejects arbitrary provider endpoints', async () => {
+  const { manager } = await fixture();
+  await expect(manager.select({ mode: 'api', provider: 'openai', apiKey: 'placeholder', model: 'test' })).rejects.toThrow();
+  await expect(manager.select({ mode: 'api', provider: 'http://127.0.0.1/secret', apiKey: 'placeholder' })).rejects.toThrow();
+  await expect(manager.select({ mode: 'api', provider: 'cloudflare', apiKey: 'placeholder', accountId: 'a'.repeat(32) })).rejects.toThrow();
+  await expect(manager.select({ mode: 'local', modelId: 'qwen3-06b-q8' })).rejects.toThrow();
+});
+it('protects management routes even when AI is disabled and exposes current provider metadata', async () => {
+  const { manager } = await fixture();
+  const server = createTutorServer({ provider: manager, setupManager: manager }); servers.push(server);
+  await listenForHttpTests(server);
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const catalog = await (await fetch(base + '/api/tutor/setup')).json();
+  const post = (body, overrides = {}) => fetch(base + '/api/tutor/setup/select', { method: 'POST', headers: {
+    Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json', 'X-CodePath-Session': catalog.session, ...overrides,
+  }, body: JSON.stringify(body) });
+  expect((await post({ mode: 'none' }, { Origin: 'http://evil.invalid' })).status).toBe(403);
+  expect((await post({ mode: 'none' }, { 'X-CodePath-Session': '' })).status).toBe(403);
+  const wrongHost = await new Promise((resolve, reject) => { const request = httpRequest(base + '/api/tutor/setup', { headers: { Host: 'evil.invalid' } }, response => { response.resume(); resolve(response.statusCode); }); request.on('error', reject); request.end(); });
+  expect(wrongHost).toBe(403);
+  expect((await post({ mode: 'api', provider: 'openrouter', apiKey: 'placeholder' })).status).toBe(200);
+  const status = await (await fetch(base + '/api/tutor/status')).json();
+  expect(status).toMatchObject({ available: true, providerKind: 'cloud', engine: 'openrouter' });
+  expect(JSON.stringify(status)).not.toContain('placeholder');
+  expect((await post({ mode: 'none' })).status).toBe(200);
+  const stale = await fetch(base + '/api/tutor', { method: 'POST', headers: { Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json', 'X-CodePath-Session': status.session }, body: '{}' });
+  expect(stale.status).toBe(403);
+  expect(await (await fetch(base + '/api/tutor/status')).json()).toMatchObject({ available: false, configured: false, session: null });
+});

@@ -4,6 +4,73 @@ import { mkdir } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 test.beforeAll(async () => { await mkdir('artifacts/typing-motion', { recursive: true }); });
 
+test('native erasing reverses the same effect and keeps rapid deletions independent',async({page})=>{
+  await open(page);
+  const input=page.getByRole('textbox',{name:'Попробовать анимацию букв',exact:true});
+  await input.fill('abc');await input.blur();await input.focus();await input.press('End');
+  await trackLiveLetters(page);await input.press('Backspace');await input.press('Backspace');
+  await expect(input).toHaveValue('a');
+  await expect(page.locator('.typing-erasing-glyph')).toHaveText(['c','b']);
+  expect(await page.evaluate(()=>(window as any).liveLetters.every(({animation}:any)=>animation.effect.getTiming().duration<=210&&animation.effect.getTiming().delay===0&&animation.effect.getTiming().easing==='ease-in'))).toBe(true);
+  expect(await page.evaluate(()=>(window as any).liveLetters.map(({animation,node}:any)=>({direction:animation.effect.getTiming().direction,connected:node.isConnected,state:animation.playState})))).toEqual([0,1].map(()=>({direction:'reverse',connected:true,state:'paused'})));
+  await page.evaluate(()=>(window as any).liveLetters.forEach(({animation}:any)=>animation.play()));
+  await expect(page.locator('.typing-erasing-glyph')).toHaveCount(0);
+  expect(await input.evaluate((element:HTMLInputElement)=>element.selectionStart)).toBe(1);
+});
+
+test('Monaco erasing plays the selected letter effect in reverse',async({page})=>{
+  await open(page);await page.goto('/#/playground/python');
+  const input=page.getByRole('textbox',{name:'Редактор python',exact:true});
+  await input.focus();await input.press('ControlOrMeta+A');await page.keyboard.insertText('abc');await input.press('Escape');
+  await input.blur();await input.focus();await input.press('ControlOrMeta+End');await trackLiveLetters(page);
+  await input.press('Backspace');await input.press('Backspace');
+  await expect(page.locator('.typing-erasing-glyph')).toHaveText(['c','b']);
+  expect(await page.evaluate(()=>(window as any).liveLetters.map(({animation}:any)=>animation.effect.getTiming().direction))).toEqual(['reverse','reverse']);
+  await page.evaluate(()=>(window as any).liveLetters.forEach(({animation}:any)=>animation.play()));
+  await expect(page.locator('.typing-erasing-glyph')).toHaveCount(0);
+});
+
+async function trackLiveLetters(page: Page) {
+  await page.evaluate(()=>{
+    const native=Element.prototype.animate;
+    (window as any).liveLetters=[];
+    Element.prototype.animate=function(frames,options){
+      const animation=native.call(this,frames,options);
+      if(this.classList.contains('typing-glyph')){
+        animation.pause();animation.currentTime=80;
+        (window as any).liveLetters.push({animation,node:this});
+      }
+      return animation;
+    };
+  });
+}
+
+test('rapid native typing keeps every earlier letter animation alive',async({page})=>{
+  await open(page);await trackLiveLetters(page);
+  const input=page.getByRole('textbox',{name:'Попробовать анимацию букв',exact:true});
+  await input.pressSequentially('abc',{delay:35});
+  await expect(page.locator('.typing-glyph')).toHaveCount(3);
+  expect(await page.evaluate(()=>(window as any).liveLetters.map(({animation,node}:any)=>({text:node.textContent,connected:node.isConnected,state:animation.playState,time:animation.currentTime})))).toEqual(['a','b','c'].map(text=>({text,connected:true,state:'paused',time:80})));
+  await input.press('Home');await input.pressSequentially('x');
+  await page.evaluate(()=>document.documentElement.setAttribute('data-typing-style',document.documentElement.getAttribute('data-typing-style')!));
+  await expect(page.locator('.typing-glyph')).toHaveText(['x','a','b','c']);
+  await page.evaluate(()=>(window as any).liveLetters.forEach(({animation}:any)=>animation.play()));
+  await expect(input).not.toHaveClass(/typing-native-masked/);
+  await expect(input).toHaveValue('xabc');
+});
+
+test('rapid Monaco typing keeps independent tracked letter animations',async({page})=>{
+  await open(page);await page.goto('/#/playground/python');
+  const input=page.getByRole('textbox',{name:'Редактор python',exact:true});
+  await input.focus();await input.press('ControlOrMeta+A');await input.press('Backspace');await input.press('Escape');
+  await trackLiveLetters(page);await page.keyboard.type('abc',{delay:45});
+  await expect(page.locator('.typing-code-glyph')).toHaveCount(3);
+  expect(await page.evaluate(()=>(window as any).liveLetters.map(({animation,node}:any)=>({text:node.textContent,connected:node.isConnected,state:animation.playState})))).toEqual(['a','b','c'].map(text=>({text,connected:true,state:'paused'})));
+  await page.evaluate(()=>(window as any).liveLetters.forEach(({animation}:any)=>animation.play()));
+  await expect(page.locator('.typing-code-glyph')).toHaveCount(0);
+  await expect(page.locator('.typing-code-masked')).toHaveCount(0);
+});
+
 async function open(page: Page) {
   await seedSyntheticProfile(page); await page.goto('/#/settings');
   await page.getByRole('textbox', { name: 'Попробовать анимацию букв', exact: true }).focus();
@@ -75,6 +142,8 @@ test('Monaco animates inserted code glyphs without moving its box or losing undo
   const input = page.getByRole('textbox', { name: 'Редактор python', exact: true });
   await input.focus(); await input.press('ControlOrMeta+A'); await page.keyboard.insertText('print("ok")');
   await input.press('Escape'); await input.press('ControlOrMeta+End');
+  await input.blur(); await expect(page.locator('.typing-code-glyph')).toHaveCount(0);
+  await input.focus(); await input.press('ControlOrMeta+End');
   const box = await page.locator('.monaco-editor').boundingBox();
   await page.keyboard.type('#');
   await expect(page.locator('.typing-code-glyph')).toHaveText('#');

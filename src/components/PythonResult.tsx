@@ -18,8 +18,8 @@ interface PythonRuntimeView {
   assessment?: ExerciseAssessment;
 }
 
-export function PythonResult({ runtime, source, onRun, exercise, help, onNext, nextLabel, guide, onEdit, onCheck, reinforcement, onExplain, mentor }: {
-  runtime: PythonRuntimeView; source: string; onRun: () => void; exercise?: PythonExercise; help: ExerciseHelpState; onNext?: () => void; nextLabel?: string; guide?: ReactNode; onEdit?: () => void; onCheck?: () => void; reinforcement?: boolean; onExplain?: () => void; mentor?: ReactNode;
+export function PythonResult({ runtime, source, onRun, exercise, help, onNext, nextLabel, guide, onEdit, onCheck, reinforcement, mentor }: {
+  runtime: PythonRuntimeView; source: string; onRun: () => void; exercise?: PythonExercise; help: ExerciseHelpState; onNext?: () => void; nextLabel?: string; guide?: ReactNode; onEdit?: () => void; onCheck?: () => void; reinforcement?: boolean; mentor?: ReactNode;
 }) {
   const { saveState } = useLearning();
   const success = runtime.results.length > 0 && runtime.results.every((result) => result.passed);
@@ -42,19 +42,16 @@ export function PythonResult({ runtime, source, onRun, exercise, help, onNext, n
       {problem && <p className="python-error-type">{t("Python сообщил: ")}{problem.type}</p>}
       <details><summary>{t("Подробности Python")}</summary><pre>{runtime.execution.error}</pre></details>
     </div>}
-    {onExplain && !runtime.busy && (runtime.execution?.status === 'error' || (runtime.assessment && !success)) && <Button variant="secondary" onClick={onExplain}>{t("Объясни ошибку · ИИ")}</Button>}
     {onEdit && runtime.execution && !runtime.busy && <div className="result-mobile-actions mobile-panel-action"><Button variant="secondary" onClick={onEdit}>{runtime.execution.status === 'error' || (runtime.assessment && !success) ? t("Исправить код") : t("Вернуться к коду")}</Button>{onCheck && !runtime.assessment && runtime.execution.status === 'success' && <Button onClick={onCheck}>{t("Проверить решение")}</Button>}</div>}
     {runtime.assessment && runtime.execution?.status === 'success' && exercise && <div className={'test-feedback' + (success ? ' test-success' : '')} aria-live="polite">
-      <h3>{success ? <Check size={18} /> : <CircleAlert size={18} />}{success ? reinforcement ? t("Закрепление пройдено") : onNext ? t("Упражнение готово") : t("Три упражнения пройдены") : diagnosis?.title ?? t("Сверим результат")}</h3>
-      <p>{success ? exercise.success : diagnosis?.message}</p>
+      <h3>{success ? <Check size={18} /> : <CircleAlert size={18} />}{success ? reinforcement ? t("Закрепление пройдено") : onNext ? t("Упражнение готово") : t("Три упражнения пройдены") : t("Проверка пока не пройдена")}</h3>
+      {success && <p>{exercise.success}</p>}
       {diagnosis?.actual !== undefined && <dl className="output-comparison"><dt>{t("Сейчас")}</dt><dd><pre>{diagnosis.actual}</pre></dd>{diagnosis.expected !== undefined && <><dt>{t("Нужно")}</dt><dd><pre>{diagnosis.expected}</pre></dd></>}</dl>}
-      {diagnosis?.line && <div className="python-error-line" aria-label={t("Строка для проверки")}><span>{t("main.py · строка ")}{diagnosis.line}</span><pre>{line}</pre></div>}
       <details className="exercise-checks"><summary>{t("Что проверено")}</summary><ul>{(runtime.assessment.contract?.checks.map(check => ({ id: check.kind, passed: check.passed, message: check.message })) ?? runtime.results).map((result) => <li key={result.id} className={result.passed ? 'passed' : 'failed'}>{result.passed ? <Check size={14} /> : <X size={14} />}<span>{result.message}</span></li>)}</ul></details>
       {success && <><p className="exercise-save">{saveState === 'error' ? t("Результат верный, но сохранить его не удалось. Проверь предупреждение о хранилище.") : saveState === 'saving' ? t("Сохраняем результат…") : t("Результат сохранён на этом устройстве.")}</p>
         {(help.solutionViewedAt || help.relatedSolutionViewedAt || help.hintLevel > 0) && <p className="exercise-assistance">{help.solutionViewedAt || help.relatedSolutionViewedAt ? t("Ты открывал решение. Результат сохранён с этой отметкой, но самостоятельный навык пока не подтверждён. Закрой пример и попробуй повторить сам.") : t("Ты использовал подсказки. Это отмечено в истории помощи.")}</p>}
         {onNext ? <Button onClick={onNext}>{nextLabel ?? (reinforcement ? t("Вернуться к основному упражнению") : t("Следующее упражнение"))}<ArrowRight size={15} /></Button> : <Button onClick={() => { window.location.hash = '/skills/python'; }}>{t("Выбрать следующий навык")}<ArrowRight size={15} /></Button>}
       </>}
-      <p className="local-help-label">{t("Разбор по коду и результату · локальные правила, не ИИ")}</p>
     </div>}
     {mentor}
   </section>;

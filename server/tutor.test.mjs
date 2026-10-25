@@ -15,6 +15,15 @@ async function start(provider, extra={}) {
 }
 const request={consent:true,intent:'recommend',languageId:'python',question:'Что дальше?',completedLessonIds:['python-first-program'],facts:[]};
 describe('real HTTP tutor contract with injected test-only provider',()=>{
+  it('permits forecasts for a language without prepared skills but never invents recommendations',async()=>{
+    const provider={respond:vi.fn(async()=>({day:'First example',week:'Practise',month:'Small project'}))};
+    const api=await start(provider);
+    expect((await api.send({...request,intent:'report',forecast:true,languageId:'javascript',completedLessonIds:[],goal:'Study interfaces'})).status).toBe(200);
+    expect(provider.respond.mock.calls[0][0]).toMatchObject({forecast:true,languageId:'javascript',eligible:[]});
+    expect((await api.send({...request,intent:'recommend',forecast:true,languageId:'javascript',completedLessonIds:[]})).status).toBe(400);
+    provider.respond.mockResolvedValueOnce({day:'Only one period'});
+    expect((await api.send({...request,intent:'report',forecast:true,languageId:'javascript',completedLessonIds:[]})).status).toBe(502);
+  });
   it('validates the interface locale and forwards it without changing legacy requests', async () => {
     const provider = { respond: vi.fn(async () => ({ text: 'Try the next step.', recommendations: [] })) };
     const api = await start(provider);

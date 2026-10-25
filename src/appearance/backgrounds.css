@@ -2,7 +2,7 @@
 .app-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--bg); contain: strict; }
 .app-backdrop-canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
 :root { --shell-island: color-mix(in srgb, var(--panel) 38%, transparent); --shell-island-hover: color-mix(in srgb, #ffffff 9%, var(--shell-island)); }
-:root[data-theme="light"] { --shell-island: #ffffff99; --shell-island-hover: #ffffffcc; }
+:root[data-theme="light"] { --shell-island: color-mix(in srgb, var(--panel) 34%, transparent); --shell-island-hover: color-mix(in srgb, var(--panel) 54%, transparent); }
 :root { --glass-control: color-mix(in srgb, var(--panel) 24%, transparent); --glass-menu: color-mix(in srgb, var(--panel) 64%, transparent); }
 .sidebar { background: transparent; border-right: none; padding-top: 0; }
 .topbar { background: transparent; border-bottom: none; backdrop-filter: none; }
@@ -26,7 +26,7 @@
 .sidebar .nav-caption { align-self: flex-start; margin: 0 0 12px; padding: 8px 12px; }
 .sidebar .nav-item { min-height: 44px; margin-bottom: 8px; }
 .sidebar .nav-item.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--shell-island)); box-shadow: none; }
-.sidebar .profile-chip { margin: 20px 0 0; padding: 12px 8px; gap: 8px; }
+.app-shell .sidebar .profile-chip { margin: 14px 0 0; padding: 10px; gap: 8px; background: var(--shell-island); border: 1px solid color-mix(in srgb, var(--accent) 48%, transparent); border-radius: 20px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .topbar .breadcrumb { min-height: 44px; padding: 8px 12px; }
 .topbar .local-status { min-height: 44px; padding: 8px 14px; }
 .topbar-actions > .icon-button { width: 44px; height: 44px; }
@@ -85,7 +85,38 @@
 .select-option[data-highlighted="true"] { background: var(--shell-island-hover); outline: none; }
 .sheet :is(.select-trigger, textarea, select, input[type="text"], input[type="number"], .choice-card, .daily-goal-options label):not(.monaco-editor *, .monaco-container *) { background: var(--glass-control); }
 .sheet :is(.choice-card.chosen, .daily-goal-options label:has(input:checked)) { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); }
-.mobile-nav { background: var(--shell-island); border-top-color: transparent; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.mobile-nav { background: transparent; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+@media (max-width: 760px) {
+  .app-shell .mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    height: auto;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+  .app-shell .mobile-nav a {
+    width: 100%;
+    min-width: 0;
+    min-height: 58px;
+    padding: 8px 4px;
+    gap: 4px;
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+    border-radius: 999px;
+    background: linear-gradient(145deg, color-mix(in srgb, var(--text) 9%, transparent), transparent 65%), var(--glass-control);
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    box-shadow: inset 0 1px 0 #ffffff20, 0 4px 14px #00000014;
+    font-size: 14px;
+  }
+  .app-shell .mobile-nav a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-shell .mobile-nav a svg { flex-shrink: 0; }
+  .app-shell .mobile-nav a:hover { background-color: var(--shell-island-hover); }
+  .app-shell .mobile-nav a[aria-current="page"] {
+    color: var(--accent);
+    background-color: color-mix(in srgb, var(--accent) 16%, var(--glass-control));
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
 .setup-screen { background: transparent; }
 .background-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 24px 0 18px; }
 .background-option { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 10px 10px 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); text-align: left; transition: border-color 180ms, background-color 180ms; }
@@ -127,7 +158,63 @@
 .setup-screen :is(.button-secondary, .button-ghost, .icon-button):hover { background: var(--shell-island-hover); }
 .setup-surface .supplementary-courses { border-radius: 18px; }
 
+:root[data-theme] .reset-data > .button.danger-button {
+  background: color-mix(in srgb, var(--error) 20%, var(--glass-control));
+  border: 1px solid color-mix(in srgb, var(--error) 75%, transparent);
+  color: var(--error); font-weight: 750; min-height: 56px; padding: 16px 24px;
+}
+:root[data-theme] .reset-data > .button.danger-button:hover {
+  background: color-mix(in srgb, var(--error) 30%, var(--glass-control));
+  border-color: var(--error);
+}
+.reset-data > .danger-button > svg { width: 20px; height: 20px; }
+
 .sheet :is(.language-group-card, .language-choice-card, .language-goal, .activity-goals, .supplementary-courses) { background: var(--glass-control); border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
 
 .sheet .language-group-card[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); border-color: var(--accent); }
 .sheet :is(.language-group-card, .language-choice-card):hover { background: var(--shell-island-hover); }
+
+/* Native scrolling with glass styling; editor-owned scrollbars keep their behavior. */
+:root {
+  --scroll-thumb: color-mix(in srgb, var(--accent) 38%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--accent) 62%, transparent);
+  --scroll-track: color-mix(in srgb, var(--panel) 16%, transparent);
+}
+@supports not selector(::-webkit-scrollbar) {
+  html, body * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
+}
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: var(--scroll-track); border-radius: 999px; }
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--panel) 48%, var(--scroll-thumb)), var(--scroll-thumb)) padding-box;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+  min-height: 40px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); background-clip: padding-box; }
+::-webkit-scrollbar-thumb:active { background: var(--accent); background-clip: padding-box; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-corner { background: transparent; }
+@media (forced-colors: active) {
+  html, body * { scrollbar-color: auto; }
+  ::-webkit-scrollbar-thumb { background: ButtonText; box-shadow: none; }
+  ::-webkit-scrollbar-track { background: Canvas; }
+}
+
+:root[data-theme] .app-shell :is(.python-result, .output-comparison, .python-stderr, .python-error) pre,
+:root[data-theme] .app-shell .console-entry code { background: transparent; border: none; box-shadow: none; }
+
+:root[data-theme] .app-shell .python-result {
+  background: var(--shell-island);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 16px;
+}
+
+/* One rounded workspace silhouette, square seams between its columns. */
+:root[data-theme] .app-shell .workspace-layout { border-radius: 20px; overflow: clip; }
+:root[data-theme] .app-shell .workspace-layout > :is(.task-panel, .code-panel, .result-panel) { border-radius: 0; }
+:root[data-theme] .app-shell .workspace-layout :is(.editor-toolbar, .editor-status, .preview-toolbar, .editor-tabs > button) { border-radius: 0; }
+
+.tutor-help-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }

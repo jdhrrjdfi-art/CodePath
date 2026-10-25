@@ -1,5 +1,5 @@
 import { soundPreferences, type SoundPreferences } from '../appearance/settings';
-import { renderSound, type InterfaceSound } from './sound-design';
+import { renderStereoSound, type InterfaceSound } from './sound-design';
 import type { SoundPreset } from './sound-presets';
 export type { InterfaceSound } from './sound-design';
 const interactionKinds = new Set<InterfaceSound>(['tap', 'toggle', 'selection', 'tab', 'navigation', 'expand', 'run', 'check']);
@@ -49,9 +49,11 @@ export function playSound(kind: InterfaceSound, options: { preview?: boolean } =
     const key = preset + ':' + kind;
     let buffer = buffers.get(key);
     if (!buffer) {
-      const samples = renderSound(preset, kind, context.sampleRate);
-      buffer = context.createBuffer(1, samples.length, context.sampleRate);
-      buffer.getChannelData(0).set(samples); buffers.set(key, buffer);
+      const samples = renderStereoSound(preset, kind, context.sampleRate);
+      buffer = context.createBuffer(2, samples[0].length, context.sampleRate);
+      buffer.getChannelData(0).set(samples[0]); buffer.getChannelData(1).set(samples[1]);
+      if(buffers.size>=32)buffers.delete(buffers.keys().next().value!);
+      buffers.set(key, buffer);
     }
     const source = context.createBufferSource(), gain = context.createGain();
     source.buffer = buffer; gain.gain.value = 1;

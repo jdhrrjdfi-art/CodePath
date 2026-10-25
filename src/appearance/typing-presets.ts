@@ -12,13 +12,17 @@ export function typingStyle(value: unknown): TypingStyle {
   return value === 'fade' || value === 'rise' || value === 'glow' || value === 'none' ? value : 'blur';
 }
 export function typingPlan(style: TypingStyle, speed?: string, minimal = false) {
-  const duration = Math.round((minimal ? 100 : 210) * motionSpeedMultiplier(speed));
+  const duration = minimal ? Math.round(100 * motionSpeedMultiplier(speed)) : speed === 'slow' ? 600 : speed === 'fast' ? 147 : 300;
   const clear = { opacity: 1, filter: 'blur(0px)', transform: 'translateY(0px) scale(1)', textShadow: '0 0 0 transparent' };
   const first: Keyframe = minimal || style === 'fade' ? { ...clear, opacity: 0 }
-    : style === 'rise' ? { ...clear, opacity: 0, transform: 'translateY(5px) scale(.94)' }
-    : style === 'glow' ? { ...clear, opacity: .08, textShadow: '0 0 12px currentColor, 0 0 6px var(--accent)' }
-    : { ...clear, opacity: 0, filter: 'blur(7px)', transform: 'scale(1.2)' };
-  return { frames: [first, clear], options: { duration, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'both' as FillMode } };
+    : style === 'rise' ? { ...clear, opacity: .1, transform: 'translateY(12px) scale(.85)' }
+    : style === 'glow' ? { ...clear, opacity: .65, filter: 'blur(2px)', textShadow: '0 0 20px var(--accent), 0 0 10px var(--accent), 0 0 3px currentColor' }
+    : { ...clear, opacity: .15, filter: 'blur(10px)', transform: 'scale(1.3)' };
+  const middle: Keyframe = style === 'rise' ? { ...clear, offset: .72, transform: 'translateY(-2px) scale(1.04)' }
+    : style === 'glow' ? { ...clear, offset: .45, textShadow: '0 0 14px var(--accent), 0 0 6px var(--accent)' }
+    : style === 'fade' ? { ...clear, offset: .35, opacity: .15 }
+    : { ...clear, offset: .45, opacity: .8, filter: 'blur(4px)', transform: 'scale(1.08)' };
+  return { frames: minimal ? [first, clear] : [first, middle, clear], options: { duration, easing: 'ease-in-out', fill: 'both' as FillMode } };
 }
 // UTF-16 offsets match native selections and Monaco; a grapheme stays intact.
 export function insertedText(previous: string, next: string) {

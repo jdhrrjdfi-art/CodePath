@@ -1,0 +1,21 @@
+import 'fake-indexeddb/auto';
+import {IDBFactory} from 'fake-indexeddb';
+import {beforeEach,afterEach,it,expect,vi} from 'vitest';
+beforeEach(()=>{vi.resetModules();vi.stubGlobal('indexedDB',new IDBFactory());});
+afterEach(()=>vi.unstubAllGlobals());
+it('atomically caches the old scope, preserves drafts and rejects writes from the replaced profile',async()=>{
+  const storage=await import('./database');
+  const guest=storage.createProfile();guest.settings.theme='light';await storage.saveProfile(guest);
+  await storage.saveSourceDraft('python','one','print("guest draft")');
+  const account={...storage.createProfile(),settings:{...storage.createProfile().settings,cloudSyncAccountId:'account-one'}};
+  await storage.replaceLocalProfile(account);
+  await expect(storage.saveLearningProfile(guest)).rejects.toThrow();
+  vi.resetModules();const fresh=await import('./database');
+  expect((await fresh.loadProfile())?.settings.cloudSyncAccountId).toBe('account-one');
+  expect((await fresh.loadScopedProfile('guest'))?.settings.theme).toBe('light');
+  expect((await fresh.loadSourceDraft('python','one'))?.source).toBe('print("guest draft")');
+  await fresh.replaceLocalProfile(guest);
+  vi.resetModules();const last=await import('./database');
+  expect((await last.loadProfile())?.settings.cloudSyncAccountId).toBeUndefined();
+  expect((await last.loadScopedProfile('account:account-one'))?.settings.cloudSyncAccountId).toBe('account-one');
+});

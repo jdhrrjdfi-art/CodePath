@@ -25,8 +25,9 @@ async function fixture() {
   return { root, manifest, catalog, runtimeFiles: files.filter(file => file.path.startsWith('runtime/')) };
 }
 it('pins official model metadata without including or downloading model weights', () => {
-  expect(candidates).toHaveLength(2);
-  for (const candidate of candidates) { expect(candidate.sha256).toMatch(/^[a-f0-9]{64}$/); expect(candidate.revision).toMatch(/^[a-f0-9]{40}$/); expect(candidate.bytes).toBeGreaterThan(1000000000); expect(candidate.status).toBe('candidate-not-benchmarked'); }
+  expect(candidates.filter(candidate => candidate.platform === 'windows-x64')).toHaveLength(4);
+  expect(candidates.filter(candidate => candidate.platform === 'android-arm64')).toHaveLength(1);
+  for (const candidate of candidates) { expect(candidate.sha256).toMatch(/^[a-f0-9]{64}$/); expect(candidate.revision).toMatch(/^[a-f0-9]{40}$/); expect(candidate.bytes).toBeGreaterThan(0); expect(candidate.bytes).toBeLessThan(3000000000); expect(candidate.status).toBe('candidate-not-benchmarked'); }
 });
 it('verifies all artifacts, approved model identity and licensing; refuses mutation, traversal and unlisted DLLs', async () => {
   const { root, manifest, catalog, runtimeFiles } = await fixture();
