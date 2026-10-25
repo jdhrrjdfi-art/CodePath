@@ -6,6 +6,16 @@ import { createLearningPreferences, dailyGoalLabel, interestKey, needsOnboarding
 import type { Profile } from '../domain/types';
 import type { LearningInterest } from '../domain/preferences';
 import 'fake-indexeddb/auto';
+it('retains an explicitly selected compatible web workshop while still aligning a changed language',()=>{
+  const profile=createProfile();
+  profile.selectedCourseId='web-workshop';
+  profile.learningPreferences={...createLearningPreferences(),interests:[{kind:'language',languageId:'javascript'}]};
+  profile.completed['hello-web']='2026-10-25T00:00:00Z';
+  expect(withLegacyPreferences(profile,'2026-10-25T00:00:00Z').selectedCourseId).toBe('web-workshop');
+  profile.learningPreferences.interests=[{kind:'language',languageId:'python'}];
+  expect(withLegacyPreferences(profile,'2026-10-25T00:00:00Z').selectedCourseId).toBe('python-basics');
+  expect(profile.completed['hello-web']).toBeTruthy();
+});
 
 const at = '2026-10-18T20:00:00.000Z';
 it('restores three-step setup and accepts older drafts without a group, rejecting malformed group values', () => {

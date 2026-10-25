@@ -47,7 +47,7 @@ test('only Python stays selected after reload and returning from settings or the
   await page.goto('/');
   await completePythonChoice(page);
   await expect(page).toHaveTitle('Главная — CodePath');
-  await expect(page.getByRole('link', { name: 'CodePath — главная', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'CodePath - главная', exact: true })).toBeVisible();
   await expect(page.locator('.sidebar-version')).toHaveCount(0);
   await expect(page.locator('.brand-ai')).toHaveCount(0);
   await expect.poll(async () => (await readStoredProfile(page)).learningPreferences?.interests).toEqual([{ kind: 'language', languageId: 'python' }]);

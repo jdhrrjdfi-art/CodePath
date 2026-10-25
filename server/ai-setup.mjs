@@ -6,12 +6,14 @@ import candidates from './model-candidates.json' with { type: 'json' };
 import { EmbeddedProvider, verifyEmbeddedBundle } from './embedded-provider.mjs';
 import { prepareWindows } from '../scripts/native/prepare-windows.mjs';
 import { tutorConfiguration } from './configuration.mjs';
+import { LMStudioProvider, localEndpoint } from './local-provider.mjs';
 
 const models = candidates.filter(item => item.platform === 'windows-x64');
 export class AiSetup {
-  constructor({ provider, root, settingsFile, verify = verifyEmbeddedBundle, prepare = prepareWindows, configure = tutorConfiguration }) {
-    Object.assign(this, { current: provider, root, settingsFile, verify, prepare, configure });
-    this.mode = provider?.kind === 'cloud' ? 'api' : provider ? 'local' : 'none';
+  constructor({ provider, root, settingsFile, verify = verifyEmbeddedBundle, prepare = prepareWindows, configure = tutorConfiguration, externalFactory = options => new LMStudioProvider(options) }) {
+    Object.assign(this, { current: provider, root, settingsFile, verify, prepare, configure, externalFactory });
+    this.mode = provider?.kind === 'cloud' ? 'api' : provider ? provider.engine === 'embedded' ? 'local' : 'external' : 'none';
+    this.external = null;
     this.modelId = 'qwen3-4b-q4km';
     this.paths = new Map(); this.download = null; this.active = 0; this.switching = false;
   }
@@ -22,6 +24,10 @@ export class AiSetup {
       const saved = JSON.parse(await readFile(this.settingsFile, 'utf8'));
       if (saved.mode === 'none') { this.current?.dispose?.(); this.current = null; this.mode = 'none'; }
       if (saved.mode === 'api') { this.current?.dispose?.(); this.current = null; this.mode = 'api'; }
+      if (saved.mode === 'external') {
+        this.current?.dispose?.(); this.current = null; this.mode = 'external';
+        if (!saved.requiresKey) await this.select(saved, false);
+      }
       if (saved.mode === 'local') {
         this.current?.dispose?.(); this.current = null; this.mode = 'local';
         if (models.some(model => model.id === saved.modelId)) await this.select({ mode: 'local', modelId: saved.modelId }, false);
@@ -45,7 +51,7 @@ export class AiSetup {
   async catalog() {
     const entries = await Promise.all(models.map(async model => ({ id: model.id, title: model.filename.replace('.gguf', ''), bytes: model.bytes,
       installed: Boolean(await this.locate(model.id)), source: model.source, license: model.license })));
-    return { models: entries, mode: this.mode, modelId: this.modelId, engine: this.engine, download: this.publicDownload() };
+    return { models: entries, mode: this.mode, modelId: this.modelId, engine: this.engine, external: this.external, subscription: { configured: false, available: false }, download: this.publicDownload() };
   }
   publicDownload() { if (!this.download) return null; const { modelId, state, percent } = this.download; return { modelId, state, percent }; }
   startDownload(id) {
@@ -71,28 +77,39 @@ export class AiSetup {
     try {
       let provider;
       if (input.mode === 'none') provider = null;
+      else if (input.mode === 'external') {
+        if (!['lmstudio', 'ollama', 'llamacpp'].includes(input.engine)) throw new Error('Choose a local server');
+        const endpoint = localEndpoint(input.endpoint);
+        if (typeof input.model !== 'string' || !input.model.trim() || input.model.length > 200 || /[\x00-\x1f\x7f]/.test(input.model)) throw new Error('Choose a local model');
+        if (input.apiKey !== undefined && (typeof input.apiKey !== 'string' || input.apiKey.length > 512 || /\s/.test(input.apiKey))) throw new Error('Invalid local key');
+        provider = this.externalFactory({ endpoint, model: input.model, engine: input.engine, apiKey: input.apiKey ?? '' });
+        if (!(await provider.status()).available) throw new Error('Start the local server and load the selected model');
+      }
       else if (input.mode === 'local') {
         if (!models.some(model => model.id === input.modelId)) throw new Error('Unknown model');
         const root = await this.locate(input.modelId);
         if (!root) throw new Error('Download and verify the model first');
         provider = this.mode === 'local' && input.modelId === this.modelId && this.current ? this.current : new EmbeddedProvider({ resourceRoot: root });
       } else if (input.mode === 'api') {
-        if (!['openrouter', 'cloudflare', 'openai'].includes(input.provider) || typeof input.apiKey !== 'string' || !input.apiKey.trim() || input.apiKey.length > 512 || /\s/.test(input.apiKey)) throw new Error('Invalid API settings');
-        if (input.provider === 'openai' && (input.paidAllowed !== true || typeof input.model !== 'string' || !/^[a-zA-Z0-9._:-]{1,120}$/.test(input.model))) throw new Error('Choose a model and confirm provider charges');
+        if (!['openrouter', 'cloudflare', 'openai', 'google', 'anthropic', 'compatible'].includes(input.provider) || typeof input.apiKey !== 'string' || !input.apiKey.trim() || input.apiKey.length > 512 || /\s/.test(input.apiKey)) throw new Error('Invalid API settings');
+        if (['openai', 'google', 'anthropic', 'compatible'].includes(input.provider) && (input.paidAllowed !== true || typeof input.model !== 'string' || !/^[a-zA-Z0-9._:/-]{1,200}$/.test(input.model))) throw new Error('Choose a model and confirm provider charges');
         const env = { TUTOR_ENABLED: 'true', TUTOR_PROVIDER: input.provider,
           OPENROUTER_API_KEY: input.apiKey, CLOUDFLARE_API_TOKEN: input.apiKey, CLOUDFLARE_ACCOUNT_ID: input.accountId,
-          CLOUDFLARE_WORKERS_FREE_CONFIRMED: input.freeConfirmed === true ? 'true' : 'false', OPENAI_API_KEY: input.apiKey, OPENAI_MODEL: input.model };
+          CLOUDFLARE_WORKERS_FREE_CONFIRMED: input.freeConfirmed === true ? 'true' : 'false', OPENAI_API_KEY: input.apiKey, OPENAI_MODEL: input.model,
+          GOOGLE_AI_API_KEY: input.apiKey, GOOGLE_AI_MODEL: input.model, ANTHROPIC_API_KEY: input.apiKey, ANTHROPIC_MODEL: input.model,
+          COMPATIBLE_API_KEY: input.apiKey, COMPATIBLE_MODEL: input.model, COMPATIBLE_BASE_URL: input.apiBase };
         provider = this.configure(env).provider;
         if (!provider) throw new Error('Invalid API settings');
       } else throw new Error('Unknown AI mode');
       if (persist) {
         await mkdir(path.dirname(this.settingsFile), { recursive: true });
         const temporary = this.settingsFile + '.' + randomUUID();
-        await writeFile(temporary, JSON.stringify({ mode: input.mode, ...(input.mode === 'local' ? { modelId: input.modelId } : {}) }), { flag: 'wx', mode: 0o600 });
+        await writeFile(temporary, JSON.stringify({ mode: input.mode, ...(input.mode === 'local' ? { modelId: input.modelId } : {}), ...(input.mode === 'external' ? { engine: input.engine, endpoint: provider.endpoint ?? localEndpoint(input.endpoint), model: input.model, requiresKey: Boolean(input.apiKey) } : {}) }), { flag: 'wx', mode: 0o600 });
         await rename(temporary, this.settingsFile);
       }
       const previous = this.current;
       this.current = provider; this.mode = input.mode;
+      this.external = input.mode === 'external' ? { engine: input.engine, endpoint: provider.endpoint ?? localEndpoint(input.endpoint), model: input.model } : null;
       if (input.mode === 'local') this.modelId = input.modelId;
       if (previous !== provider) previous?.dispose?.();
       if (input.mode === 'local') await provider.status();

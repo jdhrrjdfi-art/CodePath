@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openFirstPractice } from './learning-helpers';
-import { configureWebHome } from './onboarding-helpers';
+import { configureWebCourse, readStoredProfile } from './onboarding-helpers';
 import { lessons } from '../src/content/web-course';
 import { buildDocument } from '../src/runtime/document';
 import { solutions } from './solutions';
@@ -16,12 +16,12 @@ async function replaceCode(page: Page, language: string, code: string) {
 test('learner edits Monaco, runs code, checks it and returns after reload', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await configureWebHome(page);
-  await page.getByRole('button', { name: 'Начать занятие', exact: true }).click();
+  await configureWebCourse(page);
+  await page.getByRole('button', { name: 'Сделать первый шаг', exact: true }).click();
   await openFirstPractice(page);
   await expect(page.getByRole('heading', { name: 'Ваша первая веб-страница', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Проверить', exact: true }).click();
-  await expect(page.getByText('Ещё немного — и получится.')).toBeVisible();
+  await expect(page.getByText('Ещё немного - и получится')).toBeVisible();
   await replaceCode(page, 'html', solutions[0].html);
   await page.getByRole('button', { name: /^Запустить/ }).click();
   await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Привет, я разработчик' })).toBeVisible();
@@ -32,9 +32,9 @@ test('learner edits Monaco, runs code, checks it and returns after reload', asyn
   await page.goBack();
   await page.reload();
   await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Привет, я разработчик' })).toBeVisible();
-  await page.goto('/#/progress');
-  await expect(page.getByRole('heading', { name: '1 из 6 занятий позади.' })).toBeVisible();
-  await expect(page.getByText('Все проверки пройдены', { exact: true })).toBeVisible();
+  await page.goto('/#/learn/courses/web-workshop');
+  await expect(page.getByText('1 из 6 занятий завершено', {exact:true})).toBeVisible();
+  expect((await readStoredProfile(page)).completed['hello-web']).toBeTruthy();
   expect(errors).toEqual([]);
 });
 
@@ -80,14 +80,15 @@ test('sandbox blocks parent storage and fetch, reports actual runtime errors', a
   await expect(page.getByText('Проверка ошибки', { exact: true })).toBeVisible();
   await replaceCode(page, 'javascript', 'unknownVariable + 1;');
   await page.getByRole('textbox', { name: 'Редактор javascript' }).press('ControlOrMeta+Enter');
-  await expect(page.getByText('Переменная не найдена. Проверьте её имя и объявите её до использования.', { exact: true })).toBeVisible();
+  await expect(page.getByText('unknownVariable is not defined', { exact: true })).toBeVisible();
+  await expect(page.getByText('Переменная не найдена. Проверьте её имя и объявите её до использования', { exact: true })).toBeVisible();
 });
 
 test('draft reset, gradual hints and file export are real actions', async ({ page }) => {
   await page.goto('/#/learn/hello-web');
   await openFirstPractice(page);
   await page.getByRole('button', { name: 'Нужна подсказка?' }).click();
-  await expect(page.getByText('У элемента есть открывающий и закрывающий теги: <h1>Текст</h1>.')).toBeVisible();
+  await expect(page.getByText('У элемента есть открывающий и закрывающий теги: <h1>Текст</h1>')).toBeVisible();
   await replaceCode(page, 'html', solutions[0].html);
   await expect(page.getByText('Все изменения сохранены', { exact: true })).toBeVisible();
   const downloaded = page.waitForEvent('download');
@@ -111,22 +112,22 @@ test('unavailable storage is reported without blocking practice', async ({ page 
   await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Привет, мир.' })).toBeVisible();
   await replaceCode(page, 'html', solutions[0].html);
   await page.getByRole('button', { name: 'Проверить', exact: true }).click();
-  await expect(page.getByText('Все проверки пройдены, но сохранить прогресс не удалось. Проверьте предупреждение о хранилище.')).toBeVisible();
+  await expect(page.getByText('Все проверки пройдены, но сохранить прогресс не удалось. Проверьте предупреждение о хранилище')).toBeVisible();
 });
 
 test('mobile layout, panel switching and persistent theme settings', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await configureWebHome(page);
-  await expect(page.getByRole('button', { name: 'Начать занятие', exact: true })).toBeVisible();
+  await configureWebCourse(page);
+  await expect(page.getByRole('button', { name: 'Сделать первый шаг', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Включить светлую тему' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.getByRole('button', { name: 'Начать занятие', exact: true }).click();
+  await page.getByRole('button', { name: 'Сделать первый шаг', exact: true }).click();
   await openFirstPractice(page);
   await page.getByRole('button', { name: 'Задание', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Попробуем вместе.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Попробуем вместе' })).toBeVisible();
   await page.getByRole('button', { name: 'Результат', exact: true }).click();
   await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Привет, мир.' })).toBeVisible();
   await page.getByRole('button', { name: 'Код', exact: true }).click();

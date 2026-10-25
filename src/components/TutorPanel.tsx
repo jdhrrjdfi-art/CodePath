@@ -86,7 +86,7 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
     async function confirmPermission() {
       const stored = await loadProfile();
       controller.signal.throwIfAborted();
-      if (!sameTutorPermission(stored?.aiConsent, permission, Boolean(automaticFailure))) throw new Error(t("Разрешение на ИИ изменилось или не сохранено. Проверь его перед новым запросом."));
+      if (stored?.version !== 1 || !sameTutorPermission(stored.aiConsent, permission, Boolean(automaticFailure))) throw new Error(t("Разрешение на ИИ изменилось или не сохранено. Проверь его перед новым запросом."));
     }
     try {
       await confirmPermission();

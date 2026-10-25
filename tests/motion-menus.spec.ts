@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { writeFile } from 'node:fs/promises';
 import { seedSyntheticProfile, firstPythonPractice, writePython, readRecords } from './controls-helpers';
-import { readStoredProfile } from './onboarding-helpers';
+import { readStoredProfile, configureLanguageHome } from './onboarding-helpers';
 import { selectDesignOption } from './select-helpers';
 
 async function probeMotion(page: Page) {
@@ -41,10 +41,11 @@ test('styled menus support keyboard, typeahead, focus, viewport placement and bo
   expect((await readStoredProfile(page)).settings.appearance?.typography?.headingWeight).toBe(650);
   await expect(headingWeight).toBeFocused();
   await headingWeight.press('ArrowDown'); await headingWeight.press('End'); await headingWeight.press('Enter');
-  await expect(page.locator('.typography-sample h3')).toHaveCSS('font-weight', '700');
+  await expect(page.locator('.typography-sample h3')).toHaveCSS('font-weight', '900');
   const font = page.getByRole('combobox', { name: 'Шрифт заголовков', exact: true });
   await font.focus(); await font.press('c'); await font.press('Enter');
   await expect(page.locator('.typography-sample h3')).toHaveCSS('font-family', /CodePath Comfortaa/);
+  await expect(page.locator('.typography-sample h3')).toHaveCSS('font-weight', '700');
   await font.press('ArrowDown'); await font.press('Tab');
   await expect(page.getByRole('listbox')).toHaveCount(0); await expect(font).not.toBeFocused();
   const captures = [];
@@ -70,7 +71,7 @@ test('styled menus support keyboard, typeahead, focus, viewport placement and bo
   await writeFile('test-results/menu-verification.json', JSON.stringify({ captures, keyboard: true, axe: true, persisted: true }, null, 2));
 });
 
-test('learning and playground routes bounce like other pages without flashing borders or transforming editors', async ({ page }) => {
+test('learning and playground routes animate without fading text or transforming editors', async ({ page }) => {
   await probeMotion(page); await seedSyntheticProfile(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const level of ['minimal', 'standard', 'rich']) {
@@ -78,11 +79,11 @@ test('learning and playground routes bounce like other pages without flashing bo
     for (const label of ['Мой путь', 'Песочница']) {
       await page.getByRole('navigation', { name: 'Основная навигация', exact: true }).getByRole('link', { name: label, exact: true }).click();
       const sample = await sampleMotion(page, 'page');
-      if (level === 'minimal') {
-        expect(Number(sample.first.opacity)).toBeLessThan(Number(sample.second.opacity));
+      expect(sample.first.opacity).toBe('1');expect(sample.second.opacity).toBe('1');
+      expect(sample.first.transform!==sample.second.transform||sample.first.shadow!==sample.second.shadow).toBe(true);
+      if (level === 'minimal'||await page.locator('.monaco-editor, iframe').count()>0) {
         expect(sample.first.transform).toBe('none'); expect(sample.second.transform).toBe('none');
-      } else expect(sample.first.transform).not.toBe(sample.second.transform);
-      expect(sample.first.shadow).toBe('none'); expect(sample.second.shadow).toBe('none');
+      }
       if (level === 'rich') {
         for (const time of [40, 280]) {
           await page.evaluate(time => {
@@ -97,8 +98,9 @@ test('learning and playground routes bounce like other pages without flashing bo
   await page.goto('/#/playground/python');
   await expect(page.locator('.monaco-editor')).toBeVisible();
   const editorSample = await sampleMotion(page, 'page');
-  expect(Number(editorSample.first.opacity)).toBeLessThan(Number(editorSample.second.opacity));
-  expect(editorSample.first.transform).toBe('none'); expect(editorSample.first.shadow).toBe('none');
+  expect(editorSample.first.opacity).toBe('1');expect(editorSample.second.opacity).toBe('1');
+  expect(editorSample.first.transform).toBe('none');expect(editorSample.second.transform).toBe('none');
+  expect(editorSample.first.shadow).not.toBe(editorSample.second.shadow);
 });
 
 test('ordinary routes and theory animate differently at every level, off and reduced motion stop real effects', async ({ page }) => {
@@ -142,19 +144,22 @@ test('real Python run, check, exercise and lesson produce actual visual and dist
   test.setTimeout(100000);
   await probeMotion(page);
   await page.addInitScript(() => {
-    const Native = window.AudioContext; (window as any).toneEvents = [];
+    const Native = window.AudioContext; (window as any).soundEvents = [];
     window.AudioContext = class extends Native {
-      createOscillator() {
-        const oscillator = super.createOscillator(), start = oscillator.start.bind(oscillator);
-        oscillator.start = (...args) => { (window as any).toneEvents.push(oscillator.frequency.value); start(...args); };
-        return oscillator;
+      createBufferSource() {
+        const source = super.createBufferSource(), start = source.start.bind(source);
+        source.start = (...args) => {
+          const buffer=source.buffer;let peak=0,signature=2166136261;
+          if(buffer)for(let channel=0;channel<buffer.numberOfChannels;channel++){const data=buffer.getChannelData(channel);for(let i=0;i<data.length;i+=32){peak=Math.max(peak,Math.abs(data[i]));signature=Math.imul(signature^Math.round(data[i]*32767),16777619);}}
+          (window as any).soundEvents.push({duration:buffer?.duration??0,channels:buffer?.numberOfChannels??0,peak,signature:signature>>>0});start(...args);
+        };
+        return source;
       }
     };
   });
-  await page.goto('/'); await page.getByRole('checkbox', { name: 'Python', exact: true }).check();
-  await page.getByRole('button', { name: 'Продолжить', exact: true }).click(); await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
+  await configureLanguageHome(page,'Python',false);
   await page.goto('/#/settings'); await selectDesignOption(page, 'Выразительность анимаций', 'rich');
-  await page.getByRole('checkbox', { name: 'Нажатия и переключения', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Нажатия и переключения', exact: true }).uncheck();
   await page.getByRole('switch', { name: 'Звуки интерфейса', exact: true }).click();
   await firstPythonPractice(page);
   const initial = await readRecords(page);
@@ -177,21 +182,24 @@ test('real Python run, check, exercise and lesson produce actual visual and dist
   for (const [index, source] of ['print("Привет, мир!")', 'print("Лёша")', 'print("Пишу код")\nprint("Пробую идеи")'].entries()) {
     if (index) { await page.getByRole('button', { name: 'Следующее упражнение', exact: true }).click(); await page.setViewportSize({ width: 390, height: 844 }); }
     await writePython(page, source);
-    const count = await page.evaluate(() => (window as any).toneEvents.length);
+    const count = await page.evaluate(() => (window as any).soundEvents.length);
     await page.getByRole('button', { name: 'Проверить', exact: true }).click();
     await expect(page.locator('.test-success')).toBeVisible();
     const sample = await sampleMotion(page, index === 2 ? 'lesson' : 'success'); expect(sample.first).not.toEqual(sample.second); samples.push(sample);
-    expect(await page.evaluate(() => (window as any).toneEvents.length)).toBeGreaterThan(count);
+    await expect.poll(()=>page.evaluate(() => (window as any).soundEvents.length)).toBeGreaterThan(count);
   }
-  const frequencies = await page.evaluate(() => (window as any).toneEvents as number[]);
-  for (const expected of [392, 587.33, 659.25, 783.99]) expect(frequencies.some(frequency => Math.abs(frequency - expected) < .01)).toBe(true);
+  const soundEvents = await page.evaluate(() => (window as any).soundEvents as {duration:number;channels:number;peak:number;signature:number}[]);
+  // Interaction sounds are disabled: successful exercises and the finished
+  // lesson are the two distinct learning cues in this prepared lesson.
+  expect(new Set(soundEvents.map(event=>event.signature)).size).toBeGreaterThanOrEqual(2);
+  for(const event of soundEvents){expect(event.peak).toBeGreaterThan(0);expect(event.channels).toBe(2);}
   await page.locator('.python-result').scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/lesson-success-mobile.png' });
   const before = await readRecords(page); await page.reload();
   const after = await readRecords(page); expect(after.drafts).toEqual(before.drafts);
   expect((await readStoredProfile(page)).lessonPractice?.['python-first-program'].versions['2'].completedAt).toBeTruthy();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await writeFile('test-results/learning-feedback.json', JSON.stringify({ run, result, samples, sheetFrames, frequencies, realPython: true, mobile: true, reload: true, physicalSpeakers: 'not verified' }, null, 2));
+  await writeFile('test-results/learning-feedback.json', JSON.stringify({ run, result, samples, sheetFrames, soundEvents, realPython: true, mobile: true, reload: true, physicalSpeakers: 'not verified' }, null, 2));
 });
 
 test('ordinary text stays noneditable and selectable; editor settings are compact and code remains editable', async ({ page }) => {

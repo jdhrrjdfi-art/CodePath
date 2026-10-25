@@ -3,13 +3,14 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { ReactNode } from 'react';
 import { generationEnvelope, generationPending, generationRequest, generationTargetKey, readGenerationRegistry, withGenerationLock, writeGenerationRegistry } from '../ai/generation-jobs';
 import type { GenerationInput, GenerationJob, GenerationPhase, GenerationRegistry, GenerationTarget } from '../ai/generation-jobs';
-import { dynamicContext, validateCurriculum, validateMaterial } from '../content/dynamic-contract.mjs';
+import { dynamicContext, validateCurriculum, validateModelMaterial } from '../content/dynamic-contract.mjs';
 import { validateGuidance, validateNovelMaterial } from '../content/dynamic-guidance.mjs';
 import type { Curriculum, DynamicMaterial, GuidanceDecision } from '../domain/dynamic';
 import { guidedWork } from '../learning/guided-learning';
 import { preflightMaterial } from '../learning/dynamic-runtime';
 import { loadProfile, storageWritable, subscribeStorageEvents } from '../storage/database';
 import { useLearning } from './learning-context';
+import { withLegacyPreferences } from '../learning/preferences';
 
 interface GenerationState {
   ready: boolean;
@@ -95,16 +96,18 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
               if (result.state !== 'generated') { if (job.phase !== result.state) await patch(job.id, { phase: result.state }); return; }
               if (result.result?.source !== 'external-model' || !['local', 'cloud'].includes(result.result.providerKind)) throw new Error(t("Источник ответа не подтверждён сервером."));
               await patch(job.id, { phase: 'validating', error: undefined });
-              const content = job.input.intent === 'curriculum-plan' ? validateCurriculum(result.result.content) as Curriculum : job.input.intent === 'curriculum-next' ? validateGuidance(result.result.content, dynamicContext(generationEnvelope(job.input))) as GuidanceDecision : validateNovelMaterial(validateMaterial(result.result.content, job.input.request), job.input.recentMaterials) as DynamicMaterial;
+              const content = job.input.intent === 'curriculum-plan' ? validateCurriculum(result.result.content) as Curriculum : job.input.intent === 'curriculum-next' ? validateGuidance(result.result.content, dynamicContext(generationEnvelope(job.input))) as GuidanceDecision : validateNovelMaterial(validateModelMaterial(result.result.content, job.input.request, job.input.lessonFormat), job.input.recentMaterials) as DynamicMaterial;
               const validation = job.target.kind === 'material' ? await preflightMaterial(content as DynamicMaterial, job.input.request.subject.kind === 'language' && job.input.request.subject.key === 'python', { signal: controller.signal }) : undefined;
               controller.signal.throwIfAborted();
               if (!current.current.profile.aiConsent?.enabled || !storageWritable()) return;
+              if (current.current.saveState !== 'saved') return;
               await patch(job.id, { phase: 'saving' });
               const stored = await loadProfile();
               controller.signal.throwIfAborted();
               if (!current.current.profile.aiConsent?.enabled || !storageWritable()) return;
               if (job.target.kind !== 'plan' && job.target.automatic && !current.current.profile.dynamicLearning?.programs[job.target.programId]?.guide?.enabled) { await cancel(job.id); return; }
-              if (JSON.stringify(stored) !== JSON.stringify(current.current.profile)) throw new Error(t("Профиль изменился в другой вкладке. Обнови страницу и проверь сохранённый ответ ещё раз. Новый AI-запрос не нужен."));
+              const normalized = stored && withLegacyPreferences(stored, current.current.profile.learningPreferences?.onboarding?.at ?? '');
+              if (JSON.stringify(normalized) !== JSON.stringify(current.current.profile)) throw new Error(t("Профиль изменился в другой вкладке. Обнови страницу и проверь сохранённый ответ ещё раз. Новый AI-запрос не нужен."));
               const state = current.current.profile.dynamicLearning;
               if (job.target.kind === 'plan') {
                 if (!state?.programs[job.id]) await current.current.dispatchDynamic({ kind: 'propose', program: { id: job.id, parentId: job.target.parentId, createdAt: new Date(job.createdAt).toISOString(), providerKind: result.result.providerKind, request: job.input.request, proposal: content as Curriculum, materials: {}, progress: {}, ...(job.target.guided ? { guide: { version: 1, enabled: true, currentNodeId: (content as Curriculum).nodes.find(node => !node.prerequisites.length)!.id, requested: [], decisions: [] } } : {}) } });

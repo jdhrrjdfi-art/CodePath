@@ -12,7 +12,9 @@ export interface DailyGoalDraft {
 }
 
 export interface AiSetupChoice {
-  mode: 'local' | 'api' | 'none';
+  mode: 'local' | 'external' | 'subscription' | 'api' | 'none';
+  external?: { engine: 'lmstudio' | 'ollama' | 'llamacpp'; endpoint: string; model: string };
+  api?: { provider: 'openrouter' | 'cloudflare' | 'openai' | 'google' | 'anthropic' | 'compatible'; model: string; apiBase: string; accountId: string };
   modelId: 'qwen3-4b-q4km' | 'qwen3-1.7b-q4km' | 'qwen3-06b-q8' | 'qwen3-1.7b-q8';
 }
 

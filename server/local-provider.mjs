@@ -9,10 +9,10 @@ export function localEndpoint(value = 'http://127.0.0.1:1234') {
   return endpoint.origin;
 }
 
-async function boundedJson(response, limit = 65536) {
+export async function boundedJson(response, limit = 65536) {
   if (!response.ok || response.redirected) {
     const error = new Error('Local provider request failed');
-    if (response.status === 429) error.code = 'PROVIDER_QUOTA';
+    if ([402, 429].includes(response.status)) error.code = 'PROVIDER_QUOTA';
     await response.body?.cancel();
     throw error;
   }
@@ -40,7 +40,9 @@ async function boundedJson(response, limit = 65536) {
 }
 
 export class LMStudioProvider {
-  constructor({ endpoint, model, apiKey = '', fetchImpl = fetch, statusTimeoutMs = 2000, statusCacheMs = 5000 }) {
+  constructor({ endpoint, model, engine = 'lmstudio', apiKey = '', fetchImpl = fetch, statusTimeoutMs = 2000, statusCacheMs = 5000 }) {
+    if (!['lmstudio', 'ollama', 'llamacpp'].includes(engine)) throw new Error('Unknown local engine');
+    this.engine = engine;
     this.endpoint = localEndpoint(endpoint);
     if (typeof model !== 'string' || !model.trim() || model.length > 200 || /[\x00-\x1f\x7f]/.test(model)) throw new Error('Select a local model explicitly');
     if (typeof apiKey !== 'string' || /[\r\n]/.test(apiKey)) throw new Error('Invalid local authentication');

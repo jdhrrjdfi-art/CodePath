@@ -148,7 +148,7 @@ test('email sign-in accepts a code before asking for a nickname',async({page})=>
   await dialog.getByRole('textbox',{name:'Имя пользователя'}).fill('@EmailStudent');
   await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
   await expect(page.locator('.sidebar .profile-identity')).toContainText('EmailStudent');
-  await expect(page.locator('.sidebar .profile-identity')).toContainText('Аккаунт e-mail');
+  await expect(page.locator('.sidebar .profile-identity .profile-account-line')).toHaveText(['Аккаунт','e-mail']);
 });
 
 test('sign-in restores cloud settings automatically and logout returns to the separate guest profile',async({page})=>{

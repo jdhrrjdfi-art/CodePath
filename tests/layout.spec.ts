@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openFirstPractice } from './learning-helpers';
-import { configureWebHome } from './onboarding-helpers';
+import { configureWebCourse } from './onboarding-helpers';
 import AxeBuilder from '@axe-core/playwright';
 
 test('screens adapt without horizontal overflow and meet core WCAG checks', async ({ page }) => {
@@ -15,8 +15,9 @@ test('screens adapt without horizontal overflow and meet core WCAG checks', asyn
     }
   }
   await page.setViewportSize({ width: 1440, height: 1100 });
-  await configureWebHome(page);
-  await expect(page.getByRole('button', { name: 'Начать занятие', exact: true })).toBeVisible();
+  await configureWebCourse(page);
+  await expect(page.getByRole('button', { name: 'Сделать первый шаг', exact: true })).toBeVisible();
+  await page.goto('/');
   const homeAudit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(homeAudit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }))).toEqual([]);
   await page.screenshot({ path: 'test-results/home-desktop.png', fullPage: true, animations: 'disabled' });

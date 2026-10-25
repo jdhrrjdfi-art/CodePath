@@ -215,6 +215,8 @@ export async function replaceLocalProfile(next:Profile):Promise<void>{
         const old=store.get('local');
         old.onsuccess=()=>{
           try{
+            const legacyOwner=store.get('meta:draft-legacy-scope');
+            legacyOwner.onsuccess=()=>{if(legacyOwner.result===undefined)store.put(old.result?.settings?.cloudSyncAccountId?'account:'+old.result.settings.cloudSyncAccountId:'guest','meta:draft-legacy-scope');};
             if(old.result&&isRestorableProfile(old.result))store.put(old.result,'scope:'+(old.result.settings.cloudSyncAccountId?'account:'+old.result.settings.cloudSyncAccountId:'guest'));
             store.put(next,'local');store.put(crypto.randomUUID(),epochKey);
           }catch(error){failure=error;transaction.abort();}
@@ -226,8 +228,46 @@ export async function replaceLocalProfile(next:Profile):Promise<void>{
   paused=true;try{channel?.postMessage('profile-replaced');}catch{}emit({kind:'profile-replaced'});
 }
 export const saveProfile = (profile: Profile) => write('profile', 'local', profile);
-export const loadDraft = (id: string) => read<CodeFiles>('drafts', id);
-export const saveDraft = (id: string, files: CodeFiles) => write('drafts', id, files);
+// Claim legacy drafts once, without exposing them to another account or deleting them.
+async function scopedDraft<Value>(key: string, value?: Value, saving = false): Promise<Value | undefined> {
+  requireWritable();
+  const db = await database();
+  requireWritable();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(['profile', 'drafts'], 'readwrite');
+    const profiles = transaction.objectStore('profile'), drafts = transaction.objectStore('drafts');
+    let failure: unknown, result: Value | undefined;
+    const generation = profiles.get(epochKey);
+    generation.onsuccess = () => {
+      try {
+        checkEpoch(generation.result);
+        const current = profiles.get('local');
+        current.onsuccess = () => {
+          const scope = current.result?.settings?.cloudSyncAccountId ? 'account:' + current.result.settings.cloudSyncAccountId : 'guest';
+          const scopedKey = ['scope', scope, key];
+          const legacyOwner = profiles.get('meta:draft-legacy-scope');
+          legacyOwner.onsuccess = () => {
+            const owner = legacyOwner.result ?? scope;
+            if (saving && legacyOwner.result === undefined) profiles.put(owner, 'meta:draft-legacy-scope');
+            if (saving) { drafts.put(value, scopedKey); return; }
+            const stored = drafts.get(scopedKey);
+            stored.onsuccess = () => {
+              result = stored.result;
+              if (result === undefined && owner === scope) {
+                const legacy = drafts.get(key);
+                legacy.onsuccess = () => { result = legacy.result; if (result !== undefined && legacyOwner.result === undefined) profiles.put(owner, 'meta:draft-legacy-scope'); };
+              }
+            };
+          };
+        };
+      } catch (error) { failure = error; transaction.abort(); }
+    };
+    transaction.oncomplete = () => resolve(result);
+    transaction.onerror = transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('Не удалось сохранить черновик'));
+  });
+}
+export const loadDraft = (id: string) => scopedDraft<CodeFiles>(id);
+export const saveDraft = (id: string, files: CodeFiles) => scopedDraft(id, files, true).then(() => {});
 export const sourceDraftKey = (languageId: string, id: string) => 'source:' + languageId + ':' + id;
-export const loadSourceDraft = (languageId: string, id: string) => read<SourceDraft>('drafts', sourceDraftKey(languageId, id));
-export const saveSourceDraft = (languageId: string, id: string, source: string) => write('drafts', sourceDraftKey(languageId, id), { version: 1, languageId, source } satisfies SourceDraft);
+export const loadSourceDraft = (languageId: string, id: string) => scopedDraft<SourceDraft>(sourceDraftKey(languageId, id));
+export const saveSourceDraft = (languageId: string, id: string, source: string) => scopedDraft(sourceDraftKey(languageId, id), { version: 1, languageId, source } satisfies SourceDraft, true).then(() => {});

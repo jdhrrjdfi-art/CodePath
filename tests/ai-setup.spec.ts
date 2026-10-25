@@ -74,8 +74,81 @@ test('API key is submitted only on connect, cleared afterwards and never saved t
   await expect(key).toHaveValue('');
   expect(backend.selections[0]).toMatchObject({ mode: 'api', provider: 'openrouter', apiKey: 'placeholder' });
   expect(JSON.stringify(await readStoredProfile(page))).not.toContain('placeholder');
-  await page.locator('.language-switch').getByRole('button', { name: 'English', exact: true }).click();
+  await page.locator('.language-switch').getByRole('button', { name: 'EN - English', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'API connection' })).toBeVisible();
+});
+
+for(const provider of ['google','anthropic','compatible'])test(provider+' connection requires model and consent, clears its key and preserves history',async({page})=>{
+  const backend=await setupBackend(page);
+  await seedSyntheticProfile(page);
+  const before=await readStoredProfile(page);
+  await page.goto('/#/onboarding');
+  await page.locator('.language-group-card').first().click();
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await page.getByRole('checkbox',{name:'Python',exact:true}).check();
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await page.getByRole('radio',{name:/Через API/}).click();
+  await page.getByLabel('Провайдер',{exact:true}).selectOption(provider);
+  if(provider==='compatible')await page.getByLabel('Адрес API',{exact:true}).fill('https://api.example.com/v1');
+  await page.getByLabel('API-ключ',{exact:true}).fill('placeholder');
+  const connect=page.getByRole('button',{name:'Подключить',exact:true});
+  await expect(connect).toBeDisabled();
+  await page.getByLabel('ID модели',{exact:true}).fill('chosen-model');
+  await expect(connect).toBeDisabled();
+  await page.getByRole('checkbox',{name:'Разрешаю запросы по тарифу моего API-провайдера',exact:true}).check();
+  await connect.click();
+  await expect(page.getByLabel('API-ключ',{exact:true})).toHaveValue('');
+  expect(backend.selections).toEqual([expect.objectContaining({provider,model:'chosen-model',paidAllowed:true})]);
+  const after=await readStoredProfile(page);
+  expect(after.completed).toEqual(before.completed);
+  expect(JSON.stringify(after)).not.toContain('placeholder');
+  await page.getByRole('button',{name:'Завершить настройку',exact:true}).click();
+  await expect.poll(async()=>(await readStoredProfile(page)).aiSetup?.api?.provider).toBe(provider);
+  await page.goto('/#/onboarding?step=ai');
+  await expect(page.getByLabel('Провайдер',{exact:true})).toHaveValue(provider);
+  await expect(page.getByLabel('ID модели',{exact:true})).toHaveValue('chosen-model');
+  await expect(page.getByLabel('API-ключ',{exact:true})).toHaveValue('');
+  expect(backend.selections).toHaveLength(1);
+});
+
+test('a rejected API address never persists URL credentials or keys',async({page})=>{
+  await setupBackend(page);await seedSyntheticProfile(page);
+  await page.goto('/#/onboarding');await page.locator('.language-group-card').first().click();
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await page.getByRole('checkbox',{name:'Python',exact:true}).check();
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await page.getByRole('radio',{name:/Через API/}).click();
+  await page.getByLabel('Провайдер',{exact:true}).selectOption('compatible');
+  const rejectedAddress=new URL('https://api.example.com/v1');rejectedAddress.username='placeholder';rejectedAddress.password='placeholder';
+  await page.getByLabel('Адрес API',{exact:true}).fill(rejectedAddress.href);
+  await page.getByLabel('API-ключ',{exact:true}).fill('placeholder');await page.getByLabel('ID модели',{exact:true}).fill('chosen-model');
+  await page.getByRole('checkbox',{name:'Разрешаю запросы по тарифу моего API-провайдера',exact:true}).check();
+  await page.route('**/api/tutor/setup/select',route=>route.fulfill({status:400,json:{error:'Invalid API address'}}));
+  await page.getByRole('button',{name:'Подключить',exact:true}).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  const profile=await readStoredProfile(page);expect(profile.onboardingDraft?.ai?.api).toBeUndefined();expect(JSON.stringify(profile)).not.toContain('placeholder');
+  await expect(page.getByRole('button',{name:'Завершить настройку',exact:true})).toBeDisabled();
+});
+
+test('external local servers retain the chosen model without storing keys, while subscription stays unavailable',async({page})=>{
+  const backend=await setupBackend(page);await seedSyntheticProfile(page);
+  await page.goto('/#/onboarding?step=ai');
+  await page.getByRole('radio',{name:/Локальный сервер/}).click();
+  await page.getByLabel('Приложение',{exact:true}).selectOption('ollama');
+  await expect(page.getByLabel('Адрес локального сервера',{exact:true})).toHaveValue('http://127.0.0.1:11434');
+  await page.getByLabel('ID модели',{exact:true}).fill('chosen-local-model');
+  await page.getByLabel('Ключ локального сервера, если нужен',{exact:true}).fill('placeholder');
+  await page.getByRole('button',{name:'Подключить',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Завершить настройку',exact:true})).toBeEnabled();
+  expect(backend.selections).toEqual([expect.objectContaining({mode:'external',engine:'ollama',model:'chosen-local-model'})]);
+  await expect(page.getByLabel('Ключ локального сервера, если нужен',{exact:true})).toHaveValue('');
+  expect(JSON.stringify(await readStoredProfile(page))).not.toContain('placeholder');
+  await page.getByRole('radio',{name:/Встроенный ИИ по подписке/}).click();
+  await expect(page.getByRole('button',{name:'Завершить настройку',exact:true})).toBeDisabled();
+  await expect(page.getByText('Сервис и оплата будут выбраны позже',{exact:true})).toHaveCount(2);
+  expect(backend.selections).toHaveLength(1);
 });
 
 test('normal onboarding reaches the fourth step and can disable AI before completion', async ({ page }) => {

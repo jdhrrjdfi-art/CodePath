@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdir } from 'node:fs/promises';
 import { seedSyntheticProfile, readRecords } from './controls-helpers';
+import { mockAiSetup } from './onboarding-helpers';
 
 const captures = 'artifacts/glass-sound';
 test.beforeAll(async () => { await mkdir(captures, { recursive: true }); });
@@ -21,13 +22,14 @@ async function translucent(page: Page, selector: string) {
 for (const width of [320, 1440]) for (const theme of ['dark', 'light'] as const) {
   test(`shared glass onboarding ${theme} ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: width < 760 ? 844 : 1000 });
+    await mockAiSetup(page);
     await page.goto('/');
     await expect(page.locator('.setup-surface')).toBeVisible();
     const toggle = page.getByRole('button', { name: theme === 'light' ? 'Включить светлую тему' : 'Включить тёмную тему', exact: true });
     if (await toggle.count()) await toggle.click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    for (let step = 1; step <= 3; step++) {
-      await expect(page.getByText(`Шаг ${step} из 3`, { exact: true })).toBeVisible();
+    for (let step = 1; step <= 4; step++) {
+      await expect(page.getByText(`Шаг ${step} из 4`, { exact: true })).toBeVisible();
       await translucent(page, '.setup-surface, .setup-actions-inner');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(page.locator('.setup-surface')).toHaveCSS('backdrop-filter', 'blur(8px)');
@@ -47,7 +49,11 @@ for (const width of [320, 1440]) for (const theme of ['dark', 'light'] as const)
         await page.screenshot({ path: `${captures}/selected-${theme}-${width}.png`, animations: 'disabled' });
       }
       if (step === 2) await page.getByRole('checkbox', { name: 'Python', exact: true }).check();
-      if (step < 3) await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
+      if (step < 4) await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
+      else {
+        await page.getByRole('radio', { name: /Пока без ИИ/ }).check();
+        await page.getByRole('button', { name: 'Продолжить без ИИ', exact: true }).click();
+      }
     }
     await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
     await expect(page.locator('.interest-home')).toBeVisible();
@@ -82,6 +88,7 @@ test('shared glass reaches existing routes, menus and narrow layouts while prese
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Изменить предпочтения', exact: true }).click();
     await expect(page.locator('.preferences-sheet')).toBeVisible();
+    await page.locator('.preferences-step').filter({hasText:'Направление'}).click();
     await translucent(page, '.preferences-sheet, .preferences-sheet .language-group-card');
     await expect(page.locator('.preferences-sheet .language-group-card').first()).toHaveCSS('backdrop-filter', 'none');
     await page.screenshot({ path: `${captures}/sheet-${theme}.png`, animations: 'disabled' });

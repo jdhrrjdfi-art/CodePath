@@ -3,7 +3,7 @@ import type { ModelLocation, TutorStatus } from '../ai/contracts';
 import { Button } from './ui';
 
 export function modelLabel(kind?: ModelLocation | null, engine?: TutorStatus['engine']) {
-  return kind === 'local' ? t("локальная модель") : kind === 'cloud' ? t("облачная модель") + (engine === 'openrouter' ? ' · OpenRouter' : engine === 'cloudflare' ? ' · Cloudflare Workers AI' : engine === 'openai' ? ' · OpenAI' : '') : t("провайдер не указан");
+  return kind === 'local' ? t("локальная модель") : kind === 'cloud' ? t("облачная модель") + (engine === 'openrouter' ? ' · OpenRouter' : engine === 'cloudflare' ? ' · Cloudflare Workers AI' : engine === 'openai' ? ' · OpenAI' : engine === 'google' ? ' · Google Gemini' : engine === 'anthropic' ? ' · Anthropic Claude' : '') : t("провайдер не указан");
 }
 
 export function AiConnection({ status, refresh, checking = false, compact = false }: { status: TutorStatus; refresh?: () => void; checking?: boolean; compact?: boolean }) {

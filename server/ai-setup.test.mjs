@@ -72,6 +72,53 @@ it('requires explicit cloud billing confirmation and rejects arbitrary provider 
   await expect(manager.select({ mode: 'api', provider: 'cloudflare', apiKey: 'placeholder', accountId: 'a'.repeat(32) })).rejects.toThrow();
   await expect(manager.select({ mode: 'local', modelId: 'qwen3-06b-q8' })).rejects.toThrow();
 });
+for(const provider of ['google','anthropic'])it(provider+' requires an explicit model and charge confirmation, never persists the key',async()=>{
+  const {manager,settingsFile}=await fixture();
+  const input={mode:'api',provider,apiKey:'placeholder',model:'chosen-model'};
+  await expect(manager.select(input)).rejects.toThrow();
+  await expect(manager.select({...input,model:'',paidAllowed:true})).rejects.toThrow();
+  await manager.select({...input,paidAllowed:true});
+  expect(manager.engine).toBe(provider);
+  expect(manager.current.model).toBe('chosen-model');
+  expect(await readFile(settingsFile,'utf8')).not.toContain(input.apiKey);
+  expect(JSON.stringify(await manager.catalog())).not.toContain(input.apiKey);
+});
+for(const engine of ['lmstudio','ollama','llamacpp'])it(engine+' selects only a visible loopback model and restores its settings without downloading',async()=>{
+  const externalFactory=vi.fn(options=>({...options,kind:'local',status:async()=>({available:true}),respond:vi.fn()}));
+  const {manager,settingsFile,root}=await fixture({externalFactory});
+  const input={mode:'external',engine,endpoint:'http://127.0.0.1:11434',model:'chosen-model'};
+  await manager.select(input);
+  expect(manager.kind).toBe('local');expect(manager.engine).toBe(engine);
+  const restarted=new AiSetup({root,settingsFile,externalFactory});managers.push(restarted);
+  await restarted.restore();
+  expect(restarted.current.model).toBe(input.model);
+  expect(restarted.mode).toBe('external');
+  await expect(manager.select({...input,endpoint:'http://192.168.1.2:11434'})).rejects.toThrow();
+  expect(manager.current.model).toBe(input.model);
+});
+it('never restores local keys, switches to an unavailable model or activates an unconfigured subscription',async()=>{
+  const externalFactory=vi.fn(options=>({...options,kind:'local',status:async()=>({available:options.model==='available'})}));
+  const {manager,settingsFile,root}=await fixture({externalFactory});
+  const input={mode:'external',engine:'ollama',endpoint:'http://127.0.0.1:11434',model:'available',apiKey:'placeholder'};
+  await manager.select(input);
+  await expect(manager.select({...input,model:'missing'})).rejects.toThrow();
+  expect(manager.current.model).toBe('available');
+  expect(await readFile(settingsFile,'utf8')).not.toContain(input.apiKey);
+  expect(JSON.stringify(await manager.catalog())).not.toContain(input.apiKey);
+  const restarted=new AiSetup({root,settingsFile,externalFactory});managers.push(restarted);
+  await restarted.restore();expect(restarted.current).toBeNull();
+  expect((await restarted.catalog()).subscription).toMatchObject({configured:false,available:false});
+  await expect(manager.select({mode:'subscription',admin:true,paid:true})).rejects.toThrow();
+});
+it('requires confirmation, model and a valid HTTPS base for a compatible provider',async()=>{
+  const {manager}=await fixture();
+  const input={mode:'api',provider:'compatible',apiKey:'placeholder',model:'chosen',apiBase:'https://api.example.com/v1'};
+  await expect(manager.select(input)).rejects.toThrow();
+  await expect(manager.select({...input,paidAllowed:true,apiBase:'http://127.0.0.1'})).rejects.toThrow();
+  await manager.select({...input,paidAllowed:true});
+  expect(manager.engine).toBe('compatible');
+  expect(manager.current.endpoint).toBe(input.apiBase+'/chat/completions');
+});
 it('protects management routes even when AI is disabled and exposes current provider metadata', async () => {
   const { manager } = await fixture();
   const server = createTutorServer({ provider: manager, setupManager: manager }); servers.push(server);

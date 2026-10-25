@@ -26,6 +26,7 @@ export function Onboarding() {
     return { ...(restored ?? { version: 1, step: 'groups', goal: goalDraft(profile.learningPreferences?.dailyGoal) }),
       ...(restored?.step === 'interests' && !restored.groupId ? { step: 'groups' as const } : {}),
       ...(preview ? { step: 'ai' as const } : {}),
+      ai: restored?.ai ?? profile.aiSetup ?? profile.aiSetupDemo,
       interests: chosenInterests(restored?.interests ?? profile.learningPreferences?.interests ?? []) };
   });
   const { interests, goal, step } = draft;

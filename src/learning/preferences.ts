@@ -9,7 +9,7 @@ export function alignSelectedLanguage(profile:Profile):Profile {
   const current=getCourse(profile.selectedCourseId??'');
   const languageId=ids.includes(profile.settings.forecastLanguage??'')?profile.settings.forecastLanguage:ids[0];
   const candidates=courses.filter(course=>course.languageIds.length===1&&ids.includes(course.languageIds[0]));
-  const course=current?.languageIds.length===1&&current.languageIds[0]===languageId?current:candidates.find(course=>course.languageIds[0]===languageId);
+  const course=languageId!==undefined&&current?.languageIds.includes(languageId)?current:candidates.find(course=>course.languageIds[0]===languageId);
   const courseId=course?.id??null;
   if(profile.selectedCourseId===courseId&&profile.settings.forecastLanguage===languageId)return profile;
   return {...profile,selectedCourseId:courseId,settings:{...profile.settings,forecastLanguage:languageId}};
@@ -65,7 +65,9 @@ export function completeOnboarding(profile: Profile, interests: LearningInterest
 export function restoreOnboardingDraft(value: unknown): OnboardingDraft | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const draft = value as OnboardingDraft;
-  if (draft.ai !== undefined && (!draft.ai || !['local', 'api', 'none'].includes(draft.ai.mode) || !['qwen3-4b-q4km', 'qwen3-1.7b-q4km', 'qwen3-06b-q8', 'qwen3-1.7b-q8'].includes(draft.ai.modelId))) return undefined;
+  if (draft.ai !== undefined && (!draft.ai || !['local', 'external', 'subscription', 'api', 'none'].includes(draft.ai.mode) || !['qwen3-4b-q4km', 'qwen3-1.7b-q4km', 'qwen3-06b-q8', 'qwen3-1.7b-q8'].includes(draft.ai.modelId))) return undefined;
+  if (draft.ai?.external && (!['lmstudio','ollama','llamacpp'].includes(draft.ai.external.engine) || typeof draft.ai.external.endpoint !== 'string' || draft.ai.external.endpoint.length > 200 || typeof draft.ai.external.model !== 'string' || draft.ai.external.model.length > 200)) return undefined;
+  if (draft.ai?.api && (!['openrouter','cloudflare','openai','google','anthropic','compatible'].includes(draft.ai.api.provider) || typeof draft.ai.api.model !== 'string' || draft.ai.api.model.length > 200 || typeof draft.ai.api.apiBase !== 'string' || draft.ai.api.apiBase.length > 500 || typeof draft.ai.api.accountId !== 'string' || draft.ai.api.accountId.length > 200)) return undefined;
   if (draft.version !== 1 || !['groups', 'interests', 'goal', 'ai'].includes(draft.step) || (draft.groupId !== undefined && (typeof draft.groupId !== 'string' || draft.groupId.length > 64)) || !Array.isArray(draft.interests) || draft.interests.length > 100 ||
     !draft.goal || !['none', 'custom', 'five', 'ten-fifteen', 'twenty-thirty'].includes(draft.goal.choice) || typeof draft.goal.customMinutes !== 'string' || draft.goal.customMinutes.length > 8) return undefined;
   const valid = draft.interests.every(interest => interest && typeof interest === 'object' && (

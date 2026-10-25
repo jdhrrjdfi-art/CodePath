@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdir } from 'node:fs/promises';
 import { seedSyntheticProfile, readRecords } from './controls-helpers';
-import { readStoredProfile } from './onboarding-helpers';
+import { mockAiSetup, readStoredProfile } from './onboarding-helpers';
 
 const captures = 'artifacts/ui-refresh';
 test.beforeAll(async () => { await mkdir(captures, { recursive: true }); });
@@ -12,7 +12,7 @@ async function checkLayout(page: Page) {
   const footer = await page.locator('.setup-actions-inner').boundingBox();
   expect(footer).not.toBeNull();
   expect(footer!.y + footer!.height).toBeLessThanOrEqual(page.viewportSize()!.height - 10);
-  for (const button of await page.locator('.setup-actions button').all()) {
+  for (const button of await page.locator('.setup-actions-inner button').all()) {
     const box = (await button.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(footer!.x);
     expect(box.x + box.width).toBeLessThanOrEqual(footer!.x + footer!.width + 1);
@@ -20,13 +20,15 @@ async function checkLayout(page: Page) {
     expect(box.y + box.height).toBeLessThanOrEqual(footer!.y + footer!.height);
     expect(box.height).toBeGreaterThanOrEqual(44);
   }
-  await expect(page.locator('.setup-actions-inner')).toHaveCSS('backdrop-filter', 'blur(12px)');
+  await expect(page.locator('.setup-actions-inner')).toHaveCSS('backdrop-filter', 'none');
+  await expect(page.locator('.setup-actions-inner')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(page.locator('.setup-actions-inner')).toHaveCSS('filter', 'none');
 }
 
 for (const width of [320, 390, 1440, 1920]) for (const theme of ['light', 'dark'] as const) {
   test(`${theme} onboarding at ${width}px keeps all three steps, controls and preserved choices usable`, async ({ page }) => {
     await page.setViewportSize({ width, height: width < 760 ? 844 : 1080 });
+    await mockAiSetup(page);
     await page.goto('/');
     // The profile loads asynchronously; count() must not skip the toggle before mount.
     await expect(page.getByRole('button', { name: /Включить (светлую|тёмную) тему/, exact: true })).toBeVisible();
@@ -38,13 +40,13 @@ for (const width of [320, 390, 1440, 1920]) for (const theme of ['light', 'dark'
     await expect(page.locator('.app-backdrop')).toHaveAttribute('aria-hidden', 'true');
     await expect(page.locator('.app-backdrop')).toHaveCSS('pointer-events', 'none');
     await expect(page.getByText('ТВОЙ СТАРТ', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('Шаг 1 из 3', { exact: true })).toHaveCount(1);
+    await expect(page.getByText('Шаг 1 из 4', { exact: true })).toHaveCount(1);
     await expect(page.locator('.setup-surface')).toHaveCSS('backdrop-filter', 'blur(8px)');
     await checkLayout(page);
     await page.screenshot({ path: `${captures}/${theme}-groups-${width}.png`, animations: 'disabled' });
     await page.getByRole('button', { name: 'Группа: Веб-разработка', exact: true }).click();
     await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
-    await expect(page.getByText('Шаг 2 из 3', { exact: true })).toHaveCount(1);
+    await expect(page.getByText('Шаг 2 из 4', { exact: true })).toHaveCount(1);
     await expect(page.locator('.setup-steps li[aria-current="step"]')).toContainText('Языки');
     await page.getByRole('checkbox', { name: 'Python', exact: true }).check();
     while (await page.getByRole('button', { name: /Ещё языки/ }).count()) await page.getByRole('button', { name: /Ещё языки/ }).click();
@@ -58,7 +60,7 @@ for (const width of [320, 390, 1440, 1920]) for (const theme of ['light', 'dark'
     await checkLayout(page);
     await page.screenshot({ path: `${captures}/${theme}-languages-${width}.png`, animations: 'disabled' });
     await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
-    await expect(page.getByText('Шаг 3 из 3', { exact: true })).toHaveCount(1);
+    await expect(page.getByText('Шаг 3 из 4', { exact: true })).toHaveCount(1);
     await expect(page.locator('.setup-steps li.is-complete')).toHaveCount(2);
     await page.getByRole('radio', { name: 'Свой вариант', exact: true }).check();
     await page.getByRole('spinbutton', { name: 'Свой вариант, минут', exact: true }).fill('25');
@@ -67,6 +69,11 @@ for (const width of [320, 390, 1440, 1920]) for (const theme of ['light', 'dark'
     expect(customInput.y + customInput.height).toBeLessThanOrEqual(footerTop - 8);
     await checkLayout(page);
     await page.screenshot({ path: `${captures}/${theme}-rhythm-${width}.png`, animations: 'disabled' });
+    await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
+    await expect(page.getByText('Шаг 4 из 4', { exact: true })).toBeVisible();
+    await page.getByRole('radio', { name: /Пока без ИИ/ }).check();
+    await page.getByRole('button', { name: 'Продолжить без ИИ', exact: true }).click();
+    await checkLayout(page);
     await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
     await expect(page.locator('.interest-home')).toBeVisible();
     await expect.poll(async () => {

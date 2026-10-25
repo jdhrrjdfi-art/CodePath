@@ -2249,5 +2249,16 @@ export const english: Readonly<Record<string, string>> = {
   "Нужно проверить связь с задачей": "Check the job connection",
   "Не удалось сохранить данные в браузере. Проверьте доступ к хранилищу. Перед закрытием скачайте копию кода.": "Could not save browser data. Check storage access. Download a code backup before closing.",
   "Формат локального профиля не поддерживается этой версией. Данные и код оставлены без изменений; запись поверх них не начата. Нужна проверка формата или совместимая версия приложения.": "This app version does not support the local profile format. Your data and code are unchanged; no overwrite was started. Check the format or use a compatible app version.",
-  "Не удалось сохранить данные в браузере. Не удалось прочитать локальный профиль. Можно продолжить без сохранения: изменения профиля в этом сеансе остаются только в памяти и не заменят прежние записи. Перед закрытием скачай свой код. Для восстановления сохранения проверь доступ к хранилищу и обнови страницу.": "Could not save browser data or read the local profile. You can continue without saving: profile changes remain in this session's memory and will not replace earlier records. Download your code before closing. Check storage access and reload to restore saving."
+  "Не удалось сохранить данные в браузере. Не удалось прочитать локальный профиль. Можно продолжить без сохранения: изменения профиля в этом сеансе остаются только в памяти и не заменят прежние записи. Перед закрытием скачай свой код. Для восстановления сохранения проверь доступ к хранилищу и обнови страницу.": "Could not save browser data or read the local profile. You can continue without saving: profile changes remain in this session's memory and will not replace earlier records. Download your code before closing. Check storage access and reload to restore saving.",
+  "Локальный сервер": "Local server",
+  "Адрес API": "API address",
+  "Это действие нельзя отменить. Перед сбросом сохрани нужный код отдельно: файл истории не содержит всех черновиков.": "This cannot be undone. Save any code you need separately before resetting: a history file does not include every draft.",
+  "В этой Android-сборке ИИ пока недоступен. Подготовленные уроки и настоящий Python работают без него.": "AI is not available in this Android build yet. Prepared lessons and real Python work without it.",
+  "Встроенный ИИ по подписке": "Built-in AI subscription",
+  "Сервис и оплата будут выбраны позже": "Service and payment will be selected later",
+  "Подписка пока не подключена. Сейчас можно выбрать локальную модель или собственный API.": "Subscriptions are not connected yet. You can use a local model or your own API now.",
+  "Приложение": "Application",
+  "Адрес локального сервера": "Local server address",
+  "Ключ локального сервера, если нужен": "Local server key, if required",
+  "Запусти сервер и загрузи выбранную модель. CodePath проверит её доступность перед подключением.": "Start the server and load the selected model. CodePath will check its availability before connecting.",
 };

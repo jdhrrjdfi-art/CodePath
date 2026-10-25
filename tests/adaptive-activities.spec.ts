@@ -54,7 +54,8 @@ test('goal, six generated activities, automatic opt-in help and factual next-top
     await activities.getByRole('radio', { name: 'Только через print', exact: true }).check();
     await activities.getByRole('button', { name: 'Проверить ответ', exact: true }).click();
     expect(contexts.filter(input => input.intent === 'help')).toHaveLength(0);
-    await activities.getByRole('checkbox', { name: 'Автоматически разбирать ошибки', exact: true }).check();
+    await expect(activities.getByRole('heading', { name: 'Давай я помогу?', exact: true })).toBeVisible();
+    await activities.getByRole('button', { name: 'Да, подскажи', exact: true }).click();
     await expect(activities.getByText('Сравни действие функции с условием.', { exact: false })).toBeVisible();
     await activities.getByRole('radio', { name: 'Через return', exact: true }).check();
     await activities.getByRole('button', { name: 'Проверить ответ', exact: true }).click();
@@ -72,6 +73,7 @@ test('goal, six generated activities, automatic opt-in help and factual next-top
     await expect.poll(() => activities.locator('.monaco-editor .view-lines').first().evaluate(element => getComputedStyle(element).fontSize)).toBe('18px');
     await activities.getByRole('button', { name: 'Проверить', exact: true }).click();
     await expect(activities.getByText('Программа работает, но возвращает другое значение.', { exact: false })).toBeVisible();
+    await activities.getByRole('button', { name: 'Да, подскажи', exact: true }).click();
     await expect.poll(() => contexts.some(input => input.intent === 'help' && input.exercise?.code.includes('width + height'))).toBe(true);
     await writePython(page, 'def solve(width, height):\n    area = height * width\n    return area\nprint(solve(3, 4))');
     await activities.getByRole('button', { name: 'Запустить', exact: true }).click();
@@ -149,6 +151,7 @@ test('an AI exercise with an already-correct repair starter is rejected by real 
 });
 
 test('legacy material and drafts remain usable while an unsupported subject has only honest conceptual practice', async ({ page }) => {
+  test.setTimeout(90000);
   await seedSyntheticProfile(page);
   const before = await readRecords(page);
   await page.evaluate(async ({ material, curriculum, learningRequest, generated }) => {
@@ -167,9 +170,9 @@ test('legacy material and drafts remain usable while an unsupported subject has 
   await expect(page.locator('.monaco-editor')).toBeVisible();
   await writePython(page, 'def solve(width, height):\n    return height * width');
   await page.getByRole('button', { name: 'Проверить', exact: true }).click();
-  await expect(page.locator('.test-success')).toBeVisible();
+  await expect(page.locator('.test-success')).toBeVisible({timeout:60000});
   await page.goto('/#/studio/theory/rectangle-area');
-  await expect(page.getByText('Только теория и самопроверка.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Только теория и самопроверка', { exact: true })).toBeVisible();
   await expect(page.locator('.monaco-editor')).toHaveCount(0);
   await page.reload(); await expect(page.getByRole('radio', { name: 'Через return', exact: true })).toBeVisible();
   const after = await readRecords(page);

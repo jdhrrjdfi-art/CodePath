@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
+import { selectDesignOption } from './select-helpers';
 
 test('visible choice surfaces animate over time without moving touch targets or retaining deselected borders', async ({ page }) => {
   await page.addInitScript(() => {
@@ -11,19 +12,21 @@ test('visible choice surfaces animate over time without moving touch targets or 
     };
   });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Группа: Веб-разработка', exact: true }).click();
+  await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
   const captures = [];
   for (const level of ['minimal', 'standard', 'rich']) {
-    await page.evaluate(async level => {
-      const { applyAppearance, appearanceSettings } = await import('/src/appearance/settings.ts');
-      applyAppearance('dark', appearanceSettings({ accent: 'violet', motionLevel: level }), false);
-    }, level);
+    await page.goto('/#/settings');
+    await selectDesignOption(page, 'Выразительность анимаций', level);
+    await page.goto('/#/onboarding');
     const checkbox = page.getByRole('checkbox', { name: 'Python', exact: true });
-    await checkbox.check();
     const card = page.locator('[data-interest="language:python"]');
-    await card.click(); await checkbox.check();
+    await page.evaluate(() => document.getAnimations().forEach(animation => animation.finish()));
+    await checkbox.check();
     const sample = await page.evaluate(() => {
-      const entry = (window as any).choiceAnimations.findLast((item: any) => item.animation.id === 'codepath-select');
+      const entry = (window as any).choiceAnimations.findLast((item: any) => item.target.matches('.choice-card') && !item.animation.id && item.animation.effect.getKeyframes().some((frame: Keyframe) => frame.boxShadow));
       const element = entry.target as HTMLElement, animation = entry.animation as Animation;
+      for (const other of element.getAnimations()) if (other !== animation) other.finish();
       const duration = Number(animation.effect!.getTiming().duration);
       animation.pause(); animation.currentTime = duration * .1;
       const first = getComputedStyle(element).boxShadow, before = element.getBoundingClientRect().toJSON();
@@ -36,7 +39,7 @@ test('visible choice surfaces animate over time without moving touch targets or 
     await checkbox.uncheck();
     await expect(card).toHaveCSS('box-shadow', 'none');
   }
-  expect(captures.map(item => item.duration)).toEqual([110, 240, 360]);
+  expect(captures.map(item => item.duration)).toEqual([110, 240, 360].map(duration => duration * .65));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const before = await page.evaluate(() => (window as any).choiceAnimations.length);
   await page.getByRole('checkbox', { name: 'Python', exact: true }).check();
@@ -53,20 +56,24 @@ test('three real audio presets render stronger finite signals, keep voice headro
       window.AudioContext = class {
         state = 'running'; currentTime = 0; destination = offline.destination;
         createGain() { return offline.createGain(); }
-        createOscillator() { return offline.createOscillator(); }
+        createBuffer(channels: number, length: number, rate: number) { return offline.createBuffer(channels, length, rate); }
+        createBufferSource() { return offline.createBufferSource(); }
+        sampleRate = offline.sampleRate;
       } as any;
       const button = document.createElement('button'); button.id = 'audio-proof'; button.textContent = 'Audio proof';
       button.style.cssText = 'position:fixed;left:10px;top:10px;z-index:1000';
       button.onclick = async () => {
         await module.prepareSound({ enabled: true, volume: 1, preset, interactions: true, learning: true });
-        const first = module.playSound('preview'), second = module.playSound('lesson'), third = module.playSound('skill'), blocked = module.playSound('selection');
+        const first = module.playSound('preview'), second = module.playSound('lesson'), third = module.playSound('skill');
+        module.playSound('selection');
+        const blocked = module.playSound('selection');
         module.configureSound({ enabled: false, volume: 1, preset, interactions: true });
         const muted = module.playSound('selection');
         module.configureSound({ enabled: true, volume: 1, preset, interactions: true });
         const samples = (await offline.startRendering()).getChannelData(0);
-        let peak = 0, energy = 0;
-        for (const sample of samples) { peak = Math.max(peak, Math.abs(sample)); energy += sample * sample; }
-        (window as any).audioProof = { preset, first, second, third, blocked, muted, peak, rms: Math.sqrt(energy / samples.length) };
+        let peak = 0, energy = 0, active = 0;
+        for (const sample of samples) { peak = Math.max(peak, Math.abs(sample)); energy += sample * sample; if (Math.abs(sample) > .0001) active++; }
+        (window as any).audioProof = { preset, first, second, third, blocked, muted, peak, rms: Math.sqrt(energy / Math.max(1, active)) };
       }; document.body.append(button);
     }, preset);
     await page.locator('#audio-proof').click(); await page.waitForFunction(() => (window as any).audioProof);

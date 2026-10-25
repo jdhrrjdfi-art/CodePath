@@ -1,10 +1,7 @@
 const kinds = ['single-choice', 'multiple-choice', 'find-error', 'write-code', 'repair-code', 'remove-line'];
 export const codeActivity = activity => ['write-code', 'repair-code', 'remove-line'].includes(activity.kind);
 const text = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value);
-export const activitySetSchema = {
-  type: 'object', additionalProperties: false, required: ['version', 'items'], properties: {
-    version: { type: 'integer', enum: [1] },
-    items: { type: 'array', minItems: 5, maxItems: 10, items: {
+const activityItemSchema = {
       type: 'object', additionalProperties: false,
       required: ['id', 'kind', 'title', 'prompt', 'options', 'answers', 'explanation', 'starter'],
       properties: {
@@ -14,9 +11,21 @@ export const activitySetSchema = {
         explanation: { type: 'string', minLength: 1, maxLength: 450 },
         options: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 300 }, uniqueItems: true, maxItems: 6 },
         answers: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 5 }, uniqueItems: true, maxItems: 5 },
-        starter: { anyOf: [{ type: 'null' }, { type: 'string', minLength: 1, maxLength: 2000 }] },
+        starter: { anyOf: [{ type: 'null' }, { type: 'string', pattern: '^def solve\\(', minLength: 1, maxLength: 2000 }] },
       },
-    } },
+};
+const activityBranch = (kinds, properties) => ({ ...activityItemSchema, properties: { ...activityItemSchema.properties, kind: { type: 'string', enum: kinds }, ...properties } });
+// Constrain wire output as well as validating it afterwards: a small local model
+// otherwise emits choice options/answer indices for repair-code activities.
+export const activitySetSchema = {
+  type: 'object', additionalProperties: false, required: ['version', 'items'], properties: {
+    version: { type: 'integer', enum: [1] },
+    items: { type: 'array', minItems: 5, maxItems: 10, items: { anyOf: [
+      activityBranch(['single-choice','find-error'], { starter: { type: 'null' }, options: { ...activityItemSchema.properties.options, minItems: 2 }, answers: { ...activityItemSchema.properties.answers, minItems: 1, maxItems: 1 } }),
+      activityBranch(['multiple-choice'], { starter: { type: 'null' }, options: { ...activityItemSchema.properties.options, minItems: 3 }, answers: { ...activityItemSchema.properties.answers, minItems: 2 } }),
+      activityBranch(['write-code'], { starter: { type: 'null' }, options: { type: 'array', maxItems: 0, items: { type: 'string' } }, answers: { type: 'array', maxItems: 0, items: { type: 'integer' } } }),
+      activityBranch(['repair-code','remove-line'], { starter: { type: 'string', pattern: '^def solve\\(', minLength: 1, maxLength: 2000 }, options: { type: 'array', maxItems: 0, items: { type: 'string' } }, answers: { type: 'array', maxItems: 0, items: { type: 'integer' } } }),
+    ] } },
   },
 };
 export function validateActivitySet(value, practice) {

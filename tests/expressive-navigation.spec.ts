@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { seedSyntheticProfile, readRecords, writePython } from './controls-helpers';
 import { selectDesignOption } from './select-helpers';
+import { mockAiSetup } from './onboarding-helpers';
 
 async function watchMotion(page: Page) {
   await page.addInitScript(() => {
@@ -32,6 +33,7 @@ async function measure(page: Page, selector: string, kind: string) {
 for (const width of [1440, 390]) test('expressive first launch and all three steps visibly move at ' + width, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await watchMotion(page);
+  await mockAiSetup(page);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-motion-level', 'rich');
   for (const selector of ['.setup-surface', '.setup-intro h1']) {
@@ -64,6 +66,9 @@ for (const width of [1440, 390]) test('expressive first launch and all three ste
   expect(rhythm.start).not.toBe(rhythm.finish);
   await page.screenshot({ path: 'test-results/expressive-rhythm-' + width + '.png', fullPage: true, animations: 'disabled' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
+  await page.getByRole('radio', { name: /Пока без ИИ/ }).check();
+  await page.getByRole('button', { name: 'Продолжить без ИИ', exact: true }).click();
   await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
   await expect(page.locator('main[data-page="home"]')).toBeVisible();
   await page.reload();

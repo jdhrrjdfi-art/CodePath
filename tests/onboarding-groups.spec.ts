@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { seedSyntheticProfile, readRecords } from './controls-helpers';
-import { readStoredProfile } from './onboarding-helpers';
+import { mockAiSetup, readStoredProfile } from './onboarding-helpers';
 
 test('touch onboarding uses the shared groups, keeps cross-group choices and custom interests without losing old work', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
+  await mockAiSetup(page);
   try {
     await seedSyntheticProfile(page);
     const before = await readRecords(page);
@@ -15,7 +16,7 @@ test('touch onboarding uses the shared groups, keeps cross-group choices and cus
     });
     await page.goto('/#/onboarding'); await page.reload();
     await expect(page.getByRole('heading', { name: 'Что хочешь освоить?', exact: true })).toBeVisible();
-    await expect(page.getByRole('list', { name: 'Этапы настройки', exact: true }).getByRole('listitem')).toHaveCount(3);
+    await expect(page.getByRole('list', { name: 'Этапы настройки', exact: true }).getByRole('listitem')).toHaveCount(4);
     await expect(page.getByRole('button', { name: 'Продолжить', exact: true })).toBeDisabled();
     await expect(page.getByRole('checkbox', { name: 'Python', exact: true })).toHaveCount(0);
     for (const width of [390, 1440]) {
@@ -63,6 +64,9 @@ test('touch onboarding uses the shared groups, keeps cross-group choices and cus
     await expect(page.getByRole('checkbox', { name: 'JavaScript', exact: true })).toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'Python', exact: true })).not.toBeChecked();
     await page.getByRole('button', { name: 'Продолжить', exact: true }).tap();
+    await page.getByRole('button', { name: 'Продолжить', exact: true }).tap();
+    await page.getByRole('radio', { name: /Пока без ИИ/ }).check();
+    await page.getByRole('button', { name: 'Продолжить без ИИ', exact: true }).tap();
     await page.getByRole('button', { name: 'Завершить настройку', exact: true }).tap();
     const profile = await readStoredProfile(page);
     expect(profile.learningPreferences?.interests).toEqual(expect.arrayContaining([{ kind: 'language', languageId: 'javascript' }, { kind: 'language', languageId: 'cpp' }, expect.objectContaining({ kind: 'custom', title: 'Zig' })]));

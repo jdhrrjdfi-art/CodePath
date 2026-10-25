@@ -2,13 +2,12 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { ProgramProposal, ProgramStep } from '../src/domain/program';
-import { readStoredProfile } from './onboarding-helpers';
+import { configureLanguageHome, readStoredProfile } from './onboarding-helpers';
 import { writePython, readRecords } from './controls-helpers';
 const step=(skillId:string,changes:Partial<ProgramStep>={}):ProgramStep=>({skillId,action:'practice',difficulty:'intro',practiceCount:2,reason:'Контролируемый сценарий программы, не живая модель',evidenceIds:[],...changes});
 const plan=(steps:ProgramStep[]):ProgramProposal=>({summary:'Контролируемый ответ программы для browser-контракта',explanationStyle:'examples',targetSkillId:null,steps});
 async function choosePython(page:Page) {
-  await page.goto('/');await page.getByRole('checkbox',{name:'Python',exact:true}).check();
-  await page.getByRole('button',{name:'Продолжить',exact:true}).click();await page.getByRole('button',{name:'Завершить настройку',exact:true}).click();
+  await configureLanguageHome(page,'Python',true);
   await expect(page.getByRole('heading',{name:'Python',exact:true})).toBeVisible();
 }
 async function acceptPlan(page:Page,proposal:ProgramProposal) {

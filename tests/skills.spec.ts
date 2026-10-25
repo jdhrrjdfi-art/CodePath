@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { configureLanguageHome } from './onboarding-helpers';
 import AxeBuilder from '@axe-core/playwright';
 import { firstPythonPractice, seedSyntheticProfile, writePython } from './controls-helpers';
 import { readStoredProfile } from './onboarding-helpers';
@@ -21,10 +22,7 @@ async function check(page: import('@playwright/test').Page, source: string) {
 }
 test('novice completes introduction, chooses either real branch and returns to saved unfinished code',async({page})=>{
   test.setTimeout(180000);
-  await page.goto('/');
-  await page.getByRole('checkbox',{name:'Python',exact:true}).check();
-  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
-  await page.getByRole('button',{name:'Завершить настройку',exact:true}).click();
+  await configureLanguageHome(page,'Python');
   await firstPythonPractice(page);
   for(const [index,code] of ['print("Привет, мир!")','print("Ника")','print("Первое")\nprint("Второе")'].entries()){
     await check(page,code);if(index<2)await page.getByRole('button',{name:'Следующее упражнение',exact:true}).click();

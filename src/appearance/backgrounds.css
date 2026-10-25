@@ -151,6 +151,8 @@
   background: color-mix(in srgb, var(--accent) 20%, var(--glass-control)); border-color: transparent;
 }
 :is(.app-shell, .setup-screen) :is(.choice-card, .language-group-card):hover { background: var(--shell-island-hover); }
+:root[data-theme] :is(.app-shell, .setup-screen) :is(.setup-surface, .settings-section, .interest-home-card, .sheet)
+:is(.choice-card:not(.chosen), .language-group-card:not([aria-pressed="true"])):hover { background: var(--shell-island-hover); }
 .setup-screen :is(.button-secondary, .button-ghost, .icon-button) {
   background: var(--shell-island); border-color: transparent; box-shadow: none;
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
@@ -168,6 +170,7 @@
   border-color: var(--error);
 }
 .reset-data > .danger-button > svg { width: 20px; height: 20px; }
+:root[data-theme="light"] .reset-data > .button.danger-button { color: color-mix(in srgb, var(--error) 75%, #000); }
 
 .sheet :is(.language-group-card, .language-choice-card, .language-goal, .activity-goals, .supplementary-courses) { background: var(--glass-control); border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
 

@@ -1,90 +1,72 @@
 {
-  "stage": "accounts-glass-ai-help-handoff-2026-10-25",
+  "stage": "mentor-providers-local-selection-and-regression-repair-2026-10-25",
   "implemented": [
-    "Merged our 14d83b6 UI/localization/forecast work with friend's 0902a31 fixes, preserving both histories and user data",
-    "Fixed accent selection geometry, local-model loading status and inference budgets, strict bounded provider responses, full-lesson schema guidance",
-    "Preserved RU/EN, demo-only localhost sign-in, onboarding-only settings, per-language forecasts and existing runtimes",
-    "Fixed zero-sized top-layer typing overlay in dialogs and added isolated browser regressions",
-    "Real Google signed identity, unique usernames, explicit account-bound progress sync and owner allow-list UI/API",
-    "Separate loopback-only FirstVDS account service with SSH developer connection and private SQLite backups",
-    "Automatic account settings/history restore, guest/account local scope separation with epoch barrier, validated guest JSON import/export and username release on logout",
-    "Theme-bordered glass profile tile, 128px photo upload and owner-only account list/detail panel",
-    "Goal-first Progress with real programme ring, Settings-only configuration and cached provider-generated day/week/month outcomes"
+    "Existing ba11a8b project downloaded and dependencies installed",
+    "Immutable-account and guest scopes now isolate web/source editor drafts; original legacy drafts retained",
+    "Google, Anthropic and explicit compatible HTTPS API adapters with strict bounded structured output",
+    "Selectable loopback Ollama, LM Studio and llama.cpp connections; validate chosen model before switching",
+    "Subscription preparation is explicitly unavailable; forged selections rejected",
+    "Non-secret API/model metadata restored after ordinary onboarding; keys never persisted",
+    "Local account startup now reuses existing mail sender and configured owner email",
+    "New Python lessons use a strict activity schema for five task types; legacy responses cannot be published as activities-v1",
+    "Compatible multilingual workshop selections are preserved; Python still aligns to python-basics",
+    "Android offline onboarding avoids unavailable setup endpoints; light reset contrast and language-switch accessible names repaired",
+    "Tutor permission confirmation rejects unsupported stored profile versions before sending code",
+    "Glass card hover feedback now wins over the shared base material without overriding selected cards"
   ],
   "changes": [
-    "Resolved six merge conflicts by combining behavior rather than reverting translated UI",
-    "Updated punctuation-specific test expectations while retaining code/output contracts",
-    "Canceled status watchers on refresh/unmount and preserved explicit consent and model quotas",
-    "Added AccountProvider and shared progress merge preserving old local attempt history and assistance",
-    "Configured public Google Web Client ID and local origins; preserved original browser origin and local data",
-    "Deployed account release 2 without modifying existing project releases or Nginx/firewall",
-    "FirstVDS account release 5 activated after a database backup; user/progress records preserved",
-    "Release 6 deployed after SQLite backup; external explicit verified-mailbox owner grant supports email and authoritative Google identity",
-    "Strict forecast schema reuses tutor stack, permits forecast-only reports for languages without prepared skills; device/account-scoped forecast cache excluded from portable state",
-    "Light theme: softer accent-tinted canvas, stronger wallpaper/particles, translucent shared panels; dark visuals preserved",
-    "Glass native scrollbars, merged workspace silhouette with rounded outer corners and square internal seams; transparent output text backgrounds over blurred result panel",
-    "Removed prepared exercise hint/solution UI and rule-written assessment explanation; kept actual test outcomes and output comparison",
-    "AI failure help is offered with accept/dismiss before any request; model answers remain distinct from deterministic grading",
-    "Generated lessons request 5-10 mixed activities and fresh per-generation variation seed; duplicate checks include all ten recent prompts"
+    "src/storage/database.ts: scoped draft transactions and legacy ownership before profile replacement",
+    "src/storage/profile-scope.test.ts: account/guest, two-account, legacy and stale-write regressions",
+    "tests/accounts.spec.ts: assert intended two-line account provider label",
+    "docs/ACCOUNTS.md and docs/PROJECT_STATE.md: current behavior and full active goal acceptance checklist",
+    "server/cloud-adapters.mjs and tests; configuration/AiSetup/local-provider extend existing provider stack",
+    "AiSetup UI and onboarding choice validation/persistence; English labels; provider browser regressions",
+    "Generation compares normalized profiles and waits for own pending writes; old browser scenarios updated for explicit help acceptance and scoped drafts"
   ],
   "decisions": [
-    "Preserve existing appearance values and user data; do not reset profiles.",
-    "Reject invalid generated lessons rather than presenting them as ready; never silently switch to a paid cloud provider."
+    "Preserve existing architecture, stored data and epoch barrier",
+    "Subscription: preparation only; owner will choose service/payment later",
+    "No commit/push/deployment or paid-provider requests in this stage"
   ],
   "working": [
-    "Current iteration: typecheck/build passed; 19 account/email unit tests passed; five existing browser tests and new owner/photo browser test passed; 73 changed source files audited without findings",
-    "Latest stage: typecheck and production build passed; 16 focused unit tests and 7 isolated browser tests passed; changed-source audit reviewed 70 files without findings",
-    "Current production build passed; 360 unit/integration tests passed; 2 isolated account browser tests passed",
-    "Anonymous official Google button rendered without origin errors; no human Google credentials used",
-    "FirstVDS account service active on 127.0.0.1:8788; existing four services still active; no failed systemd units",
-    "Consistent private SQLite backup created; daily timer active; account service MemoryCurrent was 17723392 bytes at verification",
-    "Historical merge evidence: Combined tree: 346/346 unit and integration tests passed; production build and typecheck passed; 14/14 snapshot infrastructure tests passed",
-    "Historical merge evidence: Focused Chromium suite: 15/15 passed in 1.6 minutes, including accents, local model status, consent/cancellation, persistent jobs, real Python with synthetic content, RU/EN, forecasts, demo and modal typing",
-    "Historical merge evidence: Friend's historical live Windows model output is documented separately and was not rerun"
+    "TypeScript and all 405 unit/server tests passed after the final tutor permission guard",
+    "9 isolated provider setup cases passed, including rejected credential-bearing URLs never being persisted",
+    "Focused real Python, mobile editor, legacy-lesson and responsive accessibility scenarios passed; complete current browser suite remains pending",
+    "Live local forecast HTTP 200 with three nonempty periods; first hint HTTP 200 without a full solution",
+    "A live local five-activity lesson passed the real HTTP server contract and browser Python preflight: references accepted, negatives and repair starter rejected",
+    "All 11 explicit-help/cancellation/consent/timeout/unsupported-profile browser scenarios passed together",
+    "All 13 setup layout/palette/mobile preservation scenarios passed: 12 in the last batch and the repaired native-select mobile case in a focused rerun",
+    "Current onboarding migration, no-storage behavior, four-step onboarding, progressive choice motion and finite stereo output verified in isolated browser cases"
   ],
   "notWorking": [
-    "Current activities-v1 lesson generation returned HTTP 502 in live Vulkan smoke because generated activities failed the independent contract.",
-    "Historical full e2e has outdated onboarding expectations; do not infer a green full suite from focused passes."
+    "Full project and screenshot acceptance remain unfinished: live cloud account/provider acceptance, live generated-lesson quality, external local installations and device checks remain"
   ],
   "bugs": [
-    "No claim that all application bugs are eliminated; beta readiness remains separate"
+    "Full-browser failures were found and repaired in focused scenarios; complete stock suite still required"
   ],
   "limitations": [
-    "New AI backend not activated: automatic process restart was rejected by command review with blocked by policy, no details; old runtime remains active and new-schema live generation is unverified",
-    "No live AI prompts, new model downloads, Android/EXE build or physical-device validation in this merge",
-    "Full e2e and stock snapshot gates may still contain older onboarding fixtures; do not infer a full PASS from focused tests",
-    "Owner email OTP access configured; Google owner needs one fresh sign-in to pin verified authoritative subject",
-    "Developer account transport uses SSH; no public HTTPS, normal-user transport, native OAuth, generated-curriculum sync or cloud-account deletion yet",
-    "No new before-architecture or after-stage COMPLETE snapshot was created in this iterative work",
-    "The requested one-off bulk username clear was not performed: automatic command review returned blocked by policy without details; existing names remain reserved until logout",
-    "Guest history JSON does not authenticate an account or include editor drafts; cloud transfer is bounded to 10000 attempts and approximately 2 MB per request",
-    "No new COMPLETE snapshot for this incremental stage",
-    "Current commit verified with typecheck and 64 targeted tests; no new full browser suite, live generation run or COMPLETE snapshot in this quick handoff",
-    "Prepared Python lessons still contain three exercises; 5-10 activities applies to generated materials and is not a migration of existing lessons",
-    "No global cross-account uniqueness registry: random generation seed and bounded recent-content checks reduce repeats but cannot guarantee unique tasks for every user",
-    "Latest provider changes require activation in the running tutor service; the previous automatic review rejection of process restart has not been bypassed"
+    "Owner deferred SMTP/cloud keys until after local work; no paid cloud requests or real login/mail delivery checks were made",
+    "SMTP and owner-email wiring fixed, but this computer has no configured SSH account-service alias; real login/mail remains unverified",
+    "Subscription service and billing intentionally unselected per owner",
+    "Physical Android/iPhone and real external local installations unverified",
+    "No commit, push, deployment or user-profile reset",
+    "Local model output can still fail validation; one accepted live lesson does not guarantee every future response or global uniqueness",
+    "Packaged Android HTTPS assets were tested in isolated desktop Chromium, not on a physical phone or new APK/EXE build"
   ],
   "validationNotes": [
-    "Focused AI forecast HTTP/unit/browser checks passed with synthetic data/mock provider; live probe of the old runtime did not yield usable three-period output",
-    "Current work used synthetic identities and isolated browsers, never the user browser profile",
-    "All 360 unit/integration tests and the production build passed; two focused account browser tests passed",
-    "Full stock snapshot/e2e gates were not rerun, and there is no new COMPLETE claim",
-    "Previous-stage note: Stock snapshot builder runs all five gates again; use its CHECKS.json for the actual full-suite outcome",
-    "Previous-stage note: Historical full e2e includes older onboarding assumptions; no weakening or skipped gates to claim a PASS",
-    "Previous-stage note: No live AI requests or user browser data in this merge; all browser test profiles are synthetic and model providers mocked"
+    "Stock snapshot runs all five gates; check CHECKS.json separately from COMPLETE archive integrity",
+    "All browser data is synthetic and isolated",
+    "Current local tutor was restarted normally; previous restart rejection was not reused or bypassed",
+    "Use this snapshot CHECKS.json for complete-suite results; focused successes are not a replacement for the complete gate"
   ],
   "nextSteps": [
-    "Owner refreshes the app and verifies automatic settings/history restore and guest JSON transfer; do not report the bulk clear as completed",
-    "Owner completes real Google sign-in, chooses username and explicitly opts in to progress sync",
-    "Select the exact verified owner identity before granting the admin allow-list; never auto-promote the first account",
-    "Configure an authorized HTTPS hostname and same-origin public transport before general beta",
-    "Complete cloud export/deletion and generated-program migration separately",
-    "Create and verify a current stock snapshot when running the full stage gates"
+    "Record this implementation as the authorized local baseline commit, then resume remaining browser-test and UI repairs",
+    "Keep live cloud/mail acceptance and subscription service/payment selection deferred until the owner connects them"
   ],
   "handoff": [
-    "Read PROJECT_STATE.md and AI_REPAIR_2026-10-23.md together to distinguish combined UI from known local AI limits",
-    "Do not overwrite user data, change providers, enable paid fallback or publish main automatically",
-    "Read docs/ACCOUNTS.md for separate account service, SSH launcher, backup, role boundary and current limitations",
-    "No commit/push or public release was performed for this account stage"
+    "Owner authorized a local checkpoint commit with full validation/limitations, then continuing remaining test and minor UI repairs. The full browser gate remains failed/interrupted; cloud/mail credentials are deferred. No push is authorized.",
+    "Full goal active; subscription preparation only is the accepted scope",
+    "Do not claim all functions ideal or complete from green mocks or an archive COMPLETE marker",
+    "Preserve credentials, stored data, architecture and explicit provider permissions"
   ]
 }

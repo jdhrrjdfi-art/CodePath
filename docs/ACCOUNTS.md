@@ -1,5 +1,7 @@
 # Google accounts and progress - 24 October 2026
 
+25 October local repair: editor drafts are now scoped by immutable account ID, with a separate guest scope. Existing unscoped drafts are retained and claimed by the original active profile, including when login precedes the first draft read. Profile replacement still changes the storage epoch; stale tabs cannot write into the new scope. Drafts remain device-local and are not uploaded.
+
 ## Latest owner decision: automatic restore, guest imports and reusable nicknames
 
 The owner explicitly requested automatic account saving and removal of manual sync controls. Login now restores account settings, learning preferences, curriculum/history metadata and progress. Guest and account profiles are cached separately by immutable account ID. Logout restores the guest profile. Profile replacement changes the IndexedDB epoch and reloads tabs so stale writes cannot revive a replaced/imported profile; editor draft stores are preserved.

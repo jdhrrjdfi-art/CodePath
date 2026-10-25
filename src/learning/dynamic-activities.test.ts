@@ -18,11 +18,18 @@ function setup() {
   return { dispatch, profile: () => profile, program: () => profile.dynamicLearning!.programs.original };
 }
 describe('versioned model-generated activity sets and factual adaptive memory', () => {
-  it('keeps a compact model schema while independently enforcing each activity kind', () => {
+  it('constrains choice and code wire shapes while independently enforcing each activity kind', () => {
     const item = activitySetSchema.properties.items.items;
-    expect('anyOf' in item).toBe(false);
-    expect(item.properties.kind.enum).toEqual(['single-choice', 'multiple-choice', 'find-error', 'write-code', 'repair-code', 'remove-line']);
-    expect(item.required).toHaveLength(8);
+    expect(item.anyOf).toHaveLength(4);
+    expect(item.anyOf.flatMap(branch=>branch.properties.kind.enum).sort()).toEqual(['single-choice', 'multiple-choice', 'find-error', 'write-code', 'repair-code', 'remove-line'].sort());
+    for(const branch of item.anyOf)expect(branch.required).toHaveLength(8);
+    const repair=item.anyOf.find(branch=>branch.properties.kind.enum.includes('repair-code'))!;
+    expect(repair.properties.options.maxItems).toBe(0);
+    expect(repair.properties.answers.maxItems).toBe(0);
+    const invalidRepair=structuredClone(content);
+    const repairItem=invalidRepair.activitySet!.items.find(item=>item.kind==='repair-code')!;
+    repairItem.options=['incorrect choice-style repair'];repairItem.answers=[0];
+    expect(()=>validateMaterial(invalidRepair,request)).toThrow('Для кодового задания');
     const invalid = structuredClone(content);
     invalid.activitySet!.items[0].answers = [0, 1];
     expect(() => validateMaterial(invalid, request)).toThrow();
