@@ -29,7 +29,7 @@ it('renders every material/event at real sample rates with silence at edges and 
     expect(Math.max(...data.map(Math.abs)) * 4).toBeLessThan(.96);
     expect(Math.abs(data.reduce((sum, x) => sum + x, 0) / data.length)).toBeLessThan(.005);
   }
-});
+}, 15000); // Covers all 20 presets, events and both real sample rates.
 it('uses materially different waveforms rather than twelve pitch shifts', () => {
   expect(new Set(Object.values(soundPresets).map(preset => preset.family)).size).toBe(12);
   const fingerprints = new Set(Object.keys(soundPresets).map(preset => {

@@ -20,7 +20,7 @@ if(clientId) {
   const { Accounts } = await import('./accounts.mjs');
   accounts = new Accounts({ clientId, databaseFile:process.env.CODEPATH_ACCOUNTS_DB || path.join(process.env.LOCALAPPDATA || homedir(),'CodePath','accounts.sqlite'), origins:process.env.CODEPATH_ACCOUNT_ORIGINS ? process.env.CODEPATH_ACCOUNT_ORIGINS.split(',') : (localOrigin ? ['http://localhost:5173','http://127.0.0.1:5173'] : [origin]), adminSubjects:(process.env.CODEPATH_ADMIN_GOOGLE_SUBJECTS ?? '').split(',').filter(Boolean), ownerEmail:process.env.CODEPATH_OWNER_EMAIL || '', sender });
 }
-const server = createTutorServer({ provider, setupManager: localOrigin ? provider : null, accounts, additionalOrigins:localOrigin ? accounts?.origins ?? [] : [], origin, timeoutMs: 120000, generationTimeoutMs: 180000 }).listen(port, '127.0.0.1', () => console.log('CodePath tutor on 127.0.0.1:' + port));
+const server = createTutorServer({ provider, setupManager: localOrigin ? provider : null, accounts, additionalOrigins:localOrigin ? accounts?.origins ?? [] : [], origin, generationTimeoutMs: 180000 }).listen(port, '127.0.0.1', () => console.log('CodePath tutor on 127.0.0.1:' + port));
 
 let stopping = false;
 function shutdown() {

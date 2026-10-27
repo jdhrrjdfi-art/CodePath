@@ -42,7 +42,7 @@ export class AiSetup {
   }
   async locate(id) {
     if (this.paths.has(id)) return this.paths.get(id);
-    const locations = [path.join(this.root, 'windows-' + id + '-vulkan'), path.join(this.root, 'windows-' + id)];
+    const locations = [path.join(this.root, 'windows-' + id + '-cuda'), path.join(this.root, 'windows-' + id + '-vulkan'), path.join(this.root, 'windows-' + id)];
     for (const root of locations) if (existsSync(path.join(root, 'bundle.json'))) {
       try { const bundle = await this.verify(root); if (bundle.modelId === id) { this.paths.set(id, root); return root; } } catch {}
     }

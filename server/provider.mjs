@@ -1,5 +1,5 @@
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
-import { providerSpecification } from './provider-contract.mjs';
+import { providerSpecification, providerContext } from './provider-contract.mjs';
 async function boundedResponse(response) {
   if (!response.ok || response.redirected) {
     await response.body?.cancel();
@@ -43,7 +43,7 @@ export class OpenAIProvider {
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.apiKey },
       body: JSON.stringify({ model: this.model, store: false, max_output_tokens: generationTokens(context),
         instructions,
-        input: [{ role: 'user', content: JSON.stringify(context) }],
+        input: [{ role: 'user', content: JSON.stringify(providerContext(context)) }],
         text: { format: { type: 'json_schema', name: 'codepath_tutor', strict: true, schema } },
       }),
     });

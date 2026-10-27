@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { activityMaterial, curriculum, learningRequest } from '../../tests/dynamic-fixtures.mjs';
 import { dynamicContext, formulaCases, validateMaterial } from '../content/dynamic-contract.mjs';
-import { validateGuidance, validateNovelMaterial } from '../content/dynamic-guidance.mjs';
+import { validateGuidance, validateNovelMaterial, guidanceSpecification } from '../content/dynamic-guidance.mjs';
 import { generationEnvelope } from '../ai/generation-jobs';
 import { createProfile } from '../storage/database';
 import { applyDynamic } from './dynamic';
@@ -27,6 +27,20 @@ function setup() {
 }
 
 describe('guided AI learning with actual event facts, not model grades', () => {
+  it('offers only actual available next steps and paired decision fields, without allowing premature finish or repeated reinforcement', () => {
+    const context = { curriculum, node: curriculum.nodes[0], guidance: { completedNodeIds: ['rectangle-area'], reinforcedNodeIds: [] } };
+    const options = guidanceSpecification(context).schema.properties.decision.anyOf;
+    expect(options.find((option: any) => option.properties.kind.enum[0] === 'continue').properties.nextNodeId.enum).toEqual(['compound-area']);
+    expect(options.some((option: any) => option.properties.kind.enum[0] === 'finish')).toBe(false);
+    const decision = { kind: 'continue', nextNodeId: 'compound-area', reinforcement: null, reason: 'The first topic is completed.' };
+    expect(validateGuidance({ decision }, context)).toEqual(decision);
+    expect(() => validateGuidance({ decision, extra: true }, context)).toThrow();
+    expect(() => validateGuidance({ decision: { ...decision, nextNodeId: 'unknown' } }, context)).toThrow();
+    const repeated = { ...context, guidance: { ...context.guidance, reinforcedNodeIds: ['rectangle-area'] } };
+    expect(guidanceSpecification(repeated).schema.properties.decision.anyOf.map((option: any) => option.properties.kind.enum[0])).toEqual(['continue']);
+    const finished = { ...context, node: curriculum.nodes[1], guidance: { completedNodeIds: curriculum.nodes.map(node => node.id), reinforcedNodeIds: [] } };
+    expect(guidanceSpecification(finished).schema.properties.decision.anyOf.some((option: any) => option.properties.kind.enum[0] === 'finish')).toBe(true);
+  });
   it('accepts the chosen program without mastering anything, reserves generation once and preserves the ledger across reload', () => {
     const fixture = setup();
     expect(fixture.program().accepted?.curriculum).toEqual(curriculum);

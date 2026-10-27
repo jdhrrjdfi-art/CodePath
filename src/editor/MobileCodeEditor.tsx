@@ -7,9 +7,10 @@ import type { editorOptions } from './preferences';
 import './mobile-editor.css';
 import { pythonSignature } from './python-intelligence';
 
-export function MobileCodeEditor({ language, value, onChange, onRun, options }: {
+export function MobileCodeEditor({ language, value, onChange, onRun, options, readOnly = false }: {
   language: string; value: string; onChange: (value: string) => void; onRun?: () => void;
   options: ReturnType<typeof editorOptions>;
+  readOnly?: boolean;
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
@@ -90,6 +91,7 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options }: 
     else {setSuggestions([]);setSignature(undefined);}
   };
   const insert = (text: string, start: number, end: number, cursor = text.length) => {
+    if (readOnly) return;
     const input = inputRef.current;
     if (!input || composing.current) return;
     input.focus();
@@ -123,6 +125,7 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options }: 
     if (input) insert(' '.repeat(options.tabSize), input.selectionStart, input.selectionEnd);
   };
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (readOnly) return;
     if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && onRun) {
       event.preventDefault(); onRun();
@@ -155,7 +158,7 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options }: 
           {source.split('\n').map((line, index) => <div className="mobile-code-line" key={index} data-line={index + 1}>{line || '\u200b'}</div>)}
         </div>
       </div>
-      <textarea ref={inputRef} defaultValue={initialValue.current} className="mobile-code-input"
+      <textarea ref={inputRef} defaultValue={initialValue.current} className="mobile-code-input" readOnly={readOnly}
         aria-label={t("Редактор ") + language} aria-describedby={helpId}
         aria-autocomplete="list" aria-haspopup="listbox" aria-controls={suggestions.length ? helpId + '-list' : undefined}
         aria-activedescendant={suggestions.length ? helpId + '-option-' + selected : undefined}

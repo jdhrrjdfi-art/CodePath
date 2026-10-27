@@ -29,7 +29,7 @@ addEventListener('message', (event) => {
           error.preventDefault();
           port.postMessage({ kind: 'load-error', error: 'Не удалось запустить Python. ' + (error.message || 'Проверьте поддержку WebAssembly и Worker.') });
         };
-        worker.postMessage({ assets: data.assets, code: data.code });
+        worker.postMessage({ assets: data.assets, code: data.code, options: data.options });
       } catch {
         port.postMessage({ kind: 'load-error', error: 'Браузер не смог создать изолированный исполнитель Python.' });
       }

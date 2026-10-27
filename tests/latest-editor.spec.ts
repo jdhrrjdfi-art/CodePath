@@ -107,11 +107,11 @@ test.describe('Android native input (Chromium emulation, not physical IME)', () 
   });
 });
 
-test('all twelve sound choices are wired to preview and persist, mute remains effective', async ({ page }) => {
+test('all twenty sound choices are wired to preview and persist, mute remains effective', async ({ page }) => {
   await seedSyntheticProfile(page); await page.goto('/#/settings');
   await page.getByRole('switch', { name: 'Звуки интерфейса', exact: true }).click();
   const presets = await page.evaluate(async () => Object.keys((await import('/src/audio/sound-presets.ts')).soundPresets));
-  expect(presets).toHaveLength(12);
+  expect(presets).toHaveLength(20);
   for (const preset of presets) {
     await selectDesignOption(page, 'Звуковой пресет', preset);
     await page.getByRole('button', { name: 'Прослушать', exact: true }).click();

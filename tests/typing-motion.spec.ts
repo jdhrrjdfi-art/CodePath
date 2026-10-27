@@ -99,15 +99,15 @@ test('all four styles animate real letters in both themes and persist independen
     for (const title of ['Размытие', 'Проявление', 'Лёгкий взлёт', 'Световой след']) {
       await page.getByRole('button', { name: 'Буквы: ' + title, exact: true }).click();
       await input.fill(''); await input.pressSequentially('Ж');
-      await expect(page.locator('.typing-glyph')).toHaveText('Ж');
+      await expect(page.locator('.typing-glyph:not(.typing-erasing-glyph)')).toHaveText('Ж');
       await expect(input).toHaveValue('Ж');
       await expect(input).toHaveClass(/typing-native-masked/);
-      const glyph = page.locator('.typing-glyph');
+      const glyph = page.locator('.typing-glyph:not(.typing-erasing-glyph)');
       const computed = await glyph.evaluate(node => { const s = getComputedStyle(node); return { opacity: s.opacity, filter: s.filter, transform: s.transform, shadow: s.textShadow }; });
       frames.push(JSON.stringify(computed));
       expect(Number(computed.opacity)).toBeGreaterThan(0);
       await page.locator('section[aria-label="Появление букв"]').screenshot({ path: 'artifacts/typing-motion/' + (theme === 'Светлая' ? 'light' : 'dark') + '-' + frames.length + '.png' });
-      await page.getByRole('heading', { name: 'Ваше пространство.', exact: true }).click();
+      await page.getByRole('heading', { name: 'Ваше пространство', exact: true }).click();
       await expect(input).not.toHaveClass(/typing-native-masked/);
     }
   }

@@ -29,9 +29,16 @@ it('scans staged bytes rather than a subsequently replaced working file without 
 
 it('gitignore rejects private files but keeps build sources, licenses and snapshot implementation', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'codepath-git-ignore-test-'));
-  spawnSync('git', ['init', '--quiet'], { cwd: root, windowsHide: true });
+  expect(spawnSync('git', ['init', '--quiet'], { cwd: root, windowsHide: true }).status).toBe(0);
   writeFileSync(path.join(root, '.gitignore'), readFileSync('.gitignore'));
-  function ignored(name) { return spawnSync('git', ['check-ignore', '--no-index', name], { cwd: root, windowsHide: true }).status === 0; }
-  for (const name of ['.env', 'nested/.env.production', 'node_modules/x.js', 'dist/index.html', 'test-results/a.json', 'motion-target-results/a.json', 'android/local.properties', 'android/app/build/a.class', 'private.gguf', 'private.exe', 'profile.sqlite', 'codepath.apk', 'backup.zip', 'private.jks']) expect(ignored(name), name).toBe(true);
-  for (const name of ['.env.example', 'src/main.tsx', 'scripts/snapshots/snapshot.mjs', 'android/app/build.gradle', 'android/app/src/main/cpp/CMakeLists.txt', 'public/language-icons/LICENSE.txt', 'public/fonts/GolosText-Variable.ttf', '.github/workflows/ci.yml']) expect(ignored(name), name).toBe(false);
+  const privatePaths = ['.env', 'nested/.env.production', 'node_modules/x.js', 'dist/index.html', 'test-results/a.json', 'motion-target-results/a.json', 'android/local.properties', 'android/app/build/a.class', 'private.gguf', 'private.exe', 'profile.sqlite', 'codepath.apk', 'backup.zip', 'private.jks'];
+  const publicPaths = ['.env.example', 'src/main.tsx', 'scripts/snapshots/snapshot.mjs', 'android/app/build.gradle', 'android/app/src/main/cpp/CMakeLists.txt', 'public/language-icons/LICENSE.txt', 'public/fonts/GolosText-Variable.ttf', '.github/workflows/ci.yml'];
+  // One Git process preserves every path assertion without repeated Windows startup costs.
+  const result = spawnSync('git', ['check-ignore', '--no-index', '--stdin'], {
+    cwd: root, windowsHide: true, encoding: 'utf8', input: [...privatePaths, ...publicPaths].join('\n') + '\n',
+  });
+  expect(result.status).toBe(0);
+  const ignored = new Set(result.stdout.trim().split(/\r?\n/));
+  for (const name of privatePaths) expect(ignored.has(name), name).toBe(true);
+  for (const name of publicPaths) expect(ignored.has(name), name).toBe(false);
 });

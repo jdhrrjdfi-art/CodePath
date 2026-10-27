@@ -66,7 +66,7 @@ test('one background spans all route families and keeps code editing, navigation
   }
   await page.goto('/#/playground/python');
   await writePython(page, 'print("moving background keeps the editor usable")');
-  await expect(page.getByRole('textbox', { name: 'Редактор python', exact: true })).toBeVisible();
+  await expect(page.locator('.monaco-editor')).toBeVisible();
   await page.getByRole('button', { name: 'Запустить', exact: true }).click();
   // First-use WASM loading has a 60s runtime budget; assert actual stdout rather
   // than treating the ordinary 15s UI expectation deadline as a runtime error.

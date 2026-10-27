@@ -3,6 +3,9 @@ import { createLearningPreferences } from '../learning/preferences';
 import type { SourceDraft } from '../domain/python';
 import { withAutomaticErrorHelp } from '../domain/ai-consent';
 import { isRestorableProfile } from './profile-format';
+import type { ScreenLibrary } from '../domain/ui-screen';
+import { emptyScreenLibrary, validateScreenLibrary } from '../learning/screen-library';
+import { emptyProjectLibrary, validateProjectLibrary, type ProjectLibrary } from '../learning/projects';
 
 export function createProfile(): Profile {
   return { version: 1, selectedCourseId: null, learningPreferences: createLearningPreferences(), completed: {}, attempts: [], settings: { theme: 'dark', fontSize: 14, wordWrap: true } };
@@ -229,7 +232,7 @@ export async function replaceLocalProfile(next:Profile):Promise<void>{
 }
 export const saveProfile = (profile: Profile) => write('profile', 'local', profile);
 // Claim legacy drafts once, without exposing them to another account or deleting them.
-async function scopedDraft<Value>(key: string, value?: Value, saving = false): Promise<Value | undefined> {
+async function scopedDraft<Value>(key: string, value?: Value, saving = false, beforeWrite?: (previous: Value | undefined) => void, expectedScope?: string): Promise<Value | undefined> {
   requireWritable();
   const db = await database();
   requireWritable();
@@ -244,12 +247,21 @@ async function scopedDraft<Value>(key: string, value?: Value, saving = false): P
         const current = profiles.get('local');
         current.onsuccess = () => {
           const scope = current.result?.settings?.cloudSyncAccountId ? 'account:' + current.result.settings.cloudSyncAccountId : 'guest';
+          if (expectedScope !== undefined && scope !== expectedScope) { failure = new Error('Профиль изменился. Открой проекты заново.'); transaction.abort(); return; }
           const scopedKey = ['scope', scope, key];
           const legacyOwner = profiles.get('meta:draft-legacy-scope');
           legacyOwner.onsuccess = () => {
             const owner = legacyOwner.result ?? scope;
             if (saving && legacyOwner.result === undefined) profiles.put(owner, 'meta:draft-legacy-scope');
-            if (saving) { drafts.put(value, scopedKey); return; }
+            if (saving) {
+              if (!beforeWrite) { drafts.put(value, scopedKey); return; }
+              const previous = drafts.get(scopedKey);
+              previous.onsuccess = () => {
+                try { beforeWrite(previous.result); drafts.put(value, scopedKey); }
+                catch (error) { failure = error; transaction.abort(); }
+              };
+              return;
+            }
             const stored = drafts.get(scopedKey);
             stored.onsuccess = () => {
               result = stored.result;
@@ -271,3 +283,27 @@ export const saveDraft = (id: string, files: CodeFiles) => scopedDraft(id, files
 export const sourceDraftKey = (languageId: string, id: string) => 'source:' + languageId + ':' + id;
 export const loadSourceDraft = (languageId: string, id: string) => scopedDraft<SourceDraft>(sourceDraftKey(languageId, id));
 export const saveSourceDraft = (languageId: string, id: string, source: string) => scopedDraft(sourceDraftKey(languageId, id), { version: 1, languageId, source } satisfies SourceDraft, true).then(() => {});
+export const loadScreenLibrary = async () => {
+  const value = await scopedDraft<unknown>('learning-screens:v1');
+  return value === undefined ? emptyScreenLibrary() : validateScreenLibrary(value);
+};
+export const saveScreenLibrary = (library: ScreenLibrary, expectedRevision: number) => {
+  const next = validateScreenLibrary(library);
+  if (next.revision !== expectedRevision + 1) return Promise.reject(new Error('Недопустимая версия библиотеки экранов.'));
+  return scopedDraft<ScreenLibrary>('learning-screens:v1', next, true, previous => {
+    const current = previous === undefined ? emptyScreenLibrary() : validateScreenLibrary(previous);
+    if (current.revision !== expectedRevision) throw new Error('Экраны изменились в другой вкладке. Обнови библиотеку; новая работа не перезаписала историю.');
+  }).then(() => {});
+};
+export async function loadProjectLibrary(scope: string) {
+  const value = await scopedDraft<unknown>('code-projects:v1', undefined, false, undefined, scope);
+  return value === undefined ? emptyProjectLibrary() : validateProjectLibrary(value);
+}
+export function saveProjectLibrary(library: ProjectLibrary, expectedRevision: number, scope: string) {
+  const next = validateProjectLibrary(library);
+  if (next.revision !== expectedRevision + 1) return Promise.reject(new Error('Неверная версия проектов.'));
+  return scopedDraft<ProjectLibrary>('code-projects:v1', next, true, previous => {
+    const current = previous === undefined ? emptyProjectLibrary() : validateProjectLibrary(previous);
+    if (current.revision !== expectedRevision) throw new Error('Проекты изменены в другой вкладке. Экспортируй текущую копию и обнови страницу.');
+  }, scope).then(() => {});
+}

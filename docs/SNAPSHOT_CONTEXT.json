@@ -1,72 +1,111 @@
 {
-  "stage": "mentor-providers-local-selection-and-regression-repair-2026-10-25",
+  "stage": "Stage 4 programming environment (screenshot items 25-31), preserving prior stage 3 work",
   "implemented": [
-    "Existing ba11a8b project downloaded and dependencies installed",
-    "Immutable-account and guest scopes now isolate web/source editor drafts; original legacy drafts retained",
-    "Google, Anthropic and explicit compatible HTTPS API adapters with strict bounded structured output",
-    "Selectable loopback Ollama, LM Studio and llama.cpp connections; validate chosen model before switching",
-    "Subscription preparation is explicitly unavailable; forged selections rejected",
-    "Non-secret API/model metadata restored after ordinary onboarding; keys never persisted",
-    "Local account startup now reuses existing mail sender and configured owner email",
-    "New Python lessons use a strict activity schema for five task types; legacy responses cannot be published as activities-v1",
-    "Compatible multilingual workshop selections are preserved; Python still aligns to python-basics",
-    "Android offline onboarding avoids unavailable setup endpoints; light reset contrast and language-switch accessible names repaired",
-    "Tutor permission confirmation rejects unsupported stored profile versions before sending code",
-    "Glass card hover feedback now wins over the shared base material without overriding selected cards"
+    "Stage 4: Monaco JSON worker and actual Python compiler syntax diagnostics (without user-code execution) with editor markers; existing completions/highlighting retained.",
+    "Stage 4: private Python project library, files/folders, move/rename/delete confirmation, entry selection, local module imports, JSON data files and stdlib dependencies, JSON import/export.",
+    "Stage 4: bounded stdin for input() in Python lessons, playground and projects; fresh virtual filesystem each execution.",
+    "Stage 4: actual sys.settrace execution recording of the selected Python file, forward/back states, variables, errors, truncation and stale-result invalidation.",
+    "Primary Python, web and generated Python activity practice now use a new card-based learning desk: readable task, wide editor with Run/Check at the code, result immediately below, and a permanent AI rail. Mobile has exclusive Task/Code/Result/AI views. Old drafts, assessments, assistance history, themes and actual runtimes remain.",
+    "Preserved the existing CodePath architecture, style, user history and all pre-task uncommitted changes; no commit, push, publication, dependency addition or new language runtime.",
+    "Shared persisted study/adjacent-panel layouts improve ordinary Python/web, new dynamic activities and retained formula lessons; navigation is compact and legacy code/results remain accessible.",
+    "Learning screen studio at #/screens: ten registered component types, manual editing/reordering, model-generated proposals, learner-fact adaptation, version restore and private local libraries.",
+    "Real Python editors/consoles/exact-output checks; references execute before generated/manual screen acceptance and incorrect references are rejected.",
+    "Actual Python line tracing shows variable values, object IDs and structure elements with bounded data, explicit truncation, stepping and playback.",
+    "Interactive diagrams/charts and isolated HTML/CSS/JavaScript mini-apps reuse existing runtimes. New model mini-apps with missing JavaScript or inline script are rejected.",
+    "Interface practice changes actual CodePath screen styles: typography/colors/spacing/borders/grid/card placement; computed-style checks and an external style-reset button preserve source drafts.",
+    "Existing palette/fonts/motion/background/sounds/typing preferences reach new surfaces; explicit run/check feedback and factual result sounds use existing audio controls.",
+    "Screen libraries use scoped drafts plus atomic revision comparison; private learner source never enters model context, template-source sharing is separately opt-in."
   ],
   "changes": [
-    "src/storage/database.ts: scoped draft transactions and legacy ownership before profile replacement",
-    "src/storage/profile-scope.test.ts: account/guest, two-account, legacy and stale-write regressions",
-    "tests/accounts.spec.ts: assert intended two-line account provider label",
-    "docs/ACCOUNTS.md and docs/PROJECT_STATE.md: current behavior and full active goal acceptance checklist",
-    "server/cloud-adapters.mjs and tests; configuration/AiSetup/local-provider extend existing provider stack",
-    "AiSetup UI and onboarding choice validation/persistence; English labels; provider browser regressions",
-    "Generation compares normalized profiles and waits for own pending writes; old browser scenarios updated for explicit help acceptance and scoped drafts"
+    "Stage 4: src/learning/projects.ts, src/pages/Projects.tsx, src/storage/database.ts, src/appearance/projects.css; source validators and scoped compare-and-swap persistence.",
+    "Stage 4: src/runtime/python/{session.ts,worker.js,bridge.js,project-options.ts,diagnostics.ts,usePython.ts,errors.ts}, useExerciseRuntime, PythonWorkspace, PythonTracePanel, usePythonDiagnostics, SourceEditor/MobileCodeEditor, Playground/main.",
+    "Stage 4 regression tests: src/learning/projects.test.ts, src/storage/projects.test.ts, tests/programming-environment.spec.ts.",
+    "tests/pedagogy.spec.ts now validates Python action tips against their actual Run/Check bar and trials both real buttons, including the code tab for Check.",
+    "Follow-up regressions: src/components/EditorGuide.tsx and PythonGuide.tsx align tutorials to the new action location; tests/variants.spec.ts opens the mobile AI panel explicitly.",
+    "src/components/{PythonWorkspace,Workspace,TaskPanel,TutorPanel,AiConnection,DynamicActivities}.tsx; src/appearance/practice-studio.css; src/i18n/practice-en.ts and en.ts; src/main.tsx; tests/workbench.spec.ts and automatic-tutor.spec.ts.",
+    "src/components/WorkbenchOptions.tsx, learning/workbench.ts, appearance/workbench.css; PythonPractice/PythonWorkspace/Workspace/LessonFlow/DynamicActivities/DynamicStudy and settings portability.",
+    "src/domain/ui-screen.ts; content/ui-screen-contract.mjs, ui-screen-examples.mjs and interface-css.mjs; learning/screen-library.ts and screen-runtime.ts.",
+    "src/components/ScreenCanvas.tsx, ScreenBlocks.tsx, ScreenEditor.tsx, ScreenExecution.tsx; pages/ScreenStudio.tsx, Course.tsx, Playground.tsx; App/navigation/main and screen-studio.css.",
+    "src/storage/database.ts adds an optional atomic before-write guard to the existing scoped draft transaction; old callers and epoch protections remain intact.",
+    "src/ai/screen-client.ts; server/app.mjs and provider-contract.mjs; dynamic-contract.mjs adds the bounded 3200-token screen budget through the existing adapters.",
+    "src/editor/themes.ts corrects light CSS property/numeric contrast; src/i18n/screen-en.ts and en.ts preserve existing translations while adding studio labels.",
+    "New UI-screen/server/storage/runtime tests and eight screen-studio browser scenarios; existing workbench browser/privacy tests retained.",
+    "scripts/snapshots/policy.mjs narrowly recognizes two public Monaco lexer names only with adjacent hex foreground; neighboring credential assignments remain blocked by tests.",
+    "scripts/snapshots/checks.mjs gives 225 complete browser cases 45 minutes after measuring 38 minutes for 217; per-test limits/assertions remain unchanged.",
+    "docs/PRODUCT_VISION.md, ROADMAP.md, PROJECT_STATE.md, STAGE3_DYNAMIC_UI.md, SNAPSHOTS.md and this context describe the authorized scope and factual verification."
   ],
   "decisions": [
-    "Preserve existing architecture, stored data and epoch barrier",
-    "Subscription: preparation only; owner will choose service/payment later",
-    "No commit/push/deployment or paid-provider requests in this stage"
+    "Preserve the existing architecture and all uncommitted stage 3 work; no new dependencies, commits, public deployment or user-data migration.",
+    "Project source stays in scoped local drafts and never enters automatic account/cloud sync or AI prompts. Revision conflicts block overwrites while retaining exportable in-memory source.",
+    "Reuse the existing opaque iframe/worker Python session and actual sys.settrace recorder, not a simulated interpreter.",
+    "The owner rejected a layout-only refresh. The primary practice JSX and hierarchy were rebuilt, reusing the existing runtime, storage and protected tutor pipeline. The prior panel-layout picker is not part of this new desk; its saved value and legacy consumers remain intact. Quick questions fill a draft and never send automatically. Learner code still needs an explicit attachment choice.",
+    "Implement the full image items 17-24 plus code-learning UX by extending existing UI/content/provider/runtime/settings/storage boundaries, without replacing core architecture.",
+    "Review AI proposals before application; keep previous versions and learner drafts, and preserve code when editing source-free metadata.",
+    "Libraries remain local and outside cloud profile/snapshots; no export/reset of a real user browser profile was performed.",
+    "Use only the existing local Qwen/CUDA provider for live checks; no paid-provider requests or external messages.",
+    "No agents were spawned. Temporary lab work was transferred only after baseline SHA-256 checks; its Vite cache override was excluded."
   ],
   "working": [
-    "TypeScript and all 405 unit/server tests passed after the final tutor permission guard",
-    "9 isolated provider setup cases passed, including rejected credential-bearing URLs never being persisted",
-    "Focused real Python, mobile editor, legacy-lesson and responsive accessibility scenarios passed; complete current browser suite remains pending",
-    "Live local forecast HTTP 200 with three nonempty periods; first hint HTTP 200 without a full solution",
-    "A live local five-activity lesson passed the real HTTP server contract and browser Python preflight: references accepted, negatives and repair starter rejected",
-    "All 11 explicit-help/cancellation/consent/timeout/unsupported-profile browser scenarios passed together",
-    "All 13 setup layout/palette/mobile preservation scenarios passed: 12 in the last batch and the repaired native-select mobile case in a focused rerun",
-    "Current onboarding migration, no-storage behavior, four-step onboarding, progressive choice motion and finite stereo output verified in isolated browser cases"
+    "Stage 4 browser evidence: projects execute actual local modules, stdin, JSON data, stdlib and __file__; export/import round-trip and reload preserve source.",
+    "Stage 4 browser evidence: real trace loop states/output, compiler diagnostics with Monaco squiggles, stale trace/marker invalidation, existing Python playground stdin and diagnostics.",
+    "Stage 4 browser evidence: nested rename and confirmed deletion, 1440/390/320 layouts and axe; worker isolation/network denial/EOF/stop/recovery.",
+    "Real local embedded CUDA tutor answered inside the redesigned primary practice screen; one explicit request, no exercise source attached. Desktop result gap was 16px, desktop/mobile had no overflow, and selecting mobile AI hid the editor. Proof and images: ../CodePathAI-lab/stage3-interface-20261026/artifacts/practice-redesign/LIVE_RESULT.json.",
+    "The stage3-workbench_2cba623e archive passed typecheck, 425 unit/server tests, build, all 217 browser scenarios and 14 snapshot tests; ZIP integrity and new-source inclusion independently verified.",
+    "Most recent complete unit suite passed 436 tests in 78 files; this archive reruns all checks against exact final sources.",
+    "Seven studio functional/accessibility browser scenarios passed in the primary checkout: real Python, manual history/reorder, trace/objects, mini-app handlers, real CSS checks/reset, model HTTP/edit/adapt, invalid reference rejection and responsive themes.",
+    "The eighth focused browser case passed: Manrope, sky palette, actual chosen card animation, native Web Audio signal, silent typing, mute and reduced motion on the new screen surface.",
+    "Final live local model verification used four real requests: create about 8.38s, adapt 7.61s, edit 7.59s, miniapp 3.01s including applicable Python checks.",
+    "Live adapt received checks=1/failed=1/passed=0/quizMatches=0, changed to focus; edit changed to dashboard; the private synthetic learner draft survived and was absent from every request.",
+    "The live generated mini-app counter changed 0 to 2 through actual clicks and worked again after reload; no mocking.",
+    "14 snapshot tests passed after the lexer false-positive refinement; the new archive must repeat them and be tested from its unpacked tooling."
   ],
   "notWorking": [
-    "Full project and screenshot acceptance remain unfinished: live cloud account/provider acceptance, live generated-lesson quality, external local installations and device checks remain"
+    "No confirmed feature blocker remains in focused/live checks. A fresh full 226-case browser suite, current build/unit checks and independently verified ZIP are required for this correction."
   ],
   "bugs": [
-    "Full-browser failures were found and repaired in focused scenarios; complete stock suite still required"
+    "The first full redesigned-UI gate found seven regressions: hidden accessible practice progress (three cases), a 14px task paragraph instead of the existing 16px contract, lost glass translucency, a mobile tutorial covering relocated controls, and a mobile variant test still using an unselected AI panel. Progress and glass/readability were restored; tutorials select and scroll to the real controls without overlay interception; variant help uses the actual visible AI action.",
+    "Fixed the hidden-until-failure primary tutor, stacked workspace headings/actions, square seams inherited from the former continuous layout, vertical result gaps caused by a tall AI rail, and simultaneous mobile code/AI panels. A stale native EditContext visibility assertion was replaced with actual editing and real Python output after returning from AI.",
+    "Fixed observed issues: inaccessible exact labels on populated/select fields, low light CSS token contrast, and a live model producing an inert mini-app without JavaScript.",
+    "AI may still return invalid structures/references; existing work is retained and invalid output is rejected, not claimed successful."
   ],
   "limitations": [
-    "Owner deferred SMTP/cloud keys until after local work; no paid cloud requests or real login/mail delivery checks were made",
-    "SMTP and owner-email wiring fixed, but this computer has no configured SSH account-service alias; real login/mail remains unverified",
-    "Subscription service and billing intentionally unselected per owner",
-    "Physical Android/iPhone and real external local installations unverified",
-    "No commit, push, deployment or user-profile reset",
-    "Local model output can still fail validation; one accepted live lesson does not guarantee every future response or global uniqueness",
-    "Packaged Android HTTPS assets were tested in isolated desktop Chromium, not on a physical phone or new APK/EXE build"
+    "Stage 4 projects target Python; existing web playground remains available. Dependencies are user-created modules and the shipped Python stdlib; no pip downloads or network.",
+    "stdin is supplied before execution, one line per input() until EOF, not asynchronous terminal input into a running process.",
+    "Debugger replays bounded actual execution (120 steps, 8 variables, 6 elements), selected file only, not live breakpoints. A trace run executes the code again in a fresh environment.",
+    "Projects: 20/library, 80 files and 80 explicit folders/project, 100000 chars/file, 500000 total source chars/project, 2 MB library. Filenames are portable relative ASCII paths.",
+    "Existing web iframe CSP blocks network and app storage; its wall-clock observation timeout is not a hard CPU/memory quota.",
+    "Ten registered block types, at most 12 blocks per screen, 32 screens and 100 saved versions each; reaching limits never silently deletes history.",
+    "Trace display is actual Python execution with up to 120 steps, 8 variables and 6 object elements; long values visibly truncate and object IDs are not physical memory addresses.",
+    "Quiz keys are author/model self-checks; code checks compare actual stdout within their visible contract, not arbitrary semantic equivalence or total mastery.",
+    "No physical Android/device validation, production deployment, account/native release or other language executor is claimed.",
+    "Live measurements prove the recorded successful runs, not correctness of every possible future model answer."
   ],
   "validationNotes": [
-    "Stock snapshot runs all five gates; check CHECKS.json separately from COMPLETE archive integrity",
-    "All browser data is synthetic and isolated",
-    "Current local tutor was restarted normally; previous restart rejection was not reused or bypassed",
-    "Use this snapshot CHECKS.json for complete-suite results; focused successes are not a replacement for the complete gate"
+    "Compiler regression: ast.parse accepted a starred-assignment AST that compile rejects. Syntax checks now use actual compile(..., exec) without executing source; browser marker/error regression passed.",
+    "During focused iterations, edits to watched source could disturb the test browser. Final verification runs use frozen sources; do not edit application code while the full suite is live.",
+    "Stage 4 focused Vitest: 9 passed across project/schema/storage/trace tests at 02:06 MSK. Focused browser scenarios covered all five new cases, with relevant failures repaired and retested; the fresh snapshot builder records the authoritative full gates.",
+    "Focused browser iterations detected test insertion/selector errors and real narrow-screen overflow; source-preserving keyboard input, explicit selectors and panel clipping corrected those findings. Never report intermediate failed test runs as passing.",
+    "The second complete gate left only the old Python tutorial geometry assertion failing. Application code was unchanged: the test now checks the new intended action-tip location and actual clickability. Its targeted rerun passed in 6.8 seconds. A new complete gate packages these final test/context updates. Failed checkpoint practice-studio-final_20a7dd90 is retained.",
+    "Six of the seven cases passed together after targeted fixes; the remaining tutorial passed separately after its final overlay correction. Typecheck passed again. A second complete 226-case snapshot gate is required for the exact final sources. The earlier failed archive practice-studio-rework_74dca1bc remains an honest failed checkpoint.",
+    "Prior exact baseline archive stage3-dynamic-interface_eb323a9a passed typecheck, 437 unit/server tests, build, 225 e2e and 14 snapshot tests, then independent ZIP/manifest verification and restored tooling tests. It predates this owner correction. For this correction, focused preservation/manual-consent/mobile/error-help/output-practice checks and all four adaptive-activities scenarios passed; a real native tutor response was separately verified. This snapshot CHECKS.json is authoritative for the new complete run.",
+    "This snapshot runs typecheck, unit/server tests, production build, all 225 isolated Chrome scenarios and snapshot tests. CHECKS.json determines complete-suite success.",
+    "Final explanatory trace caption/truncation, sound/motion wiring and documentation are included in this exact-source gate; earlier counts are not substituted for it.",
+    "All browser QA uses fresh synthetic contexts. The real user IndexedDB/profile and prior archives are preserved.",
+    "Because snapshot tooling changed, after creation verify required source inclusion, unpack to a new directory and run verify/snapshot tests there without node_modules.",
+    "Keep source files frozen while the snapshot process runs; do not restart it only because an observation wait expires."
   ],
   "nextSteps": [
-    "Record this implementation as the authorized local baseline commit, then resume remaining browser-test and UI repairs",
-    "Keep live cloud/mail acceptance and subscription service/payment selection deferred until the owner connects them"
+    "Review the fresh snapshot CHECKS.json and COMPLETE.json; if any gate fails, repair against current evidence and create a new successful snapshot.",
+    "Manual owner review through Playground > My projects; do not publish, push, install external packages or change accounts without authorization."
   ],
   "handoff": [
-    "Owner authorized a local checkpoint commit with full validation/limitations, then continuing remaining test and minor UI repairs. The full browser gate remains failed/interrupted; cloud/mail credentials are deferred. No push is authorized.",
-    "Full goal active; subscription preparation only is the accepted scope",
-    "Do not claim all functions ideal or complete from green mocks or an archive COMPLETE marker",
-    "Preserve credentials, stored data, architecture and explicit provider permissions"
+    "Continue the active stage 4 screenshot goal from this checkout. First inspect running test/snapshot process handles; do not restart a live full-suite run.",
+    "Prior stage 3 work was already modified/untracked on entry; preserve it. New project storage uses the existing scoped draft lifecycle and reset epoch guard.",
+    "Authoritative main: C:/Users/celxc/Documents/ChatGPT/Codepath AI/CodePath-AI-pr4-review; normal UI http://127.0.0.1:5173/#/screens; existing Start-Codepath.ps1 remains the launcher.",
+    "Live proof: ../CodePathAI-lab/stage3-interface-20261026/artifacts/live-screen-verification/RESULT.json; success=true, engine=embedded, 4 requests, zero private-source leaks.",
+    "The baseline lab is stale after its initial transfer. Subsequent model schema, generalized CSS, labels and audio fixes were made only in main; never overwrite main from that lab.",
+    "Temporary lab node_modules is a junction to main. Before cleanup detach only the junction, preserve verification outputs and never recursively delete through the junction.",
+    "Last verified archive before this build: ../CodePathAI-snapshots/2026-10-26_18-22-04.341_MSK_v0.3.2-alpha.3_stage3-workbench_2cba623e/project_snapshot.zip.",
+    "The active goal is the full Stage 3 request. No user approval is needed for remaining authorized verification; no final completion claim until the full gate and archive checks pass."
   ]
 }

@@ -56,7 +56,7 @@ export function LessonFlow({ flow, title, courseLink, mode, children, routeBase,
   if (showPractice) return <>
     <div className="lesson-flow-strip">
       <span><Check size={15} />{practiceLabel ?? (python ? practice?.completedAt ? t("Три упражнения пройдены. Можно повторить любое.") : practice?.legacyCompleted ? t("Прошлый результат сохранён · новая практика отдельно") : t("С теорией разобрались. Попробуй в коде.") : profile.completed[flow.lessonId] ? t("Урок уже пройден — можно повторить") : t("Подготовка завершена · ваша практика"))}</span>
-      <div><TheoryReference flow={flow} title={title} /><Button variant="ghost" onClick={() => setGuideOpen(true)}>{t("Как пользоваться редактором")}</Button></div>
+      <div><TheoryReference flow={flow} title={title} /><Button variant="ghost" aria-label={t("Как пользоваться редактором")} onClick={() => setGuideOpen(true)}>{t("Как работать")}</Button></div>
     </div>
     {!python && (automaticGuide || guideOpen) && <EditorGuide onClose={(status) => { updateLessonLearning(flow.lessonId, { type: 'guide', status }); setGuideOpen(false); }} />}
     <LessonGuideContext.Provider value={python ? { open: automaticGuide || guideOpen, close: closeGuide } : null}>{children}</LessonGuideContext.Provider>

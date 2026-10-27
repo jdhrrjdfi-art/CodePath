@@ -72,7 +72,7 @@ test('one start prepares a course, resumes the same job, inserts model-selected 
     await page.bringToFront(); await page.goto(topic);
     await expect(page.getByRole('region', { name: 'Задания персональной темы', exact: true })).toBeVisible();
     expect(contexts).toHaveLength(2);
-    await expect(page.getByText('Только теория и самопроверка.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Только теория и самопроверка', { exact: true })).toBeVisible();
     await expect(page.locator('.monaco-editor')).toHaveCount(0);
     await answerTopic(page, true);
     await expect.poll(() => contexts.length).toBe(4);

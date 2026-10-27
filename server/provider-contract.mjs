@@ -1,6 +1,11 @@
 import { dynamicSpecification } from '../src/content/dynamic-contract.mjs';
+import { screenSpecification } from '../src/content/ui-screen-contract.mjs';
 import { programSchema } from '../src/content/program-contract.mjs';
 import { variantSchema } from '../src/content/exercise-templates.mjs';
+export function providerContext(context) {
+  if (!context.intent?.startsWith('curriculum-') || !context.recentMaterials?.length) return context;
+  return { ...context, recentMaterials: context.recentMaterials.map(item => ({ title: item.title, ...(item.outputLines ? { outputLines: item.outputLines } : {}) })) };
+}
 export function providerSpecification(context) {
   const specification = context.forecast ? {
     schema: {type:'object',additionalProperties:false,properties:Object.fromEntries(['day','week','month'].map(key=>[key,{type:'string',minLength:1,maxLength:1200}])),required:['day','week','month']},
@@ -12,6 +17,7 @@ export function providerSpecification(context) {
 }
 
 function baseSpecification(context) {
+  if (context.intent === 'ui-screen') return screenSpecification(context.screenRequest);
   if (context.intent?.startsWith('curriculum-')) return dynamicSpecification(context);
   if (context.intent === 'program-plan') return {
     schema: programSchema(context.programSkills),

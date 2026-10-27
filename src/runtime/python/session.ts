@@ -1,6 +1,7 @@
 import type { ConsoleExecution, ExecutionPhase, ExecutionSession } from '../contracts';
 import { pythonSandboxDocument } from './sandbox';
 import workerSource from './worker.js?raw';
+import { pythonRunOptions, type PythonRunOptions } from './project-options';
 
 export const PYTHON_RUN_TIMEOUT = 10000;
 export const PYTHON_LOAD_TIMEOUT = 60000;
@@ -11,8 +12,9 @@ export class PythonSession implements ExecutionSession<string, ConsoleExecution>
   stop = () => this.finish?.({ status: 'stopped', stdout: '', stderr: '', error: 'Выполнение остановлено. Следующий запуск начнётся в чистом исполнителе.', durationMs: 0 });
   dispose = () => this.stop();
 
-  run = (code: string, onPhase: (phase: ExecutionPhase) => void): Promise<ConsoleExecution> => {
+  run = (code: string, onPhase: (phase: ExecutionPhase) => void, options: PythonRunOptions = {}): Promise<ConsoleExecution> => {
     this.stop();
+    const input = pythonRunOptions(options);
     if (code.length > 100000) return Promise.resolve({ status: 'error', stdout: '', stderr: '', error: 'Для этой песочницы код должен быть короче 100 000 символов.', durationMs: 0 });
     return new Promise((resolve) => {
       const started = performance.now();
@@ -54,7 +56,7 @@ export class PythonSession implements ExecutionSession<string, ConsoleExecution>
         if (finished) return;
         if (data?.kind === 'connected') {
           void import('./assets').then(({ loadPythonAssets }) => loadPythonAssets(abort.signal)).then((assets) => {
-            if (!finished) channel.port1.postMessage({ kind: 'run', assets, code, workerSource });
+            if (!finished) channel.port1.postMessage({ kind: 'run', assets, code, workerSource, options: input });
           }).catch(() => {
             if (!finished) finish({ status: 'error', stdout: '', stderr: '', error: 'Не удалось загрузить Python. Проверьте соединение и повторите запуск. Если это не помогло, обновите страницу.', durationMs: 0 });
           });

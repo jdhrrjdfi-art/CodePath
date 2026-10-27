@@ -1,4 +1,5 @@
 import { GenerationJobs, jobIdentifier } from './generation-jobs.mjs';
+import { validateScreenRequest, validateScreenResponse } from '../src/content/ui-screen-contract.mjs';
 import { validateGuidance, validateNovelMaterial } from '../src/content/dynamic-guidance.mjs';
 import { dynamicContext, validateCurriculum, validateDynamicStudy, validateModelMaterial } from '../src/content/dynamic-contract.mjs';
 import { hasContradictoryNumericComparison } from './numeric-claims.mjs';
@@ -11,10 +12,10 @@ import skills from '../src/content/skills.json' with { type: 'json' };
 import { availableRecommendations, validateGraph } from '../src/learning/skill-graph.mjs';
 validateGraph(skills);
 
-const intents = new Set(['help','recommend','map-goal','report','exercise-variant','program-plan','curriculum-plan','curriculum-material','curriculum-next']);
+const intents = new Set(['help','recommend','map-goal','report','exercise-variant','program-plan','curriculum-plan','curriculum-material','curriculum-next','ui-screen']);
 const boundedText = (value, limit) => typeof value === 'string' && value.length <= limit;
 export const tutorRequestTimeoutMs = engine => engine === 'embedded' ? 120000 : ['openrouter', 'cloudflare'].includes(engine) ? 60000 : 20000;
-export function createTutorServer({ provider = null, setupManager = null, accounts = null, additionalOrigins = [], origin = 'http://127.0.0.1:5173', timeoutMs = tutorRequestTimeoutMs(provider?.engine), generationTimeoutMs = ['openrouter', 'cloudflare'].includes(provider?.engine) ? 180000 : provider?.engine === 'embedded' ? 120000 : 60000, hourlyLimit = 12, dailyLimit = 30, jobOptions = {}, configurationState = 'not-configured', providerKind = provider?.kind ?? null, providerEngine = provider?.engine ?? null } = {}) {
+export function createTutorServer({ provider = null, setupManager = null, accounts = null, additionalOrigins = [], origin = 'http://127.0.0.1:5173', timeoutMs, generationTimeoutMs = ['openrouter', 'cloudflare'].includes(provider?.engine) ? 180000 : provider?.engine === 'embedded' ? 120000 : 60000, hourlyLimit = 12, dailyLimit = 30, jobOptions = {}, configurationState = 'not-configured', providerKind = provider?.kind ?? null, providerEngine = provider?.engine ?? null } = {}) {
   const allowedOrigin = value => [origin,...additionalOrigins].includes(value);
   let session = randomUUID();
   const setupSession = randomUUID();
@@ -101,6 +102,13 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
       if (input.consent !== true || !intents.has(input.intent) || !boundedText(input.question, 1000) || !input.question.trim() ||
         !boundedText(input.languageId, 50) || !Array.isArray(input.completedLessonIds) || input.completedLessonIds.length > 30) return send(400, { error: 'Проверь согласие и поля запроса' });
       let dynamic = null;
+      let screen = null;
+      if (input.intent === 'ui-screen') {
+        try {
+          if (input.languageId !== 'dynamic' || input.completedLessonIds.length || input.exercise !== undefined) throw new Error('Invalid screen context');
+          screen = validateScreenRequest(input.screenRequest);
+        } catch { return send(400, { error: 'Недопустимый запрос учебного экрана. Прежняя работа сохранена.' }); }
+      }
       if (input.intent.startsWith('curriculum-')) {
         try { dynamic = dynamicContext(input); } catch { return send(400, { error: 'Недопустимая тема, программа или согласие. Данные не изменены.' }); }
       }
@@ -113,7 +121,7 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
         } catch { return send(400, { error: 'Недопустимый контекст помощи по теме.' }); }
       }
       const forecast = input.intent === 'report' && input.forecast === true && /^[a-z0-9][a-z0-9+#.-]{0,49}$/.test(input.languageId);
-      if (!dynamic && !dynamicStudy && !language.length && !forecast) return send(400, { error: 'Для этого языка пока нет зарегистрированных навыков' });
+      if (!dynamic && !screen && !dynamicStudy && !language.length && !forecast) return send(400, { error: 'Для этого языка пока нет зарегистрированных навыков' });
       const completedLessonIds = [...new Set(input.completedLessonIds)].filter(id => language.some(skill => skill.lessonId === id));
       if (completedLessonIds.length !== input.completedLessonIds.length) return send(400, { error: 'Чужие или неизвестные результаты' });
       let preparedLessonIds;
@@ -154,7 +162,7 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
         } catch { return send(400, { error: 'Недопустимый контекст программы' }); }
       }
       const evidenceIds = new Set([...completedLessonIds.map(id => 'completed:' + id), ...facts.flatMap(fact => fact.evidenceIds)]);
-      const context = dynamic ?? { forecast, ...(variantSkill ? { allowedTemplates: requestedTemplate ? [requestedTemplate] : allowedTemplates, recentTemplateIds } : {}), ...(input.intent === 'program-plan' ? { programFacts, startingPoint, previousProgram, programSkills: language.map(skill => ({ id: skill.id, title: skill.title, prerequisites: skill.prerequisites, availability: skill.availability, lessonId: skill.lessonId })) } : {}), locale: input.interfaceLanguage === 'en' ? 'en' : 'ru', skillId: variantSkill?.id, languageId: input.languageId, intent: input.intent, question: input.question, goal,
+      const context = dynamic ?? (screen ? { intent: 'ui-screen', locale: input.interfaceLanguage === 'en' ? 'en' : 'ru', screenRequest: screen } : null) ?? { forecast, ...(variantSkill ? { allowedTemplates: requestedTemplate ? [requestedTemplate] : allowedTemplates, recentTemplateIds } : {}), ...(input.intent === 'program-plan' ? { programFacts, startingPoint, previousProgram, programSkills: language.map(skill => ({ id: skill.id, title: skill.title, prerequisites: skill.prerequisites, availability: skill.availability, lessonId: skill.lessonId })) } : {}), locale: input.interfaceLanguage === 'en' ? 'en' : 'ru', skillId: variantSkill?.id, languageId: input.languageId, intent: input.intent, question: input.question, goal,
         preparedLessonIds, preparationNote: 'Подготовка по фактической практике позволяет пробовать следующий навык. Она не является завершением авторского урока или доказательством самостоятельного владения.',
         facts: facts.map(fact => ({ skillId: fact.skillId, passed: fact.passed, independent: fact.independent, assisted: fact.assisted, difficulties: fact.difficulties, evidenceIds: fact.evidenceIds })),
         completedLessonIds, eligible: eligible.map(skill => ({ skillId: skill.id, lessonId: skill.lessonId, title: skill.title })),
@@ -171,11 +179,15 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
       let release;
       try { release = acquire(); } catch (error) { return send(error.status, { error: error.message }); }
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), dynamic ? generationTimeoutMs : timeoutMs);
+      const timer = setTimeout(() => controller.abort(), dynamic || screen ? generationTimeoutMs : timeoutMs ?? tutorRequestTimeoutMs(provider?.engine));
       request.on('aborted', () => controller.abort());
       response.on('close', () => { if (!response.writableEnded) controller.abort(); });
       try {
         let output = await Promise.race([provider.respond(context, controller.signal), new Promise((_, reject) => controller.signal.addEventListener('abort', () => reject(new Error('Timeout')), { once: true }))]);
+        if (screen) {
+          try { return send(200, { source: 'external-model', providerKind: currentKind(), spec: validateScreenResponse(output, screen) }); }
+          catch (error) { return send(502, { error: 'Экран модели не прошёл проверку структуры. Прежняя версия сохранена.', reason: ['screen-shape','block-fields','unexpected-code','unexpected-markup','unexpected-link','unexpected-values','unexpected-items','editor-reference','miniapp-missing-code','miniapp-inline-code'].includes(error?.reason) ? error.reason : 'screen-shape' }); }
+        }
         if(forecast){
           if(!output||!['day','week','month'].every(key=>boundedText(output[key],1200)&&output[key].trim()))return send(502,{error:'ИИ вернул неполный прогноз - попробуй обновить его'});
           output={text:JSON.stringify({day:output.day,week:output.week,month:output.month}),recommendations:[]};

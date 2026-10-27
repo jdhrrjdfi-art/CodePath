@@ -1,0 +1,184 @@
+{
+  "tag": "b11753",
+  "commit": "d8d92973c8c21bb4dd5d592f0fec26fe2cd1e654",
+  "bytes": 159578971,
+  "sha256": "a5a0a81f7752968ec6daf355ccf36e7f8d3d3056da85b361e7c92af80dbd6eb1",
+  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11753/llama-b11753-bin-win-cuda-13.4-x64.zip",
+  "dependencies": {
+    "bytes": 423535356,
+    "sha256": "738f8c251ac22b70c3ae6f83a10cf222725df0395246a2cf58f32bdb85fbe668",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11753/cudart-llama-bin-win-cuda-13.4-x64.zip"
+  },
+  "files": [
+    {
+      "path": "runtime/cublas64_13.dll",
+      "bytes": 54942320,
+      "sha256": "1119dbca0a808e0c8850bb4221e330daf0b5ddb348d62d37b6ac533854723df9"
+    },
+    {
+      "path": "runtime/cublasLt64_13.dll",
+      "bytes": 492752496,
+      "sha256": "0f5bc315fef706b5626248ebd74e8a48a9e82fa2f0cad38330f5f70984913107"
+    },
+    {
+      "path": "runtime/cudart64_13.dll",
+      "bytes": 551024,
+      "sha256": "05bfafcb97bd53b0089568a96e1e5bd6921637bd0853ff7f5342bd31a6a16890"
+    },
+    {
+      "path": "runtime/ggml-base.dll",
+      "bytes": 803840,
+      "sha256": "3c8d0ce713d45e5d0b501c96d34906e0c0215c092487cbbb843926a1db90d15c"
+    },
+    {
+      "path": "runtime/ggml-cpu-alderlake.dll",
+      "bytes": 1415680,
+      "sha256": "c23ac843a89a16cc1990afa78096f580edef49054f32bb06a3c22841361a00d8"
+    },
+    {
+      "path": "runtime/ggml-cpu-cannonlake.dll",
+      "bytes": 1611264,
+      "sha256": "9c44fa92e81a741b63a4dba444e4b3d76902707f10dc483e964894cfc965bdbd"
+    },
+    {
+      "path": "runtime/ggml-cpu-cascadelake.dll",
+      "bytes": 1584128,
+      "sha256": "5c00397efc5a9bfb45429b4ddd65cfeadf9e81e66ee7b0d446320968636631a5"
+    },
+    {
+      "path": "runtime/ggml-cpu-cooperlake.dll",
+      "bytes": 1593856,
+      "sha256": "53fa8b4715ec92db1376758e171c8c157fb91303d3301aedf44dc09342f657fd"
+    },
+    {
+      "path": "runtime/ggml-cpu-haswell.dll",
+      "bytes": 1420800,
+      "sha256": "28a7c367428fef25b076138c98f30fb49f7d155e00a4fae46c5f1b9f789342ea"
+    },
+    {
+      "path": "runtime/ggml-cpu-icelake.dll",
+      "bytes": 1590784,
+      "sha256": "4d3c81d9179c9392d255d4cba250406ebdb6baff253ab1e297434b31bf637103"
+    },
+    {
+      "path": "runtime/ggml-cpu-ivybridge.dll",
+      "bytes": 1302016,
+      "sha256": "22ea18f17bb04fbb0086a55a07194bbc556d2c9c56f70b055eeb7febb7444d4f"
+    },
+    {
+      "path": "runtime/ggml-cpu-piledriver.dll",
+      "bytes": 1294848,
+      "sha256": "7200c7b6661e9c391a6429cd6fb600c9750c219afb929076d91314eb4e36398f"
+    },
+    {
+      "path": "runtime/ggml-cpu-sandybridge.dll",
+      "bytes": 1291776,
+      "sha256": "9cba0d3d792feba4a39cc1b889386d2ae7fbfb8ed4738cfacf5edc065762dbc4"
+    },
+    {
+      "path": "runtime/ggml-cpu-sapphirerapids.dll",
+      "bytes": 1870336,
+      "sha256": "cf1e49df9d09d24f0c115dad98a2252aac3e4e2ff2b794a11918322674f08595"
+    },
+    {
+      "path": "runtime/ggml-cpu-skylakex.dll",
+      "bytes": 1604096,
+      "sha256": "aa3206fc26ecf89224598d110ca80c536aadeb9365a039da57dc57d7501d7e60"
+    },
+    {
+      "path": "runtime/ggml-cpu-sse42.dll",
+      "bytes": 917504,
+      "sha256": "19639c8686a45ee1b7d860945a5ba7bb2174f6b9d6e5b7317c32a353b44b61b2"
+    },
+    {
+      "path": "runtime/ggml-cpu-x64.dll",
+      "bytes": 910336,
+      "sha256": "53e8947700c2c54d1d9d92278f9c7204af1eeb81add58ace8a17b13aa8a078b5"
+    },
+    {
+      "path": "runtime/ggml-cpu-zen4.dll",
+      "bytes": 1600512,
+      "sha256": "d07bd7a51f841e54ba6dd2be90ea88541cb281403574a90c7aaa97d88241924f"
+    },
+    {
+      "path": "runtime/ggml-cuda.dll",
+      "bytes": 149706240,
+      "sha256": "a8906865ceac7f077ba2ebcfc6bea4ef4dfda3a3ba662ed0a7843a55a37879b3"
+    },
+    {
+      "path": "runtime/ggml-rpc.dll",
+      "bytes": 231424,
+      "sha256": "7b872c5381a4e23c12bf337f041a6d6fdf44cf418433156178967518bacfdba4"
+    },
+    {
+      "path": "runtime/ggml.dll",
+      "bytes": 78848,
+      "sha256": "74a103a8eae0fe6da9851ac2bedd5745ffb757013a7d58e54f442484a2df5537"
+    },
+    {
+      "path": "runtime/libomp.dll",
+      "bytes": 768000,
+      "sha256": "a12116ba72d1d6820407cf30be23da04ce79d6bb8a71a5ee71759c5a1faa6f1c"
+    },
+    {
+      "path": "runtime/llama-batched-bench-impl.dll",
+      "bytes": 61952,
+      "sha256": "a9dcc17ca5c7a239eee95fde0761d642122e454236d8973e6d8f004bad27b872"
+    },
+    {
+      "path": "runtime/llama-bench-impl.dll",
+      "bytes": 404480,
+      "sha256": "d546f6c2e9009f48dd4674e7325ee245cd37cfc7f56516a4aa3fb09345a61b8c"
+    },
+    {
+      "path": "runtime/llama-cli-impl.dll",
+      "bytes": 3346944,
+      "sha256": "dacd757eeaebda97334ca28bd0ea9e11de42abd70e9bb1163a1327698b079b28"
+    },
+    {
+      "path": "runtime/llama-common.dll",
+      "bytes": 8192000,
+      "sha256": "fc1bae57d35a11a78b02cdf6e5ab5d5181209122104f217c38e520df6a939cd0"
+    },
+    {
+      "path": "runtime/llama-completion-impl.dll",
+      "bytes": 140800,
+      "sha256": "23552bbd4e7d9d7dbd6032af4ccfc2030fdde917cfc26b6938a746e9c9cb26e5"
+    },
+    {
+      "path": "runtime/llama-fit-params-impl.dll",
+      "bytes": 43520,
+      "sha256": "930a67ada3e71bb38f201616cf7788963c666e4746c14070b902663875db1c3e"
+    },
+    {
+      "path": "runtime/llama-perplexity-impl.dll",
+      "bytes": 197632,
+      "sha256": "9d8ddc77f10c8cdfa966252a262cae9fc4e48200d16c1893b80689bc44a67052"
+    },
+    {
+      "path": "runtime/llama-quantize-impl.dll",
+      "bytes": 137216,
+      "sha256": "f51b627d79293d2abc793ac3b171be2f2390f7cb36410121a91f2bf5650d9560"
+    },
+    {
+      "path": "runtime/llama-server-impl.dll",
+      "bytes": 9404416,
+      "sha256": "a54545a0a94461372edd59920a1ea425da56b77c4cf2254ee16a0e9b3de882e3"
+    },
+    {
+      "path": "runtime/llama-server.exe",
+      "bytes": 9216,
+      "sha256": "0c4e85bc42c99f1383d94cdeedb51ff88ebfc378b80169c01fd2025ae40d577e"
+    },
+    {
+      "path": "runtime/llama.dll",
+      "bytes": 3587584,
+      "sha256": "da29571ba6e5f217c37eb58cbe0524a0a272e6d7d59800251a7d949be9a839fd"
+    },
+    {
+      "path": "runtime/mtmd.dll",
+      "bytes": 1906176,
+      "sha256": "efee90f84b64690d4fd0e0fdfcf76bdf1471f44886ba42d5c9387bd6df48b8ce"
+    }
+  ]
+}

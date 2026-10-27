@@ -80,7 +80,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const consentRevision = useRef(0);
   const notifyStorageError = useCallback(() => {
     setSaveState('error');
-    setStorageError(t("Не удалось сохранить данные в браузере. Проверьте доступ к хранилищу. Перед закрытием скачайте копию кода."));
+    setStorageError(previous => memoryOnlyProfile.current && previous ? previous : t("Не удалось сохранить данные в браузере. Проверьте доступ к хранилищу. Перед закрытием скачайте копию кода."));
   }, []);
 
   useEffect(() => subscribeStorageEvents((event) => {

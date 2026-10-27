@@ -1,4 +1,5 @@
 import type { EditorPreferences } from '../editor/preferences';
+import type { WorkbenchPreferences } from '../learning/workbench';
 import type { InterfaceLanguage } from '../i18n/locale';
 import type { DynamicLearning } from './dynamic';
 import type { LanguageLearning } from './skills';
@@ -73,7 +74,7 @@ export interface Profile {
   lessonPractice?: Record<string, LessonPracticeProgress>;
   completed: Record<string, string>;
   attempts: Attempt[];
-  settings: { forecastAi?: Record<string, { enabled: boolean; revision?: number; analysis?: import('../learning/ai-forecast').ForecastAnalysis }>; theme: Theme; interfaceLanguage?: InterfaceLanguage; demoAccount?: boolean; demoUsername?: string; cloudSyncAccountId?: string; cloudStateRevision?:number; forecastLanguage?: string; forecastGoals?: Record<string, { goal: string; daysPerWeek: number; groupId?: string }>; fontSize: number; wordWrap: boolean; editor?: EditorPreferences; appearance?: AppearanceSettings };
+  settings: { workbench?: WorkbenchPreferences; forecastAi?: Record<string, { enabled: boolean; revision?: number; analysis?: import('../learning/ai-forecast').ForecastAnalysis }>; theme: Theme; interfaceLanguage?: InterfaceLanguage; demoAccount?: boolean; demoUsername?: string; cloudSyncAccountId?: string; cloudStateRevision?:number; forecastLanguage?: string; forecastGoals?: Record<string, { goal: string; daysPerWeek: number; groupId?: string }>; fontSize: number; wordWrap: boolean; editor?: EditorPreferences; appearance?: AppearanceSettings };
 }
 export interface RuntimeReport {
   channel: 'codepath-runtime';

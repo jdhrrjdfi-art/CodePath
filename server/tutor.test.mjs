@@ -40,6 +40,20 @@ describe('real HTTP tutor contract with injected test-only provider',()=>{
     expect(tutorRequestTimeoutMs('openrouter')).toBe(60000);
     expect(tutorRequestTimeoutMs('lmstudio')).toBe(20000);
   });
+  it('uses the currently selected provider deadline after a model switch', async () => {
+    const provider = { engine: 'embedded', respond: async () => ({ text: 'Попробуй сам.', recommendations: [] }) };
+    const api = await start(provider);
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      expect((await api.send({ ...request, intent: 'help' })).status).toBe(200);
+      expect(timers.mock.calls.some(([, delay]) => delay === 120000)).toBe(true);
+      timers.mockClear();
+      provider.engine = 'lmstudio';
+      expect((await api.send({ ...request, intent: 'help' })).status).toBe(200);
+      expect(timers.mock.calls.some(([, delay]) => delay === 20000)).toBe(true);
+      expect(timers.mock.calls.some(([, delay]) => delay === 120000)).toBe(false);
+    } finally { timers.mockRestore(); }
+  });
   it('does not show the contradictory numerical claim observed in an actual model reply', async () => {
     let text = 'Поэтому `15 / 6 / 2` не равно `15 / (6 * 2)`.';
     const api = await start({ respond: async () => ({ text, recommendations: [] }) });

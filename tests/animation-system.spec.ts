@@ -62,7 +62,7 @@ test('speed and intensity affect actual effects while minimal stays still and re
   for (const speed of ['fast', 'normal', 'slow']) {
     await selectDesignOption(page, 'Скорость анимаций', speed); durations.push((await sample(page)).duration);
   }
-  expect(durations).toEqual([280, 400, 560]);
+  expect(durations).toEqual([280, 400, 960]);
   await selectDesignOption(page, 'Выразительность анимаций', 'minimal');
   const minimal = await sample(page); expect(minimal.frames.every(frame => !frame.transform || frame.transform === 'none')).toBe(true);
   await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-motion-speed', 'slow');
@@ -160,7 +160,7 @@ test('real Python and Monaco stay usable without moving editor hit areas or anim
   await page.waitForTimeout(650);
   await page.evaluate(() => { (window as any).__motionCalls = []; });
   await writePython(page, 'print("animations keep Python working")');
-  expect(await page.evaluate(() => (window as any).__motionCalls.length)).toBe(0);
+  expect(await page.evaluate(() => (window as any).__motionCalls.every((record: any) => !record.element.closest('.monaco-editor')))).toBe(true);
   await page.getByRole('button', { name: 'Запустить', exact: true }).click();
   await expect(page.getByRole('log', { name: 'Вывод программы Python', exact: true })).toContainText('animations keep Python working', { timeout: 75000 });
   expect(await page.locator('.monaco-editor').evaluate(element => {

@@ -26,12 +26,19 @@ export interface FormulaPractice {
   reference: string;
   hints: string[];
 }
+export interface OutputPractice {
+  kind: 'python-output-v1';
+  lines: string[];
+  reference: string;
+  hints: string[];
+}
+export type PythonPractice = FormulaPractice | OutputPractice;
 export interface DynamicMaterial {
   title: string;
   sections: { id: string; title: string; body: string; example: string | null; explanation: string }[];
   question: { prompt: string; options: string[]; answer: number; explanation: string };
   sources: { title: string; url: string }[];
-  practice: { kind: 'unavailable'; reason: string } | FormulaPractice;
+  practice: { kind: 'unavailable'; reason: string } | PythonPractice;
   activitySet?: { version: 1; items: DynamicActivity[] };
 }
 export interface DynamicActivity {
@@ -55,7 +62,7 @@ export interface StudyFacts {
 }
 export interface FormulaCheck {
   passed: boolean;
-  rows: { input: number[]; expected: number; actual: number | null; passed: boolean }[];
+  rows: { input: number[]; expected: number | string; actual: number | string | null; passed: boolean }[];
   error: string | null;
 }
 export interface MaterialProgress {

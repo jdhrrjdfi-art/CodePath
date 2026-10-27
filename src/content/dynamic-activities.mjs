@@ -1,3 +1,4 @@
+import { isCodePractice } from './output-practice.mjs';
 const kinds = ['single-choice', 'multiple-choice', 'find-error', 'write-code', 'repair-code', 'remove-line'];
 export const codeActivity = activity => ['write-code', 'repair-code', 'remove-line'].includes(activity.kind);
 const text = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value);
@@ -11,7 +12,7 @@ const activityItemSchema = {
         explanation: { type: 'string', minLength: 1, maxLength: 450 },
         options: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 300 }, uniqueItems: true, maxItems: 6 },
         answers: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 5 }, uniqueItems: true, maxItems: 5 },
-        starter: { anyOf: [{ type: 'null' }, { type: 'string', pattern: '^def solve\\(', minLength: 1, maxLength: 2000 }] },
+        starter: { anyOf: [{ type: 'null' }, { type: 'string', pattern: '^(def solve\\(|print\\()', minLength: 1, maxLength: 2000 }] },
       },
 };
 const activityBranch = (kinds, properties) => ({ ...activityItemSchema, properties: { ...activityItemSchema.properties, kind: { type: 'string', enum: kinds }, ...properties } });
@@ -24,10 +25,11 @@ export const activitySetSchema = {
       activityBranch(['single-choice','find-error'], { starter: { type: 'null' }, options: { ...activityItemSchema.properties.options, minItems: 2 }, answers: { ...activityItemSchema.properties.answers, minItems: 1, maxItems: 1 } }),
       activityBranch(['multiple-choice'], { starter: { type: 'null' }, options: { ...activityItemSchema.properties.options, minItems: 3 }, answers: { ...activityItemSchema.properties.answers, minItems: 2 } }),
       activityBranch(['write-code'], { starter: { type: 'null' }, options: { type: 'array', maxItems: 0, items: { type: 'string' } }, answers: { type: 'array', maxItems: 0, items: { type: 'integer' } } }),
-      activityBranch(['repair-code','remove-line'], { starter: { type: 'string', pattern: '^def solve\\(', minLength: 1, maxLength: 2000 }, options: { type: 'array', maxItems: 0, items: { type: 'string' } }, answers: { type: 'array', maxItems: 0, items: { type: 'integer' } } }),
+      activityBranch(['repair-code','remove-line'], { starter: { type: 'string', pattern: '^(def solve\\(|print\\()', minLength: 1, maxLength: 2000 }, options: { type: 'array', maxItems: 0, items: { type: 'string' } }, answers: { type: 'array', maxItems: 0, items: { type: 'integer' } } }),
     ] } },
   },
 };
+export const conceptualActivitySetSchema = { ...activitySetSchema, properties: { ...activitySetSchema.properties, items: { ...activitySetSchema.properties.items, items: { anyOf: activitySetSchema.properties.items.items.anyOf.slice(0, 2) } } } };
 export function validateActivitySet(value, practice) {
   if (!value || Object.keys(value).sort().join(',') !== 'items,version' || value.version !== 1 ||
     !Array.isArray(value.items) || value.items.length < 5 || value.items.length > 10) throw new Error('Нужны 5–10 заданий поддерживаемой версии.');
@@ -39,7 +41,7 @@ export function validateActivitySet(value, practice) {
       !Array.isArray(activity.options) || !Array.isArray(activity.answers)) throw new Error('Задание модели не прошло проверку структуры.');
     ids.add(activity.id);
     if (codeActivity(activity)) {
-      if (practice.kind !== 'python-formula-v1' || activity.options.length || activity.answers.length ||
+      if (!isCodePractice(practice) || activity.options.length || activity.answers.length ||
         (activity.starter !== null && (!text(activity.starter, 2000) || activity.starter.split('\n').length > 16)) ||
         (activity.kind !== 'write-code' && activity.starter === null)) throw new Error('Для кодового задания нужен настоящий поддерживаемый контракт.');
     } else if (activity.starter !== null || activity.options.length < 2 || activity.options.length > 6 ||
@@ -49,7 +51,7 @@ export function validateActivitySet(value, practice) {
       (activity.kind === 'multiple-choice' ? activity.answers.length < 2 || activity.answers.length === activity.options.length : activity.answers.length !== 1)) throw new Error('Недопустимые варианты ответа.');
   }
   if (!value.items.some(item => item.kind === 'single-choice') || !value.items.some(item => item.kind === 'multiple-choice') ||
-    (practice.kind === 'python-formula-v1' && (!value.items.some(item => item.kind === 'write-code') || !value.items.some(item => item.kind === 'repair-code')))) throw new Error('Нужны разные формы заданий: один/несколько ответов, а для Python — свой код и исправление.');
+    (isCodePractice(practice) && (!value.items.some(item => item.kind === 'write-code') || !value.items.some(item => item.kind === 'repair-code')))) throw new Error('Нужны разные формы заданий: один/несколько ответов, а для Python — свой код и исправление.');
   return structuredClone(value);
 }
 export function activityAnswer(activity, answers) {

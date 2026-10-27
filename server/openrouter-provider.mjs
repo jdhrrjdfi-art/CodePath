@@ -1,5 +1,5 @@
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
-import { providerSpecification } from './provider-contract.mjs';
+import { providerSpecification, providerContext } from './provider-contract.mjs';
 
 export const OPENROUTER_MODEL = 'google/gemma-4-31b-it:free';
 const endpoint = 'https://openrouter.ai/api/v1/chat/completions';
@@ -57,7 +57,7 @@ export class OpenRouterProvider {
         model: this.model, stream: false, max_tokens: generationTokens(context), temperature: 0.3,
         messages: [
           { role: 'system', content: instructions + '\nReturn only one JSON object matching this schema. Do not wrap it in Markdown:\n' + JSON.stringify(schema) },
-          { role: 'user', content: JSON.stringify(context) },
+          { role: 'user', content: JSON.stringify(providerContext(context)) },
         ],
         response_format: { type: 'json_object' },
         provider: { allow_fallbacks: false, require_parameters: true, max_price: { prompt: 0, completion: 0, request: 0 } },

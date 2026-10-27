@@ -32,7 +32,7 @@ test('synthetic profile: cancel keeps everything, confirmed reset removes all us
   await page.getByRole('button', { name: 'Сбросить все данные', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Сбросить все данные?', exact: true });
   await expect(dialog).toContainText('все написанные программы');
-  await expect(dialog).toContainText(/импорт/i);
+  await expect(dialog).toContainText('файл истории не содержит всех черновиков');
   await expect(page.getByRole('button', { name: 'Подтвердить полный сброс', exact: true })).toBeDisabled();
   await expect.poll(() => readRecords(page)).toEqual(before);
   await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
@@ -108,5 +108,5 @@ test('blocked, denied and aborted synthetic resets report failure without later 
   await expect(page.getByRole('alert')).toContainText('Сброс не выполнен');
   await page.reload();
   expect(await readRecords(page)).toEqual(before);
-  await expect(page.getByRole('heading', { name: 'Ваше пространство.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ваше пространство', exact: true })).toBeVisible();
 });

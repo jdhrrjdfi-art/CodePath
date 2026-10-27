@@ -27,9 +27,10 @@ export function AiConnection({ status, refresh, checking = false, compact = fals
     {status.available && <p>{status.providerKind === 'local' ? t("Выбранная модель видна локальному серверу. Это ещё не проверка её ответа. Запрос пойдёт в выбранный локальный движок на этом компьютере; его сетевые и журнальные настройки нужно проверять отдельно.") : status.providerKind === 'cloud' ? t("Облачный провайдер настроен, но доступность и квота выяснятся при запросе. Запрос может расходовать квоту аккаунта.") : t("Сервер не сообщил тип провайдера. Перед отправкой уточни его настройки.")}</p>}
   </>;
   const refreshButton = refresh && <Button variant="ghost" disabled={checking} onClick={refresh}>{checking ? t("Проверяю подключение…") : t("Проверить подключение")}</Button>;
-  return <div className="ai-connection">
-    <a className="button button-secondary" href="#/settings?section=ai">{t('Настроить ИИ')}</a>
+  const setupLink = <a className="button button-secondary" href="#/settings?section=ai">{t('Настроить ИИ')}</a>;
+  return <div className="ai-connection" data-available={status.available}>
+    {(!compact || !status.available) && setupLink}
     <p role="status">{status.available ? (['openrouter', 'cloudflare'].includes(status.engine ?? '') ? t("Настроено: ") : t("Подключение: ")) + modelLabel(status.providerKind, status.engine) : t("ИИ-наставник пока не подключён")}</p>
-    {compact ? <details className="tutor-connection-details"><summary>{t("Подключение и приватность")}</summary>{explanation}{refreshButton}</details> : <>{explanation}{refreshButton}</>}
+    {compact ? <details className="tutor-connection-details"><summary>{t("Подключение и приватность")}</summary>{explanation}{refreshButton}{status.available && setupLink}</details> : <>{explanation}{refreshButton}</>}
   </div>;
 }

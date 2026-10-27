@@ -1,5 +1,5 @@
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
-import { providerSpecification } from './provider-contract.mjs';
+import { providerSpecification, providerContext } from './provider-contract.mjs';
 
 export const CLOUDFLARE_MODEL = '@cf/qwen/qwen3-30b-a3b-fp8';
 
@@ -60,7 +60,7 @@ export class CloudflareProvider {
         response_format: context.intent?.startsWith('curriculum-') ? { type: 'json_schema', json_schema: schema } : { type: 'json_object' },
         messages: [
           { role: 'system', content: instructions + '\nReturn only the requested DATA object, not the JSON schema itself. Never add schema metadata such as type, properties, required, additionalProperties or $defs to the answer. Do not wrap it in Markdown. Validation schema:\n' + JSON.stringify(schema) },
-          { role: 'user', content: JSON.stringify(context) },
+          { role: 'user', content: JSON.stringify(providerContext(context)) },
         ],
       }),
     });

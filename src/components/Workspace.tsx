@@ -1,7 +1,7 @@
 import { t } from "../i18n/locale";
 import { isAndroidPreview } from '../platform/environment';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, CheckCheck, CodeXml, Download, Eye, LoaderCircle, Play, RotateCcw, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckCheck, CodeXml, Download, Eye, LoaderCircle, Play, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react';
 import type { CodeFiles, FileName, Lesson, TestResult } from '../domain/types';
 import { loadDraft, saveDraft } from '../storage/database';
 import { useLearning } from '../state/learning-context';
@@ -9,12 +9,15 @@ import { useRuntime } from '../runtime/useRuntime';
 import { courseHref, getCourse, getCourseLessons } from '../content/catalog';
 import { Button, Loading } from './ui';
 import { EditorSettingsAccess } from './EditorSettings';
+import { TutorPanel } from './TutorPanel';
+import { skillForLesson } from '../learning/skills';
 import { TaskPanel } from './TaskPanel';
 import { RuntimePreview } from './RuntimePreview';
 import { TheoryReference } from './TheoryReference';
 import { getLessonFlow } from '../content/lesson-flows';
 import { appearanceSettings } from '../appearance/settings';
 import { prepareSound, playSound } from '../audio/interface-sounds';
+import { useWorkbenchLayout } from './WorkbenchOptions';
 
 const CodeEditor = lazy(() => import('../editor/CodeEditor'));
 const fileNames: Record<FileName, string> = { html: 'index.html', css: 'style.css', javascript: 'script.js' };
@@ -41,9 +44,10 @@ export function Workspace({ id, starter, lesson, mode }: { id: string; starter: 
 
 function WorkspaceEditor({ initial, id, starter, lesson, mode }: { initial: CodeFiles; id: string; starter: CodeFiles; lesson?: Lesson; mode?: 'javascript' }) {
   const { recordAttempt, profile, notifyStorageError } = useLearning();
+  const workbenchLayout = useWorkbenchLayout();
   const [files, setFiles] = useState(initial);
   const [file, setFile] = useState<FileName>(lesson?.topic === 'CSS' ? 'css' : lesson?.topic === 'JavaScript' || mode === 'javascript' ? 'javascript' : 'html');
-  const [mobileView, setMobileView] = useState<'task' | 'code' | 'preview'>('code');
+  const [mobileView, setMobileView] = useState<'task' | 'code' | 'preview' | 'mentor'>('code');
   const [resetOpen, setResetOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState(t("Все изменения сохранены"));
   const saveRevision = useRef(0);
@@ -89,12 +93,13 @@ function WorkspaceEditor({ initial, id, starter, lesson, mode }: { initial: Code
     runtime.run(files, check ? lesson?.tests : []);
     if (window.innerWidth <= 760) setMobileView('preview');
   }
-  return <div className={`learning-page ${lesson ? '' : 'free-workspace'}`}>
-    <div className="workspace-heading"><div className="workspace-title"><a href={course ? courseHref(course.id) : '#/'} className="icon-button" aria-label={t("Назад")}><ArrowLeft size={19} /></a><div><div className="workspace-eyebrow">{lesson ? ["", (course?.title.toLocaleUpperCase('ru')), t(" / ЗАНЯТИЕ "), (lessonIndex + 1), t(" ИЗ "), (courseLessons.length), ""].join('') : 'HTML / CSS / JAVASCRIPT'}</div><h1>{lesson?.title ?? (mode === 'javascript' ? t("Песочница JavaScript") : t("Веб-песочница"))}</h1></div></div><div className="workspace-actions">{!isAndroidPreview() && (<button className="icon-button" aria-label={t("Скачать код")} title={t("Скачать все файлы в JSON")} onClick={() => downloadJson(`codepath-${id}.json`, files)}><Download size={18} /></button>)}<Button data-feedback="run" data-guide-target="run" variant="secondary" onClick={() => execute()} disabled={runtime.status === 'running'}><Play size={15} />{t("Запустить")}<span className="keyboard-hint">⌘ ↵</span></Button>{lesson && <Button data-feedback="check" data-guide-target="check" onClick={() => execute(true)} disabled={runtime.status === 'running'}>{runtime.status === 'running' ? <LoaderCircle size={16} className="spin" /> : <CheckCheck size={16} />}{t("Проверить")}</Button>}</div></div>
+  return <div data-workbench-layout={workbenchLayout} className={`learning-page practice-studio ${lesson ? '' : 'free-workspace'}`}>
+    <div className="workspace-heading"><div className="workspace-title"><a href={course ? courseHref(course.id) : '#/'} className="icon-button" aria-label={t("Назад")}><ArrowLeft size={19} /></a><div><div className="workspace-eyebrow">{lesson ? ["", (course?.title.toLocaleUpperCase('ru')), t(" / ЗАНЯТИЕ "), (lessonIndex + 1), t(" ИЗ "), (courseLessons.length), ""].join('') : 'HTML / CSS / JAVASCRIPT'}</div><h1>{lesson?.title ?? (mode === 'javascript' ? t("Песочница JavaScript") : t("Веб-песочница"))}</h1></div></div><div className="workspace-actions studio-header-actions">{!isAndroidPreview() && (<button className="icon-button" aria-label={t("Скачать код")} title={t("Скачать все файлы в JSON")} onClick={() => downloadJson(`codepath-${id}.json`, files)}><Download size={18} /></button>)}<Button variant="secondary" onClick={() => setMobileView("mentor")}><Sparkles size={16} />{t("Спросить ИИ")}</Button></div></div>
+
     {lesson && !getLessonFlow(lesson.id) && <div className="workspace-theory-access"><TheoryReference title={lesson.title} theory={lesson.theory} /></div>}
     {!lesson && <p className="playground-support">{mode === 'javascript' ? t("JavaScript выполняется в веб-среде. HTML и CSS доступны для страницы; этот черновик независим от общей веб-песочницы.") : t("Эта песочница выполняет только HTML, CSS и JavaScript. Python доступен отдельно в выборе среды.")}</p>}
-    <div className="mobile-workspace-tabs" aria-label={t("Панели рабочего пространства")}>{lesson && <button aria-pressed={mobileView === 'task'} onClick={() => setMobileView('task')}><BookOpen size={16} />{t("Задание")}</button>}<button data-guide-panel="code" aria-pressed={mobileView === 'code'} onClick={() => setMobileView('code')}><CodeXml size={16} />{t("Код")}</button><button data-guide-panel="preview" aria-pressed={mobileView === 'preview'} onClick={() => setMobileView('preview')}><Eye size={16} />{t("Результат")}</button></div>
-    <div className="workspace-layout" data-mobile-view={mobileView}>
+    <div className="mobile-workspace-tabs" aria-label={t("Панели рабочего пространства")}>{lesson && <button aria-pressed={mobileView === 'task'} onClick={() => setMobileView('task')}><BookOpen size={16} />{t("Задание")}</button>}<button data-guide-panel="code" aria-pressed={mobileView === 'code'} onClick={() => setMobileView('code')}><CodeXml size={16} />{t("Код")}</button><button data-guide-panel="preview" aria-pressed={mobileView === 'preview'} onClick={() => setMobileView('preview')}><Eye size={16} />{t("Результат")}</button><button aria-pressed={mobileView === "mentor"} onClick={() => setMobileView("mentor")}><Sparkles size={16} />{t("ИИ")}</button></div>
+    <div className="workspace-layout practice-grid" data-mobile-view={mobileView}>
       {lesson && <TaskPanel lesson={lesson} onEdit={() => setMobileView('code')} />}
       <section className="code-panel" aria-label={t("Редактор кода")}>
         <div className="editor-toolbar">
@@ -113,9 +118,11 @@ function WorkspaceEditor({ initial, id, starter, lesson, mode }: { initial: Code
         <div data-guide-target="editor" className="monaco-container" id="editor-panel" role="tabpanel" aria-labelledby={`tab-${file}`}>
           <Suspense fallback={<Loading text={t("Загружаем редактор…")} />}><CodeEditor files={files} file={file} id={id} onChange={(value) => updateFiles({ ...files, [file]: value })} onRun={() => execute()} /></Suspense>
         </div>
+        <div className="practice-runbar"><p>{t("Запусти код, затем проверь решение.")}</p><div className="workspace-actions"><Button aria-label={t("Запустить")} data-feedback="run" data-guide-target="run" variant="secondary" onClick={() => execute()} disabled={runtime.status === 'running'}><Play size={15} />{t("Запустить")}<span className="keyboard-hint">⌘ ↵</span></Button>{lesson && <Button data-feedback="check" data-guide-target="check" onClick={() => execute(true)} disabled={runtime.status === 'running'}>{runtime.status === 'running' ? <LoaderCircle size={16} className="spin" /> : <CheckCheck size={16} />}{t("Проверить")}</Button>}</div></div>
         <div className="editor-status" role="status"><span><span className={saveStatus === t("Не удалось сохранить") ? 'status-dot error-dot' : 'status-dot'} />{saveStatus}</span><span>UTF-8<span className="status-spacer">·</span>{file === 'javascript' ? 'JavaScript' : file.toUpperCase()}</span></div>
       </section>
       <RuntimePreview runtime={runtime} onRun={() => execute()} next={next} />
+      <aside className="practice-mentor-panel"><TutorPanel compact workbench languageId={lesson ? skillForLesson(lesson.id)?.languageId ?? lesson.topic.toLowerCase() : mode ?? "html"} exercise={lesson ? { lessonId: lesson.id, exerciseId: lesson.id, task: lesson.intro, code: JSON.stringify(files), stdout: runtime.logs.map(log => log.message).join("\n"), error: runtime.logs.filter(log => log.level === "error").map(log => log.message).join("\n"), helpLevel: 0, solutionViewed: false } : undefined} /></aside>
     </div>
     {mobileView === 'preview' && <div className="result-mobile-actions mobile-panel-action"><Button variant="secondary" onClick={() => setMobileView('code')}>{t("Вернуться к коду")}</Button></div>}
     <div className="workspace-footer"><span><ShieldCheck size={13} />{t("Изолированная среда · HTML / CSS / JavaScript")}</span><span>{lesson && profile.completed[lesson.id] ? t("Занятие завершено ✓") : t("Ваш код сохраняется автоматически")}</span></div>

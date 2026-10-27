@@ -6,17 +6,17 @@ import { Button } from './ui';
 const webSteps = [
   { target: 'editor', panel: 'code', get title() { return t("Здесь вы пишете код"); }, text: 'Подсвеченная область — редактор. В index.html уже есть заготовка страницы. Меняйте её текст и теги; ваши изменения сохраняются автоматически, если хранилище браузера доступно.' },
   { target: 'files', panel: 'code', get title() { return t("Файлы страницы"); }, text: 'index.html — содержимое, style.css — оформление, script.js — действия. Для этого задания нужен только index.html. Остальные файлы пока не меняйте.' },
-  { target: 'run', get title() { return t("Запустить — увидеть результат"); }, text: 'Нажмите настоящую кнопку «Запустить». Браузер выполнит текущий код в изолированном предпросмотре. Это ещё не проверка задания.' },
+  { target: 'run', panel: 'code', get title() { return t("Запустить — увидеть результат"); }, text: 'Нажмите настоящую кнопку «Запустить». Браузер выполнит текущий код в изолированном предпросмотре. Это ещё не проверка задания.' },
   { target: 'preview', panel: 'preview', get title() { return t("Вот результат вашей программы"); }, text: 'Предпросмотр показывает настоящую страницу из ваших файлов. После изменений снова нажмите «Запустить». На телефоне панели переключаются кнопками «Код» и «Результат».' },
-  { target: 'check', get title() { return t("Проверить — сравнить с заданием"); }, text: 'Кнопка «Проверить» запускает код и тесты задания. Ниже результата появятся пройденные проверки и объяснения ошибок. Не всё получилось? Исправьте код и попробуйте ещё раз.' },
+  { target: 'check', panel: 'code', get title() { return t("Проверить — сравнить с заданием"); }, text: 'Кнопка «Проверить» запускает код и тесты задания. Ниже результата появятся пройденные проверки и объяснения ошибок. Не всё получилось? Исправьте код и попробуйте ещё раз.' },
 ];
 
 const pythonSteps = [
   { target: 'editor', panel: 'code', get title() { return t("Здесь вы пишете Python"); }, text: 'Это ваш файл main.py. Напишите команды под комментарием. Код сохраняется локально; если сохранение недоступно, приложение предупредит об этом.' },
   { target: 'files', panel: 'code', get title() { return t("Один файл — одна программа"); }, text: 'Расширение .py обозначает Python. HTML, CSS и JavaScript в этой среде не используются. Каждый запуск начинается с чистой памяти — код файла при этом остаётся.' },
-  { target: 'run', get title() { return t("Запустить — выполнить программу"); }, text: 'Кнопка загружает настоящий Python и выполняет ваш код. Первая загрузка может занять несколько секунд. Зависшую программу можно остановить кнопкой «Остановить».' },
+  { target: 'run', panel: 'code', get title() { return t("Запустить — выполнить программу"); }, text: 'Кнопка загружает настоящий Python и выполняет ваш код. Первая загрузка может занять несколько секунд. Зависшую программу можно остановить кнопкой «Остановить».' },
   { target: 'preview', panel: 'preview', get title() { return t("Здесь появляется вывод print()"); }, text: 'Результат — текст, который действительно напечатала программа. Ошибки показаны отдельно с пояснением. На телефоне используйте вкладку «Результат».' },
-  { target: 'check', get title() { return t("Проверить — свериться с заданием"); }, text: 'Эта кнопка выполняет Python заново и сравнивает настоящий вывод с условием. Прогресс записывается только после проверки, не после обычного запуска.' },
+  { target: 'check', panel: 'code', get title() { return t("Проверить — свериться с заданием"); }, text: 'Эта кнопка выполняет Python заново и сравнивает настоящий вывод с условием. Прогресс записывается только после проверки, не после обычного запуска.' },
 ];
 
 export function EditorGuide({ onClose, kind = 'web' }: { onClose: (status: 'completed' | 'skipped') => void; kind?: 'web' | 'python' }) {
@@ -38,7 +38,9 @@ export function EditorGuide({ onClose, kind = 'web' }: { onClose: (status: 'comp
         highlighted?.classList.remove('guide-highlight');
         target.classList.add('guide-highlight');
         highlighted = target;
-        target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        const mobileAction = window.innerWidth <= 760 && (step.target === 'run' || step.target === 'check');
+        target.scrollIntoView({ block: mobileAction ? 'end' : 'nearest', behavior: 'instant' });
+        if (mobileAction) window.scrollBy(0, 108);
       }
     };
     const observer = new MutationObserver(highlight);

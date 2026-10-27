@@ -16,14 +16,14 @@ export function TaskPanel({ lesson, title, help, hideTitle, onEdit, verification
     </div>
     {!hideTitle && <h2>{title ?? t("Попробуем вместе.")}</h2>}
     <p>{lesson.intro}</p>
-    <details className="theory-box">
-      <summary><BookOpen size={15} />{t("Немного теории")}<ChevronRight size={14} /></summary>
-      <p>{lesson.theory}</p>
-    </details>
     <h3 className="task-section-title">{title ? t("Твоя цель") : t("Ваша задача")}</h3>
     <ol className="objectives">
       {lesson.objectives.map((objective, index) => <li key={objective}><span>{index + 1}</span><p>{objective}</p></li>)}
     </ol>
+    <details className="theory-box">
+      <summary><BookOpen size={15} />{t("Немного теории")}<ChevronRight size={14} /></summary>
+      <p>{lesson.theory}</p>
+    </details>
     {verificationNote && <details className="verification-note"><summary>{t("Что умеет проверка")}</summary><p>{verificationNote}</p></details>}
     {onEdit && <button className="button button-primary mobile-panel-action" onClick={onEdit}>{t("Перейти к моему коду")}</button>}
     {help ?? <div className="hint-section">

@@ -9,13 +9,16 @@ import { Workspace } from '../components/Workspace';
 import { PythonWorkspace } from '../components/PythonWorkspace';
 import { SourceDraftWorkspace } from '../components/SourceDraftWorkspace';
 import { sourceFormats } from '../editor/languages';
+import { Projects } from './Projects';
 
 export function Playground({ selection }: { selection?: string }) {
   const { profile } = useLearning();
   const options = selectedPlaygrounds(profile.learningPreferences?.interests ?? []);
   const active = selection ? options.find(option => option.id === selection) ?? playgroundOption(selection) : undefined;
   const navigation = options.some((option) => option.id === 'web') ? options : [...options, playgroundOption('web')];
+  if (selection === 'projects') return <Projects />;
   return <div className="playground-page">
+    <div className="screen-studio-entry"><a className="button button-secondary" href="#/screens">{t('Мастерская учебных экранов')}</a><span>{t('Свой интерфейс, визуализации и мини-приложения')}</span><a className="button button-secondary" href="#/playground/projects">Мои проекты · Python</a></div>
     <nav className="playground-languages" aria-label={t("Языки песочницы")}>
       <a href="#/playground" aria-current={!selection ? 'page' : undefined}>{t("Выбор среды")}</a>
       {navigation.map((option) => <a key={option.id} href={'#/playground/' + option.id} aria-current={selection === option.id ? 'page' : undefined}>{option.title}{!option.executorId && <span>{t("В разработке")}</span>}</a>)}

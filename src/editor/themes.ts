@@ -10,7 +10,11 @@ export function editorTheme(theme: 'dark' | 'light', accent: AccentColor): edito
       { token: 'attribute.value', foreground: 'b2ce95' }, { token: 'string', foreground: 'b2ce95' },
       { token: 'comment', foreground: tokens['--quiet'].slice(1), fontStyle: 'italic' },
       { token: 'keyword', foreground: 'cea1cc' },
-    ] : [{ token: 'comment', foreground: tokens['--quiet'].slice(1), fontStyle: 'italic' }],
+    ] : [
+      { token: 'comment', foreground: tokens['--quiet'].slice(1), fontStyle: 'italic' },
+      { token: 'attribute.name', foreground: '9D2543' }, { token: 'number', foreground: '086640' },
+      { token: 'attribute.value.number', foreground: '086640' }, { token: 'attribute.value.unit', foreground: '086640' },
+    ],
     colors: {
       'editor.background': '#00000000', 'editor.foreground': tokens['--text'],
       'editorLineNumber.foreground': tokens['--quiet'], 'editorLineNumber.activeForeground': tokens['--text'],

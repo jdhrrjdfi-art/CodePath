@@ -24,7 +24,7 @@ export function guidedWork(program: DynamicProgram, state: DynamicLearning, incl
   if (!includeRequested && guide.requested.includes(key)) return null;
   const recentMaterials = Object.values(program.materials).slice(-2).flatMap(id => {
     const content = state.materials[id]?.content;
-    return content ? [{ title: content.title, examples: content.sections.flatMap(section => section.example ? [section.example.slice(0, 500)] : []).slice(0, 3), prompts: content.activitySet?.items.slice(0, 10).map(item => item.prompt) ?? [], explanations: content.sections.slice(0, 2).map(section => section.body.slice(0, 500)) }] : [];
+    return content ? [{ title: content.title, examples: content.sections.flatMap(section => section.example ? [section.example.slice(0, 500)] : []).slice(0, 3), prompts: content.activitySet?.items.slice(0, 10).map(item => item.prompt) ?? [], explanations: content.sections.slice(0, 2).map(section => section.body.slice(0, 500)), ...(content.practice.kind === 'python-output-v1' ? { outputLines: content.practice.lines } : {}) }] : [];
   });
   return { key, target: { kind: next ? 'guidance' : 'material', programId: program.id, nodeId, automatic: true }, input: {
     intent: next ? 'curriculum-next' : 'curriculum-material', request: program.request, curriculum: program.accepted.curriculum, nodeId,

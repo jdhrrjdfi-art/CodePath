@@ -24,6 +24,7 @@ import { useLearning } from '../state/learning-context';
 import { DynamicActivities } from '../components/DynamicActivities';
 import { studyFacts } from '../learning/dynamic-memory';
 import { GuidedCourseStatus } from '../components/GuidedLearning';
+import { WorkbenchOptions, useWorkbenchLayout } from '../components/WorkbenchOptions';
 
 export function DynamicStudy({ program, nodeId, status }: { program: DynamicProgram; nodeId: string; status: TutorStatus }) {
   const { profile } = useLearning();
@@ -52,6 +53,7 @@ export function DynamicStudy({ program, nodeId, status }: { program: DynamicProg
 
 function MaterialStudy({ material, program, nodeId }: { material: GeneratedMaterial; program: DynamicProgram; nodeId: string }) {
   const { dispatchDynamic } = useLearning();
+  const workbenchLayout = useWorkbenchLayout();
   const content = material.content;
   const progress = dynamicProgress(program, nodeId);
   const [answer, setAnswer] = useState(-1);
@@ -67,7 +69,7 @@ function MaterialStudy({ material, program, nodeId }: { material: GeneratedMater
     });
   }
   if (content.activitySet) return <>
-    <p className="dynamic-disclosure">{t("Материал и задания созданы настоящей ")}{material.providerKind === 'local' ? t("локальной") : t("облачной")}{t(" моделью. Теория и ключи вопросов могут содержать ошибки. Код проверяется независимо настоящим Python, только в рамках показанного контракта.")}</p>
+    <p className="dynamic-disclosure">{t(content.practice.kind === 'python-output-v1' ? "Текст урока создан настоящей " : "Материал и задания созданы настоящей ")}{material.providerKind === 'local' ? t("локальной") : t("облачной")}{t(content.practice.kind === 'python-output-v1' ? " моделью. Текст урока может содержать ошибки. Задания и подсказки по выводу сформированы приложением; код проверяется настоящим Python." : " моделью. Теория и ключи вопросов могут содержать ошибки. Код проверяется независимо настоящим Python, только в рамках показанного контракта.")}</p>
     <Button variant="secondary" onClick={() => { const section = document.querySelector<HTMLElement>('.dynamic-activities'); section?.scrollIntoView({ block: 'start' }); section?.focus({ preventScroll: true }); }}>{t("К заданиям")}</Button>
     <details className="dynamic-theory panel" open><summary>{t("Вся теория темы")}</summary>{content.sections.map(section => <section key={section.id}><h2>{section.title}</h2><p>{section.body}</p>{section.example && <pre><code>{section.example}</code></pre>}<p>{section.explanation}</p></section>)}</details>
     {content.practice.kind === 'unavailable' && <p className="dynamic-availability"><strong>{t("Только теория и самопроверка.")}</strong> {content.practice.reason}{t(" Исполнителя этой практики пока нет; фиктивного зачёта кода не будет.")}</p>}
@@ -77,7 +79,7 @@ function MaterialStudy({ material, program, nodeId }: { material: GeneratedMater
     <p className="dynamic-disclosure">{t("Материал создан настоящей ")}{material.providerKind === 'local' ? t("локальной") : t("облачной")}{t(" моделью. Объяснения и предложенные источники не прошли независимый фактчекинг. ")}{isComputedQuestion(content) ? t("Числовой вопрос и его ответ составлены приложением по проверяемой формуле.") : t("Вопрос и ответ предложены моделью без независимой предметной проверки. Это самопроверка, не подтверждённое знание.")}{t(" Этап подготовки не доказывает владение всей темой.")}</p>
     <nav className="dynamic-tabs" aria-label={t("Разделы темы")}><Button variant={tab === 'theory' ? 'primary' : 'secondary'} onClick={() => openTab('theory')}>{t("Теория")}</Button>{content.practice.kind !== 'unavailable' && <><Button variant={tab === 'code' ? 'primary' : 'secondary'} onClick={() => openTab('code')}>{t("Мой код")}</Button><Button variant={tab === 'result' ? 'primary' : 'secondary'} onClick={() => openTab('result')}>{t("Результат")}</Button></>}</nav>
     {content.practice.kind !== 'unavailable' && !progress.quizPassedAt && <p className="dynamic-unlock-note">{t("Сначала короткий вопрос в теории, затем редактор main.py. Если открыть «Мой код» сейчас, там будет переход к вопросу.")}</p>}
-    <div className="dynamic-study-grid" data-tab={tab}>
+    <div className="dynamic-study-grid" data-tab={tab} data-workbench-layout={workbenchLayout}>
       <article tabIndex={-1} className="dynamic-theory panel" aria-label={t("Теория персональной темы")}>
         <h2>{content.title}</h2>
         <nav className="dynamic-topics" aria-label={t("Содержание теории")}>{content.sections.map(section => <Button key={section.id} variant="ghost" onClick={() => document.getElementById('dynamic-' + section.id)?.scrollIntoView({ behavior: 'instant', block: 'center' })}><BookOpen size={14} />{section.title}</Button>)}</nav>
@@ -138,7 +140,7 @@ function FormulaWorkspace({ material, program, nodeId, onTab }: { material: Gene
   function stop() { controller.current?.abort(); session.current?.dispose(); }
   return <div className="dynamic-practice">
     <section className="dynamic-code panel" aria-label={t("Редактор персональной практики")}>
-      <header><h2>{t("Верни значение из функции")}</h2><Button variant="ghost" onClick={() => { const help = document.getElementById('dynamic-help'); if (help instanceof HTMLDetailsElement) { help.open = true; help.scrollIntoView({ block: 'center' }); } }}><CircleHelp size={17} />{t("Помощь")}</Button></header>
+      <header><h2>{t("Верни значение из функции")}</h2><WorkbenchOptions /><Button variant="ghost" onClick={() => { const help = document.getElementById('dynamic-help'); if (help instanceof HTMLDetailsElement) { help.open = true; help.scrollIntoView({ block: 'center' }); } }}><CircleHelp size={17} />{t("Помощь")}</Button></header>
       <p className="dynamic-task">{t("Напиши функцию ")}<code>solve({spec.parameters.join(', ')})</code>{t(". Для любых целых входных значений она должна ")}<strong>{t("вернуть")}</strong>{t(" результат: ")}<code>{formulaLabel(spec)}</code>.</p>
       <p>{t("Используй return, а не только print. Проверяется поведение функции на 8 наборах, а не способ вычисления или владение всем навыком. Условия и ожидаемые значения задаёт формула; ИИ не выставляет оценку.")}</p>
       {locked ? <div className="dynamic-editor-locked" role="status"><h3>{t("Редактор пока закрыт")}</h3>{!material.validation ? <p>{t("У этого материала нет подтверждённой проверки практики. Он не получает зачёт; сохранившийся код не изменён.")}</p> : <><p>{t("Пройди короткий вопрос в теории, чтобы подготовиться к этому заданию. После ответа здесь появится main.py.")}</p><Button variant="secondary" onClick={() => { onTab('theory'); requestAnimationFrame(() => { document.getElementById('dynamic-understanding')?.scrollIntoView({ block: 'center' }); document.querySelector<HTMLInputElement>('#dynamic-understanding input')?.focus(); }); }}>{t("Открыть вопрос в теории")}</Button></>}</div> : <>

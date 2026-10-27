@@ -34,6 +34,10 @@ export function scanSecrets(data) {
   for (const match of text.matchAll(assignments)) {
     const value = match[2];
     if (match[1].toLowerCase() === 'token' && value.length < 20) continue;
+    // These public Monaco lexer names describe CSS highlighting, not authentication.
+    // Require the adjacent foreground property; other assignments remain blocked.
+    if (match[1].toLowerCase() === 'token' && ['attribute.value.number','attribute.value.unit'].includes(value) &&
+        /^\s*,\s*["']?foreground["']?\s*:\s*["'][0-9a-f]{6}["']/i.test(text.slice(match.index + match[0].length))) continue;
     if (!/^(?:<[^>]+>|YOUR[_ -].*|REPLACE[_ -].*|CHANGEME|example|placeholder|\$\{[^}]+\})$/i.test(value)) findings.push('credential_assignment');
   }
   return [...new Set(findings)];

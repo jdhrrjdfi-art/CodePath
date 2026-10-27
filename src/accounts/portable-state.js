@@ -16,6 +16,7 @@ export function checkedJson(value){
 export function portableSettings(input){
   if(!record(input)||!['dark','light'].includes(input.theme)||!Number.isFinite(input.fontSize)||input.fontSize<8||input.fontSize>48||typeof input.wordWrap!=='boolean')throw new Error('Некорректные настройки');
   const result=keys(input,['theme','interfaceLanguage','fontSize','wordWrap','forecastLanguage','forecastGoals']);
+  if(record(input.workbench)&&input.workbench.version===1&&['study','columns'].includes(input.workbench.layout))result.workbench={version:1,layout:input.workbench.layout};
   if(input.editor)result.editor=keys(input.editor,['version','font','lineSpacing','tabSize','lineNumbers','minimap','activeLine','whitespace','ligatures','cursor','blink']);
   if(input.appearance){
     result.appearance=keys(input.appearance,['version','accent','motion','motionLevel','motionStyle','motionSpeed','background','typingStyle','typingSpeed']);

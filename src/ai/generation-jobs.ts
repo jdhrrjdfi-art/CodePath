@@ -11,7 +11,7 @@ export interface GenerationInput {
   lessonFormat?: 'activities-v1';
   studyFacts?: StudyFacts;
   guidance?: { completedNodeIds: string[]; reinforcedNodeIds: string[] };
-  recentMaterials?: { title: string; examples: string[]; prompts: string[]; explanations?: string[] }[];
+  recentMaterials?: { title: string; examples: string[]; prompts: string[]; explanations?: string[]; outputLines?: string[] }[];
 }
 export type GenerationTarget = { kind: 'plan'; parentId?: string; guided?: boolean } | { kind: 'material' | 'guidance'; programId: string; nodeId: string; automatic?: boolean };
 export type GenerationPhase = 'waiting-model' | 'generating' | 'validating' | 'saving' | 'done' | 'failed' | 'disconnected' | 'cancelling' | 'cancelled';

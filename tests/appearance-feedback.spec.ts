@@ -186,7 +186,8 @@ test('real Web Audio produces a measured signal with opt-in, presets and interac
     await page.waitForTimeout(160);
   }
   expect(new Set(textures).size).toBe(12);
-  expect(await page.evaluate(() => Math.max(...(window as any).audioProbe.durations))).toBeLessThan(.205);
+  // The buffer includes the stereo reflection tail as well as the short cue.
+  expect(await page.evaluate(() => Math.max(...(window as any).audioProbe.durations))).toBeLessThan(1);
   await selectDesignOption(page, 'Звуковой пресет', 'glass');
   await page.getByLabel(/Громкость звуков/).fill('20');
   await expect.poll(async () => (await readStoredProfile(page)).settings.appearance!.sounds.volume).toBe(.2);

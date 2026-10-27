@@ -3,7 +3,7 @@ import { seedSyntheticProfile, writePython } from './controls-helpers';
 import { readStoredProfile } from './onboarding-helpers';
 
 const reply = { source: 'external-model', providerKind: 'cloud', text: 'Контролируемый тест: сравни приветствие с условием. Это не живая модель.', recommendations: [] };
-const acceptHelp = (page: Page) => page.getByRole('button', { name: 'Да, подскажи', exact: true }).click();
+const acceptHelp = async (page: Page) => { const tab = page.getByRole('button', { name: 'ИИ', exact: true }); if (await tab.isVisible()) await tab.click(); await page.getByRole('button', { name: 'Да, подскажи', exact: true }).click(); };
 async function refreshConnection(page: Page) {
   const other = await page.context().newPage();
   try { await other.goto('/#/skills/python'); await expect(other.locator('.ai-connection')).toBeVisible(); }
@@ -29,7 +29,7 @@ async function openPractice(page: Page) {
   await page.reload();
   await page.goto('/#/learn/python-first-program/practice');
   await expect.poll(async () => (await readStoredProfile(page)).aiConsent?.automaticErrors?.enabled).toBe(true);
-  await expect(page.locator('.tutor-inline')).toHaveCount(0);
+  await expect(page.locator('.tutor-workbench')).toBeVisible();
 }
 
 async function failCheck(page: Page, code = 'print("Привет, друг!")') {
@@ -44,7 +44,7 @@ test('visible error mentor requires per-error acceptance, sends one real check s
   await page.route('**/api/tutor', route => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: reply }); });
   await openPractice(page);
   expect(sent).toHaveLength(0);
-  await expect(page.getByRole('textbox', { name: 'Твой вопрос', exact: true })).not.toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Твой вопрос', exact: true })).toBeVisible();
   await failCheck(page);
   expect(sent).toHaveLength(0);
   await acceptHelp(page);
@@ -138,7 +138,10 @@ test('mobile syntax errors on Run open the same mentor without grading, and both
     await page.screenshot({ path: 'test-results/automatic-tutor-mobile-' + theme + '.png', fullPage: true });
   }
   await page.getByRole('button', { name: 'Мой код', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Редактор python', exact: true })).toBeVisible();
+  await expect(page.locator('.monaco-editor')).toBeVisible();
+  await writePython(page, 'print("После ИИ снова пишу код")');
+  await page.getByRole('button', { name: 'Запустить', exact: true }).click();
+  await expect(page.getByRole('log', { name: 'Вывод программы Python', exact: true })).toContainText('После ИИ снова пишу код');
 });
 
 test('missing model never fabricates an automatic answer or disables real checks', async ({ page }) => {

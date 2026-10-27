@@ -39,7 +39,7 @@ test('novice completes introduction, chooses either real branch and returns to s
   await readBranch(page,'python-arithmetic');
   await writePython(page,'print("12")');
   await page.getByRole('button',{name:'Проверить',exact:true}).click();
-  await expect(page.locator('.test-feedback')).toContainText('готовым ответом');
+  await expect(page.locator('.test-feedback')).toContainText('Проверка не подтвердила, какое вычисление передано в print');
   for(const [index,code] of ['print(sum([5, 7]))','left = 15\nright = 6\nprint(left / right)','result = (9 - 2) * 3\nprint(result)'].entries()){
     await check(page,code);if(index<2)await page.getByRole('button',{name:'Следующее упражнение',exact:true}).click();
   }
@@ -55,7 +55,7 @@ test('novice completes introduction, chooses either real branch and returns to s
     await check(page,code);if(index<2)await page.getByRole('button',{name:'Следующее упражнение',exact:true}).click();
   }
   await page.goto('/#/knowledge');
-  await expect(page.getByText('Завершено доступных уроков: 3 из 3. Это не процент знания языка.',{exact:true})).toBeVisible();
+  await expect(page.getByText('Завершено доступных уроков: 3 из 3. Это не процент знания языка',{exact:true})).toBeVisible();
   const profile=await readStoredProfile(page);
   expect(profile.learningPreferences!.interests).toEqual([{kind:'language',languageId:'python'}]);
   expect(profile.languageLearning!.python.path.skillIds).toEqual(['python.variables','python.arithmetic']);
@@ -66,6 +66,7 @@ test('separate language goals, unavailable skills, preferences and factual optio
   test.setTimeout(90000);
   await seedSyntheticProfile(page);
   await page.getByRole('button',{name:'Изменить предпочтения',exact:true}).click();
+  await page.locator('.preferences-step').filter({hasText:'Языки'}).click();
   await page.getByRole('checkbox',{name:'JavaScript',exact:true}).check();
   await page.getByRole('button',{name:'Сохранить предпочтения',exact:true}).click();
   for(const languageId of ['python','javascript']){
@@ -116,27 +117,25 @@ test('tutor consent gates data, minimal context is default, failure preserves le
 });
 test('new skill checks use executed constructs, explain real errors and keep assisted reinforcement separate',async({page})=>{
   test.setTimeout(120000);
+  let hints=0;
+  await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:true,providerKind:'local',session:'synthetic-variable-hint'}}));
+  await page.route('**/api/tutor',route=>{hints++;return route.fulfill({json:{source:'external-model',providerKind:'local',text:'Контролируемая подсказка: выведи сохранённое значение через имя.',recommendations:[]}});});
   await seedSyntheticProfile(page);
   await page.goto('/#/learn/python-variables/theory');await readBranch(page,'python-variables');
   await writePython(page,'print("До встречи!")');await page.getByRole('button',{name:'Проверить',exact:true}).click();
-  await expect(page.locator('.test-feedback')).toContainText('Сохрани значение под именем');
-  await page.getByRole('button',{name:'Помощь: Значение под именем',exact:true}).click();
-  const help=page.getByRole('dialog',{name:'Помощь: Значение под именем',exact:true});
-  await help.getByRole('button',{name:'Показать решение',exact:true}).click();await help.getByRole('button',{name:'Да, показать решение',exact:true}).click();
-  await help.getByRole('button',{name:'Закрепить самому',exact:true}).click();
-  await check(page,'night = "Спокойной ночи!"\nprint(night)');
-  await page.getByRole('button',{name:'Вернуться к основному упражнению',exact:true}).click();
-  await expect(page.locator('.monaco-editor')).toContainText('print("До встречи!")');
-  expect((await readStoredProfile(page)).completed['python-variables']).toBeUndefined();
-  const reinforcement=(await readStoredProfile(page)).lessonPractice!['python-variables'].versions['1'].exercises['variable-change'].reinforcement!;
-  expect(reinforcement.help.relatedSolutionViewedAt).toBeTruthy();
+  await expect(page.locator('.test-feedback')).not.toHaveClass(/test-success/);expect(hints).toBe(0);
+  await page.getByRole('button',{name:'Да, подскажи',exact:true}).click();
+  await expect(page.locator('.tutor-answer')).toContainText('Контролируемая подсказка');
+  await check(page,'message = "До встречи!"\nprint(message)');
+  const learned=(await readStoredProfile(page)).lessonPractice!['python-variables'].versions['1'].exercises['variable-change'];
+  expect(learned.help.hintLevel).toBe(1);expect(learned.help.solutionViewedAt).toBeUndefined();expect(learned.reinforcement).toBeUndefined();
   await page.goto('/#/learn/python-arithmetic/theory');await readBranch(page,'python-arithmetic');
   await writePython(page,'unused = lambda: 7 + 5\nprint(12)');await page.getByRole('button',{name:'Проверить',exact:true}).click();
-  await expect(page.locator('.test-feedback')).toContainText('Этот способ пока не проверяется');
+  await expect(page.locator('.test-feedback')).toContainText('Для этого способа проверка не может подтвердить исходные данные и действия');
   await writePython(page,'print(7 + 6)');await page.getByRole('button',{name:'Проверить',exact:true}).click();
-  await expect(page.locator('.test-feedback')).toContainText('Сейчас выведено «13»');
+  await expect(page.locator('.test-feedback')).toContainText('Проверка пока не пройдена');
   await writePython(page,'print(1 / 0)');await page.getByRole('button',{name:'Проверить',exact:true}).click();
   await expect(page.locator('.python-error')).toContainText('Делить на ноль нельзя');
   await check(page,'print(7 + 5)');
-  expect((await readStoredProfile(page)).completed['hello-web']).toBeTruthy();
+  expect((await readStoredProfile(page)).completed['hello-web']).toBeTruthy();expect(hints).toBe(1);
 });

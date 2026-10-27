@@ -1,5 +1,5 @@
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
-import { providerSpecification } from './provider-contract.mjs';
+import { providerSpecification, providerContext } from './provider-contract.mjs';
 
 export function localEndpoint(value = 'http://127.0.0.1:1234') {
   if (typeof value !== 'string' || !/^http:\/\/(127\.0\.0\.1|\[::1\])(?::([0-9]{1,5}))?\/?$/.test(value)) throw new Error('Use an explicit HTTP loopback endpoint');
@@ -77,7 +77,7 @@ export class LMStudioProvider {
       method: 'POST', signal, redirect: 'manual', headers: this.headers(),
       body: JSON.stringify({
         model: this.model, stream: false, max_tokens: generationTokens(context), temperature: 0.3,
-        messages: [{ role: 'system', content: instructions }, { role: 'user', content: JSON.stringify(context) }],
+        messages: [{ role: 'system', content: instructions }, { role: 'user', content: JSON.stringify(providerContext(context)) }],
         response_format: { type: 'json_schema', json_schema: { name: 'codepath_tutor', strict: true, schema } },
       }),
     });

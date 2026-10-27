@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { Shell } from './components/Shell';
 import { Loading, Button } from './components/ui';
 import { Playground } from './pages/Playground';
+import { ScreenStudio } from './pages/ScreenStudio';
 import { Home } from './pages/Home';
 import { Course } from './pages/Course';
 import { CourseDetails } from './pages/CourseDetails';
@@ -31,7 +32,7 @@ import { AccountProvider } from './accounts/account-context';
 function Application() {
   const language = useInterfaceLanguage();
   const [hash, setHash] = useState(window.location.hash);
-  const { ready, selectCourse, profile, storageSessionIssue } = useLearning();
+  const { ready, selectCourse, profile, storageSessionIssue, storageError } = useLearning();
   useEffect(() => {
     const changed = () => { setHash(window.location.hash); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', changed);
@@ -56,7 +57,8 @@ function Application() {
   if (!ready) content = <Loading />;
   else if (page === 'home') content = onboarding ? <Onboarding key={/[?&](?:preview|step)=ai(?:&|$)/.test(hash) ? 'ai-setup' : 'setup'} /> : <Home />;
   else if (page === 'learn') {
-    if (route === 'studio') content = <DynamicLearning programId={segment} nodeId={courseId} />;
+    if (route === 'screens') content = <ScreenStudio key={segment ?? 'library'} screenId={segment} />;
+    else if (route === 'studio') content = <DynamicLearning programId={segment} nodeId={courseId} />;
     else if (route === 'program') content = courseId ? <ProgramPractice key={segment + ':' + courseId + ':' + stepIndex} reference={{languageId:segment ?? '', revisionId:courseId, stepIndex:/^\d+$/.test(stepIndex ?? '') ? Number(stepIndex) : -1}} mode={programMode} /> : <PersonalProgram key={segment} languageId={segment ?? ''} />;
     else if (route === 'skills') content = <SkillPath languageId={segment ?? ''} />;
     else if (!segment) content = <Course />;
@@ -66,7 +68,7 @@ function Application() {
   } else if (page === 'playground') content = <Playground selection={segment} />;
   else if (page === 'progress') content = route === 'knowledge' ? <Knowledge /> : <Progress />;
   else content = <Settings initialSetup={onboardingSettings} />;
-  if (ready && onboardingSettings) return <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" aria-label={t('Назад')} title={t('Назад')}><ArrowLeft size={22} aria-hidden="true" /></a></header><main className="setup-settings-layout" id="main">{content}</main></div>;
+  if (ready && onboardingSettings) return <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" aria-label={t('Назад')} title={t('Назад')}><ArrowLeft size={22} aria-hidden="true" /></a></header>{storageError && <div className="setup-storage-error" role="alert">{storageError}</div>}<main className="setup-settings-layout" id="main">{content}</main></div>;
   return !ready ? <div className="app-loading">{content}</div> : onboarding ? content : <Shell page={page} routeKey={hash}>{content}</Shell>;
 }
 export default function App() { return <LearningProvider><AccountProvider><ApplicationBackground /><GenerationProvider><GuidedLearningDriver /><Application /></GenerationProvider></AccountProvider></LearningProvider>; }

@@ -33,6 +33,19 @@ it('detects a verified installed package without invoking any download', async (
   expect(manager.publicDownload().state).toBe('installed');
   expect(prepare).not.toHaveBeenCalled();
 });
+it.each([true, false])('prefers a verified CUDA installation and preserves Vulkan when CUDA verification fails (%s)', async validCuda => {
+  const verify = vi.fn(async root => {
+    if (!validCuda && root.endsWith('-cuda')) throw new Error('Unapproved CUDA artifact');
+    return { modelId: 'qwen3-4b-q4km' };
+  });
+  const { root, manager } = await fixture({ verify });
+  for (const suffix of ['-cuda', '-vulkan']) {
+    const bundle = path.join(root, 'windows-qwen3-4b-q4km' + suffix);
+    await mkdir(bundle); await writeFile(path.join(bundle, 'bundle.json'), '{}');
+  }
+  expect(await manager.locate('qwen3-4b-q4km')).toBe(path.join(root, 'windows-qwen3-4b-q4km' + (validCuda ? '-cuda' : '-vulkan')));
+  expect(verify).toHaveBeenCalledTimes(validCuda ? 1 : 2);
+});
 it('reports actual downloader progress, aborts and allows explicit resume', async () => {
   const prepare = vi.fn(({ onProgress, signal }) => {
     onProgress(37);

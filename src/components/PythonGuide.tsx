@@ -9,7 +9,7 @@ const steps = [
   { target: 'editor', panel: 'code', get title() { return t("Измени программу в main.py"); }, text: 'Напиши программу или измени подготовленный пример. Ориентируйся на цель текущего упражнения.' },
   { target: 'run', panel: 'code', get title() { return t("Нажми «Запустить»"); }, text: '«Запустить» показывает, что делает программа. Первая загрузка Python может занять несколько секунд.' },
   { target: 'preview', panel: 'preview', get title() { return t("Посмотри «Результат»"); }, text: 'Здесь появится то, что вывел print(). Если результат не такой, вернись в «Код», исправь его и запусти снова.' },
-  { target: 'check', panel: 'preview', get title() { return t("Теперь нажми «Проверить»"); }, text: '«Проверить» сравнивает результат с условием задания. После проверки можно исправить код или перейти дальше.' },
+  { target: 'check', panel: 'code', get title() { return t("Теперь нажми «Проверить»"); }, text: '«Проверить» сравнивает результат с условием задания. После проверки можно исправить код или перейти дальше.' },
 ];
 
 export function usePythonGuide() {
@@ -21,7 +21,7 @@ export function usePythonGuide() {
     const scheduled = requestAnimationFrame(() => {
       const element = document.querySelector<HTMLElement>('.python-guide');
       element?.focus({ preventScroll: true });
-      const anchor = step.target === 'files' || step.target === 'editor' ? '.code-panel' : step.target === 'preview' ? '.python-result' : '.workspace-heading';
+      const anchor = step.target === 'preview' ? '.python-result' : step.target === 'run' || step.target === 'check' ? '.python-action-guide' : '.code-panel';
       if (window.innerWidth <= 760) document.querySelector(anchor)?.scrollIntoView({ block: 'start', behavior: 'instant' });
       else element?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     });

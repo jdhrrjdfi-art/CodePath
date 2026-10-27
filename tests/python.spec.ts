@@ -1,16 +1,23 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { readStoredProfile } from './onboarding-helpers';
+import { mockAiSetup, readStoredProfile } from './onboarding-helpers';
 import { firstPythonFlow } from '../src/content/python-course';
 
 const solution = 'print("Привет, мир!")';
 
 async function choosePython(page: Page, others: string[] = []) {
+  await mockAiSetup(page);
   await page.goto('/');
+  await page.getByRole('button',{name:'Все языки',exact:true}).click();
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  while(await page.getByRole('button',{name:/Ещё языки/}).count())await page.getByRole('button',{name:/Ещё языки/}).click();
   for (const name of ['Python', ...others]) await page.getByRole('checkbox', { name, exact: true }).check();
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
-  await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await page.getByRole('radio',{name:/Пока без ИИ/}).check();
+  await page.getByRole('button',{name:'Продолжить без ИИ',exact:true}).click();
+  await page.getByRole('button',{name:'Завершить настройку',exact:true}).click();
   await expect(page.getByRole('article', { name: 'Направление Python', exact: true })).toBeVisible();
 }
 
@@ -42,7 +49,7 @@ test('new learner completes three exercises, revisits code and resumes the lesso
   page.on('pageerror', (error) => errors.push(error.message));
   await choosePython(page);
   await expect(page.locator('main')).not.toContainText('HTML');
-  expect((await readStoredProfile(page)).selectedCourseId).toBeNull();
+  expect((await readStoredProfile(page)).selectedCourseId).toBe('python-basics');
   await page.getByRole('link', { name: 'Начать обучение', exact: true }).click();
   await page.getByRole('button', { name: 'Далее', exact: true }).click();
   await expect.poll(async () => (await readStoredProfile(page)).lessonLearning?.['python-first-program']?.currentStepId).toBe('execution');
@@ -51,7 +58,7 @@ test('new learner completes three exercises, revisits code and resumes the lesso
   await page.getByRole('button', { name: 'Проверить понимание', exact: true }).click();
   await page.getByRole('radio', { name: 'Сам код, включая print и кавычки', exact: true }).check();
   await page.getByRole('button', { name: 'Ответить', exact: true }).click();
-  await expect(page.getByText('Разберём ещё раз.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Разберём ещё раз', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Перейти к практике', exact: true })).toHaveCount(0);
   await page.getByRole('radio', { name: 'Привет! в первой строке, 5 во второй', exact: true }).check();
   await page.getByRole('button', { name: 'Ответить', exact: true }).click();
@@ -68,7 +75,7 @@ test('new learner completes three exercises, revisits code and resumes the lesso
   expect((await readStoredProfile(page)).attempts).toEqual([]);
   await replaceCode(page, 'python', 'print("Привет мир!")');
   await page.getByRole('button', { name: 'Проверить', exact: true }).click();
-  await expect(page.locator('.test-feedback')).toContainText('запятой');
+  await expect(page.locator('.test-feedback')).toContainText('Проверка пока не пройдена');
   await expect(page.locator('.output-comparison')).toContainText('Привет, мир!');
   await replaceCode(page, 'python', 'print("Привет, мир!", end="")');
   await page.getByRole('button', { name: 'Проверить', exact: true }).click();
@@ -108,8 +115,8 @@ test('new learner completes three exercises, revisits code and resumes the lesso
   await restored.getByRole('link', { name: 'Повторить урок', exact: true }).click();
   await run(restored);
   await expect(restored.getByRole('log', { name: 'Вывод программы Python' })).toContainText('Хочу писать игры');
-  await restored.getByRole('button', { name: 'Повторить теорию', exact: true }).click();
-  await expect(restored.getByRole('heading', { name: 'Python — язык для инструкций', exact: true })).toBeVisible();
+  await restored.getByRole('button', { name: 'Теория урока', exact: true }).click();
+  await expect(restored.getByRole('dialog', { name: 'Теория урока', exact: true })).toBeVisible();
   expect((await readStoredProfile(restored)).attempts).toHaveLength(5);
   expect(errors).toEqual([]);
 });
@@ -137,7 +144,7 @@ test('Python, JavaScript and legacy web keep independent drafts; planned languag
   await nav.getByRole('link', { name: /TypeScript/ }).click();
   await expect(page.getByRole('heading', { name: 'TypeScript', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Запустить|Проверить/ })).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Редактор typescript', exact: true })).toBeVisible();
+  await expect(page.locator('.monaco-editor')).toBeVisible();
   await replaceCode(page, 'typescript', 'const value: number = 7;');
   await expect(page.getByRole('status').filter({ hasText: 'Все изменения сохранены' })).toBeVisible();
   await page.reload();
@@ -150,6 +157,7 @@ test('Python, JavaScript and legacy web keep independent drafts; planned languag
   await expect(page.getByText('Прежняя веб-песочница', { exact: true })).toBeVisible();
   await page.goto('/#/settings');
   await page.getByRole('button', { name: 'Изменить предпочтения', exact: true }).click();
+  await page.locator('.preferences-step').filter({hasText:'Языки'}).click();
   await page.getByRole('checkbox', { name: 'Python', exact: true }).uncheck();
   await page.getByRole('button', { name: 'Сохранить предпочтения', exact: true }).click();
   await expect.poll(async () => (await readStoredProfile(page)).learningPreferences?.interests.some((interest) => interest.kind === 'language' && interest.languageId === 'python')).toBe(false);
@@ -163,7 +171,7 @@ test('empty preferences offer choice, not an automatically assigned executor', a
   await page.goto('/');
   await page.getByRole('button', { name: 'Выберу позже', exact: true }).click();
   await page.goto('/#/playground');
-  await expect(page.getByRole('heading', { name: 'Ваша песочница.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ваша песочница', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Запустить/ })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: /Редактор/ })).toHaveCount(0);
   await page.getByRole('navigation', { name: 'Языки песочницы' }).getByRole('link', { name: 'Веб-песочница', exact: true }).click();
@@ -276,9 +284,10 @@ test('Python theory, editor and results adapt to desktop and mobile in both them
         await expect(page.getByRole('heading', { name: 'Твоя цель', exact: true })).toBeVisible();
       }
     }
-    await page.getByRole('button', { name: 'Повторить теорию', exact: true }).click();
+    await page.getByRole('button', { name: 'Теория урока', exact: true }).click();
     await page.setViewportSize({ width: 320, height: 960 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await expect(page.getByRole('heading', { name: 'Python — язык для инструкций', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Теория урока', exact: true })).toBeVisible();
+    await page.getByRole('button',{name:'Вернуться к практике',exact:true}).click();
   }
 });

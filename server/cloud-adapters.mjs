@@ -1,5 +1,5 @@
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
-import { providerSpecification } from './provider-contract.mjs';
+import { providerSpecification, providerContext } from './provider-contract.mjs';
 import { boundedJson } from './local-provider.mjs';
 import { isIP } from 'node:net';
 
@@ -31,11 +31,11 @@ export class StructuredCloudProvider {
       headers: { 'Content-Type': 'application/json', ...(anthropic ? { 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' } : { Authorization: 'Bearer ' + this.apiKey }) },
       body: JSON.stringify(anthropic ? {
         model: this.model, max_tokens: generationTokens(context), system: instructions,
-        messages: [{ role: 'user', content: JSON.stringify(context) }],
+        messages: [{ role: 'user', content: JSON.stringify(providerContext(context)) }],
         output_config: { format: { type: 'json_schema', schema } },
       } : {
         model: this.model, stream: false, max_tokens: generationTokens(context),
-        messages: [{ role: 'system', content: instructions }, { role: 'user', content: JSON.stringify(context) }],
+        messages: [{ role: 'system', content: instructions }, { role: 'user', content: JSON.stringify(providerContext(context)) }],
         response_format: { type: 'json_schema', json_schema: { name: 'codepath_tutor', strict: true, schema } },
       }),
     });

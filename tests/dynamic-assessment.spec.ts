@@ -7,7 +7,7 @@ test('the real HTTP adapter compiles model arithmetic and independently assesses
   test.setTimeout(90000);
   const wire = { ...activityMaterial(), question: { prompt: '5 * 3?', options: ['10', '12', '24'], answer: 2, explanation: '5 * 3 = 15.' },
     practice: { kind: 'python-function', parameters: ['width', 'height'], expression: 'height * width', hints: material.practice.hints } };
-  const server = createTutorServer({ origin: 'http://127.0.0.1:5174', provider: { kind: 'local', respond: async (context: { intent: string }) => context.intent === 'curriculum-plan' ? curriculum : wire } });
+  const server = createTutorServer({ origin: 'http://127.0.0.1:' + (process.env.CODEPATH_E2E_PORT ?? '5174'), provider: { kind: 'local', respond: async (context: { intent: string }) => context.intent === 'curriculum-plan' ? curriculum : wire } });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + (server.address() as { port: number }).port;
   try {

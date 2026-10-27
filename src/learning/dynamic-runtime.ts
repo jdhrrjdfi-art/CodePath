@@ -1,7 +1,8 @@
 import { formulaCases } from '../content/dynamic-contract.mjs';
+import { outputCases } from '../content/output-practice.mjs';
 import { codeActivity } from '../content/dynamic-activities.mjs';
 import { PythonSession } from '../runtime/python/session';
-import type { DynamicMaterial, FormulaCheck, FormulaPractice, GeneratedMaterial } from '../domain/dynamic';
+import type { DynamicMaterial, FormulaCheck, FormulaPractice, OutputPractice, PythonPractice, GeneratedMaterial } from '../domain/dynamic';
 import type { ConsoleExecution, ExecutionPhase } from '../runtime/contracts';
 
 interface FormulaSession { run: (code: string, phase: (phase: ExecutionPhase) => void) => Promise<ConsoleExecution>; dispose: () => void }
@@ -60,6 +61,18 @@ export async function checkFormula(code: string, spec: FormulaPractice, options:
   options.signal.throwIfAborted();
   return decodeFormula(spec, execution, marker);
 }
+export function decodeOutput(spec: OutputPractice, execution: ConsoleExecution): FormulaCheck {
+  if (execution.status !== 'success') return { passed: false, rows: [], error: execution.error || execution.stderr || 'Python не завершил проверку вывода.' };
+  if (execution.stdout.length > 12000) return { passed: false, rows: [], error: 'Вывод слишком длинный. Ничего не засчитано.' };
+  const rows = outputCases(spec).map(test => ({ ...test, actual: execution.stdout, passed: execution.stdout === test.expected }));
+  return { passed: rows.every(row => row.passed), rows, error: null };
+}
+export async function checkPractice(code: string, spec: PythonPractice, options: RuntimeOptions): Promise<FormulaCheck> {
+  if (spec.kind === 'python-formula-v1') return checkFormula(code, spec, options);
+  const execution = await execute(code, options);
+  options.signal.throwIfAborted();
+  return decodeOutput(spec, execution);
+}
 export async function preflightMaterial(content: DynamicMaterial, python: boolean, options: RuntimeOptions): Promise<GeneratedMaterial['validation']> {
   if (!python) return undefined;
   const signal = AbortSignal.any([options.signal, AbortSignal.timeout(120000)]);
@@ -71,24 +84,24 @@ export async function preflightMaterial(content: DynamicMaterial, python: boolea
       if (result.status !== 'success') throw new Error('Python-пример модели не выполнился. Материал не опубликован; текущие занятия не изменены.');
     }
   }
-  if (content.practice.kind !== 'python-formula-v1') return undefined;
+  if (content.practice.kind === 'unavailable') return undefined;
   const spec = content.practice;
-  const reference = await checkFormula(spec.reference, spec, bounded);
-  if (!reference.passed) throw new Error('Эталон модели не соответствует формуле. Материал не опубликован.');
-  const firstExpected = formulaCases(spec)[0].expected;
-  const incorrect = 'def solve(' + spec.parameters.join(', ') + '):\n    return ' + (firstExpected >= 1000000000 ? firstExpected - 1 : firstExpected + 1);
-  const negative = await checkFormula(incorrect, spec, bounded);
+  const reference = await checkPractice(spec.reference, spec, bounded);
+  if (!reference.passed) throw new Error(spec.kind === 'python-output-v1' ? 'Проверка эталонного вывода не завершилась. Материал не опубликован.' : 'Эталон модели не соответствует формуле. Материал не опубликован.');
+  const firstExpected = spec.kind === 'python-formula-v1' ? formulaCases(spec)[0].expected : 0;
+  const incorrect = spec.kind === 'python-output-v1' ? 'print()' : 'def solve(' + spec.parameters.join(', ') + '):\n    return ' + (firstExpected >= 1000000000 ? firstExpected - 1 : firstExpected + 1);
+  const negative = await checkPractice(incorrect, spec, bounded);
   signal.throwIfAborted();
   if (negative.error !== null || negative.passed) throw new Error('Отрицательный пример не проверен. Материал не опубликован.');
   for (const activity of content.activitySet?.items ?? []) {
     if (!codeActivity(activity) || activity.starter === null) continue;
-    const initial = await checkFormula(activity.starter, spec, bounded);
+    const initial = await checkPractice(activity.starter, spec, bounded);
     if (initial.passed) throw new Error('Начальный код уже решает задание. Материал не опубликован.');
     if (activity.kind === 'remove-line') {
       const lines = activity.starter.split('\n');
       let repaired = false;
       for (let index = 0; index < lines.length; index++) {
-        const result = await checkFormula(lines.filter((_, line) => line !== index).join('\n'), spec, bounded);
+        const result = await checkPractice(lines.filter((_, line) => line !== index).join('\n'), spec, bounded);
         if (result.passed) { repaired = true; break; }
       }
       if (!repaired) throw new Error('Удалением одной строки это задание не решается. Материал не опубликован.');

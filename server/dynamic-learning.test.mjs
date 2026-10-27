@@ -4,6 +4,7 @@ import { createTutorServer } from './app.mjs';
 import { activityMaterial, curriculum, learningRequest, material } from '../tests/dynamic-fixtures.mjs';
 import { OpenAIProvider } from './provider.mjs';
 import { LMStudioProvider } from './local-provider.mjs';
+import { providerContext } from './provider-contract.mjs';
 const servers = [];
 afterEach(async () => { for (const server of servers.splice(0)) await new Promise(resolve => server.close(resolve)); });
 async function connect(provider, options = {}) {
@@ -14,6 +15,37 @@ async function connect(provider, options = {}) {
   return body => fetch(base + '/api/tutor', { method: 'POST', headers: { Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json', 'X-CodePath-Session': status.session }, body: JSON.stringify(body) });
 }
 const body = { intent: 'curriculum-plan', consent: true, question: 'Plan', languageId: 'dynamic', completedLessonIds: [], learningRequest, curriculum: null, nodeId: null, revisionNote: '' };
+it('sends compact prior-topic metadata while retaining complete independent repetition checks outside the model request', async () => {
+  const recentMaterials = [{ title: 'Prior printing topic', examples: ['print("private-old-example")'], prompts: ['old question'], explanations: ['old paragraph'], outputLines: ['Earlier output'] }];
+  const context = { intent: 'curriculum-material', learningRequest, recentMaterials, node: curriculum.nodes[0], studyFacts: { version: 1, topics: [] } };
+  const input = providerContext(context);
+  expect(input.recentMaterials).toEqual([{ title: recentMaterials[0].title, outputLines: ['Earlier output'] }]);
+  expect(input.studyFacts).toBe(context.studyFacts);
+  expect(context.recentMaterials[0].explanations).toEqual(['old paragraph']);
+  for (const provider of [new LMStudioProvider({ model: 'controlled', fetchImpl: async (_url, init) => {
+    const payload = JSON.parse(init.body); expect(JSON.parse(payload.messages[1].content).recentMaterials).toEqual(input.recentMaterials);
+    return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(material) } }] }), { headers: { 'Content-Type': 'application/json' } });
+  } }), new OpenAIProvider({ apiKey: 'placeholder', model: 'controlled', fetchImpl: async (_url, init) => {
+    const payload = JSON.parse(init.body); expect(JSON.parse(payload.input[0].content).recentMaterials).toEqual(input.recentMaterials);
+    return new Response(JSON.stringify({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(material) }] }] }), { headers: { 'Content-Type': 'application/json' } });
+  } })]) await provider.respond(context, new AbortController().signal);
+});
+it('normalizes the nested numeric wire format and rejects ambiguous duplicate activity sets', async () => {
+  const generated = activityMaterial();
+  const nested = { ...generated, practice: { kind: 'python-function', parameters: ['width', 'height'], expression: 'width * height', hints: material.practice.hints, activitySet: generated.activitySet } };
+  delete nested.activitySet;
+  let output = { lesson: nested };
+  const send = await connect({ kind: 'local', respond: async () => output });
+  const request = { ...body, intent: 'curriculum-material', curriculum, nodeId: 'rectangle-area', lessonFormat: 'activities-v1' };
+  const response = await send(request);
+  expect(response.status).toBe(200);
+  const saved = (await response.json()).content;
+  expect(saved.practice.kind).toBe('python-formula-v1');
+  expect(saved.activitySet.items).toHaveLength(generated.activitySet.items.length);
+  expect(saved.practice).not.toHaveProperty('activitySet');
+  output = { lesson: { ...nested, activitySet: generated.activitySet } };
+  expect((await send(request)).status).toBe(502);
+});
 it('requires 5-10 activities for the new format, accepts old materials only for old requests, and bounds adaptive facts', async () => {
   let output = material;
   const contexts = [];
@@ -78,6 +110,10 @@ it('both real adapters request a bounded curriculum/material JSON schema without
     expect(calls).toHaveLength(1);
     const payload = calls[0].body;
     expect(kind === 'local' ? payload.max_tokens : payload.max_output_tokens).toBe(2400);
+    const schema = kind === 'local' ? payload.response_format.json_schema.schema : payload.text.format.schema;
+    expect(schema.properties.modules).toMatchObject({ minItems: 1, maxItems: 3 });
+    expect(schema.properties.nodes).toMatchObject({ minItems: 1, maxItems: 6 });
+    expect(schema.properties.nodes.items.properties.outcome).toMatchObject({ minLength: 1, maxLength: 400 });
     expect(payload).not.toHaveProperty('tools');
     expect(JSON.stringify(payload)).toContain('modules'); expect(JSON.stringify(payload)).toContain('НЕДОВЕРЕННЫЕ'.toLowerCase());
   }

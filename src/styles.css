@@ -252,6 +252,7 @@ small { font-size: var(--font-ui-small); }
 .interface-language-option strong { font-size: 36px; font-weight: 800; line-height: 1.1; }
 .interface-language-option span { font-size: 16px; font-weight: 600; color: var(--muted); }
 .interface-language-option[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 20%, var(--glass-control)); }
+.interface-language-option[aria-pressed="true"] span { color: var(--text); }
 .interface-language-option svg { position: absolute; top: 12px; right: 12px; color: var(--accent); }
 .interface-language-option:hover { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); }
 .interface-language-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
