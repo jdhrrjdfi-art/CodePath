@@ -1,0 +1,23 @@
+// Never accept an image, command, flag or dependency installer from the browser.
+export const runtimeDefinitions = {
+ python:{image:'python:3.13-slim',command:'exec python3 -I -c \'import os,runpy,sys; sys.path.insert(0,"/workspace"); sys.path.insert(0,os.path.dirname(os.path.abspath(sys.argv[1]))); runpy.run_path(sys.argv[1],run_name="__main__")\' "$CP_ENTRY"'},
+ javascript:{image:'node:22-slim',command:'exec node "$CP_ENTRY"'},
+ typescript:{image:'codepath-typescript:1',command:'tsc --target ES2022 --module commonjs --rootDir . --typeRoots /usr/local/lib/node_modules/@types --types node --outDir /tmp/out "$CP_ENTRY" && exec node "/tmp/out/${CP_ENTRY%.*}.js"'},
+ c:{image:'gcc:14',command:'gcc $(find . -name "*.c") -O0 -o /tmp/main && exec /tmp/main'},
+ cpp:{image:'gcc:14',command:'g++ $(find . -name "*.cpp") -std=c++20 -O0 -o /tmp/main && exec /tmp/main'},
+ csharp:{image:'mcr.microsoft.com/dotnet/sdk:9.0',command:`mkdir -p /tmp/app; cp -R . /tmp/app/; cd /tmp/app; if ! test -f app.csproj; then printf '%s' '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net9.0</TargetFramework><EnableDefaultCompileItems>true</EnableDefaultCompileItems></PropertyGroup></Project>' > app.csproj; fi; dotnet build app.csproj -o /tmp/out --nologo >&2 && exec dotnet /tmp/out/app.dll`},
+ java:{image:'eclipse-temurin:21-jdk',command:'mkdir -p /tmp/out; javac -d /tmp/out $(find . -name "*.java") && exec java -Xmx256m -cp /tmp/out "$CP_ENTRY"'},
+ kotlin:{image:'codepath-kotlin:1',command:'kotlinc $(find . -name "*.kt") -include-runtime -d /tmp/app.jar && exec java -Xmx256m -jar /tmp/app.jar'},
+ swift:{image:'swift:6.0',command:'swiftc $(find . -name "*.swift") -o /tmp/main && exec /tmp/main'},
+ dart:{image:'dart:stable',command:'exec dart --disable-analytics run "$CP_ENTRY"'},
+ go:{image:'codepath-go:1',command:'cp -R /opt/codepath/go-cache /tmp/go-cache && exec go run "$(dirname "$CP_ENTRY")"/*.go'},
+ rust:{image:'rust:1.85-slim',command:'rustc "$CP_ENTRY" -o /tmp/main && exec /tmp/main'},
+ php:{image:'php:8.4-cli',command:'exec php "$CP_ENTRY"'},
+ ruby:{image:'ruby:3.4-slim',command:'exec ruby "$CP_ENTRY"'},
+ r:{image:'r-base:4.5.0',command:'exec Rscript "$CP_ENTRY"'},
+ julia:{image:'julia:1.11',command:'exec julia --startup-file=no "$CP_ENTRY"'},
+ lua:{image:'codepath-lua:1',command:'exec lua5.4 "$CP_ENTRY"'},
+ bash:{image:'bash:5.2',command:'exec bash "$CP_ENTRY"'},
+ haskell:{image:'haskell:9.10-slim-bookworm',command:'exec runghc -i"$(dirname "$CP_ENTRY")" "$CP_ENTRY"'},
+ elixir:{image:'elixir:1.18-slim',command:'exec elixir "$CP_ENTRY"'},
+};

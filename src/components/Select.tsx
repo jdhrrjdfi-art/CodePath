@@ -1,3 +1,4 @@
+import { t } from "../i18n/locale";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
@@ -89,7 +90,7 @@ export function Select({ label, value, options, onChange, disabled = false }: {
     <button ref={trigger} type="button" role="combobox" aria-label={label} aria-controls={open ? id : undefined} aria-haspopup="listbox"
       aria-expanded={open} aria-activedescendant={open ? id + '-' + active : undefined} disabled={disabled}
       className="select-trigger" onKeyDown={keyDown} onClick={() => open ? setOpen(false) : show()}>
-      <span>{options[selected]?.label ?? 'Выбери вариант'}</span><ChevronDown size={17} aria-hidden="true" />
+      <span>{options[selected]?.label ?? t("Выбери вариант")}</span><ChevronDown size={17} aria-hidden="true" />
     </button>
     {open && createPortal(<div ref={menu} id={id} role="listbox" aria-label={label} popover="manual"
       className="select-menu" style={position}>

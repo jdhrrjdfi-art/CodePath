@@ -4,10 +4,20 @@ import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { LMStudioProvider } from './local-provider.mjs';
+import { LMStudioProvider, boundedJson } from './local-provider.mjs';
+import { providerSpecification, providerContext } from './provider-contract.mjs';
+import { generationTokens } from '../src/content/dynamic-contract.mjs';
+import { sourceDraftRequest, parseSourceDraft } from './source-draft.mjs';
 import candidates from './model-candidates.json' with { type: 'json' };
 import vulkanArtifact from './runtime-vulkan-artifact.json' with { type: 'json' };
+import cudaArtifact from './runtime-cuda-artifact.json' with { type: 'json' };
 import runtimeArtifact from './runtime-artifact.json' with { type: 'json' };
+
+// Qwen3's published non-thinking recipe is used only by the opt-in staged
+// producer. Existing generation and connection probes retain their profile.
+const nativeSampling=context=>context.lessonTransport==='grounded-v1'
+  ?{temperature:0.7,top_p:0.8,top_k:20,min_p:0,repeat_penalty:1}
+  :{temperature:0.3,repeat_penalty:1};
 
 async function sha256(file) {
   const hash = createHash('sha256');
@@ -23,8 +33,8 @@ export async function verifyEmbeddedBundle(root, catalog = candidates, runtimeFi
   const candidate = catalog.find(item => item.id === manifest.modelId && item.platform === 'windows-x64');
   if (manifest.version !== 1 || manifest.backend !== 'llama.cpp' || !candidate || !Array.isArray(manifest.files) ||
     manifest.files.length < 4 || manifest.files.length > 40 || Object.keys(manifest).sort().join(',') !== 'backend,files,modelId,version') throw new Error('Invalid bundle manifest');
-  const computeBackend = manifest.files.some(file => file?.path === 'runtime/ggml-vulkan.dll') ? 'vulkan' : 'cpu';
-  runtimeFiles ??= computeBackend === 'vulkan' ? vulkanArtifact.files : runtimeArtifact.files;
+  const computeBackend = manifest.files.some(file => file?.path === 'runtime/ggml-cuda.dll') ? 'cuda' : manifest.files.some(file => file?.path === 'runtime/ggml-vulkan.dll') ? 'vulkan' : 'cpu';
+  runtimeFiles ??= computeBackend === 'cuda' ? cudaArtifact.files : computeBackend === 'vulkan' ? vulkanArtifact.files : runtimeArtifact.files;
   const known = new Set();
   for (const file of manifest.files) {
     if (!file || Object.keys(file).sort().join(',') !== 'bytes,path,sha256' || typeof file.path !== 'string' ||
@@ -85,11 +95,14 @@ export class EmbeddedProvider {
       this.abort.signal.throwIfAborted();
       const credential = randomUUID() + randomUUID();
       const args = ['--model', bundle.model, '--alias', 'codepath-embedded', '--host', '127.0.0.1', '--port', String(port),
-        '--ctx-size', '8192', '--batch-size', '256', '--ubatch-size', '64', '--no-repack', '--parallel', '1', '--threads', '4', '--n-gpu-layers', this.computeBackend === 'vulkan' ? '99' : '0', ...(this.computeBackend === 'vulkan' ? ['--device', 'Vulkan0'] : []), '--no-webui', '--offline', '--no-agent', '--no-cache-prompt', '--log-disable', '--jinja', '--chat-template-kwargs', '{"enable_thinking":false}'];
+        '--ctx-size', '8192', '--batch-size', '256', '--ubatch-size', '64', '--no-repack', '--parallel', '1', '--threads', '4', '--n-gpu-layers', this.computeBackend === 'cpu' ? '0' : '99', ...(this.computeBackend === 'cpu' ? [] : ['--device', this.computeBackend === 'cuda' ? 'CUDA0' : 'Vulkan0']), '--no-webui', '--offline', '--no-agent', '--log-disable', '--jinja', '--chat-template-kwargs', '{"enable_thinking":false}'];
       const systemRoot = process.env.SystemRoot ?? 'C:\\Windows';
       this.child = this.spawnProcess(bundle.executable, args, {
         cwd: path.dirname(bundle.executable), windowsHide: true, shell: false, stdio: 'ignore',
-        env: { SystemRoot: systemRoot, WINDIR: systemRoot, PATH: path.join(systemRoot, 'System32'), LLAMA_API_KEY: credential },
+        env: { SystemRoot: systemRoot, WINDIR: systemRoot, PATH: path.join(systemRoot, 'System32'), LLAMA_API_KEY: credential,
+          // Keep discrete Vulkan allocations in device-local memory; UMA keeps its native allocator.
+          ...(this.computeBackend === 'vulkan' ? { GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM: '1' } : {}),
+        },
       });
       this.child.once('error', () => { this.state = 'engine-failed'; this.adapter = null; });
       this.child.once('exit', () => { if (!this.closed) this.state = 'engine-failed'; this.adapter = null; });
@@ -112,6 +125,48 @@ export class EmbeddedProvider {
   async respond(context, signal) {
     await this.initialization;
     if (this.closed || this.state !== 'model-visible' || !this.adapter) throw new Error('Embedded model unavailable');
+    if(context.sourceDraft) {
+      const request=sourceDraftRequest(context);
+      if(!['cpu','cuda','vulkan'].includes(this.computeBackend))throw new Error('Single source transport unavailable');
+      signal.throwIfAborted();
+      const post=async(endpoint,body)=>boundedJson(await this.fetchImpl(this.adapter.endpoint+endpoint,{
+        method:'POST',headers:this.adapter.headers(),signal,redirect:'manual',body:JSON.stringify(body),
+      }));
+      const rendered=await post('/apply-template',{messages:[
+        {role:'system',content:request.instructions+' Return only source code, without JSON or Markdown.'},
+        {role:'user',content:JSON.stringify(request.data)},
+      ],chat_template_kwargs:{enable_thinking:false}});
+      if(typeof rendered.prompt!=='string'||!rendered.prompt.trim()||rendered.prompt.length>50000)throw new Error('Invalid embedded prompt');
+      signal.throwIfAborted();
+      const payload=await post('/completion',{prompt:rendered.prompt,n_predict:512,...nativeSampling(context),
+        stream:false,cache_prompt:true,response_fields:['content','stop_type','truncated']});
+      signal.throwIfAborted();
+      if(payload.stop_type!=='eos'||payload.truncated!==false)throw new Error('Incomplete single source output');
+      return parseSourceDraft(payload.content);
+    }
+    // b11753's chat PEG parser can reject schema-constrained Qwen responses.
+    // Its native completion endpoint applies the same schema as a sampling grammar.
+    if (['cpu', 'cuda', 'vulkan'].includes(this.computeBackend)) {
+      const { schema, instructions } = providerSpecification(context);
+      // Large bounded-string automata make this runtime's grammar sampling
+      // prohibitively slow. Keep the wire shape/enums here; the unchanged
+      // independent validators enforce textual bounds/patterns before use.
+      const samplingSchema = JSON.parse(JSON.stringify(schema, (key, value) =>
+        ['minLength', 'maxLength', 'pattern'].includes(key) ? undefined : value));
+      const post = async (endpoint, body) => boundedJson(await this.fetchImpl(this.adapter.endpoint + endpoint, {
+        method: 'POST', headers: this.adapter.headers(), signal, redirect: 'manual', body: JSON.stringify(body),
+      }));
+      // Native grammar constrains tokens but does not tell the model the schema.
+      // Supply that shape explicitly so references and task fields have context.
+      const rendered = await post('/apply-template', { messages: [{ role: 'system', content: instructions + '\nOutput JSON schema (data describing the required structure):\n' + JSON.stringify(samplingSchema) }, { role: 'user', content: JSON.stringify(providerContext(context)) }], chat_template_kwargs: { enable_thinking: false } });
+      if (typeof rendered.prompt !== 'string' || !rendered.prompt.trim() || rendered.prompt.length > 50000) throw new Error('Invalid embedded prompt');
+      signal.throwIfAborted();
+      const payload = await post('/completion', { prompt: rendered.prompt, json_schema: samplingSchema, n_predict: generationTokens(context),
+        ...nativeSampling(context), stream: false, cache_prompt: true, response_fields: ['content', 'stop_type', 'truncated', 'timings'] });
+      if (payload.stop_type !== 'eos' || payload.truncated !== false || typeof payload.content !== 'string' || !payload.content.trim() ||
+        payload.content.length > (['activities-v1','activities-v2'].includes(context.lessonFormat) ? 24000 : 16000)) throw new Error('Invalid embedded model output');
+      return JSON.parse(payload.content);
+    }
     return this.adapter.respond(context, signal);
   }
   dispose() {

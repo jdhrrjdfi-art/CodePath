@@ -4,7 +4,7 @@ let started = false;
 globalThis.onmessage = async ({ data }) => {
   if (started) return;
   started = true;
-  const { assets, code } = data;
+  const { assets, code, options = {} } = data;
   const urls = [];
   const blobUrl = (source, type) => {
     const url = URL.createObjectURL(new Blob([source], { type }));
@@ -49,16 +49,35 @@ globalThis.onmessage = async ({ data }) => {
       stdout: () => {},
       stderr: () => {},
     });
-    python.setStdin({ error: true });
+    const root = '/codepath-project';
+    python.FS.mkdirTree(root);
+    for (const folder of options.folders ?? []) python.FS.mkdirTree(root + '/' + folder);
+    for (const [path, source] of Object.entries(options.files ?? {})) {
+      const fullPath = root + '/' + path;
+      python.FS.mkdirTree(fullPath.slice(0, fullPath.lastIndexOf('/')));
+      python.FS.writeFile(fullPath, source);
+    }
+    python.FS.chdir(root);
+    const inputText = (options.stdin ?? '').replace(/\r\n?/g, '\n');
+    const lines = inputText ? inputText.split('\n') : [];
+    if (inputText.endsWith('\n')) lines.pop();
+    let inputIndex = 0;
+    python.setStdin({ stdin: () => inputIndex < lines.length ? lines[inputIndex++] : null });
+    python.runPython('import sys\nsys.path.insert(0, "/codepath-project")');
     python.setStdout({ write: capture('stdout') });
     python.setStderr({ write: capture('stderr') });
+    python.globals.set('__file__', options.filename ?? 'main.py');
+    python.globals.set('__name__', '__main__');
+    python.globals.set('__codepath_entry_parent', (options.filename ?? 'main.py').split('/').slice(0, -1).join('/'));
+    python.runPython('sys.path.insert(0, "/codepath-project/" + __codepath_entry_parent)');
     send({ kind: 'running' });
     try {
-      const result = await python.runPythonAsync(code, { filename: 'main.py' });
+      const result = await python.runPythonAsync(code, { filename: options.filename ?? 'main.py' });
       result?.destroy?.();
       await python.runPythonAsync('import sys\nsys.stdout.flush()\nsys.stderr.flush()');
       send({ kind: 'result', stdout, stderr, error: limited ? 'Вывод превысил 64 КиБ. Сократите количество печатаемого текста.' : undefined });
     } catch (error) {
+      try { python.runPython('import sys\nsys.stdout.flush()\nsys.stderr.flush()'); } catch { /* Keep the original program error. */ }
       send({ kind: 'result', stdout, stderr, error: String(error).slice(0, 8192) });
     }
   } catch (error) {

@@ -1,0 +1,176 @@
+import {test,expect} from '@playwright/test';
+
+test('owner can inspect accounts and upload a cropped profile photo',async({page})=>{
+  let avatar:string|null=null;
+  await page.route('**/api/accounts/**',route=>{
+    const path=new URL(route.request().url()).pathname,body=route.request().method()==='POST'?route.request().postDataJSON():{};
+    const user={id:'owner-id',username:'Owner',admin:true,avatar,provider:'email'};
+    if(path.endsWith('/config'))return route.fulfill({json:{configured:true,clientId:'123456789-test.apps.googleusercontent.com'}});
+    if(path.endsWith('/progress'))return route.fulfill({json:{progress:body.progress??{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:null,stateRevision:0}});
+    if(path.endsWith('/admin/users'))return route.fulfill({json:{users:[{id:'student-id',username:'Student',provider:'google',avatar:null,lastSeen:Date.now(),completed:2,passed:3,attempts:5},{id:'former-id',username:'Student',provider:'email',activeName:false,avatar:null,lastSeen:Date.now(),completed:0,passed:0,attempts:0}],hasMore:false}});
+    if(path.endsWith('/admin/user'))return route.fulfill({json:{user:{id:'student-id',username:'Student',lastSeen:Date.now()},settings:{theme:'light',interfaceLanguage:'en',fontSize:18,wordWrap:true},courseId:'python',dailyGoal:null}});
+    if(path.endsWith('/avatar')){avatar=body.avatar;return route.fulfill({json:{user:{...user,avatar}}});}
+    return route.fulfill({json:{user,csrf:'synthetic-csrf'}});
+  });
+  await page.goto('/#/progress');
+  const profile=page.locator('.sidebar .profile-identity');
+  await expect(profile.locator('.profile-account-line')).toHaveText(['Аккаунт','e-mail']);
+  expect(await profile.locator('.profile-account-line').last().evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
+  await profile.click();
+  const dialog=page.getByRole('dialog');await expect(dialog.getByRole('button',{name:'Изменить фотографию',exact:true})).toBeVisible();
+  const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=80;canvas.height=40;const context=canvas.getContext('2d')!;context.fillStyle='#8eb6df';context.fillRect(0,0,80,40);return canvas.toDataURL('image/png').split(',')[1];});
+  await dialog.locator('input[type=file]').setInputFiles({name:'avatar.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  await expect(dialog.locator('.account-avatar img')).toBeVisible();expect(avatar).toMatch(/^data:image\/webp;base64,/);
+  await dialog.getByRole('button',{name:'Закрыть: Owner',exact:true}).click();
+  await expect(profile.locator('img')).toBeVisible();
+  await page.locator('.sidebar').getByRole('button',{name:'Аккаунты',exact:true}).click();
+  await expect(page.locator('.directory-member').nth(1)).toContainText('Ник ещё не выбран');
+  await expect(page.locator('.directory-provider').first()).toHaveText('Google');
+  await page.locator('.directory-member').first().click();
+  await expect(page.locator('.directory-details')).toContainText('18');
+  await expect(page.locator('.directory-details')).toContainText('English');
+  await page.setViewportSize({width:390,height:844});
+  expect(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
+  await page.screenshot({path:'test-results/account-directory-mobile.png'});
+});
+
+test('Google sign-in asks for a username, hides the sign-in tile and syncs automatically',async({page})=>{
+  let user:null|{id:string;username:string|null;admin:boolean}=null;
+  let uploads=0;
+  await page.route('https://accounts.google.com/gsi/client',route=>route.fulfill({contentType:'application/javascript',body:`window.google={accounts:{id:{initialize(options){this.options=options},renderButton(element){const button=document.createElement('button');button.textContent='Google test sign-in';button.onclick=()=>this.options.callback({credential:'synthetic'});element.append(button)},disableAutoSelect(){}}}};`}));
+  await page.route('**/api/accounts/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    const body=route.request().method()==='POST'?route.request().postDataJSON():{};
+    let data:unknown={},status=200;
+    if(path.endsWith('/config'))data={configured:true,clientId:'123456789-test.apps.googleusercontent.com'};
+    else if(path.endsWith('/me'))data={user,csrf:user?'synthetic-csrf':null};
+    else if(path.endsWith('/challenge'))data={nonce:'synthetic-nonce',csrf:'synthetic-challenge'};
+    else if(path.endsWith('/google')){user={id:'synthetic-user',username:null,admin:false};data={user,csrf:'synthetic-csrf'};}
+    else if(path.endsWith('/username')){if(body.username==='taken'){status=409;data={error:'Этот ник уже занят'};}else{user={...user!,username:body.username};data={user};}}
+    else if(path.endsWith('/progress')){
+      if(body.action==='read')data={progress:{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:null,stateRevision:0};
+      else{uploads++;expect(body.progress.code).toBeUndefined();expect(body.progress.settings).toBeUndefined();data={progress:body.progress,revision:1,state:body.state??null,stateRevision:1};}
+    }
+    else if(path.endsWith('/logout')){user=null;data={ok:true};}
+    else if(path.endsWith('/activity'))data={ok:true};
+    else{status=404;data={error:'not found'};}
+    await route.fulfill({status,json:data});
+  });
+  await page.goto('/#/progress');
+  await page.getByRole('button',{name:'Google test sign-in'}).click();
+  const dialog=page.getByRole('dialog');
+  const input=dialog.getByRole('textbox',{name:'Имя пользователя'});
+  await expect(dialog.locator('.username-field > span')).toHaveText('@');
+  await input.fill('@taken');await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Этот ник уже занят');
+  await input.fill('@Student');await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await expect(dialog.getByRole('heading',{name:'Student',exact:true})).toBeVisible();
+  await expect(page.locator('.account-providers')).toHaveCount(0);
+  await expect(page.locator('.sidebar .profile-identity')).toContainText('Student');
+  await expect(dialog.getByRole('button',{name:'Включить синхронизацию',exact:true})).toHaveCount(0);
+  await expect.poll(()=>uploads).toBeGreaterThan(0);
+  await expect(dialog.getByRole('heading',{name:'Твой прогресс',exact:true})).toHaveCount(0);
+  expect(uploads).toBeGreaterThan(0);
+  await dialog.getByRole('button',{name:'Выйти из аккаунта',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Войти по почте',exact:true})).toBeVisible();
+});
+
+test('the account dialog fits a phone without horizontal overflow',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.route('**/api/accounts/**',route=>{
+    const url=route.request().url(),body=route.request().method()==='POST'?route.request().postDataJSON():{};
+    return route.fulfill({json:url.endsWith('/config')?{configured:true,clientId:'123456789-test.apps.googleusercontent.com'}:url.endsWith('/progress')?{progress:body.progress??{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:body.state??null,stateRevision:0}:{user:{id:'synthetic-user',username:'student_with_long_name',admin:false},csrf:'synthetic-csrf'}});
+  });
+  await page.goto('/#/progress');
+  await page.locator('.mobile-account-access .profile-identity').click();
+  const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
+  const box=await dialog.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(390);expect(box!.height).toBeLessThanOrEqual(812);
+  expect(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
+});
+
+test('an expired sign-in creates a fresh challenge without closing the dialog or replaying credentials',async({page})=>{
+  let challengeCount=0,loginCount=0;
+  let signedIn=false;
+  await page.route('https://accounts.google.com/gsi/client',route=>route.fulfill({contentType:'application/javascript',body:`window.google={accounts:{id:{initialize(options){this.options=options},renderButton(element){const button=document.createElement('button');button.textContent='Google test sign-in';button.onclick=()=>this.options.callback({credential:this.options.nonce});element.append(button)},disableAutoSelect(){}}}};`}));
+  await page.route('**/api/accounts/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path.endsWith('/config'))return route.fulfill({json:{configured:true,clientId:'123456789-test.apps.googleusercontent.com'}});
+    if(path.endsWith('/me'))return route.fulfill({json:{user:signedIn?{id:'synthetic-user',username:'Student',admin:false}:null,csrf:signedIn?'synthetic-csrf':null}});
+    if(path.endsWith('/progress'))return route.fulfill({json:{progress:route.request().postDataJSON().progress??{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:null,stateRevision:0}});
+    if(path.endsWith('/challenge')){challengeCount++;return route.fulfill({json:{nonce:'challenge-'+challengeCount,csrf:'csrf-'+challengeCount}});}
+    if(path.endsWith('/google')){
+      loginCount++;
+      if(loginCount===1)return route.fulfill({status:403,json:{error:'Вход устарел - попробуй ещё раз'}});
+      expect(route.request().postDataJSON().credential).toBe('challenge-'+challengeCount);
+      signedIn=true;return route.fulfill({json:{user:{id:'synthetic-user',username:'Student',admin:false},csrf:'synthetic-csrf'}});
+    }
+    return route.fulfill({json:{ok:true}});
+  });
+  await page.goto('/#/progress');
+  await page.getByRole('button',{name:'Google test sign-in'}).click();
+  await expect(page.getByRole('alert')).toHaveText('Вход устарел, попробуй ещё раз');
+  await expect(page.getByRole('button',{name:'Google test sign-in'})).toBeVisible();
+  expect(challengeCount).toBeGreaterThanOrEqual(2);expect(loginCount).toBe(1);
+  await page.getByRole('button',{name:'Google test sign-in'}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);expect(loginCount).toBe(2);
+});
+
+test('email sign-in accepts a code before asking for a nickname',async({page})=>{
+  let user:null|{id:string;username:string|null;admin:boolean;provider:string}=null;
+  await page.route('https://accounts.google.com/gsi/client',route=>route.fulfill({contentType:'application/javascript',body:`window.google={accounts:{id:{initialize(){},renderButton(){},disableAutoSelect(){}}}};`}));
+  await page.route('**/api/accounts/**',async route=>{
+    const path=new URL(route.request().url()).pathname,body=route.request().method()==='POST'?route.request().postDataJSON():{};
+    if(path.endsWith('/config'))return route.fulfill({json:{configured:true,clientId:'123456789-test.apps.googleusercontent.com',emailConfigured:true}});
+    if(path.endsWith('/me'))return route.fulfill({json:{user,csrf:null}});
+    if(path.endsWith('/challenge'))return route.fulfill({json:{nonce:'synthetic-nonce',csrf:'synthetic-csrf'}});
+    if(path.endsWith('/email/start')){expect(body.email).toBe('student@example.com');return route.fulfill({json:{csrf:'synthetic-email-csrf',retryAfter:60}});}
+    if(path.endsWith('/email/verify')){
+      if(body.code!=='123456')return route.fulfill({status:401,json:{error:'Неверный код'}});
+      user={id:'email-student',username:null,admin:false,provider:'email'};return route.fulfill({json:{user,csrf:'synthetic-csrf'}});
+    }
+    if(path.endsWith('/username')){user!.username=body.username;return route.fulfill({json:{user}});}
+    if(path.endsWith('/progress'))return route.fulfill({json:{progress:body.progress??{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:body.state??null,stateRevision:0}});
+    return route.fulfill({json:{ok:true}});
+  });
+  await page.goto('/#/progress');
+  await page.getByRole('button',{name:'Войти по почте',exact:true}).click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByRole('textbox',{name:'Твоя почта'}).fill('student@example.com');
+  await dialog.getByRole('button',{name:'Получить код',exact:true}).click();
+  await dialog.getByRole('textbox',{name:'Код из письма'}).fill('000000');
+  await dialog.getByRole('button',{name:'Войти',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Неверный код');
+  await dialog.getByRole('textbox',{name:'Код из письма'}).fill('123456');
+  await dialog.getByRole('button',{name:'Войти',exact:true}).click();
+  await expect(dialog.getByRole('heading',{name:'Выбери свой ник'})).toBeVisible();
+  await dialog.getByRole('textbox',{name:'Имя пользователя'}).fill('@EmailStudent');
+  await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await expect(page.locator('.sidebar .profile-identity')).toContainText('EmailStudent');
+  await expect(page.locator('.sidebar .profile-identity .profile-account-line')).toHaveText(['Аккаунт','e-mail']);
+});
+
+test('sign-in restores cloud settings automatically and logout returns to the separate guest profile',async({page})=>{
+  let signedIn=true;
+  const progress={version:1,completed:{'hello-web':'2026-10-24T12:00:00Z'},attempts:[],lessonLearning:{},lessonPractice:{}};
+  const state={settings:{theme:'light',interfaceLanguage:'en',fontSize:20,wordWrap:false},learningPreferences:{version:1,interests:[],dailyGoal:null,onboarding:{status:'skipped',at:'2026-10-24T12:00:00Z'}}};
+  await page.route('https://accounts.google.com/gsi/client',route=>route.fulfill({contentType:'application/javascript',body:`window.google={accounts:{id:{initialize(){},renderButton(){},disableAutoSelect(){}}}};`}));
+  await page.route('**/api/accounts/**',route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path.endsWith('/config'))return route.fulfill({json:{configured:true,clientId:'123456789-test.apps.googleusercontent.com'}});
+    if(path.endsWith('/me'))return route.fulfill({json:{user:signedIn?{id:'cloud-student',username:'SyncedStudent',admin:false}:null,csrf:signedIn?'synthetic-csrf':null}});
+    if(path.endsWith('/progress'))return route.fulfill({json:{progress,state,stateRevision:1}});
+    if(path.endsWith('/logout'))signedIn=false;
+    return route.fulfill({json:{ok:true}});
+  });
+  await page.goto('/#/progress');
+  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+  await expect(page.locator('html')).toHaveAttribute('lang','en');
+  await page.locator('.sidebar .profile-identity').click();
+  await expect(page.getByRole('button',{name:'Enable sync',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Sign out',exact:true}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await expect(page.locator('html')).toHaveAttribute('lang','ru');
+  await expect(page.locator('.sidebar .profile-identity')).toContainText('Разработчик');
+});

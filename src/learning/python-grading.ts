@@ -102,7 +102,7 @@ export interface GradingExecution {
 }
 
 export function decodeGradingExecution(raw: ConsoleExecution): GradingExecution {
-  if (raw.status !== 'success') return { execution: raw, valid: false };
+  if (raw.status !== 'success') return { execution: {...raw,stdout:'',stderr:'',error:'Служебная проверка CodePath не завершилась; это не ошибка твоего кода. Запусти программу отдельно и повтори проверку'}, valid: false };
   try {
     const payload = JSON.parse(raw.stdout);
     if (payload.protocol !== 'codepath-exercise-1' || typeof payload.stdout !== 'string' || typeof payload.stderr !== 'string' ||

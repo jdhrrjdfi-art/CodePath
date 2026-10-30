@@ -64,7 +64,7 @@
 .dynamic-question legend { padding: 0 6px; font-weight: 600; line-height: 1.6; }
 .dynamic-practice { min-width: 0; display: grid; gap: 20px; }
 .dynamic-code header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.dynamic-task { font-size: 17px; color: var(--text); }
+.dynamic-task { font-size: 17px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dynamic-task code { overflow-wrap: anywhere; color: var(--accent); }
 .dynamic-editor { min-height: 320px; height: 360px; margin: 20px -10px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .dynamic-cases { display: grid; gap: 10px; font-size: var(--font-ui-small); font-family: Consolas, monospace; }
@@ -123,3 +123,14 @@
 .dynamic-activities details { margin: 16px 0; }
 .dynamic-activities pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dynamic-question > .button { margin: 0 12px 12px 0; }
+
+.guided-course-status { padding: 24px; display: grid; gap: 16px; border-radius: 24px; }
+.guided-course-status > h2, .guided-course-status > p { margin: 0; }
+.guided-course-status > .button { justify-self: start; margin: 0; }
+.guided-course-status .generation-progress { padding: 0; border: 0; background: transparent; }
+.generation-details, .guided-options { color: var(--muted); line-height: 1.6; }
+.generation-details > summary, .guided-options > summary { padding: 8px 0; cursor: pointer; }
+.prepared-course-overview { padding: clamp(1.25rem, 3vw, 2rem); }
+.prepared-course-overview ol { display: grid; gap: .75rem; padding-inline-start: 1.5rem; }
+.prepared-course-overview li { padding: .65rem .4rem; }
+.dynamic-activities fieldset label span { white-space: pre-wrap; overflow-wrap: anywhere; }

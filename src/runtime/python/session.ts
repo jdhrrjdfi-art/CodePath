@@ -1,18 +1,21 @@
 import type { ConsoleExecution, ExecutionPhase, ExecutionSession } from '../contracts';
 import { pythonSandboxDocument } from './sandbox';
 import workerSource from './worker.js?raw';
+import { pythonRunOptions, type PythonRunOptions } from './project-options';
+import { executionCatalog, executeOnServer } from '../server-execution';
 
 export const PYTHON_RUN_TIMEOUT = 10000;
 export const PYTHON_LOAD_TIMEOUT = 60000;
 
-export class PythonSession implements ExecutionSession<string, ConsoleExecution> {
+class BrowserPythonSession implements ExecutionSession<string, ConsoleExecution> {
   private finish?: (result: ConsoleExecution) => void;
 
   stop = () => this.finish?.({ status: 'stopped', stdout: '', stderr: '', error: 'Выполнение остановлено. Следующий запуск начнётся в чистом исполнителе.', durationMs: 0 });
   dispose = () => this.stop();
 
-  run = (code: string, onPhase: (phase: ExecutionPhase) => void): Promise<ConsoleExecution> => {
+  run = (code: string, onPhase: (phase: ExecutionPhase) => void, options: PythonRunOptions = {}): Promise<ConsoleExecution> => {
     this.stop();
+    const input = pythonRunOptions(options);
     if (code.length > 100000) return Promise.resolve({ status: 'error', stdout: '', stderr: '', error: 'Для этой песочницы код должен быть короче 100 000 символов.', durationMs: 0 });
     return new Promise((resolve) => {
       const started = performance.now();
@@ -54,7 +57,7 @@ export class PythonSession implements ExecutionSession<string, ConsoleExecution>
         if (finished) return;
         if (data?.kind === 'connected') {
           void import('./assets').then(({ loadPythonAssets }) => loadPythonAssets(abort.signal)).then((assets) => {
-            if (!finished) channel.port1.postMessage({ kind: 'run', assets, code, workerSource });
+            if (!finished) channel.port1.postMessage({ kind: 'run', assets, code, workerSource, options: input });
           }).catch(() => {
             if (!finished) finish({ status: 'error', stdout: '', stderr: '', error: 'Не удалось загрузить Python. Проверьте соединение и повторите запуск. Если это не помогло, обновите страницу.', durationMs: 0 });
           });
@@ -78,5 +81,36 @@ export class PythonSession implements ExecutionSession<string, ConsoleExecution>
       frame.srcdoc = pythonSandboxDocument(crypto.randomUUID());
       document.body.append(frame);
     });
+  };
+}
+let checkedAt=0,serverReady=false;
+export class PythonSession implements ExecutionSession<string,ConsoleExecution>{
+  private browser=new BrowserPythonSession();
+  private active:AbortController|null=null;
+  private phase:((phase:ExecutionPhase)=>void)|undefined;
+  stop=()=>{const active=this.active;this.active=null;active?.abort();this.browser.stop();if(active)this.phase?.('stopped');this.phase=undefined;};
+  dispose=()=>this.stop();
+  run=async(code:string,onPhase:(phase:ExecutionPhase)=>void,options:PythonRunOptions={}):Promise<ConsoleExecution>=>{
+    this.stop();const controller=new AbortController();this.active=controller;this.phase=onPhase;const started=performance.now();
+    const input=pythonRunOptions(options);onPhase('loading');
+    try{
+      if(typeof navigator!=='undefined'&&navigator.onLine===false)serverReady=false;
+      else if(Date.now()-checkedAt>30000){
+        try{const catalog=await executionCatalog(AbortSignal.any([controller.signal,AbortSignal.timeout(3000)]));serverReady=Boolean(catalog.languages.find(item=>item.id==='python')?.available);checkedAt=Date.now();}
+        catch{controller.signal.throwIfAborted();serverReady=false;checkedAt=Date.now();}
+      }
+      controller.signal.throwIfAborted();
+      if(!serverReady){const output=await this.browser.run(code,onPhase,input);return {...output,backend:'browser'};}
+      onPhase('running');
+      const deadline=AbortSignal.any([controller.signal,AbortSignal.timeout(120000)]),entry=input.filename??'main.py';
+      const source=input.internalAsync ? 'import ast as __cp_ast, asyncio as __cp_asyncio\n__cp_asyncio.run(eval(compile('+JSON.stringify(code)+', '+JSON.stringify(entry)+', "exec", flags=__cp_ast.PyCF_ALLOW_TOP_LEVEL_AWAIT), {"__name__":"__main__"}))' : code;
+      const result=await executeOnServer({language:'python',entry,files:{...input.files,[entry]:source},folders:input.folders,stdin:input.stdin??''},deadline);
+      const status=result.status==='success'?'success':result.status==='timeout'?'timeout':result.status==='canceled'?'stopped':'error';
+      if(this.active===controller)onPhase(status);
+      return {backend:'server',status,stdout:result.stdout,stderr:result.stderr,...(status==='success'?{}:{error:result.stderr||result.status}),durationMs:Math.round(performance.now()-started)};
+    }catch(error){
+      const status=controller.signal.aborted?'stopped':'error';if(this.active===controller)onPhase(status);
+      return {backend:'server',status,stdout:'',stderr:'',error:controller.signal.aborted?'Выполнение остановлено':(error as Error).message,durationMs:Math.round(performance.now()-started)};
+    }finally{if(this.active===controller){this.active=null;this.phase=undefined;}}
   };
 }

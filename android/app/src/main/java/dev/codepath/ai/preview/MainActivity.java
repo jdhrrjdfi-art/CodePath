@@ -89,6 +89,7 @@ public final class MainActivity extends ComponentActivity {
                 return true;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (!BuildConfig.SHARED_SERVER_ORIGIN.isEmpty()) return ServerPolicy.allows(BuildConfig.SHARED_SERVER_ORIGIN, request.getUrl().toString()) ? null : response(403, "Forbidden", "text/plain", "Only the configured server is allowed");
                 if (!AssetPolicy.isLocal(request.getUrl().toString())) return response(403, "Forbidden", "text/plain", "Network disabled in offline preview");
                 if (request.getUrl().getPath().startsWith("/api/")) {
                     if (request.getUrl().getPath().equals("/api/tutor/status") && request.getMethod().equals("GET")) return response(200, "OK", "application/json", "{\"available\":false,\"configured\":false,\"session\":null,\"providerKind\":null,\"engine\":null,\"state\":\"platform-unsupported\"}");
@@ -101,7 +102,7 @@ public final class MainActivity extends ComponentActivity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String scheme = request.getUrl().getScheme();
                 if (!request.isForMainFrame() && ("about".equals(scheme) || "blob".equals(scheme))) return false;
-                boolean blocked = !AssetPolicy.isLocal(request.getUrl().toString());
+                boolean blocked = BuildConfig.SHARED_SERVER_ORIGIN.isEmpty() ? !AssetPolicy.isLocal(request.getUrl().toString()) : !ServerPolicy.allows(BuildConfig.SHARED_SERVER_ORIGIN,request.getUrl().toString());
                 if (blocked && request.isForMainFrame()) Toast.makeText(MainActivity.this, "Внешние страницы в тестовой APK не открываются", Toast.LENGTH_SHORT).show();
                 return blocked;
             }
@@ -112,8 +113,14 @@ public final class MainActivity extends ComponentActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() { navigateBack(); }
         });
-        assistant = new AssistantBridge(this, webView);
-        webView.loadUrl(AssetPolicy.ORIGIN + "/");
+        if (BuildConfig.SHARED_SERVER_ORIGIN.isEmpty()) {
+            assistant = new AssistantBridge(this, webView);
+            webView.loadUrl(AssetPolicy.ORIGIN + "/");
+        } else {
+            if (!ServerPolicy.allows(BuildConfig.SHARED_SERVER_ORIGIN, BuildConfig.SHARED_SERVER_ORIGIN + "/")) throw new IllegalStateException("Invalid shared server origin");
+            settings.setUserAgentString(settings.getUserAgentString() + " CodePathAndroidRemote/1");
+            webView.loadUrl(BuildConfig.SHARED_SERVER_ORIGIN + "/");
+        }
     }
 
     private static WebResourceResponse response(int status, String reason, String mime, String body) {

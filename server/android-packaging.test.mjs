@@ -19,12 +19,12 @@ it('publishes CodePath Alpha while retaining installed-app and storage identitie
   const gradle = await readFile('android/app/build.gradle', 'utf8');
   const manifest = await readFile('android/app/src/main/AndroidManifest.xml', 'utf8');
   const database = await readFile('src/storage/database.ts', 'utf8');
-  expect(project).toMatchObject({ name: 'codepath', displayName: 'codepath', releaseChannel: 'alpha', releaseLabel: 'Alpha 3', version: '0.3.2-alpha.3' });
+  expect(project).toMatchObject({ name: 'codepath', displayName: 'CodePath', releaseChannel: 'alpha', releaseLabel: 'Alpha 3', version: '0.3.2-alpha.3' });
   expect(locked.name).toBe(project.name); expect(locked.version).toBe(project.version);
   expect(locked.packages[''].name).toBe(project.name); expect(locked.packages[''].version).toBe(project.version);
   expect(gradle).toContain("applicationId 'dev.codepath.ai.preview'");
   expect(gradle).toContain('versionCode 30204'); expect(gradle).toContain("versionName '" + project.version + "'");
-  expect(manifest).toContain('android:label="codepath"'); expect(manifest).not.toContain('CodePath AI');
+  expect(manifest).toContain('android:label="CodePath"'); expect(manifest).not.toContain('CodePath AI');
   expect(database).toContain("const databaseName = 'codepath-ai'");
   expect(androidOrigin).toBe('https://appassets.androidplatform.net');
   expect(androidApkName).toBe('codepath.apk');
@@ -61,13 +61,16 @@ it('requires a recognizable unmodified HTML entrypoint', () => {
   expect(() => androidHtml('no entrypoint')).toThrow();
   expect(() => androidHtml('<html data-platform="android-preview">')).toThrow();
 });
-it('native source declares no Internet/file permissions or JavaScript bridge and denies remote resource loading', async () => {
+it('native source permits Internet only and confines remote pages to the configured server without the offline bridge', async () => {
   const manifest = await readFile('android/app/src/main/AndroidManifest.xml', 'utf8');
   const source = await readFile('android/app/src/main/java/dev/codepath/ai/preview/MainActivity.java', 'utf8');
-  expect(manifest).not.toMatch(/uses-permission|usesCleartextTraffic="true"|allowBackup="true"/);
+  expect([...manifest.matchAll(/<uses-permission\s+android:name="([^"]+)"/g)].map(match=>match[1])).toEqual(['android.permission.INTERNET']);
+  expect(manifest).not.toMatch(/usesCleartextTraffic="true"|allowBackup="true"/);
   expect(source).not.toMatch(/addJavascriptInterface|\.proceed\(/);
   expect(source).toContain('setAllowFileAccess(false)'); expect(source).toContain('setAllowContentAccess(false)');
   expect(source).toContain('!AssetPolicy.isLocal'); expect(source).toContain('request.deny()');
+  expect(source).toContain('ServerPolicy.allows(BuildConfig.SHARED_SERVER_ORIGIN, request.getUrl().toString())');
+  expect(source).toMatch(/if \(BuildConfig\.SHARED_SERVER_ORIGIN\.isEmpty\(\)\)\s*\{\s*assistant = new AssistantBridge/);
   expect(source).toContain('getOnBackPressedDispatcher().addCallback');
   expect(source).not.toContain('@Override public void onBackPressed()');
   expect(source).toContain('onRenderProcessGone');

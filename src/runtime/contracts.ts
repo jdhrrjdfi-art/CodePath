@@ -1,6 +1,7 @@
 export type ExecutionPhase = 'idle' | 'loading' | 'running' | 'success' | 'error' | 'stopped' | 'timeout';
 
 export interface ConsoleExecution {
+  backend?: 'browser' | 'server';
   status: 'success' | 'error' | 'stopped' | 'timeout';
   stdout: string;
   stderr: string;

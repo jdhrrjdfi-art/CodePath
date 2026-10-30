@@ -7,11 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { collectSources } from '../snapshots/policy.mjs';
 import { androidApkName, prepareAndroidAssets, sha256 } from './assets.mjs';
 import { enforceApkBudget, prepareCompactAssets } from './compact-assets.mjs';
+import { sharedServerOrigin } from '../native/server-origin.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const args = process.argv.slice(2);
 if (args.some(argument => !['--prepare-only', '--help', '--embedded-ai'].includes(argument))) throw new Error('Use --prepare-only, --embedded-ai or --help; tool paths come from environment.');
 const embeddedAi = args.includes('--embedded-ai');
+const serverOrigin=sharedServerOrigin(process.env.CODEPATH_SERVER_URL??'');
+if(serverOrigin&&embeddedAi)throw new Error('Choose shared-server mode or the separate embedded-AI preview');
 if (args.includes('--help')) {
   console.log('npm run android:prepare: build and stage assets without SDK. npm run android:build: set ANDROID_HOME, JAVA_HOME (JDK17+), CODEPATH_GRADLE_HOME (Gradle8.13). SDK licenses must already be accepted by the user. See docs/ANDROID.md.');
   process.exit(0);
@@ -43,11 +46,11 @@ await mkdir(assetsRoot);
 const manifest = await prepareAndroidAssets(path.join(root, 'dist'), path.join(assetsRoot, 'web'), root);
 const compact = embeddedAi ? await prepareCompactAssets(process.env.CODEPATH_ANDROID_AI_RESOURCES, staging, assetsRoot) : null;
 const project = JSON.parse(readFileSync(path.join(root, 'package.json')));
-const report = { version: 1, at: new Date().toISOString(), displayName: project.displayName, releaseChannel: project.releaseChannel, releaseLabel: project.releaseLabel, sourceVersion: project.version, status: 'prepared-not-compiled', staging, assetCount: manifest.files.length, assetBytes: manifest.files.reduce((total, file) => total + file.bytes, 0), localAiImplemented: Boolean(compact), compactModel: compact, deviceTested: false };
+const report = { version: 1, at: new Date().toISOString(), displayName: project.displayName, releaseChannel: project.releaseChannel, releaseLabel: project.releaseLabel, sourceVersion: project.version, status: 'prepared-not-compiled', serverOrigin, serverConnected: false, nativeGoogleLoginVerified: false, staging, assetCount: manifest.files.length, assetBytes: manifest.files.reduce((total, file) => total + file.bytes, 0), localAiImplemented: Boolean(compact), compactModel: compact, deviceTested: false };
 if (!prepareOnly) {
   const environment = { ...process.env, JAVA_HOME: javaHome, ANDROID_HOME: sdk };
   const nativeArguments = compact ? ['-PcodepathEmbeddedAi=true', '-PcodepathLlamaSource=' + compact.source, '-PcodepathModelSha=' + compact.sha256, '-PcodepathModelBytes=' + compact.bytes, '-PcodepathAbi=' + (process.env.CODEPATH_ANDROID_ABI === 'x86_64' ? 'x86_64' : 'arm64-v8a')] : [];
-  run(java, ['-Dorg.gradle.appname=gradle', '-classpath', gradleMain, 'org.gradle.launcher.GradleMain', '--no-daemon', '-p', staging, '-PcodepathWebAssets=' + assetsRoot, ...nativeArguments, 'assembleDebug', 'testDebugUnitTest', 'lintDebug'], staging, environment);
+  run(java, ['-Dorg.gradle.appname=gradle', '-classpath', gradleMain, 'org.gradle.launcher.GradleMain', '--no-daemon', '-p', staging, '-PcodepathWebAssets=' + assetsRoot, '-PcodepathSharedServer=' + serverOrigin, ...nativeArguments, 'assembleDebug', 'testDebugUnitTest', 'lintDebug'], staging, environment);
   const apk = path.join(staging, 'app/build/outputs/apk/debug/app-debug.apk');
   const signer = path.join(sdk, 'build-tools/35.0.0/lib/apksigner.jar');
   if (!existsSync(signer)) throw new Error('Build-tools35.0.0 with apksigner is required.');

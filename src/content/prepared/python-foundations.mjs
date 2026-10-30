@@ -1,0 +1,69 @@
+// Authored CodePath content. No inference or claim of AI generation.
+// Canonical prepared material; reviewed examples and tests run independently.
+export const sourceKind = 'prepared';
+const test = (stdin, stdout) => ({stdin, stdout});
+const definitions = [
+ {id:'greetings',title:'Текст и строки',body:'print выводит значение и переводит строку. Текст записывают в парных кавычках. Два вызова выполняются сверху вниз',example:'print("Книга")\nprint("Автор")',
+ question:'Что выведет print("А") затем print("Б")',options:['А и Б на разных строках','АБ на одной строке','Только Б'],facts:['Кавычки ограничивают строку','Каждый обычный print заканчивает строку','Кавычки обязательно появляются в выводе','Второй print отменяет первый'],
+ goodA:'print("Привет")',goodB:'print("До встречи")',bad:'print("Привет)',why:'У строки должны быть обе кавычки',
+ repair:'print("Название")\nprint("Автор")',starter:'print("Название")\nprnt("Автор")',repairTask:'Программа должна вывести Название и Автор на отдельных строках. Исправь название второй команды',repairTests:[test('','Название\nАвтор\n')],
+ write:'print("Читаю")\nprint("Каждый день")',writeTask:'Выведи Читаю и Каждый день на двух отдельных строках',writeTests:[test('','Читаю\nКаждый день\n')]},
+ {id:'arithmetic',title:'Числа и вычисления',body:'Числа без кавычек участвуют в вычислениях. Операторы + и - складывают и вычитают, а * умножает. print может вывести результат выражения',example:'print(8 + 5)',
+ question:'Какой результат у print(8 + 5)',options:['13','85','3'],facts:['+ складывает числа','* умножает числа','Числа для сложения обязательно пишут в кавычках','print не принимает выражения'],
+ goodA:'print(4 + 2)',goodB:'print(4 * 2)',bad:'print(4 +)',why:'После + нужен второй операнд',
+ repair:'print(15 + 7)',starter:'print(15 - 7)',repairTask:'На первой полке 15 книг, на второй 7. Исправь вычисление общего количества',repairTests:[test('','22\n')],
+ write:'print(18 - 6)',writeTask:'Из 18 книг выдали 6. Вычисли и выведи, сколько осталось',writeTests:[test('','12\n')]},
+ {id:'parentheses',title:'Порядок действий',body:'Умножение выполняется раньше сложения. Скобки позволяют сначала вычислить сумму. Обычная арифметика помогает проверить замысел до запуска',example:'print(2 + 3 * 4)\nprint((2 + 3) * 4)',
+ question:'Какой результат у print((2 + 3) * 4)',options:['20','14','24'],facts:['Скобки меняют порядок вычислений','Умножение имеет приоритет перед сложением','Любые скобки можно убрать без изменения результата','Все действия всегда выполняются слева направо'],
+ goodA:'print((3 + 4) * 2)',goodB:'print(3 + 4 * 2)',bad:'print((3 + 4) * 2',why:'Внешняя открывающая скобка print должна закрываться',
+ repair:'print((4 + 6) * 3)',starter:'print(4 + 6 * 3)',repairTask:'В наборе 4 большие и 6 маленьких книг. Таких наборов 3. Исправь выражение общего количества',repairTests:[test('','30\n')],
+ write:'print((5 + 7) * 2)',writeTask:'Две коробки содержат каждая 5 новых и 7 старых книг. Вычисли общее количество',writeTests:[test('','24\n')]},
+ {id:'variables',title:'Имена для значений',body:'Присваивание связывает имя со значением. Затем имя можно использовать в выражениях. Кавычки отличают текст с названием от обращения к переменной',example:'books = 7\nprint(books)',
+ question:'Что выведет books = 7 затем print(books)',options:['7','books','Ничего'],facts:['Имя переменной позволяет обратиться к значению','books и "books" имеют разный смысл','Присваивание само печатает значение','Имя переменной всегда нужно брать в кавычки'],
+ goodA:'books = 4\nprint(books)',goodB:'pages = 12\nprint(pages)',bad:'books = 4\nprint(book)',why:'Имя book не было определено: присвоено books',
+ repair:'books = 9\nprint(books)',starter:'books = 9\nprint("books")',repairTask:'Переменная books хранит число 9. Исправь вывод, чтобы получить её значение',repairTests:[test('','9\n')],
+ write:'first = 11\nsecond = 8\nprint(first + second)',writeTask:'Сохрани количества 11 и 8 в двух переменных и выведи их сумму',writeTests:[test('','19\n')]},
+ {id:'updates',title:'Изменение значения',body:'Правая часть присваивания вычисляется до изменения переменной. Поэтому books = books + 2 увеличивает прежнее количество на два. Последующий print видит новое значение',example:'books = 5\nbooks = books + 2\nprint(books)',
+ question:'Что получится после books = 5 и books = books + 2',options:['7','2','5'],facts:['Сначала вычисляется правая часть присваивания','Повторное присваивание меняет значение','books = books + 2 недопустимо','Новое значение всегда равно 2'],
+ goodA:'books = 3\nbooks = books + 1\nprint(books)',goodB:'books = 8\nbooks = books - 2\nprint(books)',bad:'books = books + 1\nprint(books)',why:'Перед чтением books нужно задать начальное значение',
+ repair:'books = 12\nbooks = books - 4\nprint(books)',starter:'books = 12\nbooks = books + 4\nprint(books)',repairTask:'Было 12 книг, выдали 4. Исправь обновление и выведи оставшееся количество',repairTests:[test('','8\n')],
+ write:'books = 10\nbooks = books + 6\nprint(books)',writeTask:'Начни с 10 книг, добавь 6 и выведи новое количество',writeTests:[test('','16\n')]},
+ {id:'input',title:'Ввод целого числа',body:'input читает одну строку. int преобразует строку с целым числом в число для вычислений. В поле ввода программы значения записывают построчно',example:'text = "8"\nnumber = int(text)\nprint(number + 1)',
+ question:'Какой результат у print(int("8") + 1)',options:['9','81','8'],facts:['input возвращает строку','int("8") получает целое число 8','int принимает любое слово как число','input автоматически складывает строки ввода'],
+ goodA:'print(int("7"))',goodB:'print(int("12") + 1)',bad:'print(int("семь"))',why:'Слово семь не является записью целого числа для int',
+ repair:'books = int(input())\nprint(books + 2)',starter:'books = input()\nprint(books + 2)',repairTask:'Прочитай целое число книг и выведи количество после добавления двух. Исправь преобразование ввода',repairTests:[test('5\n','7\n'),test('12\n','14\n')],
+ write:'pages = int(input())\nprint(pages * 2)',writeTask:'Прочитай целое число страниц и выведи удвоенное число',writeTests:[test('6\n','12\n'),test('13\n','26\n')]},
+ {id:'conditions',title:'Выбор действия',body:'Условие после if выбирает ветвь. else выполняется, когда условие ложно. После заголовков нужны двоеточия, а команды ветви записываются с отступом',example:'books = 3\nif books > 0:\n    print("Есть")\nelse:\n    print("Нет")',
+ question:'Какая ветвь выполняется, если условие if ложно',options:['else','Всегда if','Обе ветви'],facts:['Условие определяет ветвь выполнения','Команды ветви имеют отступ','else выполняется после каждого if независимо от условия','Двоеточие после if необязательно'],
+ goodA:'if 3 > 0:\n    print("Есть")',goodB:'if 0 > 0:\n    print("Есть")\nelse:\n    print("Нет")',bad:'if 3 > 0\n    print("Есть")',why:'После условия if нужно двоеточие',
+ repair:'books = int(input())\nif books > 0:\n    print("Есть")\nelse:\n    print("Нет")',starter:'books = int(input())\nif books < 0:\n    print("Есть")\nelse:\n    print("Нет")',repairTask:'Для положительного количества выведи Есть, иначе Нет. Исправь сравнение',repairTests:[test('4\n','Есть\n'),test('0\n','Нет\n'),test('-2\n','Нет\n')],
+ write:'pages = int(input())\nif pages >= 100:\n    print("Длинная")\nelse:\n    print("Короткая")',writeTask:'Прочитай число страниц. Для 100 и больше выведи Длинная, для меньшего числа Короткая',writeTests:[test('99\n','Короткая\n'),test('100\n','Длинная\n'),test('250\n','Длинная\n')]},
+ {id:'repetition',title:'Повторение действий',body:'for выполняет блок для каждого значения последовательности. range(n) даёт n значений от нуля до n минус один. Отступ определяет повторяемые команды',example:'for index in range(3):\n    print(index)',
+ question:'Сколько раз выполнится тело for index in range(3)',options:['3','2','4'],facts:['range(3) содержит значения 0, 1, 2','Команды тела цикла имеют отступ','range(3) содержит число 3','for выполняет тело только один раз'],
+ goodA:'for i in range(2):\n    print(i)',goodB:'for i in range(1):\n    print("Книга")',bad:'for i in range(2):\nprint(i)',why:'Команда внутри for должна иметь отступ',
+ repair:'count = int(input())\nfor i in range(count):\n    print("Книга")',starter:'count = int(input())\nfor i in range(count + 1):\n    print("Книга")',repairTask:'Прочитай неотрицательное число и выведи ровно столько строк Книга. Исправь число повторений',repairTests:[test('1\n','Книга\n'),test('3\n','Книга\nКнига\nКнига\n')],
+ write:'count = int(input())\nfor i in range(count):\n    print(i + 1)',writeTask:'Прочитай положительное число n и выведи числа от 1 до n, каждое на новой строке',writeTests:[test('2\n','1\n2\n'),test('4\n','1\n2\n3\n4\n')]},
+ {id:'lists',title:'Несколько значений',body:'Список хранит упорядоченные значения. Индексы начинаются с нуля. Через for можно перебрать все элементы, а len сообщает их количество',example:'pages = [10, 20, 30]\nprint(pages[0])\nprint(len(pages))',
+ question:'Что вернёт [10, 20, 30][0]',options:['10','20','0'],facts:['Индекс первого элемента равен нулю','len сообщает количество элементов','У списка из трёх элементов последний индекс 3','Список обязан содержать только один элемент'],
+ goodA:'pages = [10, 20]\nprint(pages[0])',goodB:'pages = [10, 20]\nprint(pages[1])',bad:'pages = [10, 20]\nprint(pages[2])',why:'В списке из двух элементов доступны индексы 0 и 1',
+ repair:'pages = [12, 24, 36]\nprint(pages[1])',starter:'pages = [12, 24, 36]\nprint(pages[2])',repairTask:'В списке [12, 24, 36] выведи второй элемент. Исправь индекс',repairTests:[test('','24\n')],
+ write:'pages = [15, 25, 35]\nfor value in pages:\n    print(value)',writeTask:'Создай список [15, 25, 35] и выведи каждый элемент на новой строке',writeTests:[test('','15\n25\n35\n')]},
+ {id:'functions',title:'Функция для повторного расчёта',body:'def определяет функцию с параметрами. return возвращает результат вызвавшему коду. Определение само не запускает тело: нужен вызов функции',example:'def double(value):\n    return value * 2\nprint(double(4))',
+ question:'Что делает return внутри функции',options:['Возвращает результат вызвавшему коду','Всегда печатает результат','Автоматически вызывает функцию второй раз'],facts:['Параметр получает значение при вызове','return возвращает значение','Одно определение def сразу печатает результат','print и return всегда взаимозаменяемы'],
+ goodA:'def double(x):\n    return x * 2\nprint(double(3))',goodB:'def total(a, b):\n    return a + b\nprint(total(2, 3))',bad:'def double(x):\n    return x * 2\nprint(double())',why:'Вызову double нужен аргумент для параметра x',
+ repair:'def total(a, b):\n    return a + b\nfirst = int(input())\nsecond = int(input())\nprint(total(first, second))',starter:'def total(a, b):\n    return a - b\nfirst = int(input())\nsecond = int(input())\nprint(total(first, second))',repairTask:'Функция total должна складывать два целых числа, прочитанных на отдельных строках. Исправь расчёт и выведи сумму',repairTests:[test('7\n4\n','11\n'),test('2\n9\n','11\n'),test('-3\n8\n','5\n')],
+ write:'def remaining(total, issued):\n    return total - issued\nbooks = int(input())\nissued = int(input())\nprint(remaining(books, issued))',writeTask:'Определи функцию remaining для остатка книг. Прочитай всего и выдано на отдельных строках и выведи разность',writeTests:[test('20\n6\n','14\n'),test('9\n9\n','0\n'),test('31\n12\n','19\n')]},
+];
+export const request={subject:{kind:'language',key:'python',title:'Python'},goal:'Освоить основы Python на примерах учёта книг',level:'beginner',style:'examples',locale:'ru'};
+export const curriculum={title:'Python с первых программ',summary:'Подготовленная программа из десяти занятий с реальной проверкой кода',modules:[{id:'python-foundations',parentId:null,title:'Основы Python'}],nodes:definitions.map((item,index)=>({id:item.id,moduleId:'python-foundations',title:item.title,outcome:item.writeTask,prerequisites:index?[definitions[index-1].id]:[]}))};
+export const lessons=definitions.map(definition=>{
+ const activity=(kind,id,title,prompt,options,answers,explanation,starter=null)=>({id:definition.id+'-'+id,kind,title,prompt,options,answers,explanation,starter});
+ const items=[
+  activity('single-choice','read','Прочитай программу',definition.question,definition.options,[0],'Проследи порядок команд и значения выражений'),
+  activity('multiple-choice','facts','Выбери верные утверждения','Отметь два верных утверждения о текущей теме',definition.facts,[0,1],definition.facts.slice(0,2).join('\n')),
+  activity('find-error','error','Найди ошибку','Выбери программу, которая завершится с ошибкой',[definition.goodA,definition.bad,definition.goodB],[1],definition.why),
+  activity('repair-code','repair','Исправь программу',definition.repairTask,[],[],'Сравни требуемое действие с тем, что выполняет готовый код',definition.starter),
+  activity('write-code','write','Напиши самостоятельно',definition.writeTask,[],[],'Используй изученные команды и проверь результат на нескольких примерах'),
+ ];
+ return {nodeId:definition.id,lesson:{title:definition.title,sections:[{id:'idea',title:'Как это работает',body:definition.body,example:definition.example,explanation:'Запусти пример и сопоставь каждую команду с результатом'},{id:'practice',title:'Проверь понимание',body:'Сначала разбери готовый пример, затем исправь программу и напиши свою. Ошибка проверки не завершает занятие: можно изменить ответ и попробовать ещё раз',example:definition.goodA,explanation:definition.facts[0]}],sources:[{title:'Официальное руководство Python',url:'https://docs.python.org/3/tutorial/'}],practice:{kind:'model-review-v1',language:'Python',activitySet:{version:1,items},verification:{language:'python',checks:[{activityId:items[3].id,reference:definition.repair,incorrect:'print(-999)',tests:definition.repairTests},{activityId:items[4].id,reference:definition.write,incorrect:'print(-999)',tests:definition.writeTests}]}}}};
+});

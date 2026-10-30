@@ -12,6 +12,42 @@
     "status": "candidate-not-benchmarked"
   },
   {
+    "id": "qwen3-06b-q8",
+    "platform": "windows-x64",
+    "repository": "ggml-org/Qwen3-0.6B-GGUF",
+    "revision": "13ac06624948e4d8589cb4b6f90100837342fcb8",
+    "filename": "Qwen3-0.6B-Q8_0.gguf",
+    "bytes": 804753632,
+    "sha256": "361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+    "license": "Apache-2.0",
+    "source": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF",
+    "status": "candidate-not-benchmarked"
+  },
+  {
+    "id": "qwen3-1.7b-q4km",
+    "platform": "windows-x64",
+    "repository": "ggml-org/Qwen3-1.7B-GGUF",
+    "revision": "daeb8e2d528a760970442092f6bf1e55c3b659eb",
+    "filename": "Qwen3-1.7B-Q4_K_M.gguf",
+    "bytes": 1282439264,
+    "sha256": "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
+    "license": "Apache-2.0",
+    "source": "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF",
+    "status": "candidate-not-benchmarked"
+  },
+  {
+    "id": "qwen3-1.7b-q8",
+    "platform": "windows-x64",
+    "repository": "ggml-org/Qwen3-1.7B-GGUF",
+    "revision": "daeb8e2d528a760970442092f6bf1e55c3b659eb",
+    "filename": "Qwen3-1.7B-Q8_0.gguf",
+    "bytes": 2165039200,
+    "sha256": "9860780f3a1fab1f8f909a1b549ea3e62c22d19ab1a492b3a1026b38c5bd3ec3",
+    "license": "Apache-2.0",
+    "source": "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF",
+    "status": "candidate-not-benchmarked"
+  },
+  {
     "id": "qwen3-1-7b-q4km",
     "platform": "android-arm64",
     "repository": "ggml-org/Qwen3-1.7B-GGUF",
@@ -21,6 +57,18 @@
     "sha256": "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
     "license": "Apache-2.0",
     "source": "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF",
+    "status": "candidate-not-benchmarked"
+  },
+  {
+    "id": "qwen3-8b-q4km",
+    "platform": "windows-x64",
+    "repository": "Qwen/Qwen3-8B-GGUF",
+    "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+    "filename": "Qwen3-8B-Q4_K_M.gguf",
+    "bytes": 5027783488,
+    "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+    "license": "Apache-2.0",
+    "source": "https://huggingface.co/Qwen/Qwen3-8B-GGUF",
     "status": "candidate-not-benchmarked"
   }
 ]

@@ -8,9 +8,11 @@ export function studyFacts(program: DynamicProgram): StudyFacts {
     const code = [...progress.attempts, ...activities.filter(attempt => attempt.check).map(attempt => ({ ...attempt, check: attempt.check! }))].slice(-1000);
     const passed = code.filter(attempt => attempt.check.passed);
     const errors = code.filter(attempt => !attempt.check.passed).slice(-2).map(attempt => {
+      if(attempt.check.assessment==='model') return 'ИИ обнаружил ошибку в решении; требуется закрепление темы';
+      if(attempt.check.assessment==='execution') return attempt.check.error ? 'Серверная проверка кода не завершилась успешно' : 'Фактический вывод программы не совпал с тестами задания';
       const kind = attempt.check.error?.match(/\b[A-Za-z]+Error\b/g)?.at(-1);
       const row = attempt.check.rows.find(item => !item.passed);
-      return kind ?? (row ? 'Вход ' + row.input.join(', ') + ': ожидалось ' + row.expected + ', вернулось ' + row.actual : 'Проверка Python не завершилась');
+      return kind ?? (row ? typeof row.expected === 'string' ? 'Текстовый вывод не совпал с условием' : 'Вход ' + row.input.join(', ') + ': ожидалось ' + row.expected + ', вернулось ' + row.actual : 'Проверка Python не завершилась');
     });
     return [{ nodeId, title: node.title, attempts: Math.min(1000, code.length), passed: Math.min(1000, passed.length),
       independent: Math.min(1000, passed.filter(attempt => !attempt.assisted).length), assisted: Math.min(1000, passed.filter(attempt => attempt.assisted).length),

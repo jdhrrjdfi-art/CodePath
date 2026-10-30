@@ -18,3 +18,8 @@ export const activityMaterial = () => ({ ...material, activitySet: { version: 1,
   { id: 'remove-return', kind: 'remove-line', title: 'Убери лишнее', prompt: 'В функции есть строка, которая мешает вернуть вычисленную площадь. Удали её.', options: [], answers: [], explanation: 'Первый return завершает функцию до вычисления площади.', starter: 'def solve(width, height):\n    return 999\n    return width * height' },
   { id: 'write-area', kind: 'write-code', title: 'Теперь самостоятельно', prompt: 'Напиши функцию расчёта площади прямоугольника по двум сторонам. Можно использовать промежуточную переменную.', options: [], answers: [], explanation: 'Функция возвращает произведение двух аргументов; способ вычисления может отличаться.', starter: null },
 ] } });
+// Current plan contract; historical two-topic/material fixtures above stay frozen.
+export const tenLessonCurriculum={...curriculum,modules:[{id:'module-one',title:'Геометрия',parentId:null}],nodes:[
+ ...curriculum.nodes.map(node=>({...node,moduleId:'module-one'})),
+ ...Array.from({length:8},(_,index)=>({id:'review-'+index,moduleId:'module-one',title:'Закрепление '+(index+1),outcome:'Решить задачу на площадь '+(index+1),prerequisites:['rectangle-area']})),
+]};

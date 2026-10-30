@@ -1,0 +1,145 @@
+import { t, useInterfaceLanguage } from '../i18n/locale';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { createProject, moveProjectPath, projectPath, validateProject, validateProjectLibrary, type CodeProject, type ProjectLibrary } from '../learning/projects';
+import { loadProjectLibrary, saveProjectLibrary } from '../storage/database';
+import { useLearning } from '../state/learning-context';
+import { usePython } from '../runtime/python/usePython';
+import { PythonTracePanel } from '../components/PythonTracePanel';
+import { downloadJson } from '../components/Workspace';
+import { EditorSettingsAccess } from '../components/EditorSettings';
+import { usePythonDiagnostics } from '../editor/usePythonDiagnostics';
+import { Button, Loading } from '../components/ui';
+import '../appearance/projects.css';
+import { executionLanguages } from '../content/execution-contract.mjs';
+import { executionCatalog, type RuntimeCatalog } from '../runtime/server-execution';
+import { useServerExecution } from '../runtime/useServerExecution';
+import { useProjectSync } from '../accounts/useProjectSync';
+import { LiveDebuggerPanel } from '../components/LiveDebuggerPanel';
+
+const SourceEditor = lazy(() => import('../editor/CodeEditor').then(module => ({ default: module.SourceEditor })));
+export function Projects() {
+  const { profile } = useLearning();
+  const scope = profile.settings.cloudSyncAccountId ? 'account:' + profile.settings.cloudSyncAccountId : 'guest';
+  return <ProjectDesk key={scope} scope={scope} />;
+}
+function ProjectDesk({ scope }: { scope: string }) {
+  useInterfaceLanguage();
+  const [library, setLibrary] = useState<ProjectLibrary | null>(null), [selected, setSelected] = useState(''), [file, setFile] = useState('main.py');
+  const [name, setName] = useState(t('Мой проект')), [path, setPath] = useState(''), [destination, setDestination] = useState(''), [problem, setProblem] = useState(''), [status, setStatus] = useState(t('Открываем проекты…')), [blocked, setBlocked] = useState(false);
+  const [removal, setRemoval] = useState<'project' | string | null>(null);
+  const current = useRef<ProjectLibrary | null>(null), queue = useRef(Promise.resolve()), mounted = useRef(true), failed = useRef(false);
+  const runtime = usePython(() => {});
+  const [newLanguage, setNewLanguage] = useState('python');
+  const [catalog, setCatalog] = useState<RuntimeCatalog | null>(null);
+  useEffect(() => { const controller = new AbortController(); void executionCatalog(controller.signal).then(setCatalog).catch(() => {}); return () => controller.abort(); }, []);
+  useEffect(() => {
+    mounted.current = true;
+    void loadProjectLibrary(scope).then(saved => { if (mounted.current) { current.current = saved; setLibrary(saved); setSelected(saved.projects[0]?.id ?? ''); setStatus(t('Все изменения сохранены')); } }).catch(error => { if (mounted.current) { setProblem(error.message); setBlocked(true); } });
+    return () => { mounted.current = false; };
+  }, [scope]);
+  const project = library?.projects.find(item => item.id === selected);
+  const language = project?.language ?? 'python';
+  const format = executionLanguages.find(item => item.id === language)!;
+  const server = useServerExecution(scope + ':' + JSON.stringify(project));
+  const serverMode = Boolean(catalog?.languages.find(item => item.id === language)?.available);
+  const [debugging,setDebugging]=useState(false);
+  const busy = runtime.busy || server.busy || debugging;
+  const cloud = useProjectSync(scope, library, async (next, expectedRevision) => {
+    let applied = false;
+    queue.current = queue.current.then(async () => {
+      if (failed.current || !mounted.current || current.current?.revision !== expectedRevision) return;
+      current.current = next; setLibrary(next);
+      setSelected(id => next.projects.some(project => project.id === id) ? id : next.projects[0]?.id ?? '');
+      try { await saveProjectLibrary(next, expectedRevision, scope); applied = true; }
+      catch (error) { failed.current = true; setBlocked(true); setProblem((error as Error).message); throw error; }
+    });
+    return queue.current.then(() => applied);
+  });
+  const syntax = usePythonDiagnostics(project?.files ?? {});
+  const activeFile = project && Object.hasOwn(project.files, file) ? file : project?.entry ?? 'main.py';
+  function commit(projects: CodeProject[]) {
+    if (!current.current || failed.current || blocked) return;
+    const previous = current.current.revision;
+    const next = validateProjectLibrary({ version: 1, revision: previous + 1, projects });
+    current.current = next; setLibrary(next); setStatus(t('Сохраняем…'));
+    queue.current = queue.current.then(async () => {
+      if (failed.current) return;
+      try { await saveProjectLibrary(next, previous, scope); if (mounted.current && current.current?.revision === next.revision) setStatus(t('Все изменения сохранены')); }
+      catch (error) { failed.current = true; if (mounted.current) { setBlocked(true); setStatus(t('Изменения не сохранены')); setProblem((error as Error).message + t(' Текущий код доступен для экспорта.')); } }
+    });
+  }
+  function attempt(action: () => void) { try { setProblem(''); action(); } catch (error) { setProblem((error as Error).message); } }
+  function update(next: CodeProject) {
+    const valid = validateProject(next);
+    runtime.invalidate(); server.invalidate(); commit(current.current!.projects.map(item => item.id === valid.id ? valid : item));
+  }
+  function create() {
+    attempt(() => { const next = createProject(name, newLanguage); commit([...current.current!.projects, next]); setSelected(next.id); setFile(next.entry); });
+  }
+  async function importFile(input: HTMLInputElement) {
+    const upload = input.files?.[0]; if (!upload) return;
+    input.value = '';
+    try {
+      if (upload.size > 2000000) throw new Error(t('Файл больше 2 МБ.'));
+      const value = JSON.parse(await upload.text());
+      if (!mounted.current || blocked || failed.current) return;
+      const imported = validateProject(value);
+      const next = { ...imported, id: crypto.randomUUID() };
+      commit([...current.current!.projects, next]); setSelected(next.id); setFile(next.entry);
+    } catch (error) { if (mounted.current) setProblem(t('Импорт отклонён: ') + (error as Error).message); }
+  }
+  function run() {
+    if (!project || busy) return;
+    if (serverMode) { void server.run({ language, files: project.files, folders: project.folders, entry: project.entry, stdin: project.stdin }); return; }
+    if (language !== 'python') return;
+    void runtime.run(project.files[project.entry], [], { files: project.files, folders: project.folders, stdin: project.stdin, filename: project.entry });
+  }
+  function remove() {
+    if (!project || !removal) return;
+    attempt(() => {
+      if (removal === '@project') { commit(current.current!.projects.filter(item => item.id !== project.id)); setSelected(''); }
+      else {
+        const keep = (path: string) => path !== removal && !path.startsWith(removal + '/');
+        if (!keep(project.entry)) throw new Error(t('Сначала выбери другой входной файл.'));
+        update({ ...project, files: Object.fromEntries(Object.entries(project.files).filter(([path]) => keep(path))), folders: project.folders.filter(keep) }); setFile(project.entry);
+      }
+      setRemoval(null);
+    });
+  }
+  return <div className="projects-page">
+    <header className="page-intro"><p className="eyebrow">{t("СРЕДА ПРОГРАММИРОВАНИЯ")}</p><h1>{t("Мои проекты")}</h1><p>{t("Проекты для 20 языков. Доступность запуска зависит от установленного исполнителя.")}</p><a href="#/playground">{t("Все песочницы")}</a></header>
+    {problem && <p role="alert">{problem}</p>}
+    {scope !== 'guest' && <p role="status">{t(cloud.status)}</p>}
+    {scope !== 'guest' && cloud.history.length > 0 && <details><summary>{t('Версии проектов на сервере')}</summary><p>{t('Хранятся последние 5 версий. Восстановление добавляет копии и сохраняет текущую работу')}</p>{cloud.history.map(version => <Button key={version.revision} variant="secondary" disabled={blocked || busy} onClick={() => void cloud.readVersion(version.revision).then(reply => {
+      if (!mounted.current || failed.current || !current.current) return;
+      const copies = reply.library.projects.map(project => ({...project,id:crypto.randomUUID(),name:project.name.slice(0,55)+' (v'+version.revision+')'}));
+      attempt(() => commit([...current.current!.projects,...copies]));
+    }).catch(error => setProblem(error.message))}>{t('Восстановить копии версии')} {version.revision}</Button>)}</details>}
+    <div className="project-library-toolbar"><label>{t("Язык проекта")}<select value={newLanguage} onChange={event => setNewLanguage(event.target.value)}>{executionLanguages.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><label>{t("Название нового проекта")}<input maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label><Button disabled={!library || blocked || busy} onClick={create}>{t("Создать проект")}</Button><label className="button button-secondary">{t("Импорт проекта")}<input type="file" accept=".json,application/json" disabled={!library || blocked || busy} onChange={event => void importFile(event.target)} /></label></div>
+    <p role="status">{status}</p>
+    {library && <nav className="project-list" aria-label={t("Сохранённые проекты")}>{library.projects.map(item => <button className="button button-secondary" aria-current={selected === item.id ? 'page' : undefined} key={item.id} onClick={() => { runtime.invalidate(); server.invalidate(); setSelected(item.id); setFile(item.entry); setProblem(''); setRemoval(null); }}>{item.name}</button>)}</nav>}
+    {project && <>
+      <div className="project-heading"><h2>{project.name}</h2><Button variant="secondary" onClick={() => downloadJson('codepath-project-' + project.id + '.json', project)}>{t("Экспорт проекта")}</Button><Button variant="secondary" disabled={blocked || busy} onClick={() => setRemoval('@project')}>{t("Удалить проект")}</Button></div>
+      <div className="project-grid"><aside className="project-files">
+        <h3>{t("Файлы и папки")}</h3>
+        <ul>{[...new Set([...project.folders, ...Object.keys(project.files).flatMap(path => path.split('/').slice(0, -1).map((_, i) => path.split('/').slice(0, i + 1).join('/')))])].sort().map(folder => <li key={'folder:' + folder}><span>▸ {folder}/</span></li>)}{Object.keys(project.files).sort().map(path => <li key={path}><button aria-pressed={activeFile === path} onClick={() => { setFile(path); setPath(path); }}>{path}{path === project.entry ? t(' · вход') : ''}</button></li>)}</ul>
+        <fieldset disabled={blocked || busy}><legend>{t("Работа с путями")}</legend><label>{t("Путь файла или папки")}<input value={path} onChange={event => setPath(event.target.value)} placeholder="utils/math.py" /></label><div className="workspace-actions"><Button variant="secondary" onClick={() => attempt(() => { const key = projectPath(path); if (Object.hasOwn(project.files, key) || project.folders.includes(key)) throw new Error(t('Путь уже существует.')); update({ ...project, files: { ...project.files, [key]: '' } }); setFile(key); })}>{t("Новый файл")}</Button><Button variant="secondary" onClick={() => attempt(() => { const key = projectPath(path); update({ ...project, folders: [...project.folders, key] }); })}>{t("Новая папка")}</Button></div>
+        <label>{t("Новый путь")}<input value={destination} onChange={event => setDestination(event.target.value)} placeholder="lib/math.py" /></label><Button variant="secondary" onClick={() => attempt(() => { const next = moveProjectPath(project, path, destination); update(next); if (activeFile === path || activeFile.startsWith(path + '/')) setFile(destination + activeFile.slice(path.length)); setPath(destination); })}>{t("Переименовать / переместить")}</Button><Button variant="secondary" onClick={() => setRemoval(path)} disabled={!path}>{t("Удалить путь")}</Button></fieldset>
+        {language === "python" && <p>{t('Импорты используют пути Python: ')}<code>from utils.math import total</code>{t(". После переименования обнови импорты. Внешний pip и сеть недоступны; зависимости — свои модули и стандартная библиотека.")}</p>}
+      </aside><section className="project-code" aria-label={t("Редактор проекта")}>
+        <div className="editor-toolbar"><strong>{activeFile}</strong><EditorSettingsAccess /></div>
+        <div className="project-monaco"><Suspense fallback={<Loading />}><SourceEditor key={project.id + activeFile} path={'projects/' + scope + '/' + project.id + '/' + activeFile} language={activeFile.endsWith('.json') ? 'json' : language === 'cpp' ? 'cpp' : language} value={project.files[activeFile]} onChange={source => attempt(() => update({ ...project, files: { ...project.files, [activeFile]: source } }))} onRun={run} readOnly={blocked} diagnostics={syntax.diagnostics.filter(item => item.file === activeFile)} /></Suspense></div>
+        <label>{t("Входной файл")}<select value={project.entry} disabled={blocked || busy} onChange={event => attempt(() => update({ ...project, entry: event.target.value }))}>{Object.keys(project.files).filter(path => path.endsWith('.' + format.extension)).map(path => <option key={path}>{path}</option>)}</select></label>
+        <label>{t("Строки для input()")}<textarea aria-label={t("Строки для input()")} maxLength={16000} value={project.stdin} disabled={blocked || busy} onChange={event => attempt(() => update({ ...project, stdin: event.target.value }))} /></label>
+        <div className="workspace-actions"><Button onClick={run} disabled={busy || (!serverMode && language !== "python")}>{t("Запустить проект")}</Button>{busy && <Button variant="secondary" onClick={() => { runtime.stop(); server.stop(); }}>{t("Остановить")}</Button>}</div>
+        <p>{t(serverMode ? "Выполнение на сервере: сеть отключена, файлы запуска временные" : language === "python" ? "Python выполняется в браузере; серверный исполнитель не подключён" : "Серверный исполнитель этого языка пока не установлен")}</p>
+        <div className="project-output" role="log" aria-label={t("Консоль проекта")}><pre>{serverMode ? server.result ? server.result.stdout + server.result.stderr : server.error || (server.busy ? t(server.state === 'queued' ? 'Ожидаем свободный исполнитель…' : 'Выполняем программу…') : t('Запусти проект, чтобы увидеть результат.')) : runtime.execution ? runtime.execution.stdout + runtime.execution.stderr + (runtime.execution.error ?? '') : busy ? t('Python выполняет программу…') : t('Запусти проект, чтобы увидеть результат.')}</pre></div>
+        {catalog?.languages.find(item => item.id === language)?.debugger && <LiveDebuggerPanel project={{language,files:project.files,folders:project.folders,entry:project.entry,stdin:project.stdin}} onSelectFile={setFile} disabled={runtime.busy||server.busy} onActiveChange={setDebugging}/>}
+        {language === 'python' && <PythonTracePanel source={project.files[activeFile]} options={{ files: project.files, folders: project.folders, stdin: project.stdin, filename: activeFile }} disabled={!activeFile.endsWith('.py') || busy} />}
+        {language === 'python' && <div className="python-input"><Button variant="secondary" disabled={syntax.busy || busy} onClick={() => void syntax.check()}>{t("Проверить синтаксис проекта")}</Button><p role="status">{syntax.status}</p>{syntax.diagnostics.map(item => <button className="button button-secondary" key={item.file} onClick={() => setFile(item.file)}>{item.file}:{item.line}:{item.column} · {item.message}</button>)}</div>}
+      </section></div>
+    </>}
+    {library && !library.projects.length && <p>{t("Создай первый проект или импортируй свой JSON-экспорт.")}</p>}
+    {removal && <div className="modal-backdrop"><div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="remove-project-title"><h2 id="remove-project-title">{removal === '@project' ? t('Удалить проект?') : t('Удалить путь и его содержимое?')}</h2><p>{t("Действие удалит выбранный код. При необходимости сначала экспортируй проект.")}</p><Button variant="secondary" autoFocus onClick={() => setRemoval(null)}>{t("Отмена")}</Button><Button onClick={remove}>{t("Подтвердить удаление")}</Button></div></div>}
+  </div>;
+}

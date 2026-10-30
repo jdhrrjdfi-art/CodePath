@@ -1,0 +1,90 @@
+/* Shared practice surfaces keep the existing editors, task panels and runtimes. */
+.practice-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 24px; border-bottom: 1px solid var(--border); }
+.practice-toolbar .exercise-progress { flex: 1 1 320px; padding: 0; border: 0; gap: 8px 16px; }
+.practice-toolbar .exercise-variants { margin: 0; }
+.practice-toolbar .variant-actions { gap: 4px 10px; }
+.python-practice > .skill-practice-links { padding: 12px 24px; margin: 0; border-top: 1px solid var(--border); }
+.lesson-flow-strip { padding-block: 6px; }
+[data-workbench-layout] .workspace-heading { padding: 14px 24px; }
+[data-workbench-layout] .exercise-intro { padding: 12px 24px; }
+.workbench-action-help { display: flex; flex-wrap: wrap; gap: 6px 24px; padding: 8px 24px; color: var(--muted); font-size: var(--font-ui-small); border-bottom: 1px solid var(--border); }
+.workbench-action-help > span { display: inline-flex; gap: 6px; align-items: center; }
+.workbench-action-help svg { flex-shrink: 0; }
+.workbench-layout-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }
+.workbench-layout-choices > button { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; text-align: left; background: var(--panel); color: var(--text); }
+.workbench-layout-choices > button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.workbench-layout-choices > button > span:last-child { color: var(--muted); font-size: var(--font-ui-small); line-height: 1.6; }
+.workbench-layout-preview { display: grid; grid-template-columns: 1fr 2fr; grid-template-rows: 36px 24px; gap: 4px; width: 100%; padding: 6px; border: 1px solid var(--border); border-radius: 8px; }
+.workbench-layout-preview i { background: var(--accent-soft); border: 1px solid var(--border); border-radius: 3px; }
+.workbench-layout-study i:first-child { grid-row: span 2; }
+.workbench-layout-columns { grid-template-columns: 1fr 1.6fr 1.2fr; grid-template-rows: 64px; }
+.dynamic-workbench { margin-top: 18px; border: 1px solid var(--border); border-radius: 14px; overflow: clip; }
+.dynamic-workbench-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.dynamic-workbench-toolbar p { margin: 0; font-size: var(--font-ui-small); color: var(--muted); }
+.dynamic-workbench .dynamic-editor { position: relative; height: auto; flex: 1; min-height: 260px; margin: 0; border: 0; border-radius: 0; }
+.dynamic-workbench .dynamic-editor > section { position: absolute !important; inset: 0; height: 100% !important; }
+.dynamic-workbench .dynamic-actions { padding: 12px; margin: 0; }
+.dynamic-workbench .code-panel > [role="status"] { padding: 8px 12px; margin: 0; border-top: 1px solid var(--border); font-size: var(--font-ui-small); }
+.dynamic-workbench .task-panel { min-width: 0; }
+.dynamic-workbench .task-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dynamic-workbench .python-file { display: flex; align-items: center; padding: 0 16px; }
+.dynamic-workbench-result { padding: 16px; min-height: 100px; }
+.dynamic-workbench-result pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dynamic-task-hints { margin-top: 24px; }
+.dynamic-task-hints summary { cursor: pointer; padding-block: 10px; }
+.dynamic-task-hints .action-group { flex-wrap: wrap; }
+
+@media (min-width: 761px) {
+  [data-workbench-layout="study"] .workspace-layout { grid-template-columns: minmax(220px, .8fr) minmax(0, 2fr); grid-template-rows: minmax(320px, 40vh) auto; min-height: 0; align-items: stretch; }
+  [data-workbench-layout="study"] .workspace-layout > .task-panel { grid-column: 1; grid-row: 1 / 3; }
+  [data-workbench-layout="study"] .workspace-layout > .code-panel { grid-column: 2; grid-row: 1; border-right: 0; min-height: 0; }
+  [data-workbench-layout="study"] .workspace-layout > .code-panel .monaco-container { min-height: 240px; }
+  [data-workbench-layout="study"] .workspace-layout > .result-panel { grid-column: 2; grid-row: 2; border-top: 1px solid var(--border); }
+  [data-workbench-layout="study"] .workspace-layout > .result-panel .iframe-container { height: 300px; min-height: 200px; }
+  [data-workbench-layout="study"].free-workspace .workspace-layout { grid-template-columns: minmax(0, 1fr); }
+  [data-workbench-layout="study"].free-workspace .workspace-layout > .code-panel,
+  [data-workbench-layout="study"].free-workspace .workspace-layout > .result-panel { grid-column: 1; }
+  [data-workbench-layout="study"] .python-output { min-height: 120px; }
+}
+@media (min-width: 901px) {
+  .dynamic-study-grid[data-workbench-layout="study"] { grid-template-columns: minmax(220px, .8fr) minmax(0, 2fr); }
+}
+@media (min-width: 1280px) {
+  .dynamic-study-grid[data-workbench-layout="columns"] { grid-template-columns: minmax(200px, .8fr) minmax(0, 1.4fr) minmax(0, 1.1fr); }
+  .dynamic-study-grid[data-workbench-layout="columns"] .dynamic-practice { display: contents; }
+}
+@media (max-width: 760px) {
+  .practice-toolbar { padding: 10px 20px; gap: 8px; }
+  .practice-toolbar .exercise-progress { flex-basis: 100%; }
+  .practice-toolbar .exercise-progress .progress-track { display: none; }
+  .practice-toolbar .exercise-progress nav { gap: 5px; }
+  .practice-toolbar .exercise-progress nav button { width: 36px; height: 36px; }
+  .practice-toolbar .exercise-progress p { margin-bottom: 0; }
+  .practice-toolbar .exercise-progress span { display: none; }
+  .practice-toolbar .exercise-variants .button { min-height: 36px; padding: 6px 10px; }
+  .lesson-flow-strip > span { display: none; }
+  .lesson-flow-strip { padding: 4px 10px; }
+  .lesson-flow-strip > div { gap: 0; }
+  [data-workbench-layout] .workspace-heading { padding: 12px 20px; gap: 10px; }
+  [data-workbench-layout] .workspace-title h1 { font-size: 17px; line-height: 1.4; }
+  [data-workbench-layout] .workspace-eyebrow { display: none; }
+  [data-workbench-layout] .workspace-actions { display: grid; width: 100%; grid-template-columns: 36px 36px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+  [data-workbench-layout] .workspace-actions > .icon-button { margin: 0; width: 36px; }
+  [data-workbench-layout] .workspace-actions > .button { min-height: 40px; min-width: 0; padding: 8px 6px; gap: 4px; }
+  [data-workbench-layout] .workspace-actions > .button[data-feedback="run"]:last-child { grid-column: 3 / -1; }
+  [data-workbench-layout] .workspace-actions > .button[data-feedback] > svg { display: none; }
+  [data-workbench-layout] .exercise-intro { padding: 12px 20px; }
+  [data-workbench-layout] .exercise-intro h2 { font-size: 18px; }
+  .workbench-action-help { padding: 8px 20px; font-size: var(--font-ui-small); }
+  .workbench-options-label { display: none; }
+  .workbench-layout-choices { grid-template-columns: 1fr; }
+  [data-workbench-layout] .workspace-layout[data-mobile-view="task"] .task-panel { min-height: 0; padding-bottom: 28px; }
+  [data-workbench-layout] .monaco-container { min-height: 320px; height: 50dvh; }
+  [data-workbench-layout] .panel-step-note { display: none; }
+  .dynamic-workbench .workspace-layout[data-mobile-view="code"] .code-panel { min-height: 420px; }
+  .dynamic-workbench-toolbar { align-items: flex-start; }
+}
+
+.reviewed-code-activity { min-width: 0; }
+.reviewed-code-activity .dynamic-editor { height: 420px; min-height: 280px; margin-block: 16px; overflow: hidden; border-radius: 12px; }
+.reviewed-code-activity .action-group { margin-block: 16px; }

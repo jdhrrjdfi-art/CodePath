@@ -88,3 +88,10 @@ TypeScript/build, 16 целевых unit (включая упаковку), 13 a
 2. В песочнице набрать код экранной клавиатурой, проверить Run/Stop/Check там, где предусмотрено. Проверить шрифты/панель редактора, поворот, Back и обе темы.
 3. Закрыть приложение и открыть снова: должны сохраниться черновик и локальные результаты. Удаление APK удалит её данные; импорт/синхронизация не обещаны.
 4. При ошибке сообщить модель телефона, Android/WebView-версию, шаг и снимок экрана без личного кода/данных. Не считать успешную сборку доказательством всех этих сценариев.
+# Shared-server preparation — 28 October 2026
+
+`npm run android:build` accepts an optional build-time `CODEPATH_SERVER_URL` containing only a canonical HTTPS origin. No address, credential, query or script supplied by downloaded content can select another native server. The configured mode loads that origin and blocks other network origins, cleartext traffic and local file access. It does not attach the local assistant bridge to remote content. With no URL, the previous offline asset origin and storage remain unchanged. Existing application ID and debug signing identity were retained.
+
+Latest preview: `C:/Users/Лёша/Downloads/CodePathAI-builds/2026-10-28T10-35-35.485Z_android-alpha_TP18W0/codepath.apk`, SHA-256 `882c5e92b4e321f63f3087d8678a1e136b87b8547281b2bbb0779043743b742e`. Java unit tests, lint and signature verification passed. Its signing certificate matches the 21 October preview. HTTPS-origin validation and the Android account UI also passed focused tests.
+
+This APK was built with **no shared-server URL**. It is not a connected release and has not been tested on a physical phone. Google sign-in in the remote Android mode remains unfinished and is identified as unsupported rather than showing a broken loading control; email continues to use the existing account service. Public HTTPS deployment, native Google authorization and explicit access/export of older offline-origin data when switching to remote mode remain acceptance gates. No public server or domain was published or purchased.

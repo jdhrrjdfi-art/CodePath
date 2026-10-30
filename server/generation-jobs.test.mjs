@@ -1,3 +1,4 @@
+import { listenForHttpTests } from './test-http.mjs';
 import { afterEach, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createTutorServer } from './app.mjs';
@@ -33,11 +34,11 @@ it('reports free-provider quota failure without publishing a partial result or r
   const id = randomUUID(); await connection.send('POST', id, input);
   await expect.poll(async () => (await (await connection.send('GET', id)).json()).state).toBe('failed');
   const output = await (await connection.send('GET', id)).json();
-  expect(output.error).toContain('Бесплатная квота'); expect(output.result).toBeUndefined(); expect(calls).toBe(1);
+  expect(output.error).toContain('Квота провайдера'); expect(output.result).toBeUndefined(); expect(calls).toBe(1);
 });
 async function connect(provider, options = {}) {
   const server = createTutorServer({ provider, ...options }); servers.push(server);
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await listenForHttpTests(server);
   const base = 'http://127.0.0.1:' + server.address().port;
   const session = (await (await fetch(base + '/api/tutor/status')).json()).session;
   const owner = randomUUID();

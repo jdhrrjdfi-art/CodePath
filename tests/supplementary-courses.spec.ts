@@ -25,7 +25,7 @@ test('supplements are not selectable interests, web stays in its group and histo
   await groups.getByRole('button', { name: 'Все группы', exact: true }).click();
   await groups.getByRole('button', { name: 'Группа: Веб-разработка', exact: true }).click();
   await supplements.getByRole('link', { name: 'Открыть Веб-практикум', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Веб-практикум.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Веб-практикум', exact: true })).toBeVisible();
   await page.goto('/#/learn');
   await expect(page.locator('.direction-grid, .catalog-practice')).toHaveCount(0);
   await expect(page.getByRole('link', { name: /Открыть.*Веб-практикум/ })).toHaveCount(0);
@@ -36,7 +36,7 @@ test('supplements are not selectable interests, web stays in its group and histo
   const after = await readRecords(page);
   expect(after.drafts).toEqual(before.drafts); expect(after.profile.local.completed).toEqual(before.profile.local.completed);
   expect((await readStoredProfile(page)).learningPreferences).toEqual(before.profile.local.learningPreferences);
-  expect(after.profile.local.selectedCourseId).toBe('web-workshop');
+  expect(after.profile.local.selectedCourseId).toBe('python-basics');
 });
 
 test('a JavaScript interest does not promote the supplementary web course on home', async ({ page }) => {

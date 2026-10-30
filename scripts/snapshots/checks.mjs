@@ -10,8 +10,9 @@ export function runChecks(projectRoot) {
   return CHECK_SCRIPTS.map((script) => {
     const startedAt = new Date().toISOString();
     const started = Date.now();
+    // 217 real browser/Python cases took 38 minutes; the expanded 225-case suite needs headroom.
     const result = spawnSync(process.execPath, [npmCli, 'run', script], {
-      cwd: projectRoot, encoding: 'utf8', timeout: script === 'test:e2e' ? 1500000 : 240000, maxBuffer: 4 * 1024 * 1024,
+      cwd: projectRoot, encoding: 'utf8', timeout: script === 'test:e2e' ? 2700000 : 240000, maxBuffer: 4 * 1024 * 1024,
       env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' }, windowsHide: true,
     });
     const output = (result.stdout ?? '') + (result.stderr ?? '');

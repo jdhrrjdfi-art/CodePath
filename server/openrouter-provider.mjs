@@ -1,7 +1,9 @@
+import {structuredFetch} from './structured-request.mjs';
+import {apiModelId,defaultApiModels} from '../src/ai/provider-models.mjs';
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
-import { providerSpecification } from './provider-contract.mjs';
+import { providerSpecification, providerContext } from './provider-contract.mjs';
 
-export const OPENROUTER_MODEL = 'google/gemma-4-31b-it:free';
+export const OPENROUTER_MODEL = defaultApiModels.openrouter;
 const endpoint = 'https://openrouter.ai/api/v1/chat/completions';
 
 async function responseJson(response) {
@@ -35,42 +37,44 @@ async function responseJson(response) {
 }
 
 export class OpenRouterProvider {
-  constructor({ apiKey, model = OPENROUTER_MODEL, fetchImpl = fetch }) {
+  constructor({ apiKey, model = OPENROUTER_MODEL, paidAllowed=false, fetchImpl = fetch }) {
     if (typeof apiKey !== 'string' || !apiKey.trim() || apiKey.length > 512 || /\s/.test(apiKey)) throw new Error('Missing or invalid OpenRouter key');
-    if (model !== OPENROUTER_MODEL) throw new Error('Only the explicitly selected free model is allowed');
+    model=apiModelId('openrouter',model);
     this.kind = 'cloud';
     this.engine = 'openrouter';
     this.model = model;
     this.apiKey = apiKey;
     this.fetchImpl = fetchImpl;
+    this.paidAllowed=paidAllowed===true;
   }
   async status() {
-    return { available: true, state: 'configured', model: this.model };
+    return { available: this.verified === true, state: 'configured', model: this.model };
   }
   async respond(context, signal) {
     signal?.throwIfAborted();
     const { schema, instructions } = providerSpecification(context);
-    const response = await this.fetchImpl(endpoint, {
+    const response = await structuredFetch(this.fetchImpl,endpoint, {
       method: 'POST', signal, redirect: 'manual',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.apiKey },
       body: JSON.stringify({
         model: this.model, stream: false, max_tokens: generationTokens(context), temperature: 0.3,
         messages: [
           { role: 'system', content: instructions + '\nReturn only one JSON object matching this schema. Do not wrap it in Markdown:\n' + JSON.stringify(schema) },
-          { role: 'user', content: JSON.stringify(context) },
+          { role: 'user', content: JSON.stringify(providerContext(context)) },
         ],
         response_format: { type: 'json_object' },
-        provider: { allow_fallbacks: false, require_parameters: true, max_price: { prompt: 0, completion: 0, request: 0 } },
+        provider: { allow_fallbacks: false, require_parameters: true, ...(!this.paidAllowed?{max_price: { prompt: 0, completion: 0, request: 0 }}:{}) },
         plugins: [],
         reasoning: { enabled: false },
       }),
-    });
+    },this.structuredCapabilities??={});
     const payload = await responseJson(response);
     const choice = payload.choices?.[0];
     const content = choice?.message?.content;
-    if (payload.error || payload.choices?.length !== 1 || choice?.finish_reason !== 'stop' || choice.message.refusal || choice.message.tool_calls?.length || typeof content !== 'string' || !content.trim() || content.length > (context.lessonFormat === 'activities-v1' ? 24000 : 16000)) throw new Error('Invalid OpenRouter model output');
+    if (payload.error || payload.choices?.length !== 1 || choice?.finish_reason !== 'stop' || choice.message.refusal || choice.message.tool_calls?.length || typeof content !== 'string' || !content.trim() || content.length > (['activities-v1','activities-v2'].includes(context.lessonFormat) ? 24000 : 16000)) throw new Error('Invalid OpenRouter model output');
     const output = JSON.parse(content);
     if (!output || typeof output !== 'object' || Array.isArray(output)) throw new Error('Expected an OpenRouter JSON object');
+    this.verified = true;
     return output;
   }
 }

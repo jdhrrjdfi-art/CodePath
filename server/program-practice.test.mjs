@@ -1,10 +1,11 @@
+import { listenForHttpTests } from './test-http.mjs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createTutorServer } from './app.mjs';
 const servers=[];
 afterEach(async()=>{await Promise.all(servers.splice(0).map(server=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve);})));});
 async function endpoint(respond) {
   const server=createTutorServer({provider:{kind:'local',respond}});servers.push(server);
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  await listenForHttpTests(server);
   const base='http://127.0.0.1:'+server.address().port;
   const status=await fetch(base+'/api/tutor/status').then(response=>response.json());
   return body=>fetch(base+'/api/tutor',{method:'POST',headers:{Origin:'http://127.0.0.1:5173','Content-Type':'application/json','X-CodePath-Session':status.session},body:JSON.stringify({consent:true,languageId:'python',question:'Controlled contract test, not live AI',facts:[],completedLessonIds:[],...body})});

@@ -1,0 +1,229 @@
+#root { min-height: 100dvh; isolation: isolate; }
+.app-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--bg); contain: strict; }
+.app-backdrop-canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+:root { --shell-island: color-mix(in srgb, var(--panel) 38%, transparent); --shell-island-hover: color-mix(in srgb, #ffffff 9%, var(--shell-island)); }
+:root[data-theme="light"] { --shell-island: color-mix(in srgb, var(--panel) 34%, transparent); --shell-island-hover: color-mix(in srgb, var(--panel) 54%, transparent); }
+:root { --glass-control: color-mix(in srgb, var(--panel) 24%, transparent); --glass-menu: color-mix(in srgb, var(--panel) 64%, transparent); }
+.sidebar { background: transparent; border-right: none; padding-top: 0; }
+.topbar { background: transparent; border-bottom: none; backdrop-filter: none; }
+:is(.app-shell, .setup-screen) :is(.nav-item, .topbar-actions > .icon-button, .profile-settings, .button-secondary, .interest-program-action > .button) {
+  background: var(--shell-island);
+  border: none;
+  border-radius: 14px;
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background-color var(--enter-duration) var(--ease-surface), translate var(--enter-duration) var(--ease-surface);
+}
+.sidebar .brand-link { display: flex; align-items: center; justify-content: center; align-self: center; max-width: 100%; margin: 40px 0; padding: 0; }
+.sidebar .brand { gap: 8px; }
+.sidebar .brand-wordmark { font-size: clamp(26px, 2.22vw, 32px); }
+.sidebar .brand-symbol, .sidebar .brand-symbol svg { width: clamp(34px, 2.92vw, 42px); height: clamp(34px, 2.92vw, 42px); }
+.brand-home-link { background: transparent; border: none; box-shadow: none; backdrop-filter: none; transition: translate var(--enter-duration) var(--ease-surface); }
+.app-shell .brand-home-link:is(:focus, :focus-visible, :active) { outline: none; }
+.brand-home-link:focus-visible .brand { box-shadow: 0 2px 0 var(--accent); }
+:is(.app-shell, .setup-screen) :is(.workspace-label, .nav-caption, .sidebar-note, .profile-chip, .breadcrumb, .local-status) { background: transparent; border: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.sidebar .nav-caption { align-self: flex-start; margin: 0 0 12px; padding: 8px 12px; }
+.sidebar .nav-item { min-height: 44px; margin-bottom: 8px; }
+.sidebar .nav-item.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--shell-island)); box-shadow: none; }
+.app-shell .sidebar .profile-chip { margin: 14px 0 0; padding: 10px; gap: 8px; background: var(--shell-island); border: 1px solid color-mix(in srgb, var(--accent) 48%, transparent); border-radius: 20px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.topbar .breadcrumb { min-height: 44px; padding: 8px 12px; }
+.topbar .local-status { min-height: 44px; padding: 8px 14px; }
+.topbar-actions > .icon-button { width: 44px; height: 44px; }
+:is(.app-shell, .setup-screen) :is(.nav-item, .topbar-actions > .icon-button, .profile-settings, .button-secondary, .interest-program-action > .button):hover { background: var(--shell-island-hover); }
+.interest-program-action > .button:hover { transform: none; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html[data-motion="on"]:not([data-motion-level="minimal"]) :is(.app-shell, .setup-screen) :is(.nav-item, .topbar-actions > .icon-button, .profile-settings, .interest-program-action > .button):hover { translate: 0 -2px; }
+  html[data-motion="on"]:not([data-motion-level="minimal"]) .brand-home-link:hover { translate: 0 calc(var(--surface-distance, 10px) * -.2); }
+}
+:is(.app-shell, .setup-screen) :is(.daily-card, .playground-banner, .direction-card, .planned-course-note, .course-header-card, .course-card, .interest-overview, .preferences-summary, .interest-home-card, .language-group-card, .language-choice-card, .supplementary-courses, .playground-choice, .progress-summary, .progress-ring > span, .stat-card, .empty-state, .skill-card, .skill-node, .knowledge-language, .tutor-panel, .language-goal, .activity-goals, .settings-section, .planned-feature, .dynamic-entry, .dynamic-page .panel, .theme-option, .accent-option, .interface-font-card, .motion-style-option, .background-option, .typography-sample, .task-panel, .theory-content, .python-guide) {
+  background: var(--shell-island);
+  border-color: transparent;
+  box-shadow: none;
+}
+:is(.app-shell, .setup-screen) :is(.daily-card, .playground-banner, .direction-card, .planned-course-note, .course-header-card, .course-card, .interest-overview, .preferences-summary, .interest-home-card, .language-group-card, .language-choice-card, .supplementary-courses, .playground-choice, .progress-summary, .stat-card, .empty-state, .skill-card, .skill-node, .knowledge-language, .tutor-panel, .language-goal, .activity-goals, .settings-section, .planned-feature, .dynamic-entry, .dynamic-page .panel, .theme-option, .accent-option, .interface-font-card, .motion-style-option, .background-option, .typography-sample, .task-panel, .theory-content, .python-guide):not(:has(.monaco-container, .monaco-editor, iframe)) {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+:is(.app-shell, .setup-screen) :is(button.language-group-card, a.playground-choice, button.theme-option, button.accent-option, button.interface-font-card, button.motion-style-option, button.background-option):hover { background: var(--shell-island-hover); }
+:is(.app-shell, .setup-screen) :is(.theme-option, .accent-option, .interface-font-card, .motion-style-option, .background-option)[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--shell-island)); }
+:is(.app-shell, .setup-screen) :is(input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="email"], input[type="url"], input[type="password"], textarea, select, .select-trigger):not(.monaco-editor *, .monaco-container *) {
+  background: var(--glass-control);
+  border-color: transparent;
+  box-shadow: none;
+}
+.app-shell .settings-page .settings-section .preferences-summary { background: transparent; border: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.app-shell .settings-page .settings-section :is(.theme-option, .accent-option, .interface-font-card, .motion-style-option, .background-option, .typography-sample, .motion-style-art, .motion-sample) {
+  background: var(--glass-control);
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.app-shell .settings-page .settings-section :is(.theme-option, .accent-option, .interface-font-card, .motion-style-option, .background-option)[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); }
+:is(.app-shell, .setup-screen) :is(.editor-toolbar, .preview-address, .test-feedback, .understanding-feedback, .dynamic-question fieldset label, .daily-goal-options label, .interest-option, .motion-sample) { background: var(--glass-control); }
+:is(.app-shell, .setup-screen) :is(.interest-option.chosen, .dynamic-question fieldset label:has(input:checked), .daily-goal-options label:has(input:checked)) { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); }
+:is(.app-shell, .setup-screen) :is(pre, .understanding-options label):not(.monaco-editor *, .monaco-container *) { background: var(--glass-control); border-color: transparent; }
+.app-shell .understanding-options label:has(input:checked) { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); border-color: var(--accent); }
+.app-shell .understanding-options label:hover { background: var(--shell-island-hover); }
+.app-shell .code-panel { position: relative; isolation: isolate; background: transparent; border-color: transparent; border-radius: 16px; overflow: hidden; }
+.app-shell .code-panel::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--shell-island); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); pointer-events: none; }
+:is(.app-shell, .setup-screen) :is(.editor-status, .editor-tabs > button[aria-selected="true"], .console-panel, .editor-settings-access) { background: var(--glass-control); }
+.app-shell .editor-tabs.guide-highlight { outline: none !important; box-shadow: inset 0 -2px 0 var(--accent); }
+:root :is(.monaco-editor .suggest-widget, .monaco-editor .suggest-details, .monaco-editor .parameter-hints-widget, .monaco-editor .monaco-resizable-hover, .monaco-editor .monaco-hover, .mobile-code-completions) {
+  background: color-mix(in srgb, var(--panel) 14%, transparent);
+  border-color: transparent;
+  border-radius: 12px;
+  box-shadow: none;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+:root .monaco-editor .monaco-resizable-hover > .monaco-hover { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root .monaco-editor .suggest-widget :is(.monaco-list, .suggest-status-bar) { background: transparent; border-color: transparent; }
+:root .mobile-code-completion:is([aria-selected="true"], :hover) { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.select-menu, .sheet, .confirm-dialog, .editor-guide { background: var(--glass-menu); border-color: transparent; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.select-option[data-highlighted="true"] { background: var(--shell-island-hover); outline: none; }
+.sheet :is(.select-trigger, textarea, select, input[type="text"], input[type="number"], .choice-card, .daily-goal-options label):not(.monaco-editor *, .monaco-container *) { background: var(--glass-control); }
+.sheet :is(.choice-card.chosen, .daily-goal-options label:has(input:checked)) { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); }
+.mobile-nav { background: transparent; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+@media (max-width: 760px) {
+  .app-shell .mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    height: auto;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+  .app-shell .mobile-nav a {
+    width: 100%;
+    min-width: 0;
+    min-height: 58px;
+    padding: 8px 4px;
+    gap: 4px;
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+    border-radius: 999px;
+    background: linear-gradient(145deg, color-mix(in srgb, var(--text) 9%, transparent), transparent 65%), var(--glass-control);
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    box-shadow: inset 0 1px 0 #ffffff20, 0 4px 14px #00000014;
+    font-size: 14px;
+  }
+  .app-shell .mobile-nav a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-shell .mobile-nav a svg { flex-shrink: 0; }
+  .app-shell .mobile-nav a:hover { background-color: var(--shell-island-hover); }
+  .app-shell .mobile-nav a[aria-current="page"] {
+    color: var(--accent);
+    background-color: color-mix(in srgb, var(--accent) 16%, var(--glass-control));
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
+.setup-screen { background: transparent; }
+.background-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 24px 0 18px; }
+.background-option { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 10px 10px 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); text-align: left; transition: border-color 180ms, background-color 180ms; }
+.background-option:hover { border-color: var(--accent); }
+.background-option[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.background-thumbnail-wrap { position: relative; display: block; aspect-ratio: 2 / 1; width: 100%; overflow: hidden; border-radius: 11px; background: var(--bg); border: 1px solid var(--border); }
+.background-thumbnail { display: block; width: 100%; height: 100%; }
+.background-option-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 6px; }
+.background-option-title strong { font-size: 16px; font-weight: 650; }
+.background-option-title svg { color: var(--accent); }
+.background-option-description { color: var(--muted); font-size: var(--font-ui-small); line-height: 1.6; padding: 0 6px; }
+.background-clean-mark { position: absolute; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; top: calc(50% - 18px); left: calc(50% - 18px); }
+@media (max-width: 1100px) { .background-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .background-options { grid-template-columns: minmax(0, 1fr); } .background-thumbnail-wrap { aspect-ratio: 2.5 / 1; } }
+
+/* Shared materials across entry, app and nested content. Samples/iframe output keep their own canvas. */
+:is(.app-shell, .setup-screen) :is(.setup-surface, .setup-actions-inner) {
+  border-color: transparent; box-shadow: none;
+}
+:root[data-theme] :is(.app-shell, .setup-screen) :is(.setup-surface, .settings-section, .interest-home-card, .sheet)
+:is(.language-group-card, .choice-card, .daily-goal-options label, .language-goal, .activity-goals, .supplementary-courses, .typing-style-choice) {
+  background: var(--glass-control); border-color: transparent; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+:root[data-theme] :is(.app-shell, .setup-screen) .choice-picker .choice-card.chosen,
+:root[data-theme] :is(.app-shell, .setup-screen) .daily-goal-options label:has(input:checked),
+:root[data-theme] :is(.app-shell, .setup-screen) .setup-surface .language-group-card[aria-pressed="true"],
+:root[data-theme] .settings-section .typing-style-choice[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); border-color: var(--accent); box-shadow: none;
+}
+.app-shell .settings-page .settings-section .typing-style-choice[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 20%, var(--glass-control)); border-color: transparent;
+}
+:is(.app-shell, .setup-screen) :is(.choice-card, .language-group-card):hover { background: var(--shell-island-hover); }
+:root[data-theme] :is(.app-shell, .setup-screen) :is(.setup-surface, .settings-section, .interest-home-card, .sheet)
+:is(.choice-card:not(.chosen), .language-group-card:not([aria-pressed="true"])):hover { background: var(--shell-island-hover); }
+.setup-screen :is(.button-secondary, .button-ghost, .icon-button) {
+  background: var(--shell-island); border-color: transparent; box-shadow: none;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.setup-screen :is(.button-secondary, .button-ghost, .icon-button):hover { background: var(--shell-island-hover); }
+.setup-surface .supplementary-courses { border-radius: 18px; }
+
+:root[data-theme] .reset-data > .button.danger-button {
+  background: color-mix(in srgb, var(--error) 20%, var(--glass-control));
+  border: 1px solid color-mix(in srgb, var(--error) 75%, transparent);
+  color: var(--error); font-weight: 750; min-height: 56px; padding: 16px 24px;
+}
+:root[data-theme] .reset-data > .button.danger-button:hover {
+  background: color-mix(in srgb, var(--error) 30%, var(--glass-control));
+  border-color: var(--error);
+}
+.reset-data > .danger-button > svg { width: 20px; height: 20px; }
+:root[data-theme="light"] .reset-data > .button.danger-button { color: color-mix(in srgb, var(--error) 75%, #000); }
+
+.sheet :is(.language-group-card, .language-choice-card, .language-goal, .activity-goals, .supplementary-courses) { background: var(--glass-control); border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+.sheet .language-group-card[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--glass-control)); border-color: var(--accent); }
+.sheet :is(.language-group-card, .language-choice-card):hover { background: var(--shell-island-hover); }
+
+/* Native scrolling with glass styling; editor-owned scrollbars keep their behavior. */
+:root {
+  --scroll-thumb: color-mix(in srgb, var(--accent) 38%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--accent) 62%, transparent);
+  --scroll-track: color-mix(in srgb, var(--panel) 16%, transparent);
+}
+@supports not selector(::-webkit-scrollbar) {
+  html, body * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
+}
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: var(--scroll-track); border-radius: 999px; }
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--panel) 48%, var(--scroll-thumb)), var(--scroll-thumb)) padding-box;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+  min-height: 40px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); background-clip: padding-box; }
+::-webkit-scrollbar-thumb:active { background: var(--accent); background-clip: padding-box; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-corner { background: transparent; }
+@media (forced-colors: active) {
+  html, body * { scrollbar-color: auto; }
+  ::-webkit-scrollbar-thumb { background: ButtonText; box-shadow: none; }
+  ::-webkit-scrollbar-track { background: Canvas; }
+}
+
+:root[data-theme] .app-shell :is(.python-result, .output-comparison, .python-stderr, .python-error) pre,
+:root[data-theme] .app-shell .console-entry code { background: transparent; border: none; box-shadow: none; }
+
+:root[data-theme] .app-shell .python-result {
+  background: var(--shell-island);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 16px;
+}
+
+/* One rounded workspace silhouette, square seams between its columns. */
+:root[data-theme] .app-shell .workspace-layout { border-radius: 20px; overflow: clip; }
+:root[data-theme] .app-shell .workspace-layout > :is(.task-panel, .code-panel, .result-panel) { border-radius: 0; }
+:root[data-theme] .app-shell .workspace-layout :is(.editor-toolbar, .editor-status, .preview-toolbar, .editor-tabs > button) { border-radius: 0; }
+
+.tutor-help-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+
+/* Keep the selected typing effect visible on glass surfaces. */
+:root[data-theme] .app-shell .settings-page .settings-section .typing-style-choice[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}

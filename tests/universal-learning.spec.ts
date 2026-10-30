@@ -1,0 +1,75 @@
+import {test,expect} from '@playwright/test';
+import {seedSyntheticProfile,readRecords} from './controls-helpers';
+import {applyDynamic} from '../src/learning/dynamic';
+import {validateModelMaterial} from '../src/content/dynamic-contract.mjs';
+import {activityMaterial,learningRequest,curriculum} from './dynamic-fixtures.mjs';
+import type {Profile} from '../src/domain/types';
+import type {DynamicProgram,DynamicMaterial,LearningRequest} from '../src/domain/dynamic';
+test('home search offers an unknown language without starting a model request',async({page})=>{
+ let requests=0;
+ await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:true,session:'controlled-session',providerKind:'local',engine:'embedded'}}));
+ await page.route('**/api/tutor',route=>{requests++;return route.fulfill({json:{error:'No automatic generation'}});});
+ await seedSyntheticProfile(page);await page.goto('/#/');
+ await page.getByRole('searchbox',{name:'Поиск языка',exact:true}).fill('Zig');
+ const matches=page.locator('.language-search-results');
+ await expect(matches).toContainText('Zig');
+ await expect(matches.getByRole('button',{name:'Продолжить обучение',exact:true})).toHaveCount(1);
+ expect(requests).toBe(0);
+});
+test('custom language exercises use radios, checkboxes and a persistent editor with explicitly requested model review',async({page})=>{
+ await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:true,session:'controlled-session',providerKind:'local',engine:'embedded'}}));
+ let sent:any=null;
+ await page.route('**/api/tutor',async route=>{sent=route.request().postDataJSON();await route.fulfill({json:{source:'external-model',providerKind:'local',review:{passed:true,feedback:'Условие выполнено'}}});});
+ await seedSyntheticProfile(page);
+ const records=await readRecords(page);let profile=records.profile.local as Profile;
+ const request={...learningRequest,subject:{kind:'language',key:'zig',title:'Zig'}} as LearningRequest;
+ const raw:any=activityMaterial();raw.practice={kind:'model-review-v1',language:'Zig',activitySet:raw.activitySet};delete raw.activitySet;delete raw.question;
+ const content=validateModelMaterial(raw,request,'activities-v1') as DynamicMaterial;
+ const program:DynamicProgram={id:'controlled-zig',createdAt:new Date().toISOString(),providerKind:'local',request,proposal:curriculum,materials:{},progress:{}};
+ const apply=(action:any)=>{profile=applyDynamic(profile,action,new Date().toISOString(),crypto.randomUUID());};
+ apply({kind:'propose',program});apply({kind:'accept',programId:program.id,curriculum});apply({kind:'material',programId:program.id,nodeId:'rectangle-area',material:{id:'controlled-material',createdAt:new Date().toISOString(),providerKind:'local',content}});
+ await page.evaluate(value=>new Promise<void>((resolve,reject)=>{const r=indexedDB.open('codepath-ai');r.onsuccess=()=>{const d=r.result,tx=d.transaction('profile','readwrite');tx.objectStore('profile').put(value,'local');tx.oncomplete=()=>{d.close();resolve()};tx.onerror=()=>reject(tx.error)};}),profile);
+ await page.goto('/#/studio/controlled-zig/rectangle-area');await page.reload();
+ await expect(page.getByRole('radio').first()).toBeVisible();
+ const nav=page.getByRole('navigation',{name:'Задания темы',exact:true});
+ const multiple=content.activitySet!.items.find(x=>x.kind==='multiple-choice')!;
+ await nav.getByRole('button',{name:new RegExp(multiple.title)}).click();await expect(page.getByRole('checkbox').first()).toBeVisible();
+ const write=content.activitySet!.items.find(x=>x.kind==='write-code')!;
+ await nav.getByRole('button',{name:new RegExp(write.title)}).click();
+ const editor=page.getByRole('textbox',{name:'Редактор zig',exact:true});await expect(page.locator('.reviewed-code-activity .monaco-editor')).toBeVisible();
+ await page.locator('.reviewed-code-activity .monaco-editor').click();await editor.focus();await page.keyboard.insertText('const n = 2;');
+ await expect(page.getByRole('status').filter({hasText:'Все изменения сохранены'})).toBeVisible();
+ expect(sent).toBeNull();
+ await page.getByRole('button',{name:'Проверить с ИИ',exact:true}).click();
+ await expect(page.getByText('Условие выполнено',{exact:true})).toBeVisible();
+ expect(sent.review).toEqual({language:'Zig',prompt:write.prompt,code:'const n = 2;'});expect(sent).not.toHaveProperty('profile');
+ await page.reload();await expect(page.locator('.reviewed-code-activity .monaco-editor')).toContainText('const n = 2;');await expect(page.getByText('Условие выполнено',{exact:true})).toBeVisible();
+ await page.screenshot({path:'test-results/universal-learning-desktop.png',fullPage:true});
+});
+
+test('a learner can type a language absent from the catalog before generating',async({page})=>{
+ await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:true,session:'controlled-session',providerKind:'local',engine:'embedded'}}));
+ await seedSyntheticProfile(page);await page.goto('/#/studio');
+ await page.getByRole('combobox',{name:'Что изучать',exact:true}).selectOption('custom-language');
+ await page.getByRole('textbox',{name:'Название языка программирования',exact:true}).fill('Zig');
+ await page.getByRole('checkbox',{name:/Разрешаю ИИ-обработку/}).check();
+ await expect(page.getByRole('button',{name:'Начать обучение с ИИ',exact:true})).toBeEnabled();
+});
+
+test('saved model lesson shows exact example input in both interface languages',async({page})=>{
+ await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:false,session:null}}));
+ await seedSyntheticProfile(page);
+ const records=await readRecords(page);let profile=records.profile.local as Profile;
+ const raw:any=activityMaterial();
+ raw.sections=raw.sections.map((section:any,index:number)=>({...section,example:index?'a=int(input())\nprint(a+1)':'a=int(input())\nprint(a)',stdin:index?'7\n':'5\n'}));
+ raw.practice={kind:'model-review-v1',language:'Python',activitySet:raw.activitySet};delete raw.activitySet;delete raw.question;
+ const content=validateModelMaterial(raw,learningRequest,'activities-v1') as DynamicMaterial;
+ const program:DynamicProgram={id:'input-display',createdAt:new Date().toISOString(),providerKind:'local',request:learningRequest,proposal:curriculum,materials:{},progress:{}};
+ for(const action of [{kind:'propose',program},{kind:'accept',programId:program.id,curriculum},{kind:'material',programId:program.id,nodeId:'rectangle-area',material:{id:'input-display-material',createdAt:new Date().toISOString(),providerKind:'local',content}}] as any[])profile=applyDynamic(profile,action,new Date().toISOString(),crypto.randomUUID());
+ await page.evaluate(value=>new Promise<void>((resolve,reject)=>{const request=indexedDB.open('codepath-ai');request.onsuccess=()=>{const db=request.result,transaction=db.transaction('profile','readwrite');transaction.objectStore('profile').put(value,'local');transaction.oncomplete=()=>{db.close();resolve();};transaction.onerror=()=>reject(transaction.error);};}),profile);
+ await page.goto('/#/studio/input-display/rectangle-area');await page.reload();
+ await expect(page.getByLabel('Входные данные примера',{exact:true})).toHaveText(['5','7']);
+ await page.evaluate(async()=>{const {setInterfaceLanguage}=await import('/src/i18n/locale.ts');setInterfaceLanguage('en');});
+ await expect(page.getByLabel('Example input',{exact:true})).toHaveText(['5','7']);
+ await expect(page.getByText('a=int(input())\nprint(a)',{exact:true})).toBeVisible();
+});

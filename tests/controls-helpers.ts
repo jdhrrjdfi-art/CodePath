@@ -4,7 +4,7 @@ import { createProfile } from '../src/storage/database';
 
 export async function seedSyntheticProfile(page: Page) {
   await page.goto('/#/settings');
-  await expect(page.getByRole('heading', { name: 'Ваше пространство.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ваше пространство', exact: true })).toBeVisible();
   const at = '2026-10-19T00:00:00Z';
   const profile = createProfile();
   profile.languageLearning = { python: { version: 1, path: { skillIds: ["python.print"], currentSkillId: "python.print" }, goal: { kind: "projects", description: "Synthetic goal" }, activityGoals: [{ period: "day", target: 2, enabled: true }] } };
@@ -32,7 +32,7 @@ export async function seedSyntheticProfile(page: Page) {
     request.onerror = () => reject(request.error);
   }), profile);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Ваше пространство.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ваше пространство', exact: true })).toBeVisible();
   return profile;
 }
 
@@ -43,11 +43,19 @@ export async function readRecords(page: Page) {
       const db = request.result;
       const transaction = db.transaction(['profile', 'drafts'], 'readonly');
       const result = { version: db.version, profile: {} as Record<string, unknown>, drafts: {} as Record<string, unknown> };
+      const draftEntries: [IDBValidKey, unknown][] = [];
       for (const store of ['profile', 'drafts'] as const) {
         const cursor = transaction.objectStore(store).openCursor();
-        cursor.onsuccess = () => { if (cursor.result) { result[store][String(cursor.result.key)] = cursor.result.value; cursor.result.continue(); } };
+        cursor.onsuccess = () => { if (cursor.result) { if(store==='drafts')draftEntries.push([cursor.result.key,cursor.result.value]);else result.profile[String(cursor.result.key)]=cursor.result.value; cursor.result.continue(); } };
       }
-      transaction.oncomplete = () => { db.close(); resolve(result); };
+      transaction.oncomplete = () => {
+        const accountId=(result.profile.local as {settings?:{cloudSyncAccountId?:string}}|undefined)?.settings?.cloudSyncAccountId;
+        const scope=accountId?'account:'+accountId:'guest';
+        const legacyOwner=result.profile['meta:draft-legacy-scope']??scope;
+        for(const [key,value]of draftEntries)if(typeof key==='string'&&legacyOwner===scope)result.drafts[key]=value;
+        for(const [key,value]of draftEntries)if(Array.isArray(key)&&key[0]==='scope'&&key[1]===scope)result.drafts[String(key[2])]=value;
+        db.close(); resolve(result);
+      };
       transaction.onerror = () => { db.close(); reject(transaction.error); };
     };
     request.onerror = () => reject(request.error);

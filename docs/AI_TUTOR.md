@@ -1,3 +1,13 @@
+# Mentor connections · 25 October 2026
+
+Device settings now support explicit models through OpenAI, Google Gemini, Anthropic Claude, a user-selected compatible HTTPS API base, the existing OpenRouter/Cloudflare paths, downloaded embedded models and loopback Ollama/LM Studio/llama.cpp servers. External local connections use the OpenAI-compatible `/v1/models` and `/v1/chat/completions` routes; enter the server origin and an already loaded model ID. No model download or cloud fallback occurs when selecting an external server. A missing model leaves the previous connection intact.
+
+Cloud connections requiring charge confirmation cannot activate before the user selects a model and accepts provider charges. Keys are cleared from inputs after success, retained only in server memory and excluded from profiles/catalogs/settings files. Non-secret provider/model/API-base choices can be restored on this device. Requests retain cancellation, strict JSON schemas, bounded responses and independent content/Python validation. Incompatible structured-output models fail explicitly; there is no unstructured or paid fallback.
+
+Subscription preparation is deliberately unavailable: the catalog reports `configured:false, available:false`, the UI explains that service/payment selection is pending and the server rejects browser claims of payment/admin status. Future activation must authenticate the account and verify entitlement/quota on the server for each request; a browser flag cannot authorize access. No payment SDK, billing endpoint or subscription secret has been invented.
+
+Protocol references: [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [Google compatibility](https://ai.google.dev/gemini-api/docs/openai), [Anthropic structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs), [Ollama compatibility](https://docs.ollama.com/api/openai-compatibility). Adapter/UI tests use synthetic keys and controlled responses. A live local Qwen forecast returned all three periods; live paid cloud models and external local installations are not yet accepted.
+
 # Актуальное состояние сервера и эксперимента
 
 ## Последний UX-hotfix · автоматический разбор
@@ -84,3 +94,6 @@ Exercise-variant может получить programStep только с action/
 ## Текущий стабилизационный срез
 
 Динамические curricula/materials используют управляемые сервером задачи с прежними consent/provider/quota/validation, не новый AI-stack. См. GENERATION_HOTFIX.md. Настоящий Qwen3 через owned Vulkan проверен отдельно от mocks. Локальные ответы не являются гарантией педагогического качества/общего фактчекинга; один ранний live UI timeout не получил доказанной причины и не скрыт. OpenAI/LMStudio сохранены; платных запросов не делалось.
+# Текущий срез наставника · 23 октября 2026
+
+Прямой вопрос локальному наставнику Windows проверен через живой UI. Таймауты и ожидание загрузки модели связаны с формами; полный урок `activities-v1` модель пока не выдаёт валидным. Внешние API не проверялись реальными ключами. Детали и оставшиеся задачи: [AI_REPAIR_2026-10-23.md](AI_REPAIR_2026-10-23.md).

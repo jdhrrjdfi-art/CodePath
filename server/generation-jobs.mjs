@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
-import { validateCurriculum, validateModelMaterial } from '../src/content/dynamic-contract.mjs';
+import { validateGeneratedCurriculum, validateCurriculum, validateModelMaterial } from '../src/content/dynamic-contract.mjs';
 import { validateGuidance, validateNovelMaterial } from '../src/content/dynamic-guidance.mjs';
+import { correctedMaterial } from './generated-material.mjs';
+import {materialExecutor,verifyGeneratedMaterial} from './material-execution.mjs';
 
 export const jobIdentifier = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -8,8 +10,8 @@ const failure = (status, message) => Object.assign(new Error(message), { status 
 const terminal = new Set(['generated', 'failed', 'cancelled']);
 
 export class GenerationJobs {
-  constructor({ provider, acquire, providerKind, timeoutMs, ttlMs = 1800000, capacity = 8, maxResultBytes = 64000, now = Date.now }) {
-    Object.assign(this, { provider, acquire, providerKind, timeoutMs, ttlMs, capacity, maxResultBytes, now });
+  constructor({ provider, acquire, providerKind, execution=null, timeoutMs, ttlMs = 1800000, capacity = 8, maxResultBytes = 64000, now = Date.now }) {
+    Object.assign(this, { provider, acquire, providerKind, execution, timeoutMs, ttlMs, capacity, maxResultBytes, now });
     this.records = new Map();
     this.timer = setInterval(() => this.prune(), Math.min(ttlMs, 30000));
     this.timer.unref();
@@ -69,9 +71,15 @@ export class GenerationJobs {
       job.state = 'validating';
       let content;
       try {
-        content = context.intent === 'curriculum-plan' ? validateCurriculum(output) : context.intent === 'curriculum-next' ? validateGuidance(output, context) : validateNovelMaterial(validateModelMaterial(output, context.learningRequest, context.lessonFormat), context.recentMaterials);
-      } catch { throw Object.assign(new Error('Generated content failed independent contract validation'), { code: 'CONTENT_VALIDATION' }); }
-      const result = { source: 'external-model', providerKind: this.providerKind, content };
+        content = context.intent === 'curriculum-plan' ? validateGeneratedCurriculum(output, context.planFormat) : context.intent === 'curriculum-next' ? validateGuidance(output, context) : await Promise.race([correctedMaterial(output, context, this.provider, signal), aborted]);
+        if(this.execution&&context.runtimeLanguage&&context.intent==='curriculum-material')content=await Promise.race([verifyGeneratedMaterial(content,context,this.provider,materialExecutor(this.execution,'generation:'+job.id),signal),aborted]);
+      } catch(error) {
+        if(signal.aborted||['PROVIDER_QUOTA','EXECUTION_UNAVAILABLE'].includes(error?.code))throw error;
+        throw Object.assign(new Error('Generated content failed independent contract validation'), { code: 'CONTENT_VALIDATION' });
+      }
+      if(context.runtimeLanguage && context.intent === 'curriculum-material' && content.practice?.verification?.language !== context.runtimeLanguage) throw Object.assign(new Error('Missing runtime tests'),{code:'CONTENT_VALIDATION'});
+      const executionValidation=this.execution&&context.runtimeLanguage&&context.intent==='curriculum-material'?{version:1,language:context.runtimeLanguage,at:new Date(this.now()).toISOString(),contentSha256:digest(JSON.stringify(content))}:undefined;
+      const result = { source: 'external-model', providerKind: this.provider?.kind ?? this.providerKind, content,...(executionValidation?{executionValidation}:{}) };
       if (Buffer.byteLength(JSON.stringify(result)) > this.maxResultBytes) throw new Error('Result exceeded limit');
       signal.throwIfAborted();
       job.result = result;
@@ -79,7 +87,7 @@ export class GenerationJobs {
     } catch (error) {
       if (job.state !== 'cancelled') {
         job.state = 'failed';
-        job.error = error?.code === 'PROVIDER_QUOTA' ? 'Бесплатная квота провайдера сейчас недоступна. Подготовленные уроки и сохранённые материалы работают; платного переключения и автоматического повтора нет.' : error?.code === 'CONTENT_VALIDATION' ? 'ИИ ответил, но материал нарушил формат, доступность задания или проверяемый контракт. Такой урок не опубликован. Прежняя работа сохранена; повтор возможен только по твоей кнопке.' : signal.aborted ? 'Истекло время ожидания модели. Частичный материал не опубликован. Повтори запрос вручную.' : 'Модель не ответила или материал не прошёл проверку структуры и практики. Прежняя работа сохранена.';
+        job.error = error?.code === 'PROVIDER_QUOTA' ? 'Квота провайдера сейчас недоступна. Подготовленные уроки и сохранённые материалы работают; платного переключения и автоматического повтора нет.' : error?.code === 'EXECUTION_UNAVAILABLE' ? 'Исполнитель сейчас недоступен, поэтому проверить урок не удалось. Материал не опубликован, прежняя работа сохранена' : error?.code === 'CONTENT_VALIDATION' ? 'ИИ ответил, но материал нарушил формат, доступность задания или проверяемый контракт. Такой урок не опубликован. Прежняя работа сохранена; повтор возможен только по твоей кнопке.' : signal.aborted ? 'Истекло время ожидания модели. Частичный материал не опубликован. Повтори запрос вручную.' : 'Модель не ответила или материал не прошёл проверку структуры и практики. Прежняя работа сохранена.';
       }
       delete job.result;
     } finally { clearTimeout(timeout); release(); }

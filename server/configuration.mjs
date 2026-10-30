@@ -3,9 +3,17 @@ import { LMStudioProvider } from './local-provider.mjs';
 import { OpenAIProvider } from './provider.mjs';
 import { OpenRouterProvider } from './openrouter-provider.mjs';
 import { CloudflareProvider } from './cloudflare-provider.mjs';
+import { StructuredCloudProvider } from './cloud-adapters.mjs';
 
 export function tutorConfiguration(environment = process.env) {
   if (environment.TUTOR_ENABLED !== 'true') return { provider: null, state: 'not-configured', kind: null };
+  if (['google', 'anthropic', 'compatible'].includes(environment.TUTOR_PROVIDER)) {
+    const engine = environment.TUTOR_PROVIDER;
+    const prefix = engine === 'google' ? 'GOOGLE_AI' : engine === 'anthropic' ? 'ANTHROPIC' : 'COMPATIBLE';
+    try {
+      return { provider: new StructuredCloudProvider({ provider: engine, apiKey: environment[prefix + '_API_KEY'], model: environment[prefix + '_MODEL'], apiBase: environment.COMPATIBLE_BASE_URL }), state: 'configured', kind: 'cloud', engine };
+    } catch { return { provider: null, state: 'invalid-configuration', kind: 'cloud', engine }; }
+  }
   if (environment.TUTOR_PROVIDER === 'cloudflare') {
     try {
       if (!environment.CLOUDFLARE_API_TOKEN || !environment.CLOUDFLARE_ACCOUNT_ID) return { provider: null, state: 'not-configured', kind: 'cloud', engine: 'cloudflare' };
@@ -16,7 +24,7 @@ export function tutorConfiguration(environment = process.env) {
   if (environment.TUTOR_PROVIDER === 'openrouter') {
     try {
       if (!environment.OPENROUTER_API_KEY) return { provider: null, state: 'not-configured', kind: 'cloud', engine: 'openrouter' };
-      return { provider: new OpenRouterProvider({ apiKey: environment.OPENROUTER_API_KEY, model: environment.OPENROUTER_MODEL }), state: 'configured', kind: 'cloud', engine: 'openrouter' };
+      return { provider: new OpenRouterProvider({ apiKey: environment.OPENROUTER_API_KEY, model: environment.OPENROUTER_MODEL,paidAllowed:environment.OPENROUTER_PAID_ALLOWED==='true' }), state: 'configured', kind: 'cloud', engine: 'openrouter' };
     } catch { return { provider: null, state: 'invalid-configuration', kind: 'cloud', engine: 'openrouter' }; }
   }
   const kind = environment.TUTOR_PROVIDER === 'lmstudio' ? 'local' : environment.TUTOR_PROVIDER === undefined || environment.TUTOR_PROVIDER === 'openai' ? 'cloud' : null;

@@ -59,10 +59,11 @@ export async function resourceManifest(root, modelId) {
   }
   return { version: 1, backend: 'llama.cpp', modelId, files };
 }
-export async function prepareWindows({ output, allowDownload = false, maxModelBytes = 0, source = 'huggingface' }) {
+export async function prepareWindows({ output, allowDownload = false, maxModelBytes = 0, source = 'huggingface', modelId, signal, onProgress = percent => console.log('Model ' + percent + '%') }) {
   if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('Windows x64 developer preparation only');
   if (!['huggingface', 'modelscope'].includes(source)) throw new Error('Choose a fixed official model source');
-  const model = candidates.find(item => item.platform === 'windows-x64');
+  const model = candidates.find(item => item.platform === 'windows-x64' && (!modelId || item.id === modelId));
+  if (!model) throw new Error('Unknown model');
   if (!allowDownload || !Number.isSafeInteger(maxModelBytes) || model.bytes > maxModelBytes || maxModelBytes > 6000000000) throw new Error('Explicit download permission and model budget up to 6 GB required');
   let root = path.resolve(output);
   if (root === projectRoot || root.startsWith(projectRoot + path.sep) || projectRoot.startsWith(root + path.sep)) throw new Error('Resources must be outside the source project');
@@ -75,31 +76,35 @@ export async function prepareWindows({ output, allowDownload = false, maxModelBy
   for (const directory of [runtime, models, licenses]) { await mkdir(directory, { recursive: true }); if ((await lstat(directory)).isSymbolicLink()) throw new Error('Linked resource directory refused'); }
   const archive = path.join(root, 'llama-cpu.zip');
   console.log('Downloading pinned llama.cpp CPU runtime (24 MB).');
-  await downloadVerified(runtimeArtifact.url, archive, runtimeArtifact);
+  await downloadVerified(runtimeArtifact.url, archive, runtimeArtifact, { signal });
   const extracted = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', path.join(projectRoot, 'scripts/native/extract-runtime.ps1'), '-Archive', archive, '-Destination', runtime], { windowsHide: true, timeout: 60000, encoding: 'utf8' });
+  signal?.throwIfAborted();
   if (extracted.status !== 0) throw new Error('Runtime extraction failed. Existing files retained; no executable started.');
   console.log('Downloading ' + model.filename + ' (' + model.bytes + ' bytes, within the explicit budget).');
   const modelUrl = source === 'modelscope' ? 'https://modelscope.cn/models/' + model.repository + '/resolve/master/' + model.filename : 'https://huggingface.co/' + model.repository + '/resolve/' + model.revision + '/' + model.filename + '?download=true';
-  await downloadRanges(modelUrl, path.join(models, 'model.gguf'), model, { chunkBytes: 2097152, concurrency: 4, onRetry: (index, attempt) => console.log('Retry model range ' + index + ' (' + attempt + '/3)'), onProgress: percent => console.log('Model ' + percent + '%') });
+  await downloadRanges(modelUrl, path.join(models, 'model.gguf'), model, { signal, chunkBytes: 2097152, concurrency: 12, onProgress });
   const licenseSources = {
     'runtime.txt': 'https://raw.githubusercontent.com/ggml-org/llama.cpp/' + runtimeArtifact.commit + '/LICENSE',
     'model.txt': 'https://huggingface.co/Qwen/Qwen3-4B/resolve/1cfa9a7208912126459214e8b04321603b3df60c/LICENSE',
   };
   for (const [name, url] of Object.entries(licenseSources)) {
-    const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    const response = await fetch(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error('Required license unavailable. Bundle not published.');
     const content = await response.text(); if (content.length < 200 || content.length > 32000) throw new Error('Invalid license resource');
     const target = path.join(licenses, name);
     if (existsSync(target) && await readFile(target, 'utf8') !== content) throw new Error('Existing license differs; retained.');
     if (!existsSync(target)) await writeFile(target, content, { flag: 'wx' });
   }
-  await writeFile(path.join(root, 'bundle.json'), JSON.stringify(await resourceManifest(root, model.id), null, 2), { flag: 'wx' });
+  const manifest = await resourceManifest(root, model.id);
+  signal?.throwIfAborted();
+  await writeFile(path.join(root, 'bundle.json'), JSON.stringify(manifest, null, 2), { flag: 'wx' });
   await writeFile(path.join(root, 'PROVENANCE.json'), JSON.stringify({ runtime: runtimeArtifact, model, preparedAt: new Date().toISOString(), liveInferenceVerified: false }, null, 2), { flag: 'wx' });
   return verifyEmbeddedBundle(root);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argument = name => process.argv[process.argv.indexOf(name) + 1];
-  const output = process.argv.includes('--out') ? argument('--out') : path.resolve(projectRoot, '../CodePathAI-native-resources/windows-qwen3-4b-q4km');
-  try { const bundle = await prepareWindows({ output, source: process.argv.includes('--source') ? argument('--source') : 'huggingface', allowDownload: process.argv.includes('--allow-download'), maxModelBytes: Number(process.argv.includes('--max-model-bytes') ? argument('--max-model-bytes') : 0) }); console.log('Verified resource bundle: ' + bundle.root + '. This is not a native application release.'); }
+  const modelId = process.argv.includes('--model') ? argument('--model') : 'qwen3-4b-q4km';
+  const output = process.argv.includes('--out') ? argument('--out') : path.resolve(projectRoot, '../CodePathAI-native-resources/windows-' + modelId);
+  try { const bundle = await prepareWindows({ output, modelId, source: process.argv.includes('--source') ? argument('--source') : 'huggingface', allowDownload: process.argv.includes('--allow-download'), maxModelBytes: Number(process.argv.includes('--max-model-bytes') ? argument('--max-model-bytes') : 0) }); console.log('Verified resource bundle: ' + bundle.root + '. This is not a native application release.'); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }

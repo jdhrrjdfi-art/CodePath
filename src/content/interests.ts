@@ -1,3 +1,4 @@
+import { t } from "../i18n/locale";
 import type { LearningInterest } from '../domain/preferences';
 import { courses, directions, languages, getLanguageTitles, getCourseLessons } from './catalog';
 import { getLanguageExecutor } from '../runtime/executors';
@@ -21,31 +22,31 @@ export function describeInterest(interest: LearningInterest) {
   let status: string;
   if (interest.kind === 'custom') {
     title = interest.title;
-    description = 'Свой интерес сохранён. Программу можно запросить у подключённого ИИ; готовая практика пока не проверена.';
-    status = 'Практика не готова';
+    description = t("Свой интерес сохранён. Программу можно запросить у подключённого ИИ; готовая практика пока не проверена.");
+    status = t("Практика не готова");
   } else if (interest.kind === 'language') {
     title = languages.find((language) => language.id === interest.languageId)?.title ?? interest.languageId;
     const standalone = available.some((course) => directions.some((direction) => direction.id === course.directionId && direction.kind === 'programming-languages'));
-    status = standalone ? 'Курс доступен' : available.length ? 'Есть веб-практика' : 'Запланирован';
-    description = standalone ? 'Можно открыть доступный языковой курс.' : available.length
-      ? title + ' доступен в практикуме «' + available[0].title + '». Отдельный языковой курс запланирован.'
-      : 'Интерес можно сохранить. Уроки и запуск языка пока недоступны.';
+    status = standalone ? t("Курс доступен") : available.length ? t("Есть веб-практика") : t("Запланирован");
+    description = standalone ? t("Можно открыть доступный языковой курс.") : available.length
+      ? title + t(" доступен в практикуме «") + available[0].title + t("». Отдельный языковой курс запланирован.")
+      : t("Интерес можно сохранить. Уроки и запуск языка пока недоступны.");
   } else if (interest.kind === 'direction') {
     const direction = directions.find((item) => item.id === interest.directionId);
     title = direction?.title ?? interest.directionId;
-    description = direction?.description ?? 'Сохранённое направление пока отсутствует в каталоге.';
-    status = available.length ? 'Можно учиться' : 'Программа готовится';
+    description = direction?.description ?? t("Сохранённое направление пока отсутствует в каталоге.");
+    status = available.length ? t("Можно учиться") : t("Программа готовится");
   } else {
     const course = matching[0];
     title = course?.title ?? interest.courseId;
-    description = course ? getLanguageTitles(course).join(', ') + '. ' + course.description + '.' : 'Сохранённый курс пока отсутствует в каталоге.';
-    status = available.length ? 'Доступен' : 'Запланирован';
+    description = course ? getLanguageTitles(course).join(', ') + '. ' + course.description + '.' : t("Сохранённый курс пока отсутствует в каталоге.");
+    status = available.length ? t("Доступен") : t("Запланирован");
   }
-  const displayStatus = interest.kind === 'custom' ? status : available.length ? status : 'В разработке';
-  const summary = interest.kind === 'custom' ? 'Персональная программа при подключённом ИИ.' : interest.kind === 'course' ? matching.flatMap(getLanguageTitles).join(' · ')
-    : interest.kind === 'direction' ? 'Логика, алгоритмы и устройство компьютера.'
-    : available.some((course) => course.directionId === 'programming-languages') ? 'Доступен первый урок и настоящая практика.'
-    : available.length ? 'Веб-практика. Отдельный курс готовится.' : 'Учебный курс готовится.';
+  const displayStatus = interest.kind === 'custom' ? status : available.length ? status : t("В разработке");
+  const summary = interest.kind === 'custom' ? t("Персональная программа при подключённом ИИ.") : interest.kind === 'course' ? matching.flatMap(getLanguageTitles).join(' · ')
+    : interest.kind === 'direction' ? t("Логика, алгоритмы и устройство компьютера.")
+    : available.some((course) => course.directionId === 'programming-languages') ? t("Доступен первый урок и настоящая практика.")
+    : available.length ? t("Веб-практика. Отдельный курс готовится.") : t("Учебный курс готовится.");
   return { key: interestKey(interest), interest, title, description, status, displayStatus, summary, hasAvailableCourse: available.length > 0, courses: matching };
 }
 

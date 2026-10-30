@@ -22,46 +22,55 @@ async function backend(context: BrowserContext, respond: (input: any) => Promise
   return async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); };
 }
 
-test('goal, six generated activities, automatic opt-in help and factual next-topic adaptation use real Python without replacing old progress', async ({ page, context }) => {
+// Legacy lessons retain their six-form contract; new ten-lesson creation is
+// exercised separately in simplified-learning.spec.ts rather than fake old UI.
+async function savedProgram(page: Page, content?: ReturnType<typeof activityMaterial>) {
+ await page.evaluate(async ({curriculum,learningRequest,content})=>{
+  const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+  const {applyDynamic}=await import('/src/learning/dynamic.ts');
+  const at='2026-10-28T00:00:00Z';let profile=(await loadProfile())!;
+  profile=applyDynamic(profile,{kind:'propose',program:{id:'saved-adaptive',createdAt:at,providerKind:'cloud',request:learningRequest,proposal:curriculum,materials:{},progress:{}}},at,'propose');
+  profile=applyDynamic(profile,{kind:'accept',programId:'saved-adaptive',curriculum},at,'accept');
+  profile=applyDynamic(profile,{kind:'personalization',programId:'saved-adaptive',enabled:true},at,'personalization');
+  if(content){
+   const {preflightMaterial}=await import('/src/learning/dynamic-runtime.ts');
+   const validation=await preflightMaterial(content,true,{signal:AbortSignal.timeout(60000)});
+   profile=applyDynamic(profile,{kind:'material',programId:'saved-adaptive',nodeId:'rectangle-area',material:{id:'legacy-activities',createdAt:at,providerKind:'cloud',content,validation}},at,'material');
+  }
+  await saveProfile(profile);
+ },{curriculum,learningRequest,content});
+}
+
+test('saved six-form lesson, opt-in help and factual next-topic adaptation use real Python without replacing old progress', async ({ page, context }) => {
   test.setTimeout(180000);
   const contexts: any[] = [];
   const close = await backend(context, async input => {
     contexts.push(input);
-    return input.intent === 'curriculum-plan' ? curriculum : input.intent === 'curriculum-material' ? activityMaterial() : { text: 'Сравни действие функции с условием. Посмотри, какую операцию выполняет строка return, и попробуй исправить её самостоятельно.', recommendations: [] };
+    if(input.intent==='curriculum-material')throw new Error('Controlled test stops after capturing next-topic facts');
+    return { text: 'Сравни действие функции с условием. Посмотри, какую операцию выполняет строка return, и попробуй исправить её самостоятельно.', recommendations: [] };
   });
   try {
     await seedSyntheticProfile(page); const before = await readRecords(page);
-    await page.goto('/');
-    await page.locator('.language-goal summary').click();
-    await page.locator('.language-goal textarea').fill('Хочу рассчитывать размеры своих проектов');
-    await page.getByRole('button', { name: 'Сохранить цель', exact: true }).click();
-    await page.getByRole('link', { name: 'Составить программу по моей цели', exact: true }).click();
-    await expect(page.getByRole('combobox', { name: 'Что изучать', exact: true })).toHaveValue('language:python');
-    await expect(page.getByRole('textbox', { name: 'Зачем тебе это? Необязательно', exact: true })).toHaveValue(/рассчитывать размеры/);
-    await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
-    await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Принять программу', exact: true })).toBeVisible();
-    await page.getByRole('checkbox', { name: 'Учитывать мои результаты при создании следующих тем', exact: true }).check();
-    await page.getByRole('button', { name: 'Принять программу', exact: true }).click();
-    const programUrl = page.url();
-    await page.getByRole('link', { name: 'Открыть тему', exact: true }).first().click();
-    await page.getByRole('button', { name: 'Создать материал с ИИ', exact: true }).click();
+    await savedProgram(page,activityMaterial());
+    const programUrl='/#/studio/saved-adaptive';
+    await page.goto(programUrl+'/rectangle-area');await page.reload();
     const activities = page.getByRole('region', { name: 'Задания персональной темы', exact: true });
-    await expect(activities.getByRole('heading', { name: 'Зачем return', exact: true })).toBeVisible({ timeout: 90000 });
-    expect(contexts.filter(input => input.intent === 'curriculum-material')).toHaveLength(1);
+    await expect(activities.getByRole('heading', { name: 'Зачем return', exact: true })).toBeVisible();
+    expect(contexts.filter(input => input.intent === 'curriculum-material')).toHaveLength(0);
     const content = Object.values((await readStoredProfile(page)).dynamicLearning!.materials)[0];
     expect(content.validation?.activitySetVersion).toBe(1); expect(content.content.activitySet!.items).toHaveLength(6);
     await activities.getByRole('radio', { name: 'Только через print', exact: true }).check();
     await activities.getByRole('button', { name: 'Проверить ответ', exact: true }).click();
     expect(contexts.filter(input => input.intent === 'help')).toHaveLength(0);
-    await activities.getByRole('checkbox', { name: 'Автоматически разбирать ошибки', exact: true }).check();
+    await expect(activities.getByRole('heading', { name: 'Давай я помогу?', exact: true })).toBeVisible();
+    await activities.getByRole('button', { name: 'Да, подскажи', exact: true }).click();
     await expect(activities.getByText('Сравни действие функции с условием.', { exact: false })).toBeVisible();
     await activities.getByRole('radio', { name: 'Через return', exact: true }).check();
     await activities.getByRole('button', { name: 'Проверить ответ', exact: true }).click();
     await activities.getByRole('button', { name: 'Следующее задание', exact: true }).click();
     await activities.getByRole('checkbox', { name: 'Функция может возвращать число', exact: true }).check();
     await activities.getByRole('button', { name: 'Проверить ответ', exact: true }).click();
-    await expect(activities.getByText('Ответ пока не совпал с ключом.', { exact: false })).toBeVisible();
+    await expect(activities.getByText('Ответ пока не совпал с ключом', { exact: false })).toBeVisible();
     await activities.getByRole('checkbox', { name: 'Аргументы могут изменяться при каждом вызове', exact: true }).check();
     await activities.getByRole('button', { name: 'Проверить ответ', exact: true }).click();
     await activities.getByRole('button', { name: 'Следующее задание', exact: true }).click();
@@ -71,7 +80,8 @@ test('goal, six generated activities, automatic opt-in help and factual next-top
     await expect(activities.locator('.monaco-editor')).toBeVisible();
     await expect.poll(() => activities.locator('.monaco-editor .view-lines').first().evaluate(element => getComputedStyle(element).fontSize)).toBe('18px');
     await activities.getByRole('button', { name: 'Проверить', exact: true }).click();
-    await expect(activities.getByText('Программа работает, но возвращает другое значение.', { exact: false })).toBeVisible();
+    await expect(activities.getByText('Программа работает, но возвращает другое значение', { exact: false })).toBeVisible();
+    await activities.getByRole('button', { name: 'Да, подскажи', exact: true }).click();
     await expect.poll(() => contexts.some(input => input.intent === 'help' && input.exercise?.code.includes('width + height'))).toBe(true);
     await writePython(page, 'def solve(width, height):\n    area = height * width\n    return area\nprint(solve(3, 4))');
     await activities.getByRole('button', { name: 'Запустить', exact: true }).click();
@@ -89,7 +99,7 @@ test('goal, six generated activities, automatic opt-in help and factual next-top
     await activities.getByRole('button', { name: 'Следующее задание', exact: true }).click();
     await writePython(page, 'def solve(width, height):\n    return 12');
     await activities.getByRole('button', { name: 'Проверить', exact: true }).click();
-    await expect(activities.getByText('Программа работает, но возвращает другое значение.', { exact: false })).toBeVisible();
+    await expect(activities.getByText('Программа работает, но возвращает другое значение', { exact: false })).toBeVisible();
     await activities.getByText('Постепенные подсказки', { exact: true }).click();
     await activities.getByRole('button', { name: 'Показать решение', exact: true }).click();
     await writePython(page, 'def solve(width, height):\n    return height * width');
@@ -102,7 +112,7 @@ test('goal, six generated activities, automatic opt-in help and factual next-top
     await expect(page.getByRole('link', { name: 'Открыть тему', exact: true })).toHaveCount(1);
     await page.getByRole('link', { name: 'Открыть тему', exact: true }).click();
     await page.getByRole('button', { name: 'Создать материал с ИИ', exact: true }).click();
-    await expect.poll(() => contexts.filter(input => input.intent === 'curriculum-material').length).toBe(2);
+    await expect.poll(() => contexts.filter(input => input.intent === 'curriculum-material').length).toBe(1);
     const facts = contexts.filter(input => input.intent === 'curriculum-material').at(-1).studyFacts;
     expect(facts.topics[0].attempts).toBeGreaterThanOrEqual(5);
     expect(facts.topics[0].quizMistakes).toBeGreaterThanOrEqual(2);
@@ -119,36 +129,28 @@ test('no model means no generation and reload does not send a hidden request', a
   let requests = 0;
   await page.route('**/api/tutor/status', route => route.fulfill({ json: { available: false, session: null, configured: false, state: 'not-configured' } }));
   await page.route('**/api/tutor/jobs/**', route => { requests++; return route.fulfill({ status: 403, json: { error: 'ИИ не подключён' } }); });
-  await page.goto('/#/studio?language=python');
-  await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
-  await expect(page.getByRole('button', { name: 'Создать программу с ИИ', exact: true })).toBeDisabled();
+  await page.goto('/');
+  await page.getByRole('button',{name:'Продолжить обучение',exact:true}).click();
+  await expect(page.getByRole('link',{name:'Настройки ИИ',exact:true})).toBeVisible();
+  await expect(page.locator('.dynamic-form')).toHaveCount(0);
   await page.reload(); expect(requests).toBe(0);
 });
 
-test('an AI exercise with an already-correct repair starter is rejected by real Python before publication', async ({ page, context }) => {
-  test.setTimeout(90000);
-  let calls = 0;
-  const broken = activityMaterial();
-  broken.activitySet.items.find(item => item.kind === 'repair-code')!.starter = material.practice.reference;
-  const close = await backend(context, async input => { calls++; return input.intent === 'curriculum-plan' ? curriculum : broken; });
-  try {
-    await seedSyntheticProfile(page);
-    await page.goto('/#/studio?language=python');
-    await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
-    await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
-    await page.getByRole('button', { name: 'Принять программу', exact: true }).click();
-    await page.getByRole('link', { name: 'Открыть тему', exact: true }).first().click();
-    await page.getByRole('button', { name: 'Создать материал с ИИ', exact: true }).click();
-    await expect(page.getByText('Начальный код уже решает задание. Материал не опубликован.', { exact: true })).toBeVisible({ timeout: 60000 });
-    expect(Object.keys((await readStoredProfile(page)).dynamicLearning!.materials)).toHaveLength(0);
-    expect(calls).toBe(2);
-    await page.reload();
-    await expect(page.getByRole('button', { name: 'Создать материал с ИИ', exact: true })).toBeEnabled();
-    expect(calls).toBe(2);
-  } finally { await close(); }
+test('an already-correct legacy repair starter is rejected by real Python before storage', async ({ page }) => {
+ test.setTimeout(90000);
+ await seedSyntheticProfile(page);const before=await readRecords(page);
+ const broken=activityMaterial();broken.activitySet.items.find(item=>item.kind==='repair-code')!.starter=material.practice.reference;
+ const error=await page.evaluate(async content=>{
+  const {preflightMaterial}=await import('/src/learning/dynamic-runtime.ts');
+  try{await preflightMaterial(content,true,{signal:AbortSignal.timeout(60000)});return null;}
+  catch(problem){return (problem as Error).message;}
+ },broken);
+ expect(error).toBe('Начальный код уже решает задание. Материал не опубликован.');
+ const after=await readRecords(page);expect(after.profile).toEqual(before.profile);expect(after.drafts).toEqual(before.drafts);
 });
 
 test('legacy material and drafts remain usable while an unsupported subject has only honest conceptual practice', async ({ page }) => {
+  test.setTimeout(90000);
   await seedSyntheticProfile(page);
   const before = await readRecords(page);
   await page.evaluate(async ({ material, curriculum, learningRequest, generated }) => {
@@ -167,9 +169,9 @@ test('legacy material and drafts remain usable while an unsupported subject has 
   await expect(page.locator('.monaco-editor')).toBeVisible();
   await writePython(page, 'def solve(width, height):\n    return height * width');
   await page.getByRole('button', { name: 'Проверить', exact: true }).click();
-  await expect(page.locator('.test-success')).toBeVisible();
+  await expect(page.locator('.test-success')).toBeVisible({timeout:60000});
   await page.goto('/#/studio/theory/rectangle-area');
-  await expect(page.getByText('Только теория и самопроверка.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Только теория и самопроверка', { exact: true })).toBeVisible();
   await expect(page.locator('.monaco-editor')).toHaveCount(0);
   await page.reload(); await expect(page.getByRole('radio', { name: 'Через return', exact: true })).toBeVisible();
   const after = await readRecords(page);

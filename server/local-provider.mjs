@@ -1,5 +1,6 @@
+import {structuredFetch} from './structured-request.mjs';
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
-import { providerSpecification } from './provider-contract.mjs';
+import { providerSpecification, providerContext } from './provider-contract.mjs';
 
 export function localEndpoint(value = 'http://127.0.0.1:1234') {
   if (typeof value !== 'string' || !/^http:\/\/(127\.0\.0\.1|\[::1\])(?::([0-9]{1,5}))?\/?$/.test(value)) throw new Error('Use an explicit HTTP loopback endpoint');
@@ -9,10 +10,10 @@ export function localEndpoint(value = 'http://127.0.0.1:1234') {
   return endpoint.origin;
 }
 
-async function boundedJson(response, limit = 65536) {
+export async function boundedJson(response, limit = 65536) {
   if (!response.ok || response.redirected) {
     const error = new Error('Local provider request failed');
-    if (response.status === 429) error.code = 'PROVIDER_QUOTA';
+    if ([402, 429].includes(response.status)) error.code = 'PROVIDER_QUOTA';
     await response.body?.cancel();
     throw error;
   }
@@ -40,7 +41,9 @@ async function boundedJson(response, limit = 65536) {
 }
 
 export class LMStudioProvider {
-  constructor({ endpoint, model, apiKey = '', fetchImpl = fetch, statusTimeoutMs = 2000, statusCacheMs = 5000 }) {
+  constructor({ endpoint, model, engine = 'lmstudio', apiKey = '', fetchImpl = fetch, statusTimeoutMs = 2000, statusCacheMs = 5000 }) {
+    if (!['lmstudio', 'ollama', 'llamacpp'].includes(engine)) throw new Error('Unknown local engine');
+    this.engine = engine;
     this.endpoint = localEndpoint(endpoint);
     if (typeof model !== 'string' || !model.trim() || model.length > 200 || /[\x00-\x1f\x7f]/.test(model)) throw new Error('Select a local model explicitly');
     if (typeof apiKey !== 'string' || /[\r\n]/.test(apiKey)) throw new Error('Invalid local authentication');
@@ -71,18 +74,18 @@ export class LMStudioProvider {
   }
   async respond(context, signal) {
     const { schema, instructions } = providerSpecification(context);
-    const response = await this.fetchImpl(this.endpoint + '/v1/chat/completions', {
+    const response = await structuredFetch(this.fetchImpl,this.endpoint + '/v1/chat/completions', {
       method: 'POST', signal, redirect: 'manual', headers: this.headers(),
       body: JSON.stringify({
         model: this.model, stream: false, max_tokens: generationTokens(context), temperature: 0.3,
-        messages: [{ role: 'system', content: instructions }, { role: 'user', content: JSON.stringify(context) }],
+        messages: [{ role: 'system', content: instructions }, { role: 'user', content: JSON.stringify(providerContext(context)) }],
         response_format: { type: 'json_schema', json_schema: { name: 'codepath_tutor', strict: true, schema } },
       }),
-    });
+    }, this.structuredCapabilities??={});
     const payload = await boundedJson(response);
     const choice = payload.choices?.[0];
     const content = choice?.message?.content;
-    if (choice?.finish_reason !== 'stop' || choice.message.refusal || choice.message.tool_calls?.length || typeof content !== 'string' || !content.trim() || content.length > (context.lessonFormat === 'activities-v1' ? 24000 : 16000)) throw new Error('Invalid local model output');
+    if (choice?.finish_reason !== 'stop' || choice.message.refusal || choice.message.tool_calls?.length || typeof content !== 'string' || !content.trim() || content.length > (['activities-v1','activities-v2'].includes(context.lessonFormat) ? 24000 : 16000)) throw new Error('Invalid local model output');
     return JSON.parse(content);
   }
 }

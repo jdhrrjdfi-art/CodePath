@@ -18,24 +18,24 @@ function setup() {
   return { dispatch, profile: () => profile, program: () => profile.dynamicLearning!.programs.original };
 }
 describe('versioned model-generated activity sets and factual adaptive memory', () => {
-  it('constrains generated answer and starter shapes by activity kind without tightening saved profiles', () => {
-    const branches = activitySetSchema.properties.items.items.anyOf;
-    for (const branch of branches) {
-      const fields = branch.properties;
-      const kind = fields.kind.enum[0];
-      if (['write-code', 'repair-code', 'remove-line'].includes(kind)) {
-        expect(fields.options.maxItems).toBe(0);
-        expect(fields.answers.maxItems).toBe(0);
-        expect(fields.starter.type).toBe(kind === 'write-code' ? 'null' : 'string');
-      } else {
-        expect(fields.starter.type).toBe('null');
-        expect(fields.answers.minItems).toBe(kind === 'multiple-choice' ? 2 : 1);
-        expect(fields.answers.maxItems).toBe(kind === 'multiple-choice' ? 5 : 1);
-      }
-    }
+  it('constrains choice and code wire shapes while independently enforcing each activity kind', () => {
+    const item = activitySetSchema.properties.items.items;
+    expect(item.anyOf).toHaveLength(4);
+    expect(item.anyOf.flatMap(branch=>branch.properties.kind.enum).sort()).toEqual(['single-choice', 'multiple-choice', 'find-error', 'write-code', 'repair-code', 'remove-line'].sort());
+    for(const branch of item.anyOf)expect(branch.required).toHaveLength(8);
+    const repair=item.anyOf.find(branch=>branch.properties.kind.enum.includes('repair-code'))!;
+    expect(repair.properties.options.maxItems).toBe(0);
+    expect(repair.properties.answers.maxItems).toBe(0);
+    const invalidRepair=structuredClone(content);
+    const repairItem=invalidRepair.activitySet!.items.find(item=>item.kind==='repair-code')!;
+    repairItem.options=['incorrect choice-style repair'];repairItem.answers=[0];
+    expect(()=>validateMaterial(invalidRepair,request)).toThrow('Для кодового задания');
     const invalid = structuredClone(content);
     invalid.activitySet!.items[0].answers = [0, 1];
     expect(() => validateMaterial(invalid, request)).toThrow();
+    const repeated = structuredClone(content);
+    repeated.activitySet!.items = repeated.activitySet!.items.map((item, index) => ({ ...item, id: 'same-kind-' + index, kind: 'single-choice', options: ['Yes', 'No'], answers: [0], starter: null }));
+    expect(() => validateMaterial(repeated, request)).toThrow('Нужны разные формы заданий');
     expect(validateMaterial(content, request)).toEqual(content);
   });
   it('excludes observed unsupported model formulas from the requested schema and real parser', () => {
@@ -98,7 +98,16 @@ describe('versioned model-generated activity sets and factual adaptive memory', 
   it('uses opt-in bounded context and a new schema without sending code or a full profile', () => {
     const context = dynamicContext({ intent: 'curriculum-material', consent: true, question: 'Generate', languageId: 'dynamic', completedLessonIds: [], learningRequest: request, curriculum, nodeId: 'rectangle-area', revisionNote: '', lessonFormat: 'activities-v1', studyFacts: { version: 1, topics: [] } });
     const spec = dynamicSpecification(context);
-    expect(spec.schema.required).toContain('activitySet');
+    expect(context.validationCapability).toBe('python-browser-v1');
+    expect(spec.schema.type).toBe('object');
+    const lesson=spec.schema.properties.lesson;
+    expect(Object.keys(lesson.properties)[0]).toBe('practice');
+    expect(lesson.required[0]).toBe('practice');
+    expect(lesson.properties.sections).toMatchObject({minItems:2,maxItems:3});
+    expect(lesson.properties.sources.maxItems).toBe(4);
+    expect(lesson.properties).not.toHaveProperty('question');
+    expect(lesson.properties.practice.properties.kind.enum).toEqual(['model-review-v1']);
+    expect(lesson.properties.practice.required).toContain('activitySet');
     expect(spec.instructions).toContain('5–10'); expect(context).not.toHaveProperty('profile');
     expect(() => dynamicContext({ ...context, profile: {} })).toThrow();
   });

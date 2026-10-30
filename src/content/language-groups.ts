@@ -1,14 +1,15 @@
+import { t } from "../i18n/locale";
 import { languages } from './catalog';
 import { describeInterest } from './interests';
 
 export const languageGroups = [
-  { id: 'web', title: 'Веб-разработка', description: 'Сайты, интерфейсы и серверы.', goal: 'Хочу создавать веб-приложения. Подбери специализацию под возможности выбранного языка: интерфейсы или серверную часть.' },
-  { id: 'ai', title: 'ИИ и данные', description: 'Анализ данных, вычисления и машинное обучение.', goal: 'Хочу работать с данными и изучать машинное обучение на выбранном языке.' },
-  { id: 'apps', title: 'Приложения', description: 'Программы для компьютеров и телефонов.', goal: 'Хочу создавать приложения для компьютеров или телефонов. Учитывай, какие платформы поддерживает выбранный язык.' },
-  { id: 'games', title: 'Игры', description: 'Игровая логика, сценарии и движки.', goal: 'Хочу создавать игры и игровую логику на выбранном языке.' },
-  { id: 'graphics', title: '3D и графика', description: 'Визуализация, сцены и графические системы.', goal: 'Хочу изучать 3D-графику и визуализацию на выбранном языке.' },
-  { id: 'systems', title: 'Системы и DevOps', description: 'Операционные системы, сервисы и автоматизация.', goal: 'Хочу изучать системную разработку и автоматизацию. Выбери подходящие задачи для выбранного языка.' },
-  { id: 'embedded', title: 'Электроника', description: 'Устройства, микроконтроллеры и встраиваемые системы.', goal: 'Хочу программировать устройства и встраиваемые системы на выбранном языке.' },
+  { id: 'web', get title() { return t("Веб-разработка"); }, get description() { return t("Сайты, интерфейсы и серверы."); }, get goal() { return t("Хочу создавать веб-приложения. Подбери специализацию под возможности выбранного языка: интерфейсы или серверную часть."); } },
+  { id: 'ai', get title() { return t("ИИ и данные"); }, get description() { return t("Анализ данных, вычисления и машинное обучение."); }, get goal() { return t("Хочу работать с данными и изучать машинное обучение на выбранном языке."); } },
+  { id: 'apps', get title() { return t("Приложения"); }, get description() { return t("Программы для компьютеров и телефонов."); }, get goal() { return t("Хочу создавать приложения для компьютеров или телефонов. Учитывай, какие платформы поддерживает выбранный язык."); } },
+  { id: 'games', get title() { return t("Игры"); }, get description() { return t("Игровая логика, сценарии и движки."); }, get goal() { return t("Хочу создавать игры и игровую логику на выбранном языке."); } },
+  { id: 'graphics', get title() { return t("3D и графика"); }, get description() { return t("Визуализация, сцены и графические системы."); }, get goal() { return t("Хочу изучать 3D-графику и визуализацию на выбранном языке."); } },
+  { id: 'systems', get title() { return t("Системы и DevOps"); }, get description() { return t("Операционные системы, сервисы и автоматизация."); }, get goal() { return t("Хочу изучать системную разработку и автоматизацию. Выбери подходящие задачи для выбранного языка."); } },
+  { id: 'embedded', get title() { return t("Электроника"); }, get description() { return t("Устройства, микроконтроллеры и встраиваемые системы."); }, get goal() { return t("Хочу программировать устройства и встраиваемые системы на выбранном языке."); } },
 ] as const;
 
 export function groupLanguages(groupId: string) {
@@ -23,7 +24,7 @@ export function groupLanguages(groupId: string) {
 export function groupProgramSeed(languageId: string | null, groupId: string | null) {
   const group = languageGroups.find(item => item.id === groupId);
   const language = languages.find(item => item.kind === 'programming' && item.id === languageId && group && item.industries?.includes(group.id));
-  return group && language ? { languageId: language.id, groupId: group.id, goal: group.goal + ' Начни с необходимых основ. Не меняй выбранный язык.' } : undefined;
+  return group && language ? { languageId: language.id, groupId: group.id, goal: group.goal + t(" Начни с необходимых основ. Не меняй выбранный язык.") } : undefined;
 }
 
 export function groupProgramHref(languageId: string, groupId: string) {
