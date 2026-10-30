@@ -19,9 +19,9 @@
     "accounts:tunnel": "node scripts/accounts-tunnel.mjs",
     "server:accounts": "node --env-file-if-exists=.env server/accounts-server.mjs",
     "dev:cloudflare": "node scripts/dev-cloudflare.mjs",
-    "server": "node --env-file-if-exists=.env server/index.mjs",
+    "server": "node --env-file-if-exists=.env --env-file-if-exists=.env.local server/index.mjs",
     "server:cloudflare": "node --env-file=.env.cloudflare.local server/index.mjs",
-    "server:embedded": "node scripts/native/start-embedded.mjs",
+    "server:embedded": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/native/start-embedded.mjs",
     "native:prepare-windows": "node scripts/native/prepare-windows.mjs",
     "native:doctor": "node scripts/native/doctor.mjs",
     "build": "tsc -b && vite build",
@@ -30,7 +30,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:snapshots": "node --test scripts/snapshots/snapshot.test.mjs",
-    "snapshot": "node scripts/snapshots/snapshot.mjs"
+    "snapshot": "node scripts/snapshots/snapshot.mjs",
+    "windows:build": "node scripts/native/build-windows.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
@@ -41,7 +42,8 @@
     "fake-indexeddb": "^6.2.6",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "es-module-lexer": "2.3.2"
   },
   "overrides": {
     "dompurify": "^3.4.17"

@@ -15,7 +15,7 @@ export function installMotionSurfaces() {
       if (!entry.isIntersecting) continue;
       intersection.unobserve(entry.target); pending.delete(entry.target);
       if (!eligible()) continue;
-      surfaceMotion(entry.target, 'item', document.documentElement.dataset.motionLevel === 'rich' ? Math.min(index++ * 32, 160) : 0);
+      surfaceMotion(entry.target, 'item', document.documentElement.dataset.motionLevel === 'rich' ? Math.min(index++ * 16, 64) : 0);
     }
   }, { threshold: .08 });
   function scan(node: Element) {

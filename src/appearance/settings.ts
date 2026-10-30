@@ -102,7 +102,7 @@ export function applyAppearance(theme: 'dark' | 'light', input: AppearanceSettin
   root.style.setProperty('--enter-duration', timing.duration + 'ms');
   root.style.setProperty('--surface-duration', timing.duration + 'ms');
   root.style.setProperty('--ease-surface', timing.easing);
-  root.style.setProperty('--surface-distance', timing.minimal ? '0px' : timing.rich ? '14px' : '7px');
+  root.style.setProperty('--surface-distance', timing.minimal ? '0px' : timing.rich ? '6px' : '4px');
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', appearanceTokens(theme, value.accent)['--sidebar']);
   if (paletteChanged && typeof CSSTransition !== 'undefined') {
     for (const animation of root.getAnimations({ subtree: true })) {

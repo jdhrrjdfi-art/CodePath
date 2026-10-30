@@ -1,11 +1,10 @@
-import { t } from "../i18n/locale";
+import { currentInterfaceLanguage, t } from "../i18n/locale";
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, CircleHelp, Play, Square } from 'lucide-react';
 import type { TutorStatus } from '../ai/contracts';
 import { generationPending, generationTargetKey } from '../ai/generation-jobs';
 import { useGeneration } from '../state/generation-context';
 import { GenerationProgress } from '../components/GenerationProgress';
-import { AiConnection } from '../components/AiConnection';
 import { AiConsentControl } from '../components/TutorPanel';
 import { Button, Loading } from '../components/ui';
 import type { DynamicProgram, FormulaCheck, GeneratedMaterial } from '../domain/dynamic';
@@ -36,22 +35,22 @@ export function DynamicStudy({ program, nodeId, status }: { program: DynamicProg
   const busy = generation.jobs.some(job => generationPending(job) && generationTargetKey(job.target) === generationTargetKey(target));
   async function generate() {
     if (!node || !program.accepted || !status.session || !profile.aiConsent?.enabled || busy) return;
-    await generation.start({ intent: 'curriculum-material', request: program.request, curriculum: program.accepted.curriculum, nodeId, revisionNote: '', lessonFormat: 'activities-v1', ...(program.personalization?.enabled ? { studyFacts: studyFacts(program) } : {}) }, target, status.session);
+    await generation.start({ intent: 'curriculum-material', request: program.request, curriculum: program.accepted.curriculum, nodeId, revisionNote: '', lessonFormat: 'activities-v2', ...(program.personalization?.enabled ? { studyFacts: studyFacts(program) } : {}) }, target, status.session);
   }
   return <div className="course-page dynamic-page animate-in">
     <a className="subtle-link" href={'#/studio/' + program.id}><ArrowLeft size={15} />{t("К программе")}</a>
-    <header className="page-intro"><p className="eyebrow">{program.request.subject.title}</p><h1>{node?.title ?? t("Тема не найдена")}</h1><p>{node?.outcome}</p></header>
-    {!node || !dynamicReady(program, nodeId) ? <p>{t("Эта тема пока не открыта: сначала подготовься по её зависимостям. Другой курс вместо неё не назначается.")}</p> : material ? <MaterialStudy key={material.id} material={material} program={program} nodeId={nodeId} /> : <section className="dynamic-form panel">
-      <h2>{program.guide?.enabled ? t("ИИ готовит твой урок") : t("Подготовим только эту тему")}</h2><p>{t("Модель получит текущую тему и её предварительные темы, твою цель, самооценку и стиль. Черновики и полный профиль не отправляются. Сначала материал проверяется по схеме; все Python-примеры и доступная практика — настоящим исполнителем.")}</p>
-      <AiConnection status={status} /><AiConsentControl />
-      <p>{t("Для неподдерживаемой практики будет честный статус, без фиктивного запуска. Сохранённый материал открывается без нового запроса. Перезагрузка восстанавливает прежнюю задачу.")}</p>
-      {!program.guide && <><Button disabled={busy || !status.available || !profile.aiConsent?.enabled} onClick={generate}>{busy ? t("Генерация и проверка материала…") : t("Создать материал с ИИ")}</Button><GenerationProgress target={target} /></>}
+    <header className="page-intro"><p className="eyebrow">{program.request.subject.title}</p><h1>{node?.title ?? t("Тема не найдена")}</h1><p>{t(node?.outcome??'')}</p></header>
+    {!node || !dynamicReady(program, nodeId) ? <p>{t("Эта тема пока не открыта: сначала подготовься по её зависимостям. Другой курс вместо неё не назначается.")}</p> : material ? <MaterialStudy key={material.id} material={material} program={program} nodeId={nodeId} /> : program.guide?.enabled ? null : <section className="dynamic-form panel">
+      <h2>{t("Подготовим только эту тему")}</h2><p>{t("Модель получит текущую тему и её предварительные темы, твою цель, самооценку и стиль. Черновики и полный профиль не отправляются. Сначала материал проверяется по схеме; все Python-примеры и доступная практика — настоящим исполнителем.")}</p>
+      {!status.available&&<p role="status">{t("Помощник не подключён")} <a href="#/settings?section=ai">{t("Настройки ИИ")}</a></p>}{!profile.aiConsent?.enabled&&<AiConsentControl />}
+      <p>{t("ИИ создаёт 5–10 разных упражнений. Сохранённые занятия открываются без повторной генерации")}</p>
+      {!program.guide?.enabled && <><Button disabled={busy || !status.available || !profile.aiConsent?.enabled} onClick={generate}>{busy ? t("Генерация и проверка материала…") : t("Создать материал с ИИ")}</Button><GenerationProgress target={target} /></>}
     </section>}
     <GuidedCourseStatus program={program} />
   </div>;
 }
 
-function MaterialStudy({ material, program, nodeId }: { material: GeneratedMaterial; program: DynamicProgram; nodeId: string }) {
+export function MaterialStudy({ material, program, nodeId }: { material: GeneratedMaterial; program: DynamicProgram; nodeId: string }) {
   const { dispatchDynamic } = useLearning();
   const workbenchLayout = useWorkbenchLayout();
   const content = material.content;
@@ -68,10 +67,10 @@ function MaterialStudy({ material, program, nodeId }: { material: GeneratedMater
       else panel?.focus({ preventScroll: true });
     });
   }
-  if (content.activitySet) return <>
-    <p className="dynamic-disclosure">{t(content.practice.kind === 'python-output-v1' ? "Текст урока создан настоящей " : "Материал и задания созданы настоящей ")}{material.providerKind === 'local' ? t("локальной") : t("облачной")}{t(content.practice.kind === 'python-output-v1' ? " моделью. Текст урока может содержать ошибки. Задания и подсказки по выводу сформированы приложением; код проверяется настоящим Python." : " моделью. Теория и ключи вопросов могут содержать ошибки. Код проверяется независимо настоящим Python, только в рамках показанного контракта.")}</p>
+  if (content.activitySet || content.practice.kind === 'model-review-v1') return <>
+    {material.providerKind === 'prepared' ? <p className="dynamic-disclosure">{currentInterfaceLanguage() === 'en' ? 'Prepared course without AI generation; code is checked by actual execution' : 'Готовый курс без генерации ИИ, код проверяется настоящим запуском'}</p> : <p className="dynamic-disclosure">{t(content.practice.kind === 'python-output-v1' ? "Текст урока создан настоящей " : "Материал и задания созданы настоящей ")}{material.providerKind === 'local' ? t("локальной") : t("облачной")}{t(content.practice.kind === 'model-review-v1' ? content.practice.verification ? " моделью. Код проверяется настоящим запуском на сервере. Теория и ключи вопросов могут содержать ошибки" : " моделью. Решения разбирает выбранный ИИ; это оценка модели, без выполнения кода" : content.practice.kind === 'python-output-v1' ? " моделью. Текст урока может содержать ошибки. Задания и подсказки по выводу сформированы приложением; код проверяется настоящим Python." : " моделью. Теория и ключи вопросов могут содержать ошибки. Код проверяется независимо настоящим Python, только в рамках показанного контракта.")}</p>}
     <Button variant="secondary" onClick={() => { const section = document.querySelector<HTMLElement>('.dynamic-activities'); section?.scrollIntoView({ block: 'start' }); section?.focus({ preventScroll: true }); }}>{t("К заданиям")}</Button>
-    <details className="dynamic-theory panel" open><summary>{t("Вся теория темы")}</summary>{content.sections.map(section => <section key={section.id}><h2>{section.title}</h2><p>{section.body}</p>{section.example && <pre><code>{section.example}</code></pre>}<p>{section.explanation}</p></section>)}</details>
+    <details className="dynamic-theory panel" open><summary>{t("Вся теория темы")}</summary>{content.sections.map(section => <section key={section.id}><h2>{t(section.title)}</h2><p>{t(section.body)}</p>{section.example && <pre><code>{section.example}</code></pre>}{section.stdin && <><p>{t("Входные данные примера")}</p><pre aria-label={t("Входные данные примера")}><code>{section.stdin}</code></pre></>}<p>{t(section.explanation)}</p></section>)}</details>
     {content.practice.kind === 'unavailable' && <p className="dynamic-availability"><strong>{t("Только теория и самопроверка.")}</strong> {content.practice.reason}{t(" Исполнителя этой практики пока нет; фиктивного зачёта кода не будет.")}</p>}
     <DynamicActivities material={material} program={program} nodeId={nodeId} />
   </>;
@@ -81,9 +80,9 @@ function MaterialStudy({ material, program, nodeId }: { material: GeneratedMater
     {content.practice.kind !== 'unavailable' && !progress.quizPassedAt && <p className="dynamic-unlock-note">{t("Сначала короткий вопрос в теории, затем редактор main.py. Если открыть «Мой код» сейчас, там будет переход к вопросу.")}</p>}
     <div className="dynamic-study-grid" data-tab={tab} data-workbench-layout={workbenchLayout}>
       <article tabIndex={-1} className="dynamic-theory panel" aria-label={t("Теория персональной темы")}>
-        <h2>{content.title}</h2>
-        <nav className="dynamic-topics" aria-label={t("Содержание теории")}>{content.sections.map(section => <Button key={section.id} variant="ghost" onClick={() => document.getElementById('dynamic-' + section.id)?.scrollIntoView({ behavior: 'instant', block: 'center' })}><BookOpen size={14} />{section.title}</Button>)}</nav>
-        {content.sections.map(section => <section key={section.id} id={'dynamic-' + section.id}><h3>{section.title}</h3><p>{section.body}</p>{section.example && <pre><code>{section.example}</code></pre>}<p>{section.explanation}</p></section>)}
+        <h2>{t(content.title)}</h2>
+        <nav className="dynamic-topics" aria-label={t("Содержание теории")}>{content.sections.map(section => <Button key={section.id} variant="ghost" onClick={() => document.getElementById('dynamic-' + section.id)?.scrollIntoView({ behavior: 'instant', block: 'center' })}><BookOpen size={14} />{t(section.title)}</Button>)}</nav>
+        {content.sections.map(section => <section key={section.id} id={'dynamic-' + section.id}><h3>{t(section.title)}</h3><p>{t(section.body)}</p>{section.example && <pre><code>{section.example}</code></pre>}{section.stdin && <><p>{t("Входные данные примера")}</p><pre aria-label={t("Входные данные примера")}><code>{section.stdin}</code></pre></>}<p>{t(section.explanation)}</p></section>)}
         <fieldset id="dynamic-understanding" className="dynamic-question"><legend>{content.question.prompt}</legend>{content.question.options.map((option, index) => <label key={index}><input type="radio" name="dynamic-understanding" checked={answer === index} onChange={() => { setAnswer(index); setAnswered(false); }} />{option}</label>)}<Button disabled={answer < 0} onClick={() => { dispatchDynamic({ kind: 'quiz', programId: program.id, nodeId, answer }); setAnswered(true); }}>{t("Проверить понимание")}</Button>
           {answered && <p role="status">{answer === content.question.answer ? t("Ответ подходит. ") : t("Попробуй ещё раз. ")}{content.question.explanation}</p>}
           {progress.quizPassedAt ? <p role="status">{t("Вопрос пройден. Редактор открыт: нажми «К практике». К теории можно возвращаться без потери кода.")}</p> : <p>{t("Чтобы открыть редактор, выбери ответ и нажми «Проверить понимание». Это подготовка к практике, не проверка твоего кода.")}</p>}

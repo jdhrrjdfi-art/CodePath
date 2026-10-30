@@ -22,6 +22,25 @@ async function setupBackend(page: Page) {
   });
   return { selections, downloads };
 }
+test('quota failure identifies the unavailable provider without saving the attempted API selection',async({page})=>{
+ await setupBackend(page);await seedSyntheticProfile(page);const before=await readStoredProfile(page);
+ await page.route('**/api/tutor/setup/select',route=>route.fulfill({status:429,json:{code:'PROVIDER_QUOTA'}}));
+ await page.goto('/#/onboarding?step=ai');await page.getByRole('radio',{name:/Через API/}).click();await page.getByLabel('API-ключ',{exact:true}).fill('synthetic-new-key');await page.getByRole('button',{name:'Подключить',exact:true}).click();
+ await expect(page.getByRole('alert')).toContainText('Квота провайдера сейчас недоступна');
+ await expect(page.getByText('Подключение проверено',{exact:true})).toHaveCount(0);
+ const after=await readStoredProfile(page);expect(after.aiSetup).toEqual(before.aiSetup);expect(JSON.stringify(after)).not.toContain('synthetic-new-key');
+});
+for(const provider of ['openrouter','cloudflare'] as const)test('custom '+provider+' model is submitted exactly and never inferred from the default',async({page})=>{
+ const backend=await setupBackend(page);await seedSyntheticProfile(page);await page.goto('/#/onboarding?step=ai');await page.getByRole('radio',{name:/Через API/}).click();await page.getByLabel('Провайдер',{exact:true}).selectOption(provider);
+ await page.getByLabel('API-ключ',{exact:true}).fill('placeholder');
+ const chosen=provider==='cloudflare'?'@cf/example/chosen':'example/chosen-model';
+ await page.getByLabel('ID модели',{exact:true}).fill(chosen);
+ if(provider==='cloudflare'){await page.getByLabel('Account ID',{exact:true}).fill('0'.repeat(32));await page.getByRole('checkbox',{name:'Аккаунт на Workers Free, без платных AI credits',exact:true}).check();}
+ else{const paid=page.getByRole('checkbox',{name:'Разрешаю запросы по тарифу моего API-провайдера',exact:true});await expect(paid).not.toBeChecked();await paid.check();await page.getByLabel('ID модели',{exact:true}).fill(chosen+'-updated');await expect(paid).not.toBeChecked();}
+ await page.getByRole('button',{name:'Подключить',exact:true}).click();await expect(page.getByText('Подключение проверено',{exact:true})).toBeVisible();
+ expect(backend.selections[0]).toMatchObject({provider,model:provider==='openrouter'?chosen+'-updated':chosen,paidAllowed:false});
+ expect(JSON.stringify(await readStoredProfile(page))).not.toContain('placeholder');
+});
 
 test('installed model requires no download and all four models are shown', async ({ page }) => {
   const backend = await setupBackend(page);
@@ -145,9 +164,8 @@ test('external local servers retain the chosen model without storing keys, while
   expect(backend.selections).toEqual([expect.objectContaining({mode:'external',engine:'ollama',model:'chosen-local-model'})]);
   await expect(page.getByLabel('Ключ локального сервера, если нужен',{exact:true})).toHaveValue('');
   expect(JSON.stringify(await readStoredProfile(page))).not.toContain('placeholder');
-  await page.getByRole('radio',{name:/Встроенный ИИ по подписке/}).click();
-  await expect(page.getByRole('button',{name:'Завершить настройку',exact:true})).toBeDisabled();
-  await expect(page.getByText('Сервис и оплата будут выбраны позже',{exact:true})).toHaveCount(2);
+  await expect(page.getByRole('radio',{name:/Встроенный ИИ по подписке/})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Завершить настройку',exact:true})).toBeEnabled();
   expect(backend.selections).toHaveLength(1);
 });
 

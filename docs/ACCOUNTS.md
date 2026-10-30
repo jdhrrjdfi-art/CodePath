@@ -1,3 +1,5 @@
+> Latest private account release: /srv/projects/codepath-accounts/releases/20261028T_sessions_9 (28 October). The existing session now also authorizes execution through a scoped cp_execution transport, without a new auth store. Fresh checked backup: /srv/projects/codepath-accounts/backups/session-before-20261028T1100.sqlite. Details: IMPLEMENTATION_2026-10-28.md. Earlier entries below are dated checkpoints.
+
 # Google accounts and progress - 24 October 2026
 
 25 October local repair: editor drafts are now scoped by immutable account ID, with a separate guest scope. Existing unscoped drafts are retained and claimed by the original active profile, including when login precedes the first draft read. Profile replacement still changes the storage epoch; stale tabs cannot write into the new scope. Drafts remain device-local and are not uploaded.

@@ -9,32 +9,36 @@ export const motionStyles = {
 };
 export const motionStyle = (value: unknown): MotionStyle => value === 'spring' || value === 'airy' ? value : 'smooth';
 export const motionSpeed = (value: unknown): MotionSpeed => value === 'slow' || value === 'fast' ? value : 'normal';
-export const motionSpeedMultiplier = (value: unknown): number => motionSpeed(value) === 'slow' ? 2.4 : motionSpeed(value) === 'fast' ? .7 : 1;
+export const motionSpeedMultiplier = (value: unknown): number => motionSpeed(value) === 'slow' ? 1.6 : motionSpeed(value) === 'fast' ? .7 : 1;
 export function motionTiming(level: string | undefined, style: unknown, speed: unknown, celebration = false) {
   const minimal = level === 'minimal', rich = level === 'rich', preset = motionStyle(style);
   const multiplier = motionSpeedMultiplier(speed);
-  return { duration: Math.round((minimal ? 110 : rich ? celebration ? 400 : 360 : 240) * multiplier),
+  return { duration: Math.round((minimal ? 100 : rich ? celebration ? 260 : 220 : 180) * multiplier),
     easing: minimal ? 'ease-out' : motionStyles[preset].easing, preset, minimal, rich };
 }
 export function motionPlan(event: MotionEvent, level: string | undefined, style: unknown, speed: unknown, editor = false) {
   const timing = motionTiming(level, style, speed, event === 'success' || event === 'lesson');
   const { minimal, rich, preset } = timing;
-  const distance = rich ? 14 : 7, scale = rich ? .965 : .985;
+  const distance = rich ? 6 : 4, scale = rich ? .99 : .995;
   let frames: Keyframe[];
-  if (editor || minimal) frames = [{ opacity: 1, boxShadow: 'inset 0 0 0 1px var(--accent-soft)' }, { opacity: 1, boxShadow: 'inset 0 0 0 0 transparent' }];
+  if (editor || minimal) frames = [{ opacity: 1, outlineStyle: 'solid', outlineWidth: '1px', outlineOffset: '-1px', outlineColor: 'var(--accent-soft)' }, { opacity: 1, outlineStyle: 'solid', outlineWidth: '1px', outlineOffset: '-1px', outlineColor: 'transparent' }];
+  // Route containers never scale the entire reading surface horizontally.
+  else if (event === 'page') frames = preset === 'spring'
+    ? [{ transform: 'translateY(4px)' }, { transform: 'translateY(-.5px)', offset: .7 }, { transform: 'none' }]
+    : [{ transform: preset === 'airy' ? 'translateY(2px)' : 'translateY(3px)' }, { transform: 'none' }];
   else if (event === 'progress') frames = [{ transform: 'scaleX(0)', transformOrigin: 'left' }, { transform: 'scaleX(1)', transformOrigin: 'left' }];
   else if (event === 'select') frames = preset === 'spring'
-    ? [{ transform: 'scale(.96)' }, { transform: `scale(${rich ? 1.035 : 1.015})`, offset: .62 }, { transform: 'none' }]
-    : preset === 'airy' ? [{ opacity: 1, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }]
+    ? [{ transform: 'scale(.985)' }, { transform: `scale(${rich ? 1.012 : 1.006})`, offset: .62 }, { transform: 'none' }]
+    : preset === 'airy' ? [{ opacity: 1, transform: 'scale(.99)' }, { opacity: 1, transform: 'none' }]
     : [{ transform: 'scale(.985)' }, { transform: 'none' }];
   else if (event === 'success' || event === 'lesson') frames = [
-    { opacity: 1, transform: preset === 'airy' ? `translateY(${distance}px) scale(${scale})` : 'scale(.97)', boxShadow: 'inset 0 0 0 1px var(--accent-soft)' },
-    { opacity: 1, transform: preset === 'spring' ? `scale(${rich ? 1.025 : 1.01})` : 'scale(1)', boxShadow: 'inset 0 0 0 2px var(--accent)', offset: .65 },
-    { opacity: 1, transform: 'none', boxShadow: 'inset 0 0 0 0 transparent' },
+    { opacity: 1, transform: preset === 'airy' ? `translateY(${distance}px) scale(${scale})` : 'scale(.99)' },
+    { opacity: 1, transform: preset === 'spring' ? `scale(${rich ? 1.012 : 1.006})` : 'scale(1)', offset: .65 },
+    { opacity: 1, transform: 'none' },
   ];
   else frames = preset === 'spring' ? [
-    { opacity: 1, transform: `translateY(${distance}px) scale(.985)` },
-    { opacity: 1, transform: `translateY(${rich ? -3 : -1}px) scale(1)`, offset: .68 }, { opacity: 1, transform: 'none' },
+    { opacity: 1, transform: `translateY(${distance}px) scale(.995)` },
+    { opacity: 1, transform: `translateY(${rich ? -1 : 0}px) scale(1)`, offset: .68 }, { opacity: 1, transform: 'none' },
   ] : preset === 'airy' ? [{ opacity: 1, transform: `translateY(${distance * .6}px) scale(${scale})` }, { opacity: 1, transform: 'none' }]
     : [{ opacity: 1, transform: `translateY(${event === 'menu' ? -distance : distance}px)` }, { opacity: 1, transform: 'none' }];
   return { frames, options: { duration: timing.duration, easing: timing.easing } satisfies KeyframeAnimationOptions };

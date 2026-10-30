@@ -61,13 +61,16 @@ it('requires a recognizable unmodified HTML entrypoint', () => {
   expect(() => androidHtml('no entrypoint')).toThrow();
   expect(() => androidHtml('<html data-platform="android-preview">')).toThrow();
 });
-it('native source declares no Internet/file permissions or JavaScript bridge and denies remote resource loading', async () => {
+it('native source permits Internet only and confines remote pages to the configured server without the offline bridge', async () => {
   const manifest = await readFile('android/app/src/main/AndroidManifest.xml', 'utf8');
   const source = await readFile('android/app/src/main/java/dev/codepath/ai/preview/MainActivity.java', 'utf8');
-  expect(manifest).not.toMatch(/uses-permission|usesCleartextTraffic="true"|allowBackup="true"/);
+  expect([...manifest.matchAll(/<uses-permission\s+android:name="([^"]+)"/g)].map(match=>match[1])).toEqual(['android.permission.INTERNET']);
+  expect(manifest).not.toMatch(/usesCleartextTraffic="true"|allowBackup="true"/);
   expect(source).not.toMatch(/addJavascriptInterface|\.proceed\(/);
   expect(source).toContain('setAllowFileAccess(false)'); expect(source).toContain('setAllowContentAccess(false)');
   expect(source).toContain('!AssetPolicy.isLocal'); expect(source).toContain('request.deny()');
+  expect(source).toContain('ServerPolicy.allows(BuildConfig.SHARED_SERVER_ORIGIN, request.getUrl().toString())');
+  expect(source).toMatch(/if \(BuildConfig\.SHARED_SERVER_ORIGIN\.isEmpty\(\)\)\s*\{\s*assistant = new AssistantBridge/);
   expect(source).toContain('getOnBackPressedDispatcher().addCallback');
   expect(source).not.toContain('@Override public void onBackPressed()');
   expect(source).toContain('onRenderProcessGone');

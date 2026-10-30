@@ -1,20 +1,19 @@
 import { t } from "../i18n/locale";
-import { ArrowDown, ArrowRight, ArrowUpRight, Check, Clock3, CodeXml, Flame, Leaf, Monitor, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Check, Clock3, CodeXml, Flame, Leaf, Monitor, Sparkles } from 'lucide-react';
 import { activeDays, localDate, recommendLesson, reviewLessons } from '../adaptive/recommendation';
-import { courseHref, getSelectedCourse } from '../content/catalog';
+import { courseHref, getSelectedCourse, languages } from '../content/catalog';
 import { courseProgress } from '../learning/course-progress';
 import { openLesson } from '../learning/navigation';
 import { taskTypes } from '../domain/learning';
 import { useLearning } from '../state/learning-context';
-import { Button, ProgressBar, SectionTitle, TextLink, TopicIcon } from '../components/ui';
+import { ProgressBar, SectionTitle, TextLink, TopicIcon } from '../components/ui';
 import type { Course } from '../domain/learning';
 import { InterestOverview } from '../components/InterestOverview';
 import { CourseContextEmpty } from '../components/CourseContextEmpty';
-import { homeUsesInterests } from '../learning/preferences';
+import { ContinueLearning } from '../components/ContinueLearning';
 import { InterestHome } from './InterestHome';
 import { LanguageGroups } from '../components/LanguageGroups';
 import { chosenInterests, isSupplementaryCourse } from '../content/supplementary-courses';
-import { GuidedProgramList } from '../components/GuidedLearning';
 
 
 function CodeIllustration() {
@@ -31,8 +30,7 @@ export function Home() {
   const { profile } = useLearning();
   const interests = chosenInterests(profile.learningPreferences?.interests ?? []);
   const course = isSupplementaryCourse(profile.selectedCourseId) ? undefined : getSelectedCourse(profile.selectedCourseId);
-  if (Object.values(profile.dynamicLearning?.programs ?? {}).some(program => program.guide)) return <div className="home-page"><header className="page-intro"><p className="eyebrow">{t("ТВОЁ ОБУЧЕНИЕ")}</p><h1>{t("Продолжим с твоей целью.")}</h1><p>{t("ИИ готовит следующие уроки по результатам. Твои программы, код и история сохраняются.")}</p></header><GuidedProgramList /><InterestOverview /><LanguageGroups /></div>;
-  if (interests.length && homeUsesInterests(profile)) return <InterestHome />;
+  if (interests.length) return <InterestHome />;
   if (!course || course.status === 'planned') return <div className="home-page"><CourseContextEmpty course={course} missingCourseId={!course && !isSupplementaryCourse(profile.selectedCourseId) ? profile.selectedCourseId : null} hasInterests={Boolean(interests.length)} /><InterestOverview /><LanguageGroups /></div>;
   return <AvailableCourseHome course={course} />;
 }
@@ -51,7 +49,7 @@ function AvailableCourseHome({ course }: { course: Course }) {
     <div className="welcome-top"><span className="eyebrow"><span className="tiny-star">✳</span>{t(" ВАШЕ ВРЕМЯ ДЛЯ НОВОГО")}</span><span className="date-label">{new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', weekday: 'long' }).format(new Date())}</span></div>
     <div className="welcome-heading"><div><h1>{t("Привет, разработчик")}</h1><p>{t("Немного практики сегодня. Больше возможностей завтра.")}</p></div><span className="welcome-mark" aria-hidden="true">✳</span></div>
     <InterestOverview />
-    <section className="daily-card" aria-labelledby="daily-title"><div className="daily-copy"><div className="daily-eyebrow"><span className="live-dot" />{allDone ? t("ПУТЬ ПРОЙДЕН · ПРОДОЛЖАЙТЕ СОЗДАВАТЬ") : t("ВАШЕ ЗАНЯТИЕ НА СЕГОДНЯ")}</div><div className="lesson-tags"><span>{next.topic}</span><span>{course.title}</span></div><h2 id="daily-title">{allDone ? t("От первых строк —\nк своим идеям.") : next.title}</h2><p>{allDone ? t("Все занятия этого курса позади. Закрепите знания в песочнице и создайте что-нибудь своё.") : next.subtitle + t(" Только вы, код и немного любопытства.")}</p><div className="daily-meta"><span><Clock3 size={15} />{next.duration}{t(" минут")}</span><span className="meta-dot">·</span><span>{t("Практика, а не теория")}</span></div><Button onClick={() => allDone ? window.location.hash = '/playground' : openLesson(next)}>{allDone ? t("Создать свой проект") : completed ? t("Продолжить обучение") : t("Начать занятие")}<ArrowRight size={17} /></Button><span className="daily-footnote">{t("Без спешки. В вашем ритме.")}</span></div>{next.executorId === 'browser-web' && <CodeIllustration />}</section>
+    <section className="daily-card" aria-labelledby="daily-title"><div className="daily-copy"><div className="daily-eyebrow"><span className="live-dot" />{allDone ? t("ПУТЬ ПРОЙДЕН · ПРОДОЛЖАЙТЕ СОЗДАВАТЬ") : t("ВАШЕ ЗАНЯТИЕ НА СЕГОДНЯ")}</div><div className="lesson-tags"><span>{next.topic}</span><span>{course.title}</span></div><h2 id="daily-title">{allDone ? t("От первых строк —\nк своим идеям.") : next.title}</h2><p>{allDone ? t("Все занятия этого курса позади. Закрепите знания в песочнице и создайте что-нибудь своё.") : next.subtitle + t(" Только вы, код и немного любопытства.")}</p><div className="daily-meta"><span><Clock3 size={15} />{next.duration}{t(" минут")}</span><span className="meta-dot">·</span><span>{t("Практика, а не теория")}</span></div><ContinueLearning language={course.languageIds[0]} title={languages.find(item=>item.id===course.languageIds[0])?.title??course.title}/><span className="daily-footnote">{t("Без спешки. В вашем ритме.")}</span></div>{next.executorId === 'browser-web' && <CodeIllustration />}</section>
     <div className="home-columns"><div className="path-column"><SectionTitle eyebrow={t("ШАГ ЗА ШАГОМ")} title={t("Ваш текущий курс")}><a className="subtle-link" href={courseHref(course.id)}>{t("Все занятия")}<ArrowUpRight size={15} /></a></SectionTitle>
       <div className="course-overview"><span className="course-symbol"><Monitor size={22} /></span><div><h3>{course.title}</h3><p>{course.description}</p></div><span className="course-progress-label">{percent}%</span></div>
       <div className="course-progress"><ProgressBar value={percent} label={t("Прогресс курса")} /><span>{completed}{t(" из ")}{lessons.length}{t(" занятий")}</span></div>

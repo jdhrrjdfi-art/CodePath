@@ -1,11 +1,11 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { createTutorServer } from '../server/app.mjs';
-import { curriculum, material } from './dynamic-fixtures.mjs';
+import { tenLessonCurriculum as curriculum, material } from './dynamic-fixtures.mjs';
 import { readRecords, seedSyntheticProfile } from './controls-helpers';
 import { readStoredProfile } from './onboarding-helpers';
 
 function conceptualLesson(index: number) {
-  return { ...structuredClone(material), title: 'Контролируемая тема ' + index, practice: { kind: 'unavailable', reason: 'Для C++ независимый исполнитель пока не зарегистрирован.' },
+  return { ...structuredClone(material), title: 'Контролируемая тема ' + index, practice: { kind: 'unavailable', reason: 'Концептуальная тема геометрии без запуска программ' },
     sections: material.sections.map(section => ({ ...section, example: null, body: section.body + ' Тема ' + index })),
     activitySet: { version: 1, items: Array.from({ length: 5 }, (_, position) => ({ id: 'question-' + position, kind: position % 2 ? 'multiple-choice' : position === 2 ? 'find-error' : 'single-choice',
       title: 'Проверка ' + (position + 1), prompt: 'Контролируемое условие темы ' + index + ', вопрос ' + (position + 1),
@@ -24,7 +24,8 @@ async function backend(context: BrowserContext, respond: (input: any, signal: Ab
 }
 async function begin(page: Page) {
   await page.goto('/#/studio');
-  await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('language:cpp');
+  await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('topic');
+  await page.getByRole('textbox', { name: 'Тема или специализация', exact: true }).fill('Геометрия');
   await page.getByRole('textbox', { name: 'Зачем тебе это? Необязательно', exact: true }).fill('Хочу понимать расчёты для своих проектов');
   await expect(page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true })).toBeChecked();
   await page.getByRole('button', { name: 'Начать обучение с ИИ', exact: true }).click();
@@ -79,7 +80,7 @@ test('one start prepares a course, resumes the same job, inserts model-selected 
     await expect.poll(async () => Object.keys((await readStoredProfile(page)).dynamicLearning?.materials ?? {})).toHaveLength(2);
     const state = (await readStoredProfile(page)).dynamicLearning!;
     const program = Object.values(state.programs)[0];
-    expect(program.accepted!.curriculum.nodes).toHaveLength(3);
+    expect(program.accepted!.curriculum.nodes).toHaveLength(curriculum.nodes.length+1);
     expect(program.guide!.decisions[0].decision.kind).toBe('reinforce');
     expect(contexts[2].studyFacts.topics[0].quizMistakes).toBe(1);
     expect(contexts[3].node.id).toMatch(/^review-/);
@@ -89,8 +90,14 @@ test('one start prepares a course, resumes the same job, inserts model-selected 
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: test.info().outputPath('guided-mobile.png'), fullPage: true });
+    const reviewUrl=page.url();
+    await page.goto('/#/studio/'+program.id);
+    await page.getByText('Параметры обучения',{exact:true}).click();
     await page.getByRole('checkbox', { name: 'Автоматически готовить следующие уроки и закрепление', exact: true }).uncheck();
+    await page.goto(reviewUrl);
     await answerTopic(page); await page.waitForTimeout(1300); expect(contexts).toHaveLength(4);
+    await page.goto('/#/studio/'+program.id);
+    await page.getByText('Параметры обучения',{exact:true}).click();
     await page.getByRole('checkbox', { name: 'Автоматически готовить следующие уроки и закрепление', exact: true }).check();
     await expect.poll(() => contexts.length).toBe(6);
     await expect.poll(async () => Object.keys((await readStoredProfile(page)).dynamicLearning?.materials ?? {})).toHaveLength(3);
@@ -130,10 +137,12 @@ test('explicit cancellation and quota failure do not silently restart guided mod
     await page.getByRole('button', { name: 'Остановить', exact: true }).click();
     await expect.poll(() => aborted).toBe(1);
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Повторить подготовку с ИИ', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Попробовать ещё раз', exact: true })).toBeVisible();
     await page.waitForTimeout(1300); expect(calls).toBe(2);
-    await page.getByRole('button', { name: 'Повторить подготовку с ИИ', exact: true }).click();
-    await expect(page.getByRole('alert')).toContainText('Бесплатная квота');
+    await page.getByRole('button', { name: 'Попробовать ещё раз', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('Не удалось подготовить занятие');
+    await page.getByText('Подробнее',{exact:true}).click();
+    await expect(page.getByText(/Квота провайдера сейчас недоступна/)).toBeVisible();
     expect(calls).toBe(3);
     await page.reload(); await page.waitForTimeout(1300); expect(calls).toBe(3);
   } finally { await close(); }

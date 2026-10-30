@@ -25,9 +25,9 @@ async function fixture() {
   return { root, manifest, catalog, runtimeFiles: files.filter(file => file.path.startsWith('runtime/')) };
 }
 it('pins official model metadata without including or downloading model weights', () => {
-  expect(candidates.filter(candidate => candidate.platform === 'windows-x64')).toHaveLength(4);
+  expect(candidates.filter(candidate => candidate.platform === 'windows-x64').map(candidate=>candidate.id)).toEqual(['qwen3-4b-q4km','qwen3-06b-q8','qwen3-1.7b-q4km','qwen3-1.7b-q8','qwen3-8b-q4km']);
   expect(candidates.filter(candidate => candidate.platform === 'android-arm64')).toHaveLength(1);
-  for (const candidate of candidates) { expect(candidate.sha256).toMatch(/^[a-f0-9]{64}$/); expect(candidate.revision).toMatch(/^[a-f0-9]{40}$/); expect(candidate.bytes).toBeGreaterThan(0); expect(candidate.bytes).toBeLessThan(3000000000); expect(candidate.status).toBe('candidate-not-benchmarked'); }
+  for (const candidate of candidates) { expect(candidate.sha256).toMatch(/^[a-f0-9]{64}$/); expect(candidate.revision).toMatch(/^[a-f0-9]{40}$/); expect(candidate.bytes).toBeGreaterThan(0); expect(candidate.bytes).toBeLessThan(candidate.platform==='windows-x64'?6000000000:3000000000); expect(candidate.status).toBe('candidate-not-benchmarked'); }
 });
 it('verifies all artifacts, approved model identity and licensing; refuses mutation, traversal and unlisted DLLs', async () => {
   const { root, manifest, catalog, runtimeFiles } = await fixture();
@@ -79,6 +79,8 @@ it.each([['vulkan', 'Vulkan0'], ['cuda', 'CUDA0']])('uses only the verified %s p
   expect(invocation.args[invocation.args.indexOf('--n-gpu-layers') + 1]).toBe('99');
   expect(invocation.args[invocation.args.indexOf('--device') + 1]).toBe(device);
   expect(invocation.options.shell).toBe(false); expect(invocation.options.env).not.toHaveProperty('OPENAI_API_KEY');
+  if (computeBackend === 'vulkan') expect(invocation.options.env.GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM).toBe('1');
+  else expect(invocation.options.env).not.toHaveProperty('GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM');
   expect(invocation.args).toContain('--offline'); expect(invocation.args).toContain('--no-agent');
 });
 it('fails closed for missing bundles, unsupported devices, invalid hashes and engine exits, without cloud fallback', async () => {
@@ -93,12 +95,12 @@ it('fails closed for missing bundles, unsupported devices, invalid hashes and en
   expect(config.kind).toBe('local'); expect(config.provider).toBeInstanceOf(EmbeddedProvider);
   expect(tutorConfiguration({ TUTOR_ENABLED: 'false', TUTOR_PROVIDER: 'embedded' }).provider).toBeNull();
 });
-it('uses native CUDA schema sampling with server-rendered template, private auth and the same cancellation signal', async () => {
+it.each(['cpu','cuda','vulkan'])('uses native %s schema sampling with server-rendered template, private auth and the same cancellation signal', async computeBackend => {
   const child = new EventEmitter(); child.kill = () => {};
   const calls = [], controller = new AbortController();
   const result = { day: 'one', week: 'two', month: 'three' };
   const provider = new EmbeddedProvider({ resourceRoot: 'controlled', platform: 'win32', architecture: 'x64',
-    verifyBundle: async () => ({ executable: 'C:/controlled/llama-server.exe', model: 'C:/controlled/model.gguf', computeBackend: 'cuda' }),
+    verifyBundle: async () => ({ executable: 'C:/controlled/llama-server.exe', model: 'C:/controlled/model.gguf', computeBackend }),
     spawnProcess: () => child,
     fetchImpl: async (url, init) => {
       expect(init.headers.Authorization).toMatch(/^Bearer /);
@@ -111,7 +113,10 @@ it('uses native CUDA schema sampling with server-rendered template, private auth
   expect(await provider.respond({ forecast: true }, controller.signal)).toEqual(result);
   expect(calls.map(call => new URL(call.url).pathname)).toEqual(['/apply-template', '/completion']);
   expect(calls[0].body.chat_template_kwargs).toEqual({ enable_thinking: false });
-  expect(calls[1].body).toMatchObject({ prompt: 'server-rendered synthetic prompt', json_schema: { required: ['day', 'week', 'month'] }, stream: false, cache_prompt: false });
+  expect(calls[0].body.messages[0].content).toContain(JSON.stringify(calls[1].body.json_schema));
+  expect(calls[1].body).toMatchObject({ prompt: 'server-rendered synthetic prompt', json_schema: { required: ['day', 'week', 'month'] }, stream: false, cache_prompt: true });
+  expect(calls[1].body.repeat_penalty).toBe(1);
+  expect(calls[1].body.temperature).toBe(0.3);
   expect(calls[1].body).not.toHaveProperty('messages');
   expect(calls[1].body.json_schema.properties.day).toEqual({ type: 'string' });
 });

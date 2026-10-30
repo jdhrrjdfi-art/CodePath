@@ -128,7 +128,8 @@ html[data-motion-level="minimal"] .button:active, html[data-motion="off"] .butto
 .editor-font-preview { margin-top: 24px; }
 .editor-font-preview summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 .editor-font-preview .editor-preview-canvas { height: 220px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-top: 12px; }
-.interaction-feedback-layer { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 1000; contain: strict; }
+.interaction-feedback-layer { position: fixed; left: 0; top: 0; width: 0; height: 0; overflow: visible; pointer-events: none; z-index: 1000; contain: layout style; }
+.interaction-feedback-outline { position: absolute; box-sizing: border-box; border: 1px solid var(--accent); pointer-events: none; }
 .interaction-feedback-ring { position: absolute; width: 24px; height: 24px; border: 1px solid var(--accent); border-radius: 50%; background: var(--accent-soft); box-shadow: 0 0 20px var(--accent-soft); pointer-events: none; }
 .animate-in { animation-name: surface-reveal; animation-duration: var(--surface-duration, 300ms); }
 .design-select { display: block; min-width: 0; width: 100%; }

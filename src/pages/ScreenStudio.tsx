@@ -9,7 +9,6 @@ import { loadScreenLibrary, saveScreenLibrary } from '../storage/database';
 import { changeLibrary, createLearningScreen, currentScreenRevision, reviseScreen, screenRevision } from '../learning/screen-library';
 import { preflightScreen } from '../learning/screen-runtime';
 import { useLearning } from '../state/learning-context';
-import { AiConnection } from '../components/AiConnection';
 import { AiConsentControl } from '../components/TutorPanel';
 import { ScreenCanvas } from '../components/ScreenCanvas';
 import { ScreenEditor, screenBlockLabel } from '../components/ScreenEditor';
@@ -148,7 +147,7 @@ export function ScreenStudio({ screenId }: { screenId?: string }) {
       {revision && <ScreenEditor key={revision.id} initial={revision.spec} busy={busy} onSave={spec => void saveManual(spec)} />}{busy && <Button variant="ghost" onClick={() => request.current?.abort()}>{t('Отменить проверку')}</Button>}{error && <p role="alert">{error}</p>}
     </Sheet>
     <Sheet open={aiMode !== null} onClose={() => { request.current?.abort(); setAiMode(null); }} title={t(aiMode === 'miniapp' ? 'Создать мини-приложение с ИИ' : aiMode === 'adapt' ? 'Подстроить под меня' : aiMode === 'edit' ? 'Изменить с ИИ' : 'Создать экран с ИИ')} className="screen-ai-sheet">
-      <AiConnection status={status} /><AiConsentControl />
+      {!status.available&&<p role="status">{t("Помощник не подключён")} <a href="#/settings?section=ai">{t("Настройки ИИ")}</a></p>}<AiConsentControl />
       {!proposal && <form onSubmit={event => { event.preventDefault(); void generate(); }}>
         <label>{t('Что нужно на экране?')}<textarea aria-label={t('Что нужно на экране?')} required maxLength={1000} disabled={busy} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder={t('Например: объясни циклы через код, схему и пошаговое выполнение')} /></label>
         {active && (aiMode === 'edit' || aiMode === 'adapt') && <>

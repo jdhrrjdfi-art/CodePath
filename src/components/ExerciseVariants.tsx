@@ -2,7 +2,7 @@ import { t } from "../i18n/locale";
 import { useEffect, useRef, useState } from 'react';
 import type { TutorStatus, ModelLocation } from '../ai/contracts';
 import { tutorApi, watchTutorStatus } from '../ai/client';
-import { AiConnection } from './AiConnection';
+
 import type { PythonLesson, PythonExercise } from '../domain/python';
 import type { ExerciseVariant, VariantSpec, PreflightReceipt } from '../domain/variants';
 import { useLearning } from '../state/learning-context';
@@ -93,7 +93,7 @@ export function ExerciseVariants({ lesson, parentId, purpose, setPurpose, disabl
       <label>{t("Форма задания")}<select aria-label={t("Форма задания")} disabled={busy} value={templateId} onChange={event => setTemplateId(event.target.value)}><option value="">{t("Любая форма текущего навыка")}</option>{options.map(spec => <option key={spec.templateId} value={spec.templateId}>{(buildVariantExercise(spec, 'option') as PythonExercise).title}</option>)}</select></label>
       <Button onClick={() => void prepared()} disabled={busy || disabled}>{t("Открыть подготовленный вариант")}</Button><p>{t("Без ИИ и платного API. Новые формы проверяются эталоном, другим правильным способом и ошибочным решением в настоящем Python до открытия.")}</p>
       <h3>{t("Новый вариант от ИИ")}</h3>
-      <AiConnection status={status} />{status.available && <><p>{t("Модель выбирает форму и параметры. Условие и критерии задаёт проверяемый шаблон; после ответа модель не может объявить задание готовым без реальных проверок. Запрос использует квоту провайдера. Язык, навык и ID последних пяти форм отправятся всегда, без кода и текстов твоих решений.")}</p><AiConsentControl />
+      {!status.available&&<p role="status">{t("Помощник не подключён")} <a href="#/settings?section=ai">{t("Настройки ИИ")}</a></p>}{status.available && <><p>{t("Модель выбирает форму и параметры. Условие и критерии задаёт проверяемый шаблон; после ответа модель не может объявить задание готовым без реальных проверок. Запрос использует квоту провайдера. Язык, навык и ID последних пяти форм отправятся всегда, без кода и текстов твоих решений.")}</p><AiConsentControl />
         <label className="tutor-choice"><input type="checkbox" checked={includeProgress} onChange={event => setIncludeProgress(event.target.checked)} />{t("Отправить сводку результатов этого навыка")}</label>
         <label className="tutor-choice"><input type="checkbox" checked={includeGoal} onChange={event => setIncludeGoal(event.target.checked)} />{t("Отправить описание учебной цели Python")}</label></>}
       {programStep && status.available && <p>{t("Для серии также отправятся действие шага и сложность. Сама программа, цель и исходники не отправляются автоматически.")}</p>}

@@ -5,6 +5,7 @@ import { t } from '../i18n/locale';
 import { Button } from './ui';
 import './ai-setup.css';
 import { isAndroidPreview } from '../platform/environment';
+import {defaultApiModels} from '../ai/provider-models.mjs';
 
 interface Catalog {
   session: string; mode: string; modelId: string; engine: string | null;
@@ -22,7 +23,7 @@ export function AiSetup({ value, onChange, onReady }: {
   const [provider, setProvider] = useState<NonNullable<AiSetupChoice['api']>['provider']>(value?.api?.provider??'openrouter');
   const [apiKey, setApiKey] = useState('');
   const [accountId, setAccountId] = useState(value?.api?.accountId??'');
-  const [apiModel, setApiModel] = useState(value?.api?.model??'');
+  const [apiModel, setApiModel] = useState(value?.api?.model?.trim()||defaultApiModels[value?.api?.provider??'openrouter']||'');
   const [apiBase,setApiBase]=useState(value?.api?.apiBase??'');
   const [confirmed, setConfirmed] = useState(false);
   const [externalEngine,setExternalEngine]=useState<NonNullable<AiSetupChoice['external']>['engine']>(value?.external?.engine??'lmstudio');
@@ -58,15 +59,15 @@ export function AiSetup({ value, onChange, onReady }: {
     try {
       const data = catalog ?? await refresh();
       const response = await fetch('/api/tutor/setup/' + endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': data.session }, body: JSON.stringify(body) });
-      if (!response.ok) throw new Error();
+      if (!response.ok) throw Object.assign(new Error(),{code:response.status===429?'PROVIDER_QUOTA':undefined});
       if (endpoint === 'select' && alive.current) { onSelected?.(); setSaved(true); setApiKey(''); await refresh().catch(()=>{}); }
       else await refresh();
-    } catch { if (alive.current) setError(t('Не удалось применить настройку - проверь поля и подключение')); }
+    } catch(problem) { if (alive.current) setError(t((problem as {code?:string}|null)?.code==='PROVIDER_QUOTA'?'Квота провайдера сейчас недоступна, прежняя настройка сохранена':'Не удалось применить настройку - проверь поля и подключение')); }
     finally { if (alive.current) setWorking(false); }
   }
   const model = catalog?.models.find(item => item.id === modelId);
   function connectApi() {
-    void action('select',{mode:'api',provider,apiKey,accountId,apiBase,model:apiModel,freeConfirmed:provider==='cloudflare'&&confirmed,paidAllowed:['openai','google','anthropic','compatible'].includes(provider)&&confirmed},()=>onChange({mode:'api',modelId,api:{provider,model:apiModel,apiBase,accountId}}));
+    void action('select',{mode:'api',provider,apiKey,accountId,apiBase,model:apiModel.trim(),freeConfirmed:provider==='cloudflare'&&confirmed,paidAllowed:provider!=='cloudflare'&&confirmed},()=>onChange({mode:'api',modelId,api:{provider,model:apiModel.trim(),apiBase,accountId}}));
   }
   const download = catalog?.download?.modelId === modelId ? catalog.download : null;
   const downloading = download?.state === 'downloading' || download?.state === 'verifying';
@@ -74,7 +75,6 @@ export function AiSetup({ value, onChange, onReady }: {
     { id: 'local' as const, Icon: BrainCircuit, title: t('На этом устройстве'), detail: t('Скачать модель один раз и заниматься без интернета') },
     { id: 'api' as const, Icon: Cloud, title: t('Через API'), detail: t('Ответы облачной модели по интернету') },
     { id: 'external' as const, Icon: BrainCircuit, title: t('Локальный сервер'), detail: 'Ollama · LM Studio · llama.cpp' },
-    { id: 'subscription' as const, Icon: Cloud, title: t('Встроенный ИИ по подписке'), detail: t('Сервис и оплата будут выбраны позже') },
     { id: 'none' as const, Icon: ShieldCheck, title: t('Пока без ИИ'), detail: t('Уроки, редактор и обычные проверки') },
   ];
   return <div className="ai-setup">
@@ -113,18 +113,18 @@ export function AiSetup({ value, onChange, onReady }: {
         void action('select',{mode:'external',engine:externalEngine,endpoint:externalEndpoint,model:externalModel,apiKey},()=>onChange({mode:'external',modelId,external:{engine:externalEngine,endpoint:externalEndpoint,model:externalModel}}));
       }}>{t(saved?'Выбрано':'Подключить')}</Button>
     </section>}
-    {mode === 'subscription' && <section className="ai-setup-detail"><h2>{t('Встроенный ИИ по подписке')}</h2><p role="status">{t('Сервис и оплата будут выбраны позже')}</p><p>{t('Подписка пока не подключена. Сейчас можно выбрать локальную модель или собственный API.')}</p></section>}
     {mode === 'api' && <section className="ai-setup-detail" data-private>
       <h2>{t('Подключение API')}</h2>
-      <label>{t('Провайдер')}<select aria-label={t('Провайдер')} value={provider} disabled={working} onChange={event => { setProvider(event.target.value as typeof provider); setApiKey(''); setApiModel(''); setConfirmed(false); setSaved(false); }}><option value="openrouter">OpenRouter · free</option><option value="cloudflare">Cloudflare Workers AI</option><option value="openai">OpenAI</option><option value="google">Google Gemini</option><option value="anthropic">Anthropic Claude</option><option value="compatible">OpenAI-compatible</option></select></label>
-      {provider === 'compatible' && <label>{t('Адрес API')}<input type="url" value={apiBase} autoComplete="off" disabled={working} onChange={event=>{setApiBase(event.target.value);setSaved(false);}}/></label>}
+      <label>{t('Провайдер')}<select aria-label={t('Провайдер')} value={provider} disabled={working} onChange={event => { setProvider(event.target.value as typeof provider); setApiKey(''); setApiModel(defaultApiModels[event.target.value]??''); setConfirmed(false); setSaved(false); }}><option value="openrouter">OpenRouter</option><option value="cloudflare">Cloudflare Workers AI</option><option value="openai">OpenAI</option><option value="google">Google Gemini</option><option value="anthropic">Anthropic Claude</option><option value="compatible">OpenAI-compatible</option></select></label>
+      {provider === 'compatible' && <label>{t('Адрес API')}<input type="url" value={apiBase} placeholder="https://api.example.com/v1" autoComplete="off" disabled={working} onChange={event=>{setApiBase(event.target.value);setSaved(false);}}/></label>}
       <label>{t('API-ключ')}<input type="password" value={apiKey} maxLength={512} autoComplete="off" spellCheck={false} disabled={working} onChange={event => { setApiKey(event.target.value); setSaved(false); }} /></label>
       {provider === 'cloudflare' && <label>Account ID<input value={accountId} autoComplete="off" disabled={working} onChange={event => { setAccountId(event.target.value); setSaved(false); }} /></label>}
-      {['openai','google','anthropic','compatible'].includes(provider) ? <label>{t('ID модели')}<input value={apiModel} autoComplete="off" disabled={working} onChange={event => { setApiModel(event.target.value); setSaved(false); }} /></label> : <p>{provider === 'openrouter' ? 'Gemma 4 31B · :free' : 'Qwen3 30B A3B'}</p>}
-      {provider !== 'openrouter' && <label className="ai-setup-confirm"><input type="checkbox" checked={confirmed} onChange={event => { setConfirmed(event.target.checked); setSaved(false); }} />{provider === 'cloudflare' ? t('Аккаунт на Workers Free, без платных AI credits') : t('Разрешаю запросы по тарифу моего API-провайдера')}</label>}
+      <label>{t('ID модели')}<input value={apiModel} autoComplete="off" disabled={working} onChange={event => { setApiModel(event.target.value); setConfirmed(false); setSaved(false); }} /></label>
+      <label className="ai-setup-confirm"><input type="checkbox" checked={confirmed} onChange={event => { setConfirmed(event.target.checked); setSaved(false); }} />{provider === 'cloudflare' ? t('Аккаунт на Workers Free, без платных AI credits') : t('Разрешаю запросы по тарифу моего API-провайдера')}</label>
+      {provider==='openrouter'&&!confirmed&&<p>{t('Без разрешения оплаты используются только маршруты с нулевой ценой')}</p>}
       <p>{t('Ключ хранится в памяти сервера до закрытия приложения')}</p>
-      <Button type="button" disabled={working || saved || !apiKey.trim() || (provider !== 'openrouter' && !confirmed) || (provider === 'cloudflare' && !accountId.trim()) || (provider === 'compatible' && !apiBase.trim()) || (['openai','google','anthropic','compatible'].includes(provider) && !apiModel.trim())} onClick={connectApi}>{saved ? t('Параметры сохранены') : t('Подключить')}</Button>
-      {saved && <p role="status">{t('Ключ и доступность модели будут проверены при первом вопросе')}</p>}
+      <Button type="button" disabled={working || saved || !apiKey.trim() || !apiModel.trim() || (provider !== 'openrouter' && !confirmed) || (provider === 'cloudflare' && !accountId.trim()) || (provider === 'compatible' && !apiBase.trim())} onClick={connectApi}>{saved ? t('Параметры сохранены') : t('Подключить')}</Button>
+      {saved && <p role="status">{t('Подключение проверено')}</p>}
     </section>}
     {mode === 'none' && <section className="ai-setup-detail"><h2>{t('Можно начать без ИИ')}</h2><p>{t('Модель можно будет подключить позже в настройках')}</p><Button type="button" disabled={working || saved} onClick={() => void action('select', { mode: 'none' })}>{saved ? t('ИИ отключён') : t('Продолжить без ИИ')}</Button></section>}
     {working && <p role="status">{t('Применяем настройку')}</p>}

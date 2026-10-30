@@ -4,6 +4,7 @@ import { activityAnswer, codeActivity } from '../content/dynamic-activities.mjs'
 import type { ActivityProgress, DynamicAction, DynamicLearning, DynamicProgram, FormulaCheck, PythonPractice, MaterialProgress } from '../domain/dynamic';
 import type { Profile } from '../domain/types';
 import { checkedDecision, guidedWork } from './guided-learning';
+import {createPreparedCourse, preparedProgramId} from '../content/prepared/catalog';
 
 export const emptyDynamic = (): DynamicLearning => ({ version: 1, programs: {}, materials: {} });
 const emptyProgress = (): MaterialProgress => ({ hintLevel: 0, attempts: [] });
@@ -25,14 +26,19 @@ export function dynamicReady(program: DynamicProgram, nodeId: string) {
   return Boolean(node && node.prerequisites.every(id => Boolean(program.progress[id]?.activities ? program.progress[id]?.activities?.completedAt : program.progress[id]?.quizPassedAt)));
 }
 export const activityProgress = (program: DynamicProgram, nodeId: string, activityId: string): ActivityProgress => dynamicProgress(program, nodeId).activities?.entries[activityId] ?? { hintLevel: 0, attempts: [] };
-function validateCheck(code: string, check: FormulaCheck, spec: PythonPractice) {
+function validateCheck(code: string, check: FormulaCheck, spec: PythonPractice | {kind:'model-review-v1';language:string}) {
   if (typeof code !== 'string' || code.length > 12000 || !isPracticeCheck(check, spec)) throw new Error('Недопустимый результат проверки.');
 }
 export function applyDynamic(profile: Profile, action: DynamicAction, at: string, eventId: string): Profile {
   const state = profile.dynamicLearning ?? emptyDynamic();
   if (state.version !== 1) throw new Error('Неизвестная версия динамического обучения. Данные не изменены.');
   let next: DynamicLearning;
-  if (action.kind === 'propose') {
+  if (action.kind === 'prepared-start') {
+    if(state.programs[preparedProgramId]) return profile;
+    const prepared=createPreparedCourse(action.courseId,action.locale,at);
+    if(Object.keys(state.programs).length>=30||Object.keys(state.materials).length+Object.keys(prepared.materials).length>100)throw new Error('Лимит сохранённых программ достигнут');
+    next={version:1,programs:{...state.programs,...prepared.programs},materials:{...state.materials,...prepared.materials}};
+  } else if (action.kind === 'propose') {
     const program = action.program;
     validateLearningRequest(program.request);
     validateCurriculum(program.proposal);
@@ -87,9 +93,9 @@ export function applyDynamic(profile: Profile, action: DynamicAction, at: string
         const material = action.material;
         const content = validateMaterial(material.content, current.request);
         if (!['local', 'cloud'].includes(material.providerKind)) throw new Error('Неизвестный источник материала');
-        if (isCodePractice(content.practice) && (!material.validation || material.validation.version !== 1 ||
+        if ((isCodePractice(content.practice) || content.practice.kind === "model-review-v1" && content.practice.verification) && (!material.validation || material.validation.version !== 1 ||
           material.validation.referencePassed !== true || material.validation.negativeRejected !== true)) throw new Error('Нужен реальный preflight практики.');
-        if (content.activitySet?.items.some(codeActivity) && material.validation?.activitySetVersion !== 1) throw new Error('Набор кодовых заданий ещё не проверен исполнителем.');
+        if ((content.practice.kind !== 'model-review-v1' || content.practice.verification) && content.activitySet?.items.some(codeActivity) && material.validation?.activitySetVersion !== 1) throw new Error('Набор кодовых заданий ещё не проверен исполнителем.');
         const duplicate = Object.values(state.materials).find(item => JSON.stringify(item.content) === JSON.stringify(content));
         const id = duplicate?.id ?? material.id;
         if (!duplicate && (Object.keys(state.materials).length >= 100 || Object.hasOwn(state.materials, id))) throw new Error('Лимит материалов или повторный ID. Существующие данные сохранены.');
@@ -110,7 +116,8 @@ export function applyDynamic(profile: Profile, action: DynamicAction, at: string
           if (entry.attempts.length >= 200) throw new Error('Лимит попыток. Прежние результаты сохранены.');
           entry.attempts.push({ id: eventId, at, passed: activityAnswer(activity, action.answers), answers: [...action.answers], assisted: entry.hintLevel > 0 || Boolean(entry.solutionViewedAt) });
         } else if (action.kind === 'activity-attempt') {
-          if (!codeActivity(activity) || !material.validation || material.content.practice.kind === 'unavailable' || entry.attempts.length >= 200) throw new Error('Кодовое задание недоступно.');
+          if (!codeActivity(activity) || (material.content.practice.kind !== 'model-review-v1' && !material.validation) || material.content.practice.kind === 'unavailable' || entry.attempts.length >= 200) throw new Error('Кодовое задание недоступно.');
+          if (action.check.assessment === "execution" && action.check.activityId !== activity.id) throw new Error("Проверка относится к другому заданию");
           validateCheck(action.code, action.check, material.content.practice);
           const relatedSolution = items.some(item => codeActivity(item) && progress.activities?.entries[item.id]?.solutionViewedAt);
           entry.attempts.push({ id: eventId, at, passed: action.check.passed, code: action.code, check: structuredClone(action.check), assisted: entry.hintLevel > 0 || Boolean(entry.solutionViewedAt) || relatedSolution });

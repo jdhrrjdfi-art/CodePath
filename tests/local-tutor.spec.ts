@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { seedSyntheticProfile, writePython } from './controls-helpers';
 import { readStoredProfile } from './onboarding-helpers';
 
-test('skill mentor shows the embedded model becoming ready without sending a prompt', async ({ page }) => {
+test('assistant settings show the embedded model becoming ready without sending a prompt', async ({ page }) => {
   let checks = 0;
   let prompts = 0;
   await page.context().route('**/api/tutor/status', route => route.fulfill({ json: ++checks === 1
@@ -10,7 +10,7 @@ test('skill mentor shows the embedded model becoming ready without sending a pro
     : { available: true, configured: true, providerKind: 'local', engine: 'embedded', state: 'model-visible', session: 'synthetic-session' } }));
   await page.route('**/api/tutor', route => { prompts++; return route.fulfill({ status: 500, json: { error: 'Unexpected request' } }); });
   await seedSyntheticProfile(page);
-  await page.goto('/#/skills/python');
+  await page.goto('/#/settings?section=ai');
   const connection = page.locator('.ai-connection');
   await expect(connection).toContainText('Подключение: локальная модель');
   expect(checks).toBeGreaterThanOrEqual(2);
@@ -38,7 +38,7 @@ test('local model UI contract: explicit error context, source label, no authorit
   expect(sent[0].goal).toBeUndefined(); expect(sent[0].facts).toEqual([]);
   expect((await readStoredProfile(page)).attempts.at(-1)!.passed).toBe(false);
   const other = await page.context().newPage();
-  await other.goto('/#/skills/python');
+  await other.goto('/#/settings?section=ai');
   await other.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).uncheck();
   await expect.poll(async () => (await readStoredProfile(other)).aiConsent?.enabled).toBe(false);
   await other.close();
@@ -50,12 +50,14 @@ test('missing local model offers a real status retry without generation or a fak
   let generations = 0;
   await page.context().route('**/api/tutor/status', route => route.fulfill({ json: { available: ready, configured: true, providerKind: 'local', state: ready ? 'model-visible' : 'model-missing', session: ready ? 'synthetic-session' : null } }));
   await page.route('**/api/tutor', route => { generations++; return route.fulfill({ status: 502, json: { error: 'Не подключено' } }); });
-  await seedSyntheticProfile(page); await page.goto('/#/skills/python');
+  await seedSyntheticProfile(page); await page.goto('/#/settings?section=ai');
   await expect(page.getByText('ИИ-наставник пока не подключён', { exact: true })).toBeVisible();
   await expect(page.getByText(/Выбранная в настройках сервера модель не найдена/)).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Твой вопрос', exact: true })).toHaveCount(0);
   ready = true;
   await page.getByRole('button', { name: 'Проверить подключение', exact: true }).click();
+  await expect(page.locator('.ai-connection')).toContainText('Подключение: локальная модель');
+  await page.goto('/#/skills/python');
   await expect(page.getByRole('textbox', { name: 'Твой вопрос', exact: true })).toBeVisible();
   expect(generations).toBe(0);
   await expect(page.getByRole('article', { name: 'Сохранять значения в переменных', exact: true }).getByRole('button')).toBeEnabled();

@@ -28,7 +28,7 @@ export function guidedWork(program: DynamicProgram, state: DynamicLearning, incl
   });
   return { key, target: { kind: next ? 'guidance' : 'material', programId: program.id, nodeId, automatic: true }, input: {
     intent: next ? 'curriculum-next' : 'curriculum-material', request: program.request, curriculum: program.accepted.curriculum, nodeId,
-    revisionNote: '', lessonFormat: 'activities-v1', studyFacts: studyFacts({ ...program, personalization: { enabled: true, at: '' } }),
+    revisionNote: '', lessonFormat: 'activities-v2', studyFacts: studyFacts({ ...program, personalization: { enabled: true, at: '' } }),
     ...(next ? { guidance: guidanceContext(program) } : { recentMaterials }),
   } };
 }

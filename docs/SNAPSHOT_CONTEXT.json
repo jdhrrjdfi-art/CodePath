@@ -1,6 +1,7 @@
 {
-  "stage": "Stage 4 programming environment (screenshot items 25-31), preserving prior stage 3 work",
+  "stage": "After faster compositor-friendly motion and live-site relaunch authorized by user; full AI generation quality remains unaccepted",
   "implemented": [
+    "27 Oct: selected providers must return a nonce probe before activation; failed embedded/cloud switch retains the previous connection. Untested environment cloud credentials are not available. Projects and trace localized; glass panels and 15px helper text restored.",
     "Stage 4: Monaco JSON worker and actual Python compiler syntax diagnostics (without user-code execution) with editor markers; existing completions/highlighting retained.",
     "Stage 4: private Python project library, files/folders, move/rename/delete confirmation, entry selection, local module imports, JSON data files and stdlib dependencies, JSON import/export.",
     "Stage 4: bounded stdin for input() in Python lessons, playground and projects; fresh virtual filesystem each execution.",
@@ -14,7 +15,9 @@
     "Interactive diagrams/charts and isolated HTML/CSS/JavaScript mini-apps reuse existing runtimes. New model mini-apps with missing JavaScript or inline script are rejected.",
     "Interface practice changes actual CodePath screen styles: typography/colors/spacing/borders/grid/card placement; computed-style checks and an external style-reset button preserve source drafts.",
     "Existing palette/fonts/motion/background/sounds/typing preferences reach new surfaces; explicit run/check feedback and factual result sounds use existing audio controls.",
-    "Screen libraries use scoped drafts plus atomic revision comparison; private learner source never enters model context, template-source sharing is separately opt-in."
+    "Screen libraries use scoped drafts plus atomic revision comparison; private learner source never enters model context, template-source sharing is separately opt-in.",
+    "Runtime-ready generated lessons are checked on the server before a generated result is returned. Only successful checks produce metadata bound to exact returned content. Model fields cannot set that confirmation. Failed lessons remain unpublished.",
+    "Prepared Python foundation course is registered as an explicit prepared source in existing dynamic storage, with ten sequential lessons and five exercise forms each. English metadata preserves all code, expected I/O and answer positions. Legacy history is retained. Prepared code is assessed by actual execution, not model review."
   ],
   "changes": [
     "Stage 4: src/learning/projects.ts, src/pages/Projects.tsx, src/storage/database.ts, src/appearance/projects.css; source validators and scoped compare-and-swap persistence.",
@@ -32,7 +35,17 @@
     "New UI-screen/server/storage/runtime tests and eight screen-studio browser scenarios; existing workbench browser/privacy tests retained.",
     "scripts/snapshots/policy.mjs narrowly recognizes two public Monaco lexer names only with adjacent hex foreground; neighboring credential assignments remain blocked by tests.",
     "scripts/snapshots/checks.mjs gives 225 complete browser cases 45 minutes after measuring 38 minutes for 217; per-test limits/assertions remain unchanged.",
-    "docs/PRODUCT_VISION.md, ROADMAP.md, PROJECT_STATE.md, STAGE3_DYNAMIC_UI.md, SNAPSHOTS.md and this context describe the authorized scope and factual verification."
+    "docs/PRODUCT_VISION.md, ROADMAP.md, PROJECT_STATE.md, STAGE3_DYNAMIC_UI.md, SNAPSHOTS.md and this context describe the authorized scope and factual verification.",
+    "Follow-up: server/structured-request.mjs and tests; Cloudflare/OpenRouter adapters; docs. API format errors no longer consume the original body; explicit format rejection allows bounded fallback without relaxing material validation.",
+    "server/compact-lesson.mjs and tests: experimental named-role transport, model content only, opt-in lessonTransport=compact-v1; adapters keep their existing default wire format. server/provider-contract.mjs and generated-material.mjs support internal experiment. src/learning/server-practice.ts reuses identical isolated executions within one publication check, tested for cancellation and no cross-publication cache.",
+    "server/material-execution.mjs/tests, generation-jobs.mjs, execution-proxy.mjs and app.mjs: generated examples, references, negatives and repair starters run on private isolated worker before job publication; max2 targeted corrections, once per failed activity; service errors do not trigger model repair; cancellation reaches worker. src/learning/server-practice.ts and generation-context.tsx accept server-owned SHA256 content confirmation to avoid duplicate browser preflight, retaining legacy fallback.",
+    "server/app.mjs, src/components/AiSetup.tsx, src/i18n/en.ts, server/ai-setup.test.mjs and tests/ai-setup.spec.ts: preserve PROVIDER_QUOTA as HTTP429, show localized specific quota error without replacing working provider; replace stale first-question readiness copy with actual verified connection status.",
+    "src/ai/provider-models.mjs; server/openrouter-provider.mjs, cloudflare-provider.mjs, configuration.mjs, ai-setup.mjs, cloud-adapters.mjs; AiSetup.tsx and en.ts; adapter/model/settings tests. Removed hardcoded model allow-lists in router/worker adapters. Every API provider exposes model ID; compatible API accepts base URL or full chat/completions endpoint.",
+    "server/negative-probe.mjs/tests build hidden grader sanity programs for the20 known runtime syntaxes; compact-lesson.mjs/tests no longer ask the model for incorrect programs, preserve output lines and explicit final-newline choice, carry choice code into prompt, reject repeated theory/code goals. material-execution.mjs/tests validate every compact find-error snippet and allow one targeted repair. dynamic.css preserves prompt newlines and wraps long text.",
+    "server/provider-contract.mjs, material-execution.mjs and tests; dynamic-contract.mjs: compact error-exercise explanation/title regenerated once from actual compiler diagnostic with500-token cap, no old invented explanation or profile history. scripts/accounts-tunnel.mjs, tunnel-supervisor.mjs, dev-connected.mjs and server/tunnel-supervisor.test.mjs: missing account/worker forwards, bounded reconnect backoff, owned-child cancellation, existing-link reuse, no model/site restart on link loss, load .env.local in connected launcher.",
+    "server/material-execution.mjs/tests: sectionId/compiler diagnostic on failing generated examples, one repair per section within the shared max2 section/activity budget, re-execute before publication; legacy v1 unchanged. provider-contract.mjs/provider-cache.test.mjs: internal source-only repair request, physical codeLines, code-first output, no old prose/history. dynamic-contract.mjs:1000-token repair cap.",
+    "src/content/prepared/*; src/pages/PreparedCourse.tsx; prepared-start action, canonical content import validation and shared MaterialStudy; prepared UI excludes model claims and model calls; ContinueLearning separates prepared and generated programs and sends only bounded completed-topic facts when the learner chooses AI",
+    "src/editor/CodeEditor.tsx uses LF for new empty models only; actual Bash showed CRLF introduces an extra carriage return. Existing/imported nonempty source keeps its line endings. Global translation dictionary now normalizes legacy whitespace keys to match lookup behavior."
   ],
   "decisions": [
     "Preserve the existing architecture and all uncommitted stage 3 work; no new dependencies, commits, public deployment or user-data migration.",
@@ -43,7 +56,13 @@
     "Review AI proposals before application; keep previous versions and learner drafts, and preserve code when editing source-free metadata.",
     "Libraries remain local and outside cloud profile/snapshots; no export/reset of a real user browser profile was performed.",
     "Use only the existing local Qwen/CUDA provider for live checks; no paid-provider requests or external messages.",
-    "No agents were spawned. Temporary lab work was transferred only after baseline SHA-256 checks; its Vite cache override was excluded."
+    "No agents were spawned. Temporary lab work was transferred only after baseline SHA-256 checks; its Vite cache override was excluded.",
+    "Do not enable compact transport globally: actual local4B output remained pedagogically incomplete and generated equivalent positive/negative programs. Independent runtime preflight rejected the lesson. No fixed task templates or fabricated model output added.",
+    "Server output validation metadata is outside model content and hashes exact serialized material; browser validates content independently and verifies hash/language before avoiding duplicate executions. Old servers or invalid/missing confirmation retain normal browser preflight.",
+    "User clarified that API keys/models belong to the future user; no need to request another cloud key or force a provider switch to implement support. Preserve downloaded-model choice and all existing local/external/API/none paths. OpenRouter defaults to zero-price routing for any chosen model, paid requests only on explicit confirmation; changing model clears permission. Cloudflare retains explicit free-plan confirmation. Unknown proprietary protocols are not promised supported.",
+    "Hidden negative probes are deterministic grading machinery, never AI-authored lessons/hints. Model-owned reference and expected output still must match actual execution; expected results are never changed to match observed output. Compact error-choice asks which program fails, not which computes another valid output. Generic legacy/model-review question semantics are not reinterpreted. Default transport remains unchanged until full pedagogical quality passes.",
+    "Only the explicit internal compact transport requests grounded generated-error explanations; legacy providers/lessons get no new model request. Recovery restores only SSH connectivity, never replays a generation request or writes account data. A lost private link must not close the site/model.",
+    "Do not treat the successful narrow repair as a reliable generic lesson generator. Failed candidate repairs never replace accepted content. Stop repeating this local4B benchmark; numerous complete-lesson and generic compiler-feedback attempts remain invalid despite connected Vulkan execution and recovered worker link. User-owned API support is implemented separately and no new key/provider switch is forced."
   ],
   "working": [
     "Stage 4 browser evidence: projects execute actual local modules, stdin, JSON data, stdlib and __file__; export/import round-trip and reload preserve source.",
@@ -57,10 +76,16 @@
     "Final live local model verification used four real requests: create about 8.38s, adapt 7.61s, edit 7.59s, miniapp 3.01s including applicable Python checks.",
     "Live adapt received checks=1/failed=1/passed=0/quizMatches=0, changed to focus; edit changed to dashboard; the private synthetic learner draft survived and was absent from every request.",
     "The live generated mini-app counter changed 0 to 2 through actual clicks and worked again after reload; no mocking.",
-    "14 snapshot tests passed after the lexer false-positive refinement; the new archive must repeat them and be tested from its unpacked tooling."
+    "14 snapshot tests passed after the lexer false-positive refinement; the new archive must repeat them and be tested from its unpacked tooling.",
+    "Private development link supervisor reconnects the missing account/execution link without killing the site or model; six controlled failure/recovery cases pass. Actual live link health checked separately.",
+    "Fresh end-to-end prepared-module run: all fifty exercises completed through the UI, with exact submitted source checks, actual server execution, all ten completed lessons surviving reload and zero AI requests. Final acceptance: 31 browser scenarios passed across prepared learning, AI setup, reset, account sign-in and language/theme changes. 573 unit tests and production build passed."
   ],
   "notWorking": [
-    "No confirmed feature blocker remains in focused/live checks. A fresh full 226-case browser suite, current build/unit checks and independently verified ZIP are required for this correction."
+    "Server execution for twenty languages, live debugger, code synchronization and updated native packages are not yet implemented in this checkpoint. No purchase or public deployment.",
+    "No confirmed feature blocker remains in focused/live checks. A fresh full 226-case browser suite, current build/unit checks and independently verified ZIP are required for this correction.",
+    "Universal instantaneous high-quality generation remains unproven. Current selected Qwen4B failed actual runtime feedback corrections even with exact explanation; new compact transport is disabled by default. Prepared authored coverage for all20 languages remains unfinished.",
+    "Full local4B staged generation remains invalid at its initial theory example. Isolated task/diagnostic successes are not proof of a reliable complete course.",
+    "Installed Qwen4B generic theory correction can still output incomplete/non-executable source after actual compiler feedback. No universal quality or instant complete lesson claim."
   ],
   "bugs": [
     "The first full redesigned-UI gate found seven regressions: hidden accessible practice progress (three cases), a 14px task paragraph instead of the existing 16px contract, lost glass translucency, a mobile tutorial covering relocated controls, and a mobile variant test still using an unselected AI panel. Progress and glass/readability were restored; tutorials select and scroll to the real controls without overlay interception; variant help uses the actual visible AI action.",
@@ -78,9 +103,12 @@
     "Trace display is actual Python execution with up to 120 steps, 8 variables and 6 object elements; long values visibly truncate and object IDs are not physical memory addresses.",
     "Quiz keys are author/model self-checks; code checks compare actual stdout within their visible contract, not arbitrary semantic equivalence or total mastery.",
     "No physical Android/device validation, production deployment, account/native release or other language executor is claimed.",
-    "Live measurements prove the recorded successful runs, not correctness of every possible future model answer."
+    "Live measurements prove the recorded successful runs, not correctness of every possible future model answer.",
+    "Development SSH link reset during validation; only the missing owned link was recreated. A live connection is required for common worker/accounts. Latest health is checked separately from archive creation.",
+    "Need a reachable capable provider or external quota recovery to verify fast high-quality generated lessons. User has been asked for a working API, a stronger local-model option or free quota recovery; no answer yet. Do not continue blind local4B retries."
   ],
   "validationNotes": [
+    "This work session: 457 unit/server tests, production build and 14 snapshot tests passed; English/glass project browser test passed. Full e2e not rerun at this checkpoint.",
     "Compiler regression: ast.parse accepted a starred-assignment AST that compile rejects. Syntax checks now use actual compile(..., exec) without executing source; browser marker/error regression passed.",
     "During focused iterations, edits to watched source could disturb the test browser. Final verification runs use frozen sources; do not edit application code while the full suite is live.",
     "Stage 4 focused Vitest: 9 passed across project/schema/storage/trace tests at 02:06 MSK. Focused browser scenarios covered all five new cases, with relevant failures repaired and retested; the fresh snapshot builder records the authoritative full gates.",
@@ -92,7 +120,16 @@
     "Final explanatory trace caption/truncation, sound/motion wiring and documentation are included in this exact-source gate; earlier counts are not substituted for it.",
     "All browser QA uses fresh synthetic contexts. The real user IndexedDB/profile and prior archives are preserved.",
     "Because snapshot tooling changed, after creation verify required source inclusion, unpack to a new directory and run verify/snapshot tests there without node_modules.",
-    "Keep source files frozen while the snapshot process runs; do not restart it only because an observation wait expires."
+    "Keep source files frozen while the snapshot process runs; do not restart it only because an observation wait expires.",
+    "Follow-up API compatibility verification:502 unit tests, production build,9 simplified-learning browser tests passed. Entire E2E suite was not repeated; live API/model matrix remains unverified.",
+    "Fresh follow-up:507 unit tests, production build,2 targeted browser scenarios passed (ten-lesson planning and explicit no-AI prepared-course grading). Full E2E was not rerun. Compact probes:5673ms short experiment,8070ms production-schema experiment,7509ms named wrong-output experiment; latest actual isolated runtime preflight rejected it in3285ms because negative was equivalent to reference. No cloud inference or new model download.",
+    "29Oct server execution follow-up:514 unit tests and production build passed;2 targeted browser cases passed. Additional actual isolated execution probe:2 identical calls created1 worker job, stdout2-newline,778ms. Native Qwen4B targeted runtime corrections took2047/2093ms but failed final negative validation; not published and not claimed high-quality. Full E2E not repeated.",
+    "Latest:515 unit tests, production build and2 isolated browser cases passed. Existing free OpenRouter connection probe (synthetic nonce only, no student data, paid routes disabled) returned PROVIDER_QUOTA in1144ms. Only installed model weights are Qwen4B in CPU/Vulkan bundles; current native4B quality failed multiple previous actual execution probes. No paid routes, downloads or provider switch were performed.",
+    "Fresh checks:526 unit tests, production build and12 browser AI-setup scenarios passed. Real installed Qwen3-4B Vulkan nonce connection passed in4553ms including initialization; correct two-print explanation took1293ms and correctly reported no error. Synthetic data only, zero cloud requests during this stage; model/provider selection unchanged. This does not establish complete generated-lesson quality.",
+    "Fresh551 unit tests and production build passed; no new browser suite this stage (experimental transport not exposed). Content-only native probe8489ms still had newline/explanation errors. Production compact probe12019ms plus2606ms code preflight passed code tasks only, but manual review found duplicate theory/goals and a mislabeled error choice. New gates reject it: repeated theory plus actual worker MATERIAL_RUNTIME because an option marked valid fails. No model request for regression recheck. Hidden probe replacement for earlier synthetic lesson passed real code preflight in4058ms without changing learning content.",
+    "Fresh559 unit tests and production build passed;6 supervisor tests cover disconnect, recovery, capped backoff, existing-link ownership, both forwards and startup cancellation. Real supervisor started hidden and reported ready. Atomic native write/find code generated in2320/2379ms and passed execution, but unguided find explanation was false. Grounding actual missing-parenthesis diagnostic produced factual explanation in796ms; integrated real worker/model path673ms, Russian wording remains imperfect. No cloud inference.",
+    "Fresh568 unit tests and production build passed. Tests cover unchanged other sections/contracts, one retry only, shared max2 budget, malformed source-line arrays and legacy no-rewrite. Real narrow two-print repair859ms passed execution. Generic theory-repair variants1148/1376/1163ms repeated invalid source; physical-line variant1421ms still generated an unclosed parenthesis and was rejected on actual worker. No published lesson and no cloud inference.",
+    "The broad pre-stage browser run exposed stale UI expectations and was interrupted after confirmed failures, retaining FAILED status. Before-architecture checkpoint used maxFailures=1 explicitly. Current focused acceptance is 31 passed; full general suite remains required after remaining legacy fixtures are updated. No full-suite green claim."
   ],
   "nextSteps": [
     "Review the fresh snapshot CHECKS.json and COMPLETE.json; if any gate fails, repair against current evidence and create a new successful snapshot.",
@@ -107,5 +144,552 @@
     "Temporary lab node_modules is a junction to main. Before cleanup detach only the junction, preserve verification outputs and never recursively delete through the junction.",
     "Last verified archive before this build: ../CodePathAI-snapshots/2026-10-26_18-22-04.341_MSK_v0.3.2-alpha.3_stage3-workbench_2cba623e/project_snapshot.zip.",
     "The active goal is the full Stage 3 request. No user approval is needed for remaining authorized verification; no final completion claim until the full gate and archive checks pass."
-  ]
+  ],
+  "universalLearning20261027": {
+    "status": "uncommitted",
+    "implemented": [
+      "Custom programming language input",
+      "Initial module of ten lessons, strict new-plan schema",
+      "Five to ten model-authored activities, five required kinds",
+      "Explicit model review with consent and no fabricated execution",
+      "Adaptive guided path; scoped saved attempts and private feedback"
+    ],
+    "checks": [
+      "452 unit/server passed before last small restore guard",
+      "28 affected profile/learning tests passed after restore guard",
+      "TypeScript passed",
+      "Production build passed",
+      "Two targeted browser scenarios passed independently",
+      "Local live Zig plan/lesson/adaptation HTTP200; Python review false/true"
+    ],
+    "limitations": [
+      "Qwen3-4B falsely rejects correct Zig example",
+      "No global cross-installation exercise uniqueness guarantee",
+      "No full e2e, new APK/EXE or COMPLETE snapshot",
+      "Existing lessons and IDs retained"
+    ]
+  },
+  "implementationOct28": {
+    "at": "2026-10-28T20:45:53.896Z",
+    "status": "in-progress-not-final-acceptance",
+    "details": "docs/IMPLEMENTATION_2026-10-28.md",
+    "verified": [
+      "20 language runtimes x 7 actual isolated scenarios, final matrix 20/20",
+      "Python and JavaScript debugger through app API: line2, x=3, stdout6",
+      "Private account release8, verified SQLite backup, additive project tables",
+      "Targeted TypeScript, generation/provider and account/privacy tests",
+      "Isolated browser home search and JavaScript debugger edit cancellation",
+      "Latest combined targeted run: 76 tests across 12 files; production build passed; snapshot tool tests14 passed",
+      "Two isolated browser device contexts: offline edits, conflict copies, version restore/reload, account separation; synthetic auth + actual SQLite storage",
+      "20 actual multi-file projects; 2 multi-file live debuggers; 9 affected languages x7 runtime regression checks",
+      "8 related unit tests, TypeScript and production build passed after project fixes",
+      "Android debug APK built: Java unit tests/lint/signature passed; same signer as21Oct; no server URL configured, no physical-device certification",
+      "Native exact-HTTPS-origin guard and isolated Android account-UI tests passed; remote content has no local AI bridge",
+      "Account/execution session integration: same original session token, narrow HttpOnly transport, revoke-on-logout, authoritative existing-service lookup, post-upload recheck, no second local auth database",
+      "25 focused auth/HTTP/execution tests and TypeScript; private account release9 and SQLite backup verified; invalid-session and live debugger API probes passed",
+      "Windows portable preview: compiled x64 launcher, bundled Node and production dependencies, extracted ZIP integrity/startup and intentional-tamper rejection; owned process port closes; four gateway/packaging tests and TypeScript passed",
+      "Selective correction preserves valid exercises/runtime checks and sends only invalid items with previous output and validation feedback;22 targeted tests across5 files and TypeScript passed",
+      "487 unit tests across93 files and TypeScript passed; legacy revision4 project first edit now saves revision5 while preserving source/account ownership",
+      "Real browser legacy Python stdout/newline/attempt/draft/reload compatibility passed; custom-language onboarding updated and passed",
+      "Combined browser compatibility run:4 passed (custom-language onboarding, skip, legacy Python stdout/history/reload, two-device sync); palette accessibility audit interrupted by unexpected page navigation, remains unresolved",
+      "Default Continue learning action starts a ten-lesson plan or reopens an accepted personal topic; language search and groups use the same action; old courses retained under history",
+      "Dedicated AI settings include provider/model/API/connection and data disclosure; lesson sidebar no longer contains connection setup",
+      "Reset revokes the existing account session before local deletion; reset intent suspends sync/generation in other tabs, rejects stale writes and returns to setup without automatically restoring server data",
+      "Actual connected CPython execution: two print(f) lines output f newline f newline; async exercise harness passes and a real invalid print raises SyntaxError; service-check failures are not attributed to learner code",
+      "488 unit tests across93 files and final production build passed.19 combined browser tests passed, then6 expanded learning scenarios and4 post-disclosure regression scenarios passed. Both themes/languages, per-error acceptance, stale answer cancellation, logout failure, two-tab reset and custom language search covered",
+      "Final single acceptance run:34 browser scenarios passed across setup, error mentor, local provider status, reset and simplified learning;488 unit tests and production build passed",
+      "Saved settings goal/rhythm and only the selected language results enter new plans; legacy completed quiz topics are skipped; custom topics retain their kind/key",
+      "Registry-lock reset race covered: pending creation is checked again after waits, its POST is abortable and late registry writes are suppressed; model connection controls now render only in the dedicated settings block"
+    ],
+    "unfinished": [
+      "Live Qwen3-4B still repeats choice options after explicit correction feedback; rejected in real isolated model probe28Oct. Full v2 lesson quality/preflight and adaptation remain unverified.",
+      "Public common-server connection, unsigned Windows/Android preview interaction/device validation and Android native Google flow",
+      "Full final suite and final source snapshot",
+      "Additional legacy-data and interrupted-write recovery checks beyond the passed two-context sync scenario",
+      "Android native Google authorization and explicit legacy offline-data access before switching origin",
+      "Existing APK/EXE previews predate these latest web changes; rebuild after broader product acceptance"
+    ],
+    "purchases": [],
+    "publication": false,
+    "commit": false,
+    "backupPolicy": "Intermediate source checkpoint only: full final unit/e2e acceptance intentionally not run yet; final gate remains pending."
+  },
+  "windowsPreview": {
+    "report": "../CodePathAI-builds/2026-10-28T12-06-45.278Z_windows-preview_RMZiHo/WINDOWS_BUILD_REPORT.json",
+    "archiveSha256": "5031faa7030a7422c66856d3a688b57b26e5a3f4cb57acbcec55f161006108d5",
+    "configuredServer": false,
+    "renderer": "default browser",
+    "signed": false,
+    "physicalInteractionTested": false
+  },
+  "currentTask": {
+    "status": "incomplete: original fast high-quality AI generation remains unverified",
+    "defaultLearning": "selected provider, no fixed fallback",
+    "reset": "sign out, clear device, preserve server copy",
+    "site": "http://127.0.0.1:5173/",
+    "realModelLessonQuality": "still unverified; previous local4B output rejected",
+    "committed": false,
+    "published": false,
+    "finalUnitTests": 488,
+    "finalBrowserScenarios": 34,
+    "finalBuild": "passed",
+    "liveSite": "http://127.0.0.1:5173/",
+    "modelQuality": "not certified by UI acceptance",
+    "latestValidation": "573 unit; 31 focused browser; all fifty authored exercises through UI; all 8 native connection probes",
+    "nextAction": "Finish legacy browser regressions and investigate bounded generation grounded in real execution rather than blindly repeating the failed coupled JSON approach"
+  },
+  "releaseModesGoal": {
+    "at": "2026-10-28T21:42:32.878Z",
+    "status": "in-progress",
+    "scope": "Selected local models, own APIs, explicitly prepared no-AI courses; rapid high-quality generation remains required",
+    "implemented": [
+      "Compact one-panel guided preparation with inset controls and technical details collapsed",
+      "Stable system prefix, variation seed in request data, native prefix cache enabled in request and startup flags",
+      "Bounded schema-format negotiation for local/OpenAI-compatible, Google/Anthropic adapters and OpenAI Responses; no quota/auth/network retries",
+      "Explicit none mode opens existing prepared courses and suppresses model work; no silent AI-to-prepared fallback",
+      "All existing cloud/local adapters share bounded output-format negotiation, including Cloudflare and free OpenRouter; native JSON schema, JSON object and prompt-only fallback retain authentication, model, price restrictions and cancellation. Original error body preserved.",
+      "User-entered model IDs for OpenRouter and Cloudflare plus all existing API providers; no forced default model, zero-price default router requests, explicit paid opt-in, compatible API base/full endpoint support."
+    ],
+    "evidence": [
+      "Baseline selected local4B full lesson:20995ms, rejected by content validation",
+      "Native atomic exercise:2403ms, duplicate options rejected; unconstrained experiment:2357ms, same defect",
+      "Prefix reuse:678 cached tokens; prompt evaluation521.091ms to47.088ms; decode time did not show an improvement",
+      "498 unit tests and production build passed;9 browser scenarios passed including real prepared-course code checking with zero inference requests",
+      "29Oct follow-up:502 unit tests, production build and9 isolated browser scenarios passed. Protocol tests use synthetic responses, no paid/cloud inference. Named-field local probe1195ms still misexplains a missing parenthesis as a missing quote; not release-quality evidence.",
+      "Compact experiment reduced raw generation to7.5–8.1s but did NOT pass real execution quality gate. New transport remains explicit internal opt-in.507 unit tests, build and2 targeted browser cases passed.",
+      "Server runtime gate and content-bound confirmation implemented;514 unit tests, build,2 browser cases. Actual worker reused identical code/input (one job,778ms). Qwen4B remained incorrect after two targeted feedback requests; do not retry blindly.",
+      "515 unit tests, build,2 quota/API UI browser scenarios. Existing free API actually refused nonce request with PROVIDER_QUOTA (1144ms); only4B local weights installed. Provider selection unchanged.",
+      "526 unit tests, build,12 browser setup cases. Actual downloaded Vulkan4B connection and correct two-print help passed (4553/1293ms). Full lesson quality still unverified/previously failing; no cloud inference during this stage.",
+      "551 unit tests/build. Compact local4B12019ms code-only success was NOT a high-quality lesson: newly enforced diversity and actual executable find-error checks rejected it. Prototype remains opt-in only.",
+      "559 unit tests/build; atomic local code generation2320/2379ms, actual diagnostic explanation796/673ms. Full staged lesson attempt after recovered execution aborted on a non-executable theory example generated in4213ms, before task generation. No full lesson quality claim.",
+      "568 unit tests/build. Generic theory correction remains invalid under actual CPython execution; wire-minimization, code-first output and physical code lines did not make installed4B reliable. Narrow print correction success is insufficient."
+    ],
+    "unfinished": [
+      "High-quality full original generated lessons for the selected small models are not achieved",
+      "Live verification for the user selected external API/model combinations is not done; contract tests use simulated responses",
+      "Prepared courses currently come from the existing authored catalog; not every catalog language has a complete authored course",
+      "Further latency/quality work, catalog readiness and native preview rebuilds remain",
+      "Named-role compact transport is experimental and disabled by default; small local4B still creates incomplete choice context and equivalent negatives. Do not treat schema validity or faster failure as high-quality lesson generation.",
+      "Full local4B lesson quality still fails because coupled generation repeats content and labels error choices incorrectly; code-only execution success is insufficient. No default compact enabling or release claim.",
+      "Whole staged generation still fails at theory (literal newline in quoted source), even though isolated tasks can pass. Grounded error wording is factual but not polished Russian. Fast complete high-quality lessons remain unachieved; no default compact enablement.",
+      "Fast high-quality complete lessons cannot currently be verified with the sole installed4B model; all core format/graded-content approaches still failed. Need a materially different capable model/provider or a changed requirement, rather than blind retries or presenting prepared material as new AI generation."
+    ],
+    "cloudRequests": 0,
+    "committed": false,
+    "published": false
+  },
+  "catalogPreparation20261029": {
+    "at": "2026-10-29T12:15:53.251Z",
+    "request": "All catalog local models, own APIs, explicit authored no-AI curriculum",
+    "implemented": [
+      "Windows resource CLI now forwards --model and chooses its matching default directory instead of always installing 4B",
+      "CPU uses the same native schema completion path as CUDA/Vulkan to avoid chat parser incompatibility; private auth, cancellation and validation preserved",
+      "Native repetition penalty disabled for source punctuation and repeated programming constructs; controlled two-print correction passed actual CPython with both settings, 2243ms versus 1204ms; one sample is not a general speed/quality claim",
+      "Explicit verify-model-catalog command checks real authenticated response, ten-lesson module, five exercise types, production bounded corrections and independent worker execution; never changes selected model, calls cloud or downloads models",
+      "Language-plan instructions now reflect the existing CodePath editor: no installation/IDE/account barrier, observable code outcome per lesson, one new skill at a time. Real 4B plan changed its first outcome from installing Python/IDE to displaying a greeting",
+      "Catalog probe now builds contexts through the same dynamicContext validator as production, excluding unrelated future lessons from a material request"
+    ],
+    "verification": {
+      "unitTests": 573,
+      "targetedBrowserScenarios": 31,
+      "productionBuild": "passed",
+      "allFourModelsInstalled": true,
+      "cpuConnections": "4 of 4 passed actual authenticated responses",
+      "vulkanConnections": "4 of 4 passed actual authenticated responses",
+      "tenLessonPlanning": "4 of 4 passed structure validation in live probes",
+      "completeGeneratedLessons": "0 of 4 passed the complete generated-lesson probe; duplicate choices or invalid runtime tests rejected",
+      "cloudRequests": 0,
+      "apiScope": "Known provider and compatible API protocols tested with controlled responses, not live verification of every remote API",
+      "report": "../CodePathAI-native-resources/catalog-verification-20261029/summary.json"
+    },
+    "remaining": [
+      "Improve reliability and latency of complete original model-generated lessons; never silently substitute prepared material",
+      "Finish updating legacy browser fixtures and run a complete general acceptance suite",
+      "Verify particular user API/model combinations only when working credentials and authorized request scope are available",
+      "Rebuild native previews when source is ready; physical device checks remain separate"
+    ],
+    "committed": false,
+    "published": false
+  },
+  "authoredCurriculumPreparation": {
+    "status": "integrated and verified in the UI",
+    "sourceKind": "prepared",
+    "courseId": "python-foundations-v1",
+    "route": "#/prepared/python-foundations-v1",
+    "lessons": 10,
+    "exercises": 50,
+    "forms": [
+      "single-choice",
+      "multiple-choice",
+      "find-error",
+      "repair-code",
+      "write-code"
+    ],
+    "locales": [
+      "ru",
+      "en"
+    ],
+    "execution": "All canonical code examples, references, negative probes, broken starters and error choices passed actual CPython checks; all fifty student exercises then completed in the browser with real code execution",
+    "persistence": "All ten lessons still completed after reload; old legacy results remain",
+    "privacy": "Prepared route makes no model requests; selecting AI starts a separate generated program and sends only bounded result facts, not student code",
+    "sourceValidation": "Registered canonical prepared content must match exactly on import, including answer keys and references; forged validation flags are rejected",
+    "limits": [
+      "This newly authored module is Python, not a complete prepared catalog of twenty languages",
+      "Existing web curriculum remains separate",
+      "Prepared Python execution currently uses the shared private execution service"
+    ]
+  },
+  "checkpointScope": "After-stage checkpoint runs all five check commands; browser command is explicitly fail-fast at first failure (CODEPATH_E2E_MAX_FAILURES=1). Default config stays maxFailures=0 for the final complete run. Failed checkpoint is not a release.",
+  "runtimeProcessLimitation": {
+    "site": "http://127.0.0.1:5173/",
+    "verifiedHttp200": true,
+    "frontend": "current source served by Vite",
+    "backend": "existing process still has earlier imported server modules",
+    "restart": "Automatic approval review rejected guarded process restart, returning only blocked by policy; no bypass or duplicate service was attempted",
+    "ownedProcessEvidence": {
+      "controller": 20884,
+      "backend": 14708
+    },
+    "note": "Observe fresh process identity and service responses before future action; Windows TCP CIM observation returned no listeners while real HTTP still returned 200"
+  },
+  "executionGroundingExperiment": {
+    "status": "internal opt-in only, not enabled in learning",
+    "sourceFiles": [
+      "server/choice-code-pool.mjs",
+      "server/choice-code-pool.test.mjs",
+      "server/provider-contract.mjs",
+      "src/content/dynamic-contract.mjs"
+    ],
+    "real4B": {
+      "sourceGenerationMs": 975,
+      "independentExecutionMs": 4347,
+      "threeChoiceForms": "passed real output/error classification"
+    },
+    "existingCodeTaskProbe": "Positive references and declared expected output matched, but model repeated the same correct code as its repair starter and negative probe; both code forms rejected",
+    "next": "Separate desired task targets from code implementation; keep actual negative probes as grader machinery; use only verified model-created broken source for a repair starter; complete theory and all five forms before any default activation",
+    "invariants": [
+      "No student source or unrelated history in pool requests",
+      "No expected-output calibration to a failed reference",
+      "No prepared material substitution in AI mode",
+      "Timeout/service failures never become correct answer keys",
+      "All new transport requests require explicit internal grounded-v1 marker; public request schema stays unchanged"
+    ]
+  },
+  "singleSourceExperiment": {
+    "status": "internal only, default producer unchanged",
+    "sourceFiles": [
+      "server/source-draft.mjs",
+      "server/source-draft.test.mjs",
+      "server/choice-code-pool.mjs",
+      "server/embedded-provider.mjs",
+      "server/material-execution.mjs"
+    ],
+    "focusedTests": 50,
+    "live": "Positive/equivalent individual programs passed on 4B and both 1.7B variants; 0.6B copied the original. Staged 4B pool exhausted eight requests and failed. No full lesson passed.",
+    "newQualityCheck": "Fresh repeat execution rejects changing observed results without reusing the per-job cache. Matching samples do not prove arbitrary program determinism.",
+    "documentation": "docs/GENERATION_QUALITY.md",
+    "remaining": "Complete full lesson generation and adaptation, verify all models, measure end-to-end latency and finish general browser acceptance before default activation",
+    "cloudRequests": 0,
+    "userSelectionChanged": false,
+    "productionBackendReloaded": false
+  },
+  "groundedLessonPilot": {
+    "status": "experimental; not enabled in application",
+    "scope": "Introductory text-output topics only; explicit groundedTopic guard, not all curriculum topics",
+    "sourceFiles": [
+      "server/grounded-lesson.mjs",
+      "server/grounded-lesson.test.mjs"
+    ],
+    "focusedTests": 40,
+    "real4B": {
+      "contractAndExecution": "passed in an earlier pilot",
+      "totalMs": 73526,
+      "manualQuality": "FAILED: write prompt contradicted fixed two-line goal; generated messages were instructional",
+      "currentNamedFactNarrative": "not yet live verified"
+    },
+    "real06B": {
+      "freshOutline": "Rejected duplicate goals",
+      "reusedModelOutline": {
+        "totalMs": 7101,
+        "contractAndExecution": "passed",
+        "manualQuality": "FAILED: cross-example output in theory, duplicate bodies, wrong repair explanation"
+      }
+    },
+    "remaining": "Full all-model quality/latency and general-topic generation still unproven; keep default producer unchanged",
+    "docs": "docs/GENERATION_QUALITY.md",
+    "outputLineTransport": "Model wire separates literal lines from print final newline; original expected stdout unchanged"
+  },
+  "answerLeakGuard": {
+    "status": "source implemented in existing new-generation route; running backend not reloaded",
+    "files": [
+      "server/generation-privacy.mjs",
+      "server/generation-privacy.test.mjs",
+      "server/generated-material.mjs"
+    ],
+    "localPromptCorrectionMs": {
+      "qwen3-4b-q4km": 742,
+      "qwen3-06b-q8": 102,
+      "qwen3-1.7b-q4km": 386,
+      "qwen3-1.7b-q8": 298
+    },
+    "scope": "Targeted prompt correction only; programs/tests retained, reference source removed from correction context, old stored-format validation unchanged",
+    "limitations": "Reference-copy detection is not proof against all equivalent sources or all semantic goal contradictions"
+  },
+  "nativeSchemaBenchmark": {
+    "schemaMs": 10433,
+    "rawJsonMs": 10337,
+    "schemaTokensPerSecond": 47.28,
+    "rawTokensPerSecond": 47.13,
+    "decision": "Do not remove native schema; no useful speedup",
+    "quality": "Both copied source into question prompts"
+  },
+  "nextNarrativeExperiment": "Separate per-role facts, omit solution code from exercise-question requests, preserve all five forms and independent tests; no global activation",
+  "isolatedNarrative": {
+    "implemented": "Per-role verified facts, explicit prose locale, no reference in independent-code wording, one bounded correction for invented answer letters, no duplicate reading code",
+    "scope": "Internal introductory text-output producer only, not activated in learning jobs",
+    "nativeSampling": "Qwen3 official non-thinking recipe on opt-in grounded transport only; generic requests and connection probes unchanged",
+    "freshSamples": [
+      {
+        "model": "qwen3-4b-q4km",
+        "ms": 14066,
+        "structuralAndExecution": "passed",
+        "quality": "Question wording consistent; broader independence audit failed"
+      },
+      {
+        "model": "qwen3-1.7b-q4km",
+        "ms": 8014,
+        "structuralAndExecution": "passed",
+        "quality": "FAILED final-newline claim in code explanation"
+      },
+      {
+        "model": "qwen3-1.7b-q8",
+        "ms": 12981,
+        "structuralAndExecution": "passed",
+        "quality": "FAILED third output invented in two-line write prompt"
+      },
+      {
+        "model": "qwen3-06b-q8",
+        "structuralAndExecution": "FAILED fixed-goal check",
+        "quality": "Source placed in message candidate fields; expected stdout unchanged"
+      }
+    ],
+    "reused06B": {
+      "ms": 6249,
+      "structuralAndExecution": "passed",
+      "quality": "FAILED invented book-selection semantics"
+    },
+    "criticalCompilerIssue": "Fixed in source: hidden repair/write programs use separate model-authored output combinations and a pre-help visible-source audit rejects reference exposure. This is not proof against all equivalent solutions.",
+    "next": "Fix disclosure/teaching quality and general-topic generation before production integration; 0.6B candidate-quality failure remains. Do not repeat unchanged failed probes. Preserve all five forms, selected provider, actual execution and saved data.",
+    "exactGoalRendering": {
+      "implemented": "Repair/write instructions render the immutable model-authored target directly; no second model paraphrase and no generated code-task explanation. Localized UI wording is application presentation, not a model-authored hint or a prepared lesson. Five exercise forms retained.",
+      "requests": "Normal pilot calls reduced from 13 to 11; no controlled latency speedup claim",
+      "currentFreshSamples": [
+        {
+          "model": "qwen3-4b-q4km",
+          "ms": 14578,
+          "structuralAndExecution": "passed",
+          "quality": "Independent prompts match targets; theory body still repeats example rather than explaining it"
+        },
+        {
+          "model": "qwen3-1.7b-q8",
+          "ms": 14127,
+          "structuralAndExecution": "passed",
+          "quality": "Invented third write output removed by exact rendering; find-error prompt discloses the mismatch before selection, so full teaching quality FAILED"
+        }
+      ],
+      "scope": "Internal text-output pilot only; not activated in the general learning job path"
+    }
+  },
+  "manualModeNavigationFix": {
+    "implemented": "Disabled guide object no longer hides manual material generation; Continue advances a completed manual topic to the next unfinished ready topic, while automatic guidance retains its current topic",
+    "checks": "Focused grounded/navigation suite: 16 passed; isolated manual-generation browser scenario passed in earlier run. Complete gate results belong to the new snapshot CHECKS.json."
+  },
+  "generationFailureClassification": {
+    "implemented": "Private worker transport/protocol/result-unavailable failures carry EXECUTION_UNAVAILABLE. Generation jobs preserve that and PROVIDER_QUOTA through correction/preflight instead of wrapping them as malformed model content. Safe distinct messages retain no partial lesson or private diagnostics. Quota wording applies to own APIs as well as free providers.",
+    "files": [
+      "server/material-execution.mjs",
+      "server/generation-jobs.mjs",
+      "server/material-execution.test.mjs",
+      "server/generation-jobs.test.mjs"
+    ],
+    "checks": "41 focused material-execution/job/grounded tests passed; outage makes one model call and quota during correction stops after two calls, with no published result or private error leakage."
+  },
+  "legacyBrowserCoverage": {
+    "implemented": "adaptive-activities now seeds an actually accepted historical six-form lesson and validates its programs with real Python. New ten-lesson creation remains covered separately by simplified-learning. No obsolete home/form buttons restored, no contract loosened.",
+    "checks": "All four adaptive-activities browser scenarios passed on isolated port 5187 (59.9s): six forms, opt-in hints, source/solution/reload, factual adaptation, no hidden generation without connection, already-correct repair rejected before storage, legacy/theoretical material and old history. Controlled backend, not a live-model quality test.",
+    "next": "Run the snapshot browser gate to identify the next current regression; do not claim the full browser suite passed from these four."
+  },
+  "mobileHomeRegression": {
+    "implemented": "iPhone-emulated browser test retains completion/deletion/draft/reload and sticky-header assertions; replaces obsolete two-link home controls with the single Continue button, >=10px gap to history, >=16px card-side spacing, and no document overflow. No product layout changed for this test.",
+    "check": "alpha-regressions.spec.ts: 1 passed (8.4s), screenshot manually inspected. Chrome mobile emulation, not physical iPhone/Safari certification."
+  },
+  "parallelInferenceBenchmark": {
+    "scope": "Private ephemeral 4B Vulkan runtime only; production process/profile unchanged; no cloud calls",
+    "verified": "Native props confirmed context=8192 per slot and slot count=1 or 4. Same five role requests, two warm rounds in each mode. Models disposed after their rounds.",
+    "serialMs": [
+      5966,
+      5037
+    ],
+    "parallel4Ms": [
+      4956,
+      5271
+    ],
+    "conclusion": "No reliable speed gain demonstrated in two noisy rounds; parallel settings NOT adopted. This tests narrative fragments, not whole lesson latency or pedagogical quality.",
+    "report": "C:/Windows/Temp/codepath-native-parallel-benchmark-20261029.json"
+  },
+  "activeBrowserBatch": {
+    "state": "terminal",
+    "sessionId": 17938,
+    "log": "C:/Windows/Temp/codepath-browser-batch-20261029.log",
+    "result": "56 passed, 5 failed, 193 not run, 8.8 minutes; full suite NOT passed",
+    "followup": "All five failures addressed: route progress check moved to actual course progress, disclosures target current history and history layout is vertical, feedback comma updated, Cloudflare connection/permission checks moved to dedicated settings. Focused five route/disclosure/Cloudflare scenarios passed (19.9s). Web learner scenario individually passed in the earlier partial follow-up log.",
+    "partialRun": "Follow-up session 88786 became unavailable after host/tool changes; current OS inspection found no Playwright process. Its log has 15 individual passed scenarios and one disclosure failure before the CSS fix, with no final complete summary. Do not claim that full run passed."
+  },
+  "androidPreviewFollowup": {
+    "implemented": "Updated verified logo accessible name in android-preview and ux-hotfix tests from CodePath - главная to CodePath, главная",
+    "check": "android-preview: 1 passed (26.8s), actual packaged assets, actual Python and offline drafts, no external requests; not a device test. ux-hotfix selector update awaits its affected run."
+  },
+  "historyDisclosure": {
+    "implemented": "History links now stack below the summary with 12px spacing instead of sharing a flex row. Native open/close height has a real difference. Existing shared motion controller unchanged.",
+    "files": [
+      "src/styles.css",
+      "tests/animation-system.spec.ts",
+      "tests/cloudflare.spec.ts",
+      "tests/app.spec.ts",
+      "tests/android-preview.spec.ts",
+      "tests/ux-hotfix.spec.ts"
+    ],
+    "checks": "Five focused actual-frame/keyboard/cancel/Cloudflare scenarios passed; Android packaged-assets scenario passed previously after logo-label update. ux-hotfix affected scenario still awaits verification."
+  },
+  "trimmedOutlineContext": {
+    "implemented": "Internal text-output candidate phase now receives only goal, locale and variation seed; irrelevant programming-node instructions and prerequisites removed from that phase only. General generation adapters and curriculum context unchanged.",
+    "checks": "23 grounded/source-draft unit tests passed. Fresh real 0.6B Vulkan outline-only responses: 530/199/249 ms excluding startup. No code strings in those three samples, but book-theme response duplicated messages and would be rejected. Other wording/locale quality is not established. No whole-lesson acceptance.",
+    "report": "C:/Windows/Temp/codepath-06b-trimmed-outline-20261030.json"
+  },
+  "currentEnvironment": {
+    "authorization": "User explicitly answered Разрешаю запуск сайта и исполнителя on 30 Oct. The earlier generic restart rejection is superseded for this authorized launch; do not ask again for the same authorized action.",
+    "started": "scripts/dev-connected.mjs launched hidden with owned controller PID 24844; existing processes were not killed. Output/error logs in Windows Temp.",
+    "verified": "Site HTTP 200 at http://127.0.0.1:5173/, backend available/local/embedded/Vulkan, authenticated execution catalog reports 20 languages. No keys or session tokens printed. Browser opening was queued by Codex, not claimed as displayed."
+  },
+  "fastInterfaceMotion": {
+    "request": "User reports heavy horizontal/vertical movement during route changes and clicks; improve responsiveness while retaining animations and glass/background design.",
+    "implemented": [
+      "Normal standard/rich route timings 180/220ms; rich success 260ms; slow multiplier 1.6 with maximum celebration 416ms instead of 960ms",
+      "Route entry only moves vertically by 2–4px and never scales the whole page; card distance 4–6px, gentler overshoot, reveal stagger capped at 64ms instead of 160ms",
+      "Removed animated box shadows from WAAPI surfaces and click pulses; reading text remains opaque, editor/iframe geometry remains fixed",
+      "Minimal click feedback uses a separate opacity-only outline; normal/rich rings retained; overlay has zero-size layout bounds and visible overflow, with pointer events disabled",
+      "Progress no longer runs a layout width transition alongside its transform animation; original background, particles, glass blur, themes, stored motion preferences and sounds retained"
+    ],
+    "checks": "Typecheck and 18 focused appearance unit tests passed. Sixteen browser appearance/animation/mobile/sound scenarios passed; after final small style-distinction fix, both theme/style scenarios passed again. Two new desktop/mobile geometry and bounded-effect regressions passed (6.6s).",
+    "performance": "Synthetic Chrome 1920x1080, spring/rich/normal/aurora, three baseline rounds and isolated post-change samples. Baseline already had good frame pacing; no general FPS improvement claimed. One post-change measurement overlapped a second browser and is marked incomparable. Alternating overlay modes later both had p95 ~5.7ms and no long tasks; observed paint-shadow animations decreased 4 to 0. Shorter configured response times and stable width are directly verified.",
+    "report": "docs/INTERFACE_RESPONSIVENESS.md"
+  },
+  "latestPromptExperiment": {
+    "source": "Long Russian per-role instructions worsened 0.6B output and were fully reverted; source hash matches the preceding checkpoint. A short positive Russian instruction remains a private wrapper only, not adopted.",
+    "evidence": "0.6B wrapper on reused model-authored outline/programs passed structure/runtime in 8824ms but single-choice wording still requested writing a line instead of choosing an output. 4B wrapper took 66704ms (60700ms inference) with better theory wording; this is not an all-model quality or timing acceptance. Fresh 0.6B whole-lesson baseline after context trim passed execution in 8978ms but teaching text remains unacceptable.",
+    "reports": [
+      "C:/Windows/Temp/codepath-grounded-lesson-qwen3-06b-q8-reused-outline-russian-positive-20261030.json",
+      "C:/Windows/Temp/codepath-grounded-lesson-qwen3-4b-q4km-reused-outline-russian-positive-20261030.json"
+    ]
+  },
+  "nativeDecodeRegression": {
+    "observed": "Same pinned 4B Vulkan nonce A/B: default 6.20/6.06 tokens per second versus device-local 110.70/110.98; both valid nonce responses. No overall UI FPS or all-topic quality claim",
+    "device": "Verified 37/37 GPU layers; Vulkan0 AMD Radeon RX 7700 XT. Scoped GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1 on owned Vulkan process only; CPU/CUDA unchanged. No global environment, BIOS, driver or external-provider changes",
+    "next": "Independent teaching-quality review remains necessary. Fresh printing-only experimental lessons passed structure and real execution on all four Vulkan catalog models, but 0.6B and 1.7B still contain misleading prose. General producer not switched to this experimental path",
+    "report": "docs/NATIVE_VULKAN_MEMORY.md"
+  },
+  "followup20261030": {
+    "checks": "28 focused unit tests passed; eight creator/interface desktop-mobile browser checks passed in 1.3m",
+    "accounts": "Malformed non-JSON account responses now show a short temporary-unavailability message; preserve structured errors and cancellation. Synthetic creator fixture explicitly models guest API because standalone e2e Vite has no API proxy",
+    "process": "Human explicitly approved site/executor launch. Owned controller restarted after identity checks; current controller PID 22872. Verify live process/listeners before further action. Website remains on 127.0.0.1:5173",
+    "release": "No commits, publication, paid requests or user data deletion. Full snapshot gate must be read independently of focused passes"
+  },
+  "generalProducer20261030": {
+    "implementation": "Executable schema distinguishes source and stdout. Rejected choice payloads omit misleading previous choices but keep role/reason and code-repair context. New ordinary activities-v2 generation independently executes every find-error option; old saved/v1 and experimental behavior-mismatch contracts remain unchanged",
+    "evidence": "Fresh general 4B full responses took 18.3/19.4 sec and failed correctness. Compact output and variables failed repeated goals. Replaying an earlier whole response after sanitized correction passed structure/runtime in 13 sec plus startup, but explanation still falsely blamed quotes: NOT high-quality acceptance",
+    "checks": "42 focused material/job/provider tests passed; historical real HTTP formula/Python assessment browser case passed in 20.9s",
+    "files": "src/content/runtime-practice.mjs; src/content/dynamic-contract.mjs; server/provider-contract.mjs; server/provider-cache.test.mjs; server/material-execution.mjs; server/material-execution.test.mjs; tests/dynamic-assessment.spec.ts; docs/GENERATION_QUALITY.md",
+    "previousCheckpoint": "2026-10-30_02-23-16.910_MSK_v0.3.2-alpha.3_fast-ui-native-memory_176867a2: typecheck/622unit/build/14snapshot passed, browser FAILED historical dynamic-assessment fixture. ZIP independently restored and verified (676 files, SHA d5e144383c2438eff48f4868986e547b5be69eb6fe3d93ab3a089660c763b10a), 14 restore tests passed",
+    "next": "Ground ordinary find-error explanation in actual diagnostics; independently verify conceptual answers and theory. Keep full goal active and no claim of all-model readiness. Backend PID controller 22872 still runs source imported before this later producer patch; identity-check before authorized restart",
+    "report": "docs/GENERATION_QUALITY.md"
+  },
+  "groundedErrors20261030": {
+    "implemented": "Ordinary executable activities-v2 now re-explains every find-error item using its own actual bounded interpreter/compiler diagnostic; no guessed earlier explanation or profile is sent. Legacy/v1 data unchanged. Multiple error items tested independently",
+    "evidence": "4B rechecked earlier generated lesson now correctly identifies missing parenthesis instead of missing quotes. Actual model call 939ms; execution and validation 7324ms excluding startup. Earlier complete content reused: NOT a fresh lesson speed/quality acceptance",
+    "checks": "Typecheck and all 625 unit tests passed. Six dynamic-learning browser scenarios passed in focused groups, including real v1 recovered-job preflight and cancellation/late response after consent revoked in Settings",
+    "experiments": "Four-model actual-diagnostic probe still shows smaller-model factual/prose errors. More concise prompt worsened responses and was not adopted. Fresh generic variable whole response with alternative sampling failed runtime test validation; default sampler unchanged. Five separate generic activity drafts also repeated choices; no integration",
+    "limitations": "High-quality fresh complete lessons remain unproven on all models. Do not mark the overall goal complete or treat runtime checks as semantic validation",
+    "files": "server/material-execution.mjs; server/provider-contract.mjs; server/material-execution.test.mjs; server/provider-cache.test.mjs; tests/dynamic-learning.spec.ts; docs/GENERATION_QUALITY.md",
+    "process": "Authorized owned controller restarted after exact identity checks; current PID 27092, website 127.0.0.1:5173 and executor retained. Verify process/listeners before any further action",
+    "checkpoint": "Previous executed-ai-choices ZIP 2026-10-30_02-48-23.115_MSK_v0.3.2-alpha.3_executed-ai-choices_301f1d2c restored independently: 676 files, SHA 55b73d340034472f099ebf32f9fc892fdc7e1d2f7402e25b5b1f122165605053, 14 restore tests passed. Its browser gate FAILED on stale dynamic-learning fixture, since repaired and tested",
+    "next": "Continue independent theory/answer quality work. Do not repeat rejected concise prompts, whole-response official sampler or generic independent-draft experiment without a new cause. If snapshot is live, do not mutate source until it finishes",
+    "report": "docs/GENERATION_QUALITY.md"
+  },
+  "strongerLocalModel20261030": {
+    "approval": "Human explicitly approved trying a stronger free local model, while continuing optimization of the original models. Do not remove the original four or silently change the selected model",
+    "candidate": "Qwen/Qwen3-8B-GGUF Qwen3-8B-Q4_K_M.gguf, revision 7c41481f57cb95916b40956ab2f0b139b296d974, 5027783488 bytes, SHA256 d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785, Apache-2.0; official metadata fetched 30 October",
+    "process": "Live download node PID 13260, tool session 58103. Script C:/Windows/Temp/codepath-prepare-8b-20261030.mjs; log C:/Windows/Temp/codepath-prepare-8b-20261030.log. Revalidate actual process before polling/resuming; observation timeout is not termination",
+    "resource": "C:/Users/Лёша/Downloads/CodePathAI-native-resources/windows-qwen3-8b-q4km-vulkan. Resumable verified ranges, pinned checksum, official license; existing approved Vulkan runtime files hardlinked. Application catalog and selected model remain unchanged until verification/quality checks",
+    "currentCheckpoint": "grounded-error-explanations_b24f9631 ZIP SHA71d18f24c02b60a6d791f9ec2a04306ac6e24be53809012542bca1fb981927b3 independently restored: 676 files, 14 tests passed. Typecheck/625unit/build/14snapshot gates passed; full browser gate FAILED on generation-jobs lifecycle test using historical two-topic plan. This is not a release pass",
+    "failedPrototype": "External runtime-grounded variable experiment is not integrated. First goal proposal introduced multiplication beyond addition, then broken-source request copied its valid source. Removing supplied source and tightening goals led to input() goals with empty stdin and rejected references. Reports C:/Windows/Temp/codepath-runtime-grounded-general-20261030-7eb5b84f.json and -227c201b.json. Do not repeat unchanged or claim general lesson readiness",
+    "automation": "Existing codepath heartbeat updated with this human approval and the earlier explicit website/executor launch approval; remains ACTIVE and quiet until meaningful completion/decision",
+    "next": "Finish existing download without duplication, verify SHA/runtime/nonce, compare fresh whole-lesson quality and speed before integration. Continue original-model fixes. Consider background lesson preparation with adaptation after actual learner results only after model quality is demonstrated; do not publish speculative drafts or invent learner facts"
+  },
+  "nightRun20261030": {
+    "noQuestionsUntil": "2026-10-30T12:56:52Z (15:56 Moscow). Human explicitly requested ten hours without questions; continue authorized independent work without waiting for replies",
+    "download": "8B download COMPLETED after safely resuming a terminal timeout at 81%; SHA and runtime verified, 5027783488 bytes. Resource windows-qwen3-8b-q4km-vulkan. App catalog and original selected model unchanged",
+    "firstProbe": "Initial 8B+production4B concurrent run timed out at 180 sec; Windows GPU counters showed 8B shared memory 2653270016 bytes and dedicated 3904294912, versus production4B dedicated3851268096/shared323784704. Do not use this as isolated performance evidence",
+    "isolatedProbe": "After temporarily releasing only the owned production4B native process, 8B nonce passed on Vulkan in 815ms. Fresh general output lesson still failed duplicate options: material19371ms, repair3083ms, total33236ms. Report C:/Windows/Temp/codepath-general-lesson-qwen3-8b-q4km-output-default-20261030-a2390e09.json. Not high-quality acceptance",
+    "liveProbe": "Tool session85575 runs C:/Windows/Temp/codepath-8b-sampling-checks-20261030.ps1: three bounded 8B comparisons (compact output, compact variables, ordinary output) with non-thinking sampling. It temporarily releases only owned4B native23320, keeps backend11388/controller20724 and SSH alive for real execution. Finally restores configured4B by restarting only the owned controller; check actual terminal output/PIDs before any restart. Do not duplicate this live probe",
+    "ui": "GenerationProgress now distinguishes cancellation status, unconfirmed cancellation alert, disconnection and plan/material failure. Status strings use current translation; executable validation label no longer falsely says Python for every language. English keys added",
+    "tests": "Ten generation lifecycle browser cases passed in focused groups, including route/reload/tab recovery, real v1 Python preflight/editor, errors, cancellation, reset and a new English locale-change/cancellation case. Typecheck and 9 locale tests passed. Full browser suite not yet rerun since these fixes",
+    "files": "src/components/GenerationProgress.tsx; src/i18n/en.ts; tests/generation-jobs.spec.ts; tests/generation-job-mock.ts; tests/dynamic-fixtures.mjs; tests/dynamic-learning.spec.ts",
+    "next": "Await current 8B probe, inspect semantics and actual execution separately, then decide on catalog inclusion without switching selected model. Continue original four. Create/restore after-stage snapshot once this stage finishes. Goal remains active: fresh whole-lesson teaching quality and seconds-level readiness are not proven"
+  },
+  "runtimeChoiceFoundation20261030": {
+    "catalog": "Optional fifth Windows model qwen3-8b-q4km registered with official pinned SHA/revision/Apache license. All previous four IDs retained in the same order. Verified CPU and Vulkan bundles share model bytes through hardlinks; selected model remains qwen3-4b-q4km",
+    "evidence": "8B CPU nonce passed response5980ms/startup6731ms; isolated Vulkan nonce815ms. Complete 8B ordinary and compact lesson quality gates FAILED (duplicates, incorrect conceptual keys, wrong error labels, incomplete output). Additional model size is not proof of quality; default sampler/producer unchanged",
+    "primitive": "selectRuntimeQuestions builds single, multiple code/output pairs and find-error keys from repeated actual executions without requiring equivalent source spellings. No model correct/wrong labels or hidden code references are used. Existing selector unchanged. New selector not yet active in ordinary generation",
+    "liveEvidence": "Five prior learner-visible 8B variable programs produced verified keys through real execution in9115ms, zero model calls. Source reused, NOT whole-lesson generation acceptance. Report C:/Windows/Temp/codepath-ground-existing-choices-20261030-32645ab0.json",
+    "checks": "Ten lifecycle browser cases passed in focused groups. Typecheck/9locale/31setup-native/11choice-pool checks passed. Full suite not yet rerun after latest UI/catalog/fixture changes",
+    "ui": "Cancellation reports a non-error status, unconfirmed cancellation and disconnection remain alerts, plan/material failures distinguished. Generation statuses translated and runtime validation label no longer incorrectly says Python",
+    "process": "Current restored controller19752, backend7040, Vite28528, SSH22808. Verify actual process identities before action. Live setup endpoint returned all five installed=true and selected4B unchanged; website HTTP200. Download sessions are terminal, no duplicate download needed",
+    "authorization": "No questions before2026-10-30T12:56:52Z per user. No paid requests, commits, publication, user-data deletion or purchases",
+    "next": "Before integrating execution-grounded choices into a changed producer, create before-architecture checkpoint; preserve all five forms and fixed independent code goals. Question stems and explanations must come from selected model. Test fresh complete lessons and privacy before default activation",
+    "files": "server/model-candidates.json; server/embedded-provider.test.mjs; server/ai-setup.test.mjs; server/choice-code-pool.mjs; server/choice-code-pool.test.mjs; src/components/GenerationProgress.tsx; src/i18n/en.ts; tests/generation-jobs.spec.ts; tests/generation-job-mock.ts; tests/dynamic-fixtures.mjs; tests/dynamic-learning.spec.ts; docs/GENERATION_QUALITY.md"
+  },
+  "runtimeLessonStage20261030": {
+    "implemented": "Experimental runtime-v1 coordinator added, not enabled in ordinary generation: model-authored program bank, repeated actual execution for choice keys, independent fixed code goals before references, model-authored failed starter selection, stable program numbers, selected-model prose and shared verification; no prewritten lesson or hint",
+    "files": "server/runtime-lesson.mjs/tests; provider-contract.mjs; source-draft.mjs/tests; choice-code-pool.mjs/tests; src/content/dynamic-contract.mjs; dynamic-activities.mjs; domain/dynamic.ts; server/material-execution.mjs/tests; src/learning/server-practice.ts/tests; src/pages/DynamicStudy.tsx; src/i18n/en.ts; tests/universal-learning.spec.ts; tests/global-backgrounds.spec.ts",
+    "input": "Optional model-review section stdin is bounded, rendered verbatim in Russian/English and passed through server and fallback preflight; section repair retains input; legacy formula contract unchanged",
+    "evidence": "4B fresh CPU probes 1321a1a3/40a11dfd/b973c8e5 rejected: missing distinct outputs or actual error; corrections bounded and repeated sources do not re-execute. 8B fresh CPU ae085ee6 rejected: goals change fixed empty input and introduce untaught input/power. No fresh full lesson accepted, no default producer switch",
+    "checks": "Latest complete unit run640/640 before final added source-input test; current focused66/66 before that added test; typecheck passes. Home one-action spacing 320/390/1440 and new RU/EN exact example-input browser test pass. Full after-stage checkpoint pending",
+    "prototype": "Earlier reused compact8B prototype1747bd44 passed runtime but unused code explanation falsely suggested multiplication, and multiple-answer positions were ambiguous. New coordinator stores fixed model goal instead of invented unused code hint and labels programs before shuffled options. Prototype not counted as fresh generation",
+    "checkpoint": "Before-architecture 2026-10-30_06-54-25.646_MSK_v0.3.2-alpha.3_before-runtime-choice-grounding_6aee79ae SHA48ef164650863bca7a2271e5e453f58f0e5fbab7b652b0859442a4d2d77605e8 independently restored14tests pass; browser gate failed obsolete two-home-button test, now fixed to actual one-action requirement",
+    "runtime": "Website controller19752/backend7040/Vite28528/SSH22808 remain; native4B22396, verify identities before action. No background downloads; CPU probes terminal/disposed, current selected4B unchanged",
+    "next": "Complete after-stage checkpoint/independent restore. Continue quality work with NEW evidence only; do not repeat known failed probes. All five model installations and nonce replies do not establish teaching quality. Do not globally enable experimental transport without fresh complete quality checks",
+    "authorization": "No user questions before2026-10-30T12:56:52Z; no paid requests, commits, publication, purchases or user-data deletion"
+  },
+  "runtimeLessonRefinement20261030": {
+    "implemented": "runtime-v1 remains INTERNAL and not activated by normal generation. Physical source/input lines avoid ambiguous newline decoding; staged scoped model requests omit broad personal goal already represented by curriculum. Independent model-authored goal tests precede references, goals own their input, references repeat fresh, repair starter is checked on its own target input. Cached model response objects remain immutable. At most two parallel independent execution checks, siblings cancel on failure",
+    "pedagogy": "Stable numbered programs before shuffled multiple-choice pairs. Find-error may use real compiler failure or explicitly labelled expected-output mismatch; never claim a compiler error for successful code. Goals are authored as first/second requirements before repair/write roles to avoid prematurely leaking a starter. Givens and all exact cases are shown; hints remain opt-in selected-model requests. Five separately grounded narrative fragments and one bounded prose-only correction when theory copies code",
+    "evidence": "Fresh8B Vulkan runtime+structure passed 76fd7227 29490ms,27de1990 33403ms,51bf1493 34081ms and input7c905ac8 58327ms INCLUDING resource loading. HUMAN teaching audits still found source duplicated in theory, wrong read-count prose or untaught operations. These are NOT teaching-quality acceptance. Later source adds bounded prose correction/scope wording; no new acceptance claim",
+    "originalModelMatrix": "Latest same-protocol original4-model Vulkan checks:4B variable8ddc051c runtime passed40397ms but manual audit found irrelevant supplied input, code duplication in stem and untaught input tasks.4B input90bcbbc2 rejected malformed/oversized supplement.0.6B variablesa13f9770 rejected bad reference/inputb0c7b142 repeated goal.1.7BQ4 variableseabbb03a repeated goal/inputbd5f8db6 missing diversity.1.7BQ8 variables3405baeb/input52ff4776 missing diversity. Every failed candidate unpublished; no repeated experiment without a new concrete change",
+    "checkpoint": "After-stage e3bb0256: C:/Users/Лёша/Downloads/CodePathAI-snapshots/2026-10-30_08-08-34.586_MSK_v0.3.2-alpha.3_runtime-input-foundation_e3bb0256/project_snapshot.zip SHAa51762ac234572ffd31dd99f6e83ab3439e5b873f249f6c1e63e9c5e2f8f6665. Typecheck641unit/build14snapshot passed; browser FAILED obsolete preferences step count4 vs3. Independent restore678files14tests PASS. Subsequent source refinements need new after-stage checkpoint",
+    "browser": "Goal-progress two cases pass after checking actual goal/day controls instead of stale step count. Guided creation fixture now uses current ten-node module and a conceptual geometry topic rather than falsely calling C++ unavailable; first2 cases pass. Cancellation/quota case updated to actual retry/details and passes focused. Full new browser suite not yet run",
+    "process": "Last matrix72054 is TERMINAL; selected4B restored via owned controller25184. Website and executor remain configured, verify current processes/HTTP before action. No live model download or private probe remains. Never rerun matrix just because a watch timed out",
+    "files": "server/runtime-lesson.mjs/tests; choice-code-pool.mjs/tests; source-draft.mjs/tests; provider-contract.mjs; src/content/dynamic-contract.mjs; tests/goal-progress.spec.ts; tests/guided-learning.spec.ts; docs/GENERATION_QUALITY.md",
+    "next": "Create new after-stage checkpoint and restore verification; no source edits while builder runs. Then address remaining semantic problems with a typed lesson scope/input-intent phase and structured physical-line contrast source requests before new live trials. Do not activate new producer globally or claim all-model quality from nonce/structure/runtime alone. Keep all four models and optional8B selectable, prepared10/50 module intact, ownAPI support and old history compatible",
+    "authorization": "No questions before2026-10-30T12:56:52Z per user. No paid requests, commits, publication, purchases, user-data deletion or model-selection change. All model/worker probes use synthetic content only"
+  },
+  "scopeFactsPlanning20261030": {
+    "checkpoint": "After-stage e411c86c archive C:/Users/Лёша/Downloads/CodePathAI-snapshots/2026-10-30_09-13-46.062_MSK_v0.3.2-alpha.3_runtime-goal-input-refinement_e411c86c/project_snapshot.zip SHA f0d1ca1ccd9916892d689587da5cfda50bd36579c54b6a8a842dda216dcdedc8. Typecheck651unit/build14snapshot PASS; browser FAILED obsolete language-group AI-link assumption. Restored678files/14tests PASS; current group test now preserves history details and one continue button, no unsupported-C++ claim, both cases pass in focused groups",
+    "scopePrototype": "Private CPU4B scope-lines-v1 report C:/Windows/Temp/codepath-scope-lines-proof-20261030-746eaab9.json: inputRequired correctly false for variables and true for input; allowed concepts correct. Whole lessons still FAILED: duplicate goal outputs and contrast introduced multiplication/repeated output. No default integration, user-selected GPU4B remained running throughout CPU probe",
+    "astProof": "C:/Windows/Temp/codepath-python-scope-facts-20261030-d754e642.json: one trusted isolated Python AST job,1229ms,zero model calls. Parsed ONLY earlier synthetic8B-generated sources as strings, did not execute them. Independently confirmed2 input calls for both examples,3 for repair and identified extra multiply in write reference outside addition scope. Python-only static facts, not an all-language semantic proof",
+    "plannedArchitecture": "Before-architecture checkpoint now required. Add typed model lesson scope/input intent plus structured physical-line contrast source transport; add Python-only trusted AST facts through existing private execution worker. Check model sources against explicitly proposed operators/calls and provide conservative linear-input facts to model prose. Keep model ownership of lesson content/goals, fixed tests before references, opt-in hints and strict server-owned runtime confirmation. No new dependencies, global producer activation, model switch, hidden static lessons or unsupported-language parser claims",
+    "process": "Builder82209 is TERMINAL; snapshot16448 exited. Private CPU scope probe6250 and AST proof are TERMINAL. Main controller25184 selected4B remains. Verify live identities before action; no duplicate/restart based on observation timeout",
+    "checks": "Language-groups both cases passed in separate focused runs after actual navigation/history changes; no product buttons restored just for stale test expectations. Full new browser gate not yet passed",
+    "next": "Create before-architecture checkpoint for scoped-source-facts, independently restore, then implement/tests. Do not edit source while builder is live. Do not repeat model matrix without concrete changes. Goal remains active; semantic lesson quality is not accepted",
+    "authorization": "No questions before2026-10-30T12:56:52Z, no paid requests, commits, publication, new downloads, purchases or user data deletion"
+  }
 }

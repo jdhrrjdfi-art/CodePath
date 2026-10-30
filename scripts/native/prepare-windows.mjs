@@ -103,7 +103,8 @@ export async function prepareWindows({ output, allowDownload = false, maxModelBy
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argument = name => process.argv[process.argv.indexOf(name) + 1];
-  const output = process.argv.includes('--out') ? argument('--out') : path.resolve(projectRoot, '../CodePathAI-native-resources/windows-qwen3-4b-q4km');
-  try { const bundle = await prepareWindows({ output, source: process.argv.includes('--source') ? argument('--source') : 'huggingface', allowDownload: process.argv.includes('--allow-download'), maxModelBytes: Number(process.argv.includes('--max-model-bytes') ? argument('--max-model-bytes') : 0) }); console.log('Verified resource bundle: ' + bundle.root + '. This is not a native application release.'); }
+  const modelId = process.argv.includes('--model') ? argument('--model') : 'qwen3-4b-q4km';
+  const output = process.argv.includes('--out') ? argument('--out') : path.resolve(projectRoot, '../CodePathAI-native-resources/windows-' + modelId);
+  try { const bundle = await prepareWindows({ output, modelId, source: process.argv.includes('--source') ? argument('--source') : 'huggingface', allowDownload: process.argv.includes('--allow-download'), maxModelBytes: Number(process.argv.includes('--max-model-bytes') ? argument('--max-model-bytes') : 0) }); console.log('Verified resource bundle: ' + bundle.root + '. This is not a native application release.'); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }

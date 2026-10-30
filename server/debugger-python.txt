@@ -1,0 +1,112 @@
+import bdb
+import io
+import json
+import linecache
+import os
+import sys
+
+control = sys.stdin
+wire = sys.stdout
+marker = os.environ['CP_DEBUG_MARKER']
+entry = os.path.abspath(os.environ['CP_ENTRY'])
+config = json.loads(control.readline())
+
+class Output(io.StringIO):
+    total = 0
+    def write(self, value):
+        size = len(value.encode('utf-8'))
+        if Output.total + size > 65536:
+            raise RuntimeError('Output limit exceeded')
+        Output.total += size
+        return super().write(value)
+
+output, errors = Output(), Output()
+sys.stdin = io.StringIO(config.get('stdin', ''))
+sys.stdout, sys.stderr = output, errors
+sys.path.insert(0, '/workspace')
+sys.path.insert(0, os.path.dirname(entry))
+
+def emit(state, **fields):
+    wire.write(marker + json.dumps(dict(state=state, stdout=output.getvalue(), stderr=errors.getvalue(), **fields), ensure_ascii=False) + '\n')
+    wire.flush()
+
+def describe(value):
+    kind = type(value)
+    if kind in (str, int, float, bool, type(None)):
+        try:
+            return repr(value)[:160]
+        except Exception:
+            return '<value>'
+    if kind in (list, tuple, dict, set):
+        return '<' + kind.__name__ + ': ' + str(len(value)) + ' items>'
+    return '<' + kind.__name__ + '>'
+
+class Debugger(bdb.Bdb):
+    leaving = None
+    def configure(self, lines):
+        self.clear_all_breaks()
+        for line in lines:
+            if isinstance(line, int) and line > 0:
+                self.set_break(entry, line)
+
+    def pause(self, frame, reason):
+        if not frame.f_code.co_filename.startswith('/workspace/'):
+            self.set_return(frame)
+            return
+        frames = []
+        cursor = frame
+        while cursor is not None and len(frames) < 20:
+            filename = cursor.f_code.co_filename
+            if filename.startswith('/workspace/'):
+                variables = []
+                for name, value in cursor.f_locals.items():
+                    if not name.startswith('__'):
+                        variables.append(dict(name=name, type=type(value).__name__, value=describe(value)))
+                    if len(variables) == 12:
+                        break
+                frames.append(dict(file=filename[len('/workspace/'):], line=cursor.f_lineno, name=cursor.f_code.co_name, variables=variables))
+            cursor = cursor.f_back
+        emit('paused', reason=reason, frames=frames)
+        while True:
+            line = control.readline()
+            if not line:
+                self.set_quit()
+                return
+            command = json.loads(line)
+            name = command.get('command')
+            if name == 'breakpoints':
+                self.configure(command.get('lines', []))
+                emit('paused', reason=reason, frames=frames)
+                continue
+            self.leaving = None
+            if name == 'continue': self.set_continue()
+            elif name == 'next': self.set_next(frame)
+            elif name == 'stepIn': self.set_step()
+            elif name == 'stepOut':
+                self.leaving = frame
+                self.set_return(frame)
+            elif name == 'stop': self.set_quit()
+            else: continue
+            emit('running')
+            return
+
+    def user_line(self, frame): self.pause(frame, 'breakpoint' if self.break_here(frame) else 'step')
+    def user_return(self, frame, value):
+        if self.leaving is frame:
+            self.leaving = None
+            self.set_step()
+            return
+        self.pause(frame, 'return')
+    def user_exception(self, frame, error): self.pause(frame, 'exception')
+
+try:
+    with open(entry, encoding='utf-8') as source_file:
+        source = source_file.read()
+    linecache.cache[entry] = (len(source), None, source.splitlines(True), entry)
+    debugger = Debugger()
+    debugger.configure(config.get('breakpoints', []))
+    namespace = {'__name__': '__main__', '__file__': entry}
+    debugger.run(compile(source, entry, 'exec'), namespace, namespace)
+    emit('terminated', reason='completed', frames=[])
+except BaseException as error:
+    emit('terminated', reason='error', error=type(error).__name__ + ': ' + str(error)[:1000], frames=[])

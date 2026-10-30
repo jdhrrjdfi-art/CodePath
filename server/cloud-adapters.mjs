@@ -1,3 +1,4 @@
+import {structuredFetch} from './structured-request.mjs';
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
 import { providerSpecification, providerContext } from './provider-contract.mjs';
 import { boundedJson } from './local-provider.mjs';
@@ -20,13 +21,15 @@ export class StructuredCloudProvider {
     if (!Object.hasOwn(endpoints, provider) && provider !== 'compatible') throw new Error('Unknown cloud provider');
     if (typeof apiKey !== 'string' || !apiKey || apiKey.length > 512 || /\s/.test(apiKey)) throw new Error('Invalid API key');
     if (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(model)) throw new Error('Select a model explicitly');
-    const endpoint = provider === 'compatible' ? compatibleEndpoint(apiBase) + '/chat/completions' : endpoints[provider];
+    const base=provider==='compatible'?compatibleEndpoint(apiBase):null;
+    const endpoint = base ? base.endsWith('/chat/completions')?base:base+'/chat/completions' : endpoints[provider];
     Object.assign(this, { kind: 'cloud', engine: provider, endpoint, apiKey, model, fetchImpl });
   }
+  async status() { return {available:this.verified === true,state:'configured',model:this.model}; }
   async respond(context, signal) {
     const { schema, instructions } = providerSpecification(context);
     const anthropic = this.engine === 'anthropic';
-    const response = await this.fetchImpl(this.endpoint, {
+    const response = await structuredFetch(this.fetchImpl,this.endpoint, {
       method: 'POST', signal, redirect: 'error',
       headers: { 'Content-Type': 'application/json', ...(anthropic ? { 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' } : { Authorization: 'Bearer ' + this.apiKey }) },
       body: JSON.stringify(anthropic ? {
@@ -38,7 +41,7 @@ export class StructuredCloudProvider {
         messages: [{ role: 'system', content: instructions }, { role: 'user', content: JSON.stringify(providerContext(context)) }],
         response_format: { type: 'json_schema', json_schema: { name: 'codepath_tutor', strict: true, schema } },
       }),
-    });
+    }, this.structuredCapabilities??={});
     const payload = await boundedJson(response, 131072);
     let text;
     if (anthropic) {
@@ -49,7 +52,7 @@ export class StructuredCloudProvider {
       if (payload.choices?.length !== 1 || choice.finish_reason !== 'stop' || choice.message?.refusal || choice.message?.tool_calls?.length) throw new Error('Incomplete cloud response');
       text = choice.message?.content;
     }
-    if (typeof text !== 'string' || !text.trim() || text.length > (context.lessonFormat === 'activities-v1' ? 24000 : 16000)) throw new Error('Invalid cloud output');
-    return JSON.parse(text);
+    if (typeof text !== 'string' || !text.trim() || text.length > (['activities-v1','activities-v2'].includes(context.lessonFormat) ? 24000 : 16000)) throw new Error('Invalid cloud output');
+    const result = JSON.parse(text); this.verified = true; return result;
   }
 }

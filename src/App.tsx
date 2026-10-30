@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import './dynamic.css';
 import { useInterfaceLanguage } from './i18n/locale';
 import { DynamicLearning } from './pages/DynamicLearning';
+import { PreparedCourse } from './pages/PreparedCourse';
 import { PersonalProgram } from './pages/PersonalProgram';
 import { ProgramPractice } from './pages/ProgramPractice';
 import { SkillPath } from './pages/SkillPath';
@@ -57,7 +58,8 @@ function Application() {
   if (!ready) content = <Loading />;
   else if (page === 'home') content = onboarding ? <Onboarding key={/[?&](?:preview|step)=ai(?:&|$)/.test(hash) ? 'ai-setup' : 'setup'} /> : <Home />;
   else if (page === 'learn') {
-    if (route === 'screens') content = <ScreenStudio key={segment ?? 'library'} screenId={segment} />;
+    if (route === 'prepared') content = <PreparedCourse courseId={segment} nodeId={courseId}/>;
+    else if (route === 'screens') content = <ScreenStudio key={segment ?? 'library'} screenId={segment} />;
     else if (route === 'studio') content = <DynamicLearning programId={segment} nodeId={courseId} />;
     else if (route === 'program') content = courseId ? <ProgramPractice key={segment + ':' + courseId + ':' + stepIndex} reference={{languageId:segment ?? '', revisionId:courseId, stepIndex:/^\d+$/.test(stepIndex ?? '') ? Number(stepIndex) : -1}} mode={programMode} /> : <PersonalProgram key={segment} languageId={segment ?? ''} />;
     else if (route === 'skills') content = <SkillPath languageId={segment ?? ''} />;

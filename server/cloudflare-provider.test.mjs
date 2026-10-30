@@ -23,14 +23,15 @@ describe('Cloudflare adapter without live requests or secrets', () => {
     expect(tutorConfiguration({ ...environment, CLOUDFLARE_WORKERS_FREE_CONFIRMED: 'false' })).toMatchObject({ provider: null, state: 'invalid-configuration' });
     for (const accountId of ['', '../other', 'https://untrusted.invalid', '0'.repeat(33)]) expect(() => new CloudflareProvider({ ...credentials, accountId })).toThrow();
     for (const apiToken of ['', ' ', 'value\nvalue', 'x'.repeat(513)]) expect(() => new CloudflareProvider({ ...credentials, apiToken })).toThrow();
-    expect(() => new CloudflareProvider({ ...credentials, model: '@cf/other/model' })).toThrow();
+    expect(new CloudflareProvider({ ...credentials, model: '@cf/other/model' }).model).toBe('@cf/other/model');
+    expect(() => new CloudflareProvider({ ...credentials, model: 'invalid model' })).toThrow();
     expect(() => new CloudflareProvider({ ...credentials, freePlanConfirmed: false })).toThrow();
   });
 
   it('status performs no inference or network request and reveals no credentials', async () => {
     const fetchImpl = vi.fn();
     const provider = new CloudflareProvider({ ...credentials, fetchImpl });
-    expect(await provider.status()).toEqual({ available: true, state: 'configured', model: CLOUDFLARE_MODEL });
+    expect(await provider.status()).toEqual({ available: false, state: 'configured', model: CLOUDFLARE_MODEL });
     expect(JSON.stringify(await provider.status())).not.toContain('placeholder');
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -101,7 +102,9 @@ describe('Cloudflare adapter without live requests or secrets', () => {
   it('keeps the existing HTTP consent, session, minimization and independent recommendation validation', async () => {
     let output = sample;
     const fetchImpl = vi.fn(async () => json(completion(output)));
-    const server = createTutorServer({ provider: new CloudflareProvider({ ...credentials, fetchImpl }) }); servers.push(server);
+    const provider = new CloudflareProvider({ ...credentials, fetchImpl });
+    await provider.respond(context,new AbortController().signal); fetchImpl.mockClear();
+    const server = createTutorServer({ provider }); servers.push(server);
     await listenForHttpTests(server);
     const base = 'http://127.0.0.1:' + server.address().port;
     const status = await fetch(base + '/api/tutor/status').then(response => response.json());

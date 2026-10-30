@@ -100,17 +100,14 @@ describe('versioned model-generated activity sets and factual adaptive memory', 
     const spec = dynamicSpecification(context);
     expect(context.validationCapability).toBe('python-browser-v1');
     expect(spec.schema.type).toBe('object');
-    for (const lesson of spec.schema.properties.lesson.anyOf) {
-      expect(Object.keys(lesson.properties)[0]).toBe('practice');
-      expect(lesson.required[0]).toBe('practice');
-      expect(lesson.properties.sections).toMatchObject({ minItems: 2, maxItems: 3 });
-      expect(lesson.properties.sources.maxItems).toBe(4);
-      if (lesson.properties.practice.properties.kind.enum[0] !== 'unavailable') expect(lesson.properties).not.toHaveProperty('question');
-    }
-    const branches = spec.schema.properties.lesson.anyOf.map((lesson: any) => lesson.properties.practice);
-    expect(branches.find((branch: any) => branch.properties.kind.enum[0] === 'python-function').required).toContain('activitySet');
-    expect(branches.find((branch: any) => branch.properties.kind.enum[0] === 'unavailable').required).toContain('activitySet');
-    expect(branches.find((branch: any) => branch.properties.kind.enum[0] === 'python-output').required).not.toContain('activitySet');
+    const lesson=spec.schema.properties.lesson;
+    expect(Object.keys(lesson.properties)[0]).toBe('practice');
+    expect(lesson.required[0]).toBe('practice');
+    expect(lesson.properties.sections).toMatchObject({minItems:2,maxItems:3});
+    expect(lesson.properties.sources.maxItems).toBe(4);
+    expect(lesson.properties).not.toHaveProperty('question');
+    expect(lesson.properties.practice.properties.kind.enum).toEqual(['model-review-v1']);
+    expect(lesson.properties.practice.required).toContain('activitySet');
     expect(spec.instructions).toContain('5–10'); expect(context).not.toHaveProperty('profile');
     expect(() => dynamicContext({ ...context, profile: {} })).toThrow();
   });

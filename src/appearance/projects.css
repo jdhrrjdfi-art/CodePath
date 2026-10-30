@@ -4,7 +4,7 @@
 .project-library-toolbar input[type=file] { max-width:220px; }
 .projects-page input, .projects-page select, .projects-page textarea, .python-input textarea { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:10px; width:100%; min-width:0; font:inherit; box-sizing:border-box; }
 .project-grid { display:grid; grid-template-columns:minmax(210px, 290px) minmax(0, 1fr); gap:20px; }
-.project-files, .project-code { min-width:0; overflow:hidden; padding:18px; border:1px solid var(--border); border-radius:18px; background:var(--panel); }
+.project-files, .project-code { min-width:0; overflow:hidden; padding:20px; border:1px solid var(--border); border-radius:18px; background:var(--shell-island, var(--panel)); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); }
 .project-code .editor-toolbar { flex-wrap:wrap; gap:8px; }
 .project-files ul { list-style:none; padding:0; display:grid; gap:6px; }
 .project-files li { min-width:0; overflow-wrap:anywhere; }
@@ -12,7 +12,7 @@
 .project-files li button[aria-pressed=true], .project-list [aria-current=page] { border-color:var(--accent); background:var(--accent-soft); }
 .project-files fieldset { min-width:0; display:grid; gap:12px; border:1px solid var(--border); border-radius:10px; }
 .project-files .workspace-actions, .python-debugger .workspace-actions { flex-wrap:wrap; }
-.project-files p, .python-debugger p, .project-code > p { font-size:13px; line-height:1.6; }
+.project-files p, .python-debugger p, .project-code > p { font-size:15px; line-height:1.6; }
 .project-monaco { height:410px; min-width:0; margin-bottom:14px; }
 .project-code > label { margin:12px 0; }
 .project-code textarea, .python-input textarea { min-height:80px; resize:vertical; }
@@ -20,6 +20,12 @@
 .project-output pre, .python-debugger pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:360px; overflow:auto; }
 .python-debugger, .python-input { padding:14px 18px; border-top:1px solid var(--border); min-width:0; }
 .python-debugger summary, .python-input summary { cursor:pointer; padding:6px 0; }
-.python-debugger table { border-collapse:collapse; width:100%; font-size:13px; table-layout:fixed; }
-.python-debugger td, .python-debugger th { text-align:left; padding:8px; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.python-debugger table { border-collapse:collapse; width:100%; font-size:15px; table-layout:fixed; }
+.live-debugger { min-width:0; padding:18px; margin-top:18px; }
+.live-debugger summary { cursor:pointer; padding:10px; border-radius:12px; outline-offset:4px; }
+.live-debugger label { display:grid; gap:8px; margin:16px 0; }
+.live-debugger .action-group { display:flex; flex-wrap:wrap; gap:10px; margin:14px 0; }
+.live-debugger table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:15px; }
+.live-debugger :is(th,td) { padding:10px; text-align:left; overflow-wrap:anywhere; border-bottom:1px solid var(--border); }
+.live-debugger pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:320px; overflow:auto; }
 @media(max-width:760px) { .projects-page { padding:12px; } .project-grid { grid-template-columns:minmax(0, 1fr); } .project-monaco { height:360px; } .project-library-toolbar > label { width:100%; } .project-files, .project-code { padding:12px; } .projects-page .button { white-space:normal; max-width:100%; } }

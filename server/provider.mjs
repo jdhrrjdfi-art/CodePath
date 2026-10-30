@@ -1,3 +1,4 @@
+import {structuredFetch} from './structured-request.mjs';
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
 import { providerSpecification, providerContext } from './provider-contract.mjs';
 async function boundedResponse(response) {
@@ -36,9 +37,10 @@ export class OpenAIProvider {
     this.model = model;
     this.fetchImpl = fetchImpl;
   }
+  async status() { return {available:this.verified === true,state:'configured',model:this.model}; }
   async respond(context, signal) {
     const { schema, instructions } = providerSpecification(context);
-    const response = await this.fetchImpl('https://api.openai.com/v1/responses', {
+    const response = await structuredFetch(this.fetchImpl,'https://api.openai.com/v1/responses', {
       method: 'POST', signal, redirect: 'manual',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.apiKey },
       body: JSON.stringify({ model: this.model, store: false, max_output_tokens: generationTokens(context),
@@ -46,14 +48,14 @@ export class OpenAIProvider {
         input: [{ role: 'user', content: JSON.stringify(providerContext(context)) }],
         text: { format: { type: 'json_schema', name: 'codepath_tutor', strict: true, schema } },
       }),
-    });
+    }, this.structuredCapabilities??={});
     const payload = await boundedResponse(response);
     if (payload.status !== 'completed') throw new Error('Provider incomplete');
     const messages = payload.output?.filter(item => item.type === 'message');
     const contents = messages?.[0]?.content;
     if (messages?.length !== 1 || contents?.length !== 1 || contents[0]?.type !== 'output_text') throw new Error('Invalid provider output');
     const text = contents[0].text;
-    if (typeof text !== 'string' || !text.trim() || text.length > (context.lessonFormat === 'activities-v1' ? 24000 : 16000)) throw new Error('Invalid provider output');
-    return JSON.parse(text);
+    if (typeof text !== 'string' || !text.trim() || text.length > (['activities-v1','activities-v2'].includes(context.lessonFormat) ? 24000 : 16000)) throw new Error('Invalid provider output');
+    const result = JSON.parse(text); this.verified = true; return result;
   }
 }

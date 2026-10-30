@@ -7,6 +7,7 @@ import { accountProgress, mergeAccountProgress } from '../src/accounts/progress.
 import {EmailCodes,normalizedEmail} from './email-codes.mjs';
 import {validatedAvatar} from './avatar.mjs';
 import {portableState} from '../src/accounts/portable-state.js';
+import { AccountProjects } from './account-projects.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const random = () => randomBytes(32).toString('base64url');
@@ -44,6 +45,7 @@ export class Accounts {
       CREATE TABLE IF NOT EXISTS account_avatars(user_id TEXT PRIMARY KEY REFERENCES account_users(id) ON DELETE CASCADE,data_url TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS account_owner_google(subject TEXT PRIMARY KEY,owner_digest TEXT NOT NULL);
     `);
+    this.projects = new AccountProjects(this.db, this.now);
     if(!this.db.prepare('PRAGMA table_info(account_users)').all().some(column=>column.name==='last_username'))this.db.exec('ALTER TABLE account_users ADD COLUMN last_username TEXT');
     this.email=new EmailCodes({db:this.db,sender,now});
     this.emailConfigured=Boolean(sender);
@@ -63,14 +65,14 @@ export class Accounts {
     const token=random(),csrf=random(),old=this.session(request);
     if(old)this.db.prepare('DELETE FROM account_sessions WHERE digest=?').run(old.digest);
     this.db.prepare('INSERT INTO account_sessions VALUES(?,?,?,?)').run(hash(token),user.id,csrf,this.now()+604800000);
-    return {body:{user:this.user(user),csrf},cookie:this.headersCookie('cp_session',token,604800)};
+    return {body:{user:this.user(user),csrf},cookie:this.headersCookie('cp_session',token,604800),executionCookie:this.headersCookie('cp_execution',token,604800,'/api/tutor')};
   }
   session(request) {
-    const token = cookie(request, 'cp_session');
+    const token = cookie(request, request.url?.startsWith('/api/tutor/')?'cp_execution':'cp_session');
     if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-    return this.db.prepare('SELECT u.*, s.csrf, s.digest FROM account_sessions s JOIN account_users u ON u.id=s.user_id WHERE s.digest=? AND s.expires>?').get(hash(token), this.now()) ?? null;
+    return this.db.prepare('SELECT u.*, s.csrf, s.digest, s.expires AS session_expires FROM account_sessions s JOIN account_users u ON u.id=s.user_id WHERE s.digest=? AND s.expires>?').get(hash(token), this.now()) ?? null;
   }
-  headersCookie(name, value, age) { return `${name}=${value}; HttpOnly; SameSite=Lax; Path=/api/accounts; Max-Age=${age}${this.secure ? '; Secure' : ''}`; }
+  headersCookie(name, value, age, scope='/api/accounts') { return `${name}=${value}; HttpOnly; SameSite=Lax; Path=${scope}; Max-Age=${age}${this.secure ? '; Secure' : ''}`; }
   limit(key, count, interval) {
     const at = this.now();
     for (const [id, value] of this.limits) if (at >= value.end) this.limits.delete(id);
@@ -93,7 +95,10 @@ export class Accounts {
       this.db.prepare('DELETE FROM account_challenges WHERE expires<=?').run(this.now());
       if (pathname === '/api/accounts/config' && request.method === 'GET') { send(200,{ configured:true, clientId:this.clientId,emailConfigured:this.emailConfigured }); return true; }
       const session = this.session(request);
-      if (pathname === '/api/accounts/me' && request.method === 'GET') { send(200,{ user:session ? this.user(session) : null, csrf:session?.csrf ?? null }); return true; }
+      if (pathname === '/api/accounts/me' && request.method === 'GET') {
+        send(200,{ user:session ? this.user(session) : null, csrf:session?.csrf ?? null },{'Set-Cookie':this.headersCookie('cp_execution',session?cookie(request,'cp_session'):'',session?Math.max(0,Math.floor((session.session_expires-this.now())/1000)):0,'/api/tutor')});return true;
+      }
+      if (pathname === '/api/accounts/session' && request.method === 'GET') {send(200,{user:session?{id:session.id}:null});return true;}
       if (pathname === '/api/accounts/challenge' && request.method === 'POST') {
         if (!this.origins.includes(requestOrigin)) fail(403,'Источник запроса запрещён');
         this.limit('login:' + request.socket.remoteAddress, 20, 60000);
@@ -103,9 +108,9 @@ export class Accounts {
         send(200,{ nonce,csrf },{ 'Set-Cookie':this.headersCookie('cp_login',token,900) }); return true;
       }
       if (request.method !== 'POST' || !this.origins.includes(requestOrigin) || request.headers['content-type']?.split(';')[0] !== 'application/json') fail(403,'Нет разрешения на запрос');
-      if (!['/api/accounts/google','/api/accounts/email/start','/api/accounts/email/verify','/api/accounts/logout','/api/accounts/username','/api/accounts/avatar','/api/accounts/progress','/api/accounts/activity','/api/accounts/admin/users','/api/accounts/admin/user'].includes(pathname)) fail(404,'Не найдено');
+      if (!['/api/accounts/google','/api/accounts/email/start','/api/accounts/email/verify','/api/accounts/logout','/api/accounts/username','/api/accounts/avatar','/api/accounts/projects','/api/accounts/progress','/api/accounts/activity','/api/accounts/admin/users','/api/accounts/admin/user'].includes(pathname)) fail(404,'Не найдено');
       const chunks=[]; let length=0;
-      for await (const chunk of request) { length+=chunk.length; if(length>2000000) fail(413,'Слишком большой запрос'); chunks.push(chunk); }
+      for await (const chunk of request) { length+=chunk.length; if(length>(pathname==='/api/accounts/projects'?8100000:2000000)) fail(413,'Слишком большой запрос'); chunks.push(chunk); }
       let input;
       try { input=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { fail(400,'Некорректный запрос'); }
       if (!input || typeof input !== 'object' || Array.isArray(input)) fail(400,'Некорректный запрос');
@@ -119,7 +124,7 @@ export class Accounts {
         this.limit('email-verify:'+request.socket.remoteAddress,30,900000);
         const subject=this.email.verify({token:cookie(request,'cp_email'),csrf:request.headers['x-codepath-csrf'],code:input.code});
         const signed=this.establishSession(request,subject);
-        send(200,signed.body,{'Set-Cookie':[signed.cookie,this.headersCookie('cp_email','',0)]});return true;
+        send(200,signed.body,{'Set-Cookie':[signed.cookie,signed.executionCookie,this.headersCookie('cp_email','',0)]});return true;
       }
       if (pathname === '/api/accounts/google') {
         this.limit('verify:' + request.socket.remoteAddress,20,60000);
@@ -131,16 +136,22 @@ export class Accounts {
         try { identity=await this.verifyIdentity(input.credential,challenge.nonce); } catch { fail(401,'Не удалось подтвердить вход через Google'); }
         if(this.ownerEmail&&identity.email===this.ownerEmail&&identity.authoritativeEmail===true)this.db.prepare('INSERT INTO account_owner_google VALUES(?,?) ON CONFLICT(subject) DO UPDATE SET owner_digest=excluded.owner_digest').run(identity.subject,this.ownerDigest);
         const signed=this.establishSession(request,identity.subject);
-        send(200,signed.body,{ 'Set-Cookie':[signed.cookie,this.headersCookie('cp_login','',0)] }); return true;
+        send(200,signed.body,{ 'Set-Cookie':[signed.cookie,signed.executionCookie,this.headersCookie('cp_login','',0)] }); return true;
       }
       // Re-read after receiving the body: logout in another tab revokes pending writes.
       const current = this.session(request);
       if (!session || !current || session.digest !== current.digest || request.headers['x-codepath-account-id'] !== current.id || !equal(request.headers['x-codepath-csrf'],current.csrf)) fail(401,'Войди в аккаунт заново');
       this.limit('user:' + current.id,120,60000);
+      if (pathname === '/api/accounts/projects') {
+        if (input.action === 'read') send(200,{...this.projects.read(current.id,input.revision),history:this.projects.history(current.id)});
+        else if (input.action === 'write') send(200,{...this.projects.write(current.id,input.baseRevision,input.library),history:this.projects.history(current.id)});
+        else fail(400,'Некорректный запрос проектов');
+        return true;
+      }
       if (pathname === '/api/accounts/logout') {
         this.db.prepare('DELETE FROM account_sessions WHERE digest=?').run(current.digest);
         this.db.prepare('UPDATE account_users SET last_username=coalesce(username,last_username),username=NULL WHERE id=?').run(current.id);
-        send(200,{ ok:true },{ 'Set-Cookie':this.headersCookie('cp_session','',0) }); return true;
+        send(200,{ ok:true },{ 'Set-Cookie':[this.headersCookie('cp_session','',0),this.headersCookie('cp_execution','',0,'/api/tutor')] }); return true;
       }
       if (pathname === '/api/accounts/username') {
         if(typeof input.username !== 'string' || !/^[A-Za-z0-9_]{3,24}$/.test(input.username)) fail(400,'От 3 до 24 символов: латинские буквы, цифры и подчёркивание');

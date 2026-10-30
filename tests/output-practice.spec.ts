@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createTutorServer } from '../server/app.mjs';
 import { readStoredProfile } from './onboarding-helpers';
 
-test('generated beginner print exercises use real stdout, retain history and never accept a missing final newline', async ({ page }, testInfo) => {
+test('saved legacy beginner print exercises use real stdout, retain history and never accept a missing final newline', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   const curriculum = { title: 'Первый вывод Python', summary: 'Controlled model fixture; Python execution is real.', modules: [{ id: 'printing', title: 'Вывод текста', parentId: null }], nodes: [{ id: 'print-intro', moduleId: 'printing', title: 'Первый print', outcome: 'Выводить текст через print.', prerequisites: [] }] };
   const wire = { title: 'Первый print', sections: [
@@ -20,13 +20,22 @@ test('generated beginner print exercises use real stdout, retain history and nev
       const { createProfile, saveProfile } = await import('/src/storage/database.ts');
       await saveProfile({ ...createProfile(), selectedCourseId: 'python-basics', learningPreferences: { version: 1, interests: [{ kind: 'language', languageId: 'python' }], dailyGoal: null, onboarding: { status: 'completed', at: '2026-10-26T10:00:00Z' } } });
     });
-    await page.reload(); await page.goto('/#/studio?language=python');
-    await page.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).check();
-    await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
-    await page.getByRole('button', { name: 'Создать программу с ИИ', exact: true }).click();
-    await page.getByRole('button', { name: 'Принять программу', exact: true }).click();
-    await page.getByRole('link', { name: 'Открыть тему', exact: true }).click();
-    await page.getByRole('button', { name: 'Создать материал с ИИ', exact: true }).click();
+    // Reopen a saved old-format lesson; new generation deliberately uses v2.
+    await page.evaluate(async ({curriculum,wire})=>{
+      const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+      const {applyDynamic}=await import('/src/learning/dynamic.ts');
+      const {validateModelMaterial}=await import('/src/content/dynamic-contract.mjs');
+      const {preflightMaterial}=await import('/src/learning/dynamic-runtime.ts');
+      const request={subject:{kind:'language' as const,key:'python',title:'Python'},goal:'Первый вывод',level:'beginner' as const,style:'examples' as const,locale:'ru' as const};
+      const content=validateModelMaterial(wire,request,'activities-v1');
+      const validation=await preflightMaterial(content,true,{signal:AbortSignal.timeout(90000)});
+      const at='2026-10-28T12:00:00Z';let profile=(await loadProfile())!;
+      profile=applyDynamic(profile,{kind:'propose',program:{id:'legacy-output',createdAt:at,providerKind:'local',request,proposal:curriculum,materials:{},progress:{}}},at,'legacy-propose');
+      profile=applyDynamic(profile,{kind:'accept',programId:'legacy-output',curriculum},at,'legacy-accept');
+      profile=applyDynamic(profile,{kind:'material',programId:'legacy-output',nodeId:'print-intro',material:{id:'legacy-output-material',content,providerKind:'local',createdAt:at,validation}},at,'legacy-material');
+      await saveProfile(profile);
+    },{curriculum,wire});
+    await page.goto('/#/studio/legacy-output/print-intro');await page.reload();
     await expect(page.getByRole('region', { name: 'Задания персональной темы', exact: true })).toBeVisible({ timeout: 60000 });
     await page.locator('.dynamic-activity-navigation button').nth(3).click();
     await expect(page.getByText('Нужен точный вывод:', { exact: true })).toBeVisible();
@@ -57,6 +66,6 @@ test('generated beginner print exercises use real stdout, retain history and nev
     }, { programId: program.id, materialId: program.materials['print-intro'] });
     expect(savedCode).toBe('print("Привет!")');
     expect((await readStoredProfile(page)).dynamicLearning).toEqual(before.dynamicLearning);
-    expect(requests).toBe(2);
+    expect(requests).toBe(0);
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
 });

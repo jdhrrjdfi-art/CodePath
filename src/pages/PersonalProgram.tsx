@@ -3,7 +3,7 @@ import { dateLocale, t } from "../i18n/locale";
 import { useEffect, useRef, useState } from 'react';
 import { tutorApi, watchTutorStatus } from '../ai/client';
 import type { TutorStatus } from '../ai/contracts';
-import { AiConnection, modelLabel } from '../components/AiConnection';
+import { modelLabel } from '../components/AiConnection';
 import { AiConsentControl } from '../components/TutorPanel';
 import { tutorClientTimeoutMs } from '../ai/request-timeout';
 import { LanguageGoal } from '../components/LanguageGoal';
@@ -115,7 +115,7 @@ export function PersonalProgram({ languageId }: { languageId: string }) {
       : <section className="settings-section"><h2>{t("Программа ещё не выбрана")}</h2><p>{t("Можно учиться через дерево навыков без ИИ. Для персонального AI-предложения нужен подключённый провайдер и отдельный запрос.")}</p><a className="button button-secondary" href={'#/skills/' + languageId}>{t("Выбрать навыки самому")}</a></section>}
     {reason && <p role="status">{reason}</p>}
     {pending && <section className="settings-section program-proposal" aria-label={t("Предложение программы")}><h2>{t("Предложение ИИ · версия ")}{pending.version}</h2><p>{pending.proposal.summary}</p>{target(pending)}{steps(pending)}<p>{t("Это ещё не твой маршрут. Принятие не завершает уроки и не запускает код.")}</p><div className="skill-actions"><Button onClick={() => decide(pending, true)}>{t("Принять программу")}</Button><Button variant="ghost" onClick={() => decide(pending, false)}>{t("Оставить без изменений")}</Button></div></section>}
-    <section ref={formRef} className="settings-section" aria-label={t("Запрос программы")}><h2>{active ? t("Пересмотреть программу") : t("Предложение AI Learning Architect")}</h2><AiConnection status={status} refresh={refreshStatus} />
+    <section ref={formRef} className="settings-section" aria-label={t("Запрос программы")}><h2>{active ? t("Пересмотреть программу") : t("Предложение AI Learning Architect")}</h2>{!status.available&&<p role="status">{t("Помощник не подключён")} <a href="#/settings?section=ai">{t("Настройки ИИ")}</a></p>}
       <p>{t("Смена цели или новые результаты не запускают генерацию автоматически. Принятые шаги открывают отдельные серии: количество и сложность реально управляют практикой, изучение включает теорию, повторение позволяет попробовать самому. Персональные объяснения и короткая диагностика ещё в работе; стиль пока только предложение. Сейчас доступны три навыка Python.")}</p>
       <label>{t("Как начать?")}<select value={startingPoint} onChange={event => startPreference(event.target.value as 'zero' | 'evidence')}><option value="zero">{t("С самого начала")}</option><option value="evidence">{t("Учесть переданные результаты")}</option></select></label>
       <p>{t("Это предпочтение, а не подтверждение знаний. Короткая практическая диагностика пока не зарегистрирована.")}</p>

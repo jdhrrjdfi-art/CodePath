@@ -8,7 +8,8 @@ export interface GenerationInput {
   curriculum: Curriculum | null;
   nodeId: string | null;
   revisionNote: string;
-  lessonFormat?: 'activities-v1';
+  planFormat?: 'ten-lessons-v1';
+  lessonFormat?: 'activities-v1' | 'activities-v2';
   studyFacts?: StudyFacts;
   guidance?: { completedNodeIds: string[]; reinforcedNodeIds: string[] };
   recentMaterials?: { title: string; examples: string[]; prompts: string[]; explanations?: string[]; outputLines?: string[] }[];
@@ -31,7 +32,7 @@ const programIdentifier = /^[a-zA-Z0-9-]{1,100}$/;
 export const generationPending = (job: GenerationJob) => ['waiting-model', 'generating', 'validating', 'saving', 'disconnected', 'cancelling'].includes(job.phase);
 export const generationTargetKey = (target: GenerationTarget) => target.kind === 'plan' ? 'plan:' + (target.parentId ?? 'new') : target.kind + ':' + target.programId + ':' + target.nodeId;
 export function generationEnvelope(input: GenerationInput) {
-  return { intent: input.intent, consent: true, question: 'Создай персональный учебный материал по подтверждённому запросу.', languageId: 'dynamic', completedLessonIds: [], learningRequest: input.request, curriculum: input.curriculum, nodeId: input.nodeId, revisionNote: input.revisionNote, ...(input.lessonFormat ? { lessonFormat: input.lessonFormat } : {}), ...(input.studyFacts ? { studyFacts: input.studyFacts } : {}), ...(input.guidance ? { guidance: input.guidance } : {}), ...(input.recentMaterials ? { recentMaterials: input.recentMaterials } : {}) };
+  return { intent: input.intent, consent: true, question: 'Создай персональный учебный материал по подтверждённому запросу.', languageId: 'dynamic', completedLessonIds: [], learningRequest: input.request, curriculum: input.curriculum, nodeId: input.nodeId, revisionNote: input.revisionNote, ...(input.planFormat ? {planFormat:input.planFormat} : {}), ...(input.lessonFormat ? { lessonFormat: input.lessonFormat } : {}), ...(input.studyFacts ? { studyFacts: input.studyFacts } : {}), ...(input.guidance ? { guidance: input.guidance } : {}), ...(input.recentMaterials ? { recentMaterials: input.recentMaterials } : {}) };
 }
 export async function readGenerationRegistry(): Promise<GenerationRegistry> {
   const stored = await loadSourceDraft('generation', 'jobs-v1');

@@ -13,22 +13,28 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map(server => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); })));
 });
 
-describe('OpenRouter free-only adapter, controlled tests without a live API key', () => {
+describe('OpenRouter adapter, controlled tests without a live API key', () => {
   it('requires explicit opt-in and a server-only key; never substitutes another provider or paid model', () => {
     expect(tutorConfiguration({ TUTOR_ENABLED: 'false', TUTOR_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'placeholder' }).provider).toBeNull();
     expect(tutorConfiguration({ TUTOR_ENABLED: 'true', TUTOR_PROVIDER: 'openrouter' })).toMatchObject({ provider: null, kind: 'cloud', state: 'not-configured', engine: 'openrouter' });
     expect(tutorConfiguration({ TUTOR_ENABLED: 'true', TUTOR_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'placeholder' }).provider).toMatchObject({ kind: 'cloud', engine: 'openrouter', model: OPENROUTER_MODEL });
-    for (const model of ['google/gemma-4-31b-it', 'openrouter/auto', 'openrouter/free', 'other/model:free', '']) {
+    for (const model of ['', 'model with spaces', 'x'.repeat(201)]) {
       expect(tutorConfiguration({ TUTOR_ENABLED: 'true', TUTOR_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'placeholder', OPENROUTER_MODEL: model })).toMatchObject({ provider: null, state: 'invalid-configuration' });
     }
     for (const apiKey of ['', ' ', 'key\nvalue', 'value '.repeat(100)]) expect(() => new OpenRouterProvider({ apiKey })).toThrow();
+  });
+  it.each([false,true])('preserves an explicitly selected model and changes price permission only on opt-in (%s)',async paidAllowed=>{
+    const fetchImpl=vi.fn(async()=>json(completion(sample))),provider=new OpenRouterProvider({apiKey:'placeholder',model:'example/chosen-model',paidAllowed,fetchImpl});
+    await provider.respond(context,new AbortController().signal);
+    const body=JSON.parse(fetchImpl.mock.calls[0][1].body);expect(body.model).toBe('example/chosen-model');expect(body.provider.allow_fallbacks).toBe(false);
+    expect(body.provider.max_price).toEqual(paidAllowed?undefined:{prompt:0,completion:0,request:0});
   });
 
   it('does not generate or probe the network during configuration/status, and never returns the key', async () => {
     const fetchImpl = vi.fn();
     const provider = new OpenRouterProvider({ apiKey: 'placeholder', fetchImpl });
     const status = await provider.status();
-    expect(status).toEqual({ available: true, state: 'configured', model: OPENROUTER_MODEL });
+    expect(status).toEqual({ available: false, state: 'configured', model: OPENROUTER_MODEL });
     expect(JSON.stringify(status)).not.toContain('placeholder');
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -97,6 +103,7 @@ describe('OpenRouter free-only adapter, controlled tests without a live API key'
     let output = sample;
     const fetchImpl = vi.fn(async () => json(completion(output)));
     const provider = new OpenRouterProvider({ apiKey: 'placeholder', fetchImpl });
+    await provider.respond(context,new AbortController().signal); fetchImpl.mockClear();
     const server = createTutorServer({ provider }); servers.push(server);
     await listenForHttpTests(server);
     const base = 'http://127.0.0.1:' + server.address().port;

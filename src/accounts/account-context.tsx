@@ -1,3 +1,4 @@
+import {resetPending,setResetPending} from './reset-session';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLearning } from '../state/learning-context';
 import { accountProgress, type AccountProgress } from './progress.js';
@@ -14,9 +15,11 @@ import {importedProfile} from '../storage/profile-transfer';
 import {mergeAccountProgressWithLocal} from './progress.js';
 import {AccountAvatar,avatarFromFile} from './avatar';
 import {AccountDirectory} from './directory';
+import { validateProjectLibrary, type ProjectLibrary } from '../learning/projects';
+export interface ProjectSyncReply {revision:number;library:ProjectLibrary;conflict?:boolean;history:{revision:number;updatedAt:number}[]}
 
 type AccountUser = { id: string; username: string | null; admin: boolean;provider?:'google'|'email';avatar?:string|null };
-type AccountState = { mode:'loading'|'real'|'demo'|'error'; user:AccountUser|null; open:()=>void;openEmail:()=>void;openDirectory:()=>void;google:ReturnType<typeof useGoogleLogin> };
+type AccountState = { mode:'loading'|'real'|'demo'|'error'; user:AccountUser|null; open:()=>void;openEmail:()=>void;openDirectory:()=>void;google:ReturnType<typeof useGoogleLogin>;resetSession:()=>Promise<void>;projects:(body:Record<string,unknown>,signal?:AbortSignal)=>Promise<ProjectSyncReply> };
 const Context = createContext<AccountState | null>(null);
 export function useAccounts() { const value=useContext(Context); if(!value) throw new Error('AccountProvider is required'); return value; }
 export function AccountProvider({children}:{children:ReactNode}) {
@@ -46,6 +49,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
       setClientId(config.clientId!);
       setEmailConfigured(config.emailConfigured===true);
       const result=await request<{user:AccountUser|null;csrf:string|null}>('me',undefined,undefined,undefined,abort.signal);
+      if(resetPending())return;
       setUser(result.user);setCsrf(result.csrf??'');setMode('real');
       if(result.user&&!result.user.username){setUsername('');setOpen(true);}
     }).catch(()=>{if(!abort.signal.aborted)setMode('error');});
@@ -54,27 +58,27 @@ export function AccountProvider({children}:{children:ReactNode}) {
   const sync=useCallback(async()=>{
     const currentUser=userRef.current;
     const currentLearning=learningRef.current;
-    if(!currentUser||!currentLearning.ready||currentLearning.storageSessionIssue||inFlight.current)return;
+    if(resetPending()||!currentUser||!currentLearning.ready||currentLearning.storageSessionIssue||inFlight.current)return;
     if(currentLearning.profile.settings.cloudSyncAccountId!==currentUser.id)return;
     inFlight.current=true;
     try{
       const progress=accountProgress(currentLearning.profile),state=portableState(currentLearning.profile),signature=JSON.stringify(state);
       const result=await request<{progress:AccountProgress;state?:PortableState|null;stateRevision?:number}>('progress',{action:'merge',progress,...(signature!==lastState.current?{state,baseStateRevision:currentLearning.profile.settings.cloudStateRevision??0}:{})},csrfRef.current,currentUser.id);
-      if(userRef.current?.id!==currentUser.id||learningRef.current.storageSessionIssue)return;
+      if(resetPending()||userRef.current?.id!==currentUser.id||learningRef.current.storageSessionIssue)return;
       await learningRef.current.mergeCloudProgress(result.progress,result.state,result.stateRevision);
       lastState.current=result.state?JSON.stringify(result.state):signature;
     }catch(reason){setError(reason instanceof Error?reason.message:'Синхронизация не выполнена');}
     finally{inFlight.current=false;}
   },[]);
   useEffect(()=>{
-    if(mode!=='real'||!learning.ready||learning.storageSessionIssue||bootstrapping.current)return;
+    if(resetPending()||mode!=='real'||!learning.ready||learning.storageSessionIssue||bootstrapping.current)return;
     const bound=learning.profile.settings.cloudSyncAccountId;
     if(user?.id===bound||(!user&&!bound))return;
     bootstrapping.current=true;
     void (async()=>{
       if(!user){await replaceLocalProfile(await loadScopedProfile('guest')??createProfile());return;}
       const response=await request<{progress:AccountProgress;state?:PortableState|null;stateRevision?:number}>('progress',{action:'read'},csrfRef.current,user.id);
-      if(userRef.current?.id!==user.id)return;
+      if(resetPending()||userRef.current?.id!==user.id)return;
       const cached=await loadScopedProfile('account:'+user.id);
       const base=cached??(response.state?createProfile():bound?await loadScopedProfile('guest')??createProfile():learningRef.current.profile);
       let next=mergeAccountProgressWithLocal(base,response.progress);
@@ -110,7 +114,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
     if(!syncEnabled)return;
     const ping=()=>{
       const currentUser=userRef.current;
-      if(document.visibilityState!=='visible'||!currentUser||learningRef.current.storageSessionIssue)return;
+      if(resetPending()||document.visibilityState!=='visible'||!currentUser||learningRef.current.storageSessionIssue)return;
       const route=window.location.hash.split('?')[0].replace('#','').split('/')[1];
       void request('activity',{page:pageFromRoute(route)},csrfRef.current,currentUser.id).catch(()=>{});
       void sync();
@@ -121,6 +125,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
     return()=>{window.clearInterval(timer);window.removeEventListener('hashchange',ping);window.removeEventListener('focus',ping);};
   },[syncEnabled,sync]);
   const acceptLogin=(result:{user:AccountUser;csrf:string})=>{
+    if(resetPending())return;
     setUser(result.user);userRef.current=result.user;setCsrf(result.csrf);csrfRef.current=result.csrf;setUsername(result.user.username??'');
     setEmailCsrf('');setCode('');setOpen(!result.user.username);
   };
@@ -132,7 +137,24 @@ export function AccountProvider({children}:{children:ReactNode}) {
     }finally{setBusy(false);}
   };
   const google=useGoogleLogin({enabled:mode==='real'&&!user,clientId,onLogin:login});
-  return <Context.Provider value={{mode,user,open:show,openEmail:showEmail,openDirectory:()=>{setOpen(false);setDirectoryOpen(true);},google}}>{children}
+  const projects=useCallback(async(body:Record<string,unknown>,signal?:AbortSignal)=>{
+    const id=userRef.current?.id;
+    if(resetPending()||!id||learningRef.current.profile.settings.cloudSyncAccountId!==id||learningRef.current.storageSessionIssue)throw new Error('Войди в аккаунт для синхронизации проектов');
+    const result=await request<ProjectSyncReply>('projects',body,csrfRef.current,id,signal);
+    if(resetPending()||userRef.current?.id!==id||learningRef.current.profile.settings.cloudSyncAccountId!==id||learningRef.current.storageSessionIssue)throw new Error('Аккаунт изменился во время синхронизации');
+    if(!Number.isSafeInteger(result.revision)||result.revision<0||!Array.isArray(result.history)||result.history.length>5||result.history.some(item=>!Number.isSafeInteger(item.revision)||item.revision<1||!Number.isFinite(item.updatedAt))||result.conflict!==undefined&&typeof result.conflict!=='boolean')throw new Error('Некорректный ответ синхронизации проектов');
+    return {...result,library:validateProjectLibrary(result.library)};
+  },[]);
+  const resetSession=async()=>{
+    if(busy)throw new Error('Дождись завершения входа или изменения аккаунта');
+    setResetPending(true);googleApi()?.disableAutoSelect();
+    try{
+      const session=mode==='demo'?{user:null,csrf:null}:await request<{user:AccountUser|null;csrf:string|null}>('me');
+      if(session.user)await request('logout',{},session.csrf??'',session.user.id);
+      setUser(null);userRef.current=null;setCsrf('');csrfRef.current='';setOpen(false);
+    }catch(reason){setResetPending(false);throw reason;}
+  };
+  return <Context.Provider value={{mode,user,resetSession,open:show,openEmail:showEmail,openDirectory:()=>{setOpen(false);setDirectoryOpen(true);},google,projects}}>{children}
     <Sheet open={open} className="account-profile-sheet" title={user?(user.username??t('Выбери свой ник')):t(method==='email'?'Войти по почте':'Войти через')} onClose={()=>setOpen(false)}>
       {mode==='error'&&<p role="alert">{t('Сервис аккаунтов временно недоступен')}</p>}
       {!user&&mode==='real'&&method==='options'&&<AccountProviders/>}

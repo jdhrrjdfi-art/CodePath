@@ -1,4 +1,7 @@
+import { executionLanguages } from '../content/execution-contract.mjs';
+import { executionExamples } from '../content/execution-examples.mjs';
 export interface CodeProject {
+  language?: string;
   id: string;
   name: string;
   entry: string;
@@ -21,8 +24,10 @@ export function validateProject(value: unknown): CodeProject {
   if (new Set(p.folders).size !== p.folders.length) throw new Error('Папки не должны повторяться.');
   const paths = [...Object.keys(p.files), ...p.folders];
   for (const file of Object.keys(p.files)) if (p.folders.includes(file) || paths.some(path => path.startsWith(file + '/'))) throw new Error('Файл не может одновременно быть папкой.');
-  if (!projectPath(p.entry) || !p.entry.endsWith('.py') || !Object.hasOwn(p.files, p.entry)) throw new Error('Выбери существующий входной файл Python.');
-  return { id: p.id, name: p.name.trim(), entry: p.entry, files: Object.fromEntries(entries), folders: [...p.folders], stdin: p.stdin };
+  const language = p.language ?? 'python';
+  const format = executionLanguages.find(item => item.id === language);
+  if (!format || !projectPath(p.entry) || !p.entry.endsWith('.' + format.extension) || !Object.hasOwn(p.files, p.entry)) throw new Error('Выбери существующий входной файл выбранного языка.');
+  return { id: p.id, name: p.name.trim(), entry: p.entry, files: Object.fromEntries(entries), folders: [...p.folders], stdin: p.stdin, ...(p.language ? { language } : {}) };
 }
 export function validateProjectLibrary(value: unknown): ProjectLibrary {
   const library = value as ProjectLibrary;
@@ -31,7 +36,12 @@ export function validateProjectLibrary(value: unknown): ProjectLibrary {
   if (new Set(projects.map(project => project.id)).size !== projects.length || JSON.stringify(projects).length > 2000000) throw new Error('Повтор проекта или библиотека больше 2 МБ.');
   return { version: 1, revision: library.revision, projects };
 }
-export function createProject(name: string): CodeProject {
+export function createProject(name: string, language = 'python'): CodeProject {
+  if (language !== 'python') {
+    const format = executionLanguages.find(item => item.id === language);
+    if (!format) throw new Error('Выбери язык проекта');
+    return validateProject({id:crypto.randomUUID(),name,language,entry:format.entry,files:{[format.entry]:executionExamples[language as keyof typeof executionExamples]},folders:[],stdin:''});
+  }
   return validateProject({ id: crypto.randomUUID(), name, entry: 'main.py', files: { 'main.py': 'from utils.greeting import greeting\n\nname = input("Как тебя зовут? ")\nprint(greeting(name))\n', 'utils/greeting.py': 'def greeting(name):\n    return f"Привет, {name}!"\n', 'utils/__init__.py': '' }, folders: ['utils'], stdin: 'Мир' });
 }
 export function moveProjectPath(project: CodeProject, from: string, to: string): CodeProject {

@@ -113,7 +113,7 @@ test('touch selection, filters, custom interest and unfinished setup survive rel
   await page.getByRole('radio', { name: /Пока без ИИ/ }).check();
   await page.getByRole('button', { name: 'Продолжить без ИИ', exact: true }).tap();
   await page.getByRole('button', { name: 'Завершить настройку', exact: true }).tap();
-  await expect(page.getByRole('article', { name: 'Направление Свой очень длинный язык и специализация', exact: true })).toContainText('Практика не готова');
+  await expect(page.getByRole('article', { name: 'Направление Свой очень длинный язык и специализация', exact: true })).toContainText('Программа с ИИ');
   await page.reload();
   const stored = await readStoredProfile(page);
   expect(stored.onboardingDraft).toBeUndefined(); expect(stored.learningPreferences?.interests).toHaveLength(2);

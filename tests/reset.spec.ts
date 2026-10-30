@@ -7,6 +7,10 @@ async function confirmReset(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: 'Подтвердить полный сброс', exact: true }).click();
 }
 
+test.beforeEach(async({context})=>{
+ await context.route('**/api/accounts/**',route=>route.fulfill({json:new URL(route.request().url()).pathname.endsWith('/config')?{configured:false}:{user:null,csrf:null}}));
+});
+
 test('synthetic profile: cancel keeps everything, confirmed reset removes all user records and survives reload', async ({ page }) => {
   await seedSyntheticProfile(page);
   await page.evaluate(async () => {

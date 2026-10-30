@@ -10,15 +10,19 @@ import { providerSpecification } from '../../server/provider-contract.mjs';
 import { codeCompletions } from '../editor/completions';
 
 afterEach(() => setInterfaceLanguage('ru'));
+it('translates legacy interface fragments consistently while retaining surrounding whitespace',()=>{
+ setInterfaceLanguage('en');expect(t(' выполнено')).toBe(' completed');expect(t('Ответ курса: ')).toBe('Course answer: ');
+ setInterfaceLanguage('ru');expect(t(' выполнено')).toBe(' выполнено');
+});
 
 it('formats interface copy without touching inner periods, ellipses or unknown user text', () => {
-  expect(interfaceText('Твой код — твои идеи.')).toBe('Твой код - твои идеи');
+  expect(interfaceText('Твой код — твои идеи.')).toBe('Твой код, твои идеи');
   expect(interfaceText('Python 3.14. First sentence. Last sentence. ')).toBe('Python 3.14. First sentence. Last sentence ');
   expect(interfaceText('Loading...')).toBe('Loading...');
   expect(t('Курс не найден.')).toBe('Курс не найден');
   setInterfaceLanguage('en');
   expect(t('Курс не найден.')).toBe('Course not found');
-  expect(t('My custom text — keep it.')).toBe('My custom text — keep it.');
+  expect(t('My custom text — keep it.')).toBe('My custom text, keep it');
 });
 
 it('defaults legacy and invalid language preferences to Russian', () => {

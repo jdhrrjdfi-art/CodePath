@@ -16,7 +16,8 @@ test('goal settings return to a real progress ring and cached goals from the sel
   await expect(page.locator('#preferences-settings')).not.toHaveClass(/navigation-target-highlight/);
   await page.getByRole('button',{name:'Изменить предпочтения',exact:true}).click();
   const form=page.getByRole('dialog',{name:'Изменить предпочтения',exact:true});
-  await expect(form.locator('.preferences-step')).toHaveCount(4);
+  await expect(form.getByRole('textbox',{name:'Чему хочешь научиться',exact:true})).toBeVisible();
+  await expect(form.getByRole('combobox',{name:'Учебных дней в неделю',exact:true})).toBeVisible();
   await expect(form.locator('.language-group-grid')).toHaveCount(0);
   await expect(page.locator('.settings-page .learning-forecast')).toHaveCount(0);
   await expect(page.locator('#active-course')).toHaveCount(0);

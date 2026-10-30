@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {accountRequest} from './request';
+import {isAndroidSharedServer} from '../platform/environment';
 type GoogleApi={initialize:(options:{client_id:string;nonce:string;auto_select:boolean;callback:(value:{credential:string})=>void})=>void;renderButton:(target:HTMLElement,options:Record<string,unknown>)=>void;disableAutoSelect:()=>void};
 export const googleApi=()=> (window as unknown as {google?:{accounts?:{id?:GoogleApi}}}).google?.accounts?.id;
 let loading:Promise<GoogleApi>|undefined;
@@ -15,6 +16,7 @@ function load(){
   return loading;
 }
 export function useGoogleLogin({enabled,clientId,onLogin}:{enabled:boolean;clientId:string;onLogin:(credential:string,csrf:string)=>Promise<void>}){
+  const unsupported=isAndroidSharedServer();
   const [attempt,setAttempt]=useState(0),[ready,setReady]=useState(false),[error,setError]=useState('');
   const targets=useRef(new Set<HTMLElement>()),renderer=useRef<((element:HTMLElement)=>void)|null>(null),login=useRef(onLogin);
   login.current=onLogin;
@@ -22,6 +24,7 @@ export function useGoogleLogin({enabled,clientId,onLogin}:{enabled:boolean;clien
   const retry=useCallback(()=>{setError('');setAttempt(value=>value+1);},[]);
   useEffect(()=>{
     if(!enabled)return;
+    if(unsupported){setReady(false);setError('В этой APK вход Google ещё не подключён. Для аккаунта Google используй веб-версию.');return;}
     let active=true,popup=false;
     const abort=new AbortController();
     setReady(false);renderer.current=null;
@@ -41,5 +44,5 @@ export function useGoogleLogin({enabled,clientId,onLogin}:{enabled:boolean;clien
     const renew=window.setInterval(()=>{if(active&&!popup&&document.visibilityState==='visible')setAttempt(value=>value+1);},600000);
     return()=>{active=false;abort.abort();window.clearInterval(renew);renderer.current=null;};
   },[enabled,clientId,attempt]);
-  return {ready,error,retry,attach};
+  return {ready,error,retry,attach,unsupported};
 }

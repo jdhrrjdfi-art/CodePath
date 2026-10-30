@@ -25,6 +25,8 @@ import { usePythonGuide } from './PythonGuide';
 import { downloadJson } from './Workspace';
 import { useWorkbenchLayout } from './WorkbenchOptions';
 import { PythonTracePanel } from './PythonTracePanel';
+import { LiveDebuggerPanel } from './LiveDebuggerPanel';
+import { useRuntimeCatalog } from '../runtime/useRuntimeCatalog';
 import { usePythonDiagnostics } from '../editor/usePythonDiagnostics';
 
 const SourceEditor = lazy(() => import('../editor/CodeEditor').then((module) => ({ default: module.SourceEditor })));
@@ -42,6 +44,7 @@ function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcem
   const workbenchLayout = useWorkbenchLayout();
   useSurfaceMotion(surface, id, 'reveal');
   const source = draft.source;
+  const runtimes = useRuntimeCatalog();
   const syntax = usePythonDiagnostics({ 'main.py': source });
   const saveStatus = draft.status;
   const [mobileView, setMobileView] = useState<'task' | 'code' | 'preview' | 'mentor'>('code');
@@ -103,6 +106,8 @@ function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcem
         {exercise && <Button data-feedback="check" data-guide-target="check" onClick={() => execute(true)} disabled={runtime.busy}><CheckCheck size={16} />{t("Проверить")}</Button>}
       </div></div>
         <details className="python-input"><summary>Ввод программы · input()</summary><label>Строки для input()<textarea aria-label="Строки для input()" maxLength={16000} value={stdin} onChange={event => { setStdin(event.target.value); runtime.invalidate(); }} /></label><p>Каждый input() читает следующую строку. После последней строки — конец ввода.</p></details>
+        <p>{t(runtimes?.languages.find(item=>item.id==='python')?.available?'Код выполняется на изолированном сервере':'Python выполняется в браузере; серверный исполнитель не подключён')}</p>
+        {runtimes?.languages.find(item=>item.id==='python')?.debugger&&<LiveDebuggerPanel project={{language:'python',entry:'main.py',files:{'main.py':source},stdin}}/>}
         <PythonTracePanel source={source} options={{ stdin }} disabled={runtime.busy} />
         <details className="python-input"><summary>Диагностика Python</summary><Button variant="secondary" disabled={syntax.busy || runtime.busy} onClick={() => void syntax.check()}>Проверить синтаксис</Button><p role="status">{syntax.status}</p>{syntax.diagnostics.map(item => <p key={item.file}>{item.file}:{item.line}:{item.column} · {item.message}</p>)}</details>
         <div className="editor-status" role="status"><span><span className={saveStatus === t("Не удалось сохранить") ? 'status-dot error-dot' : 'status-dot'} />{saveStatus}</span><span>Python · UTF-8</span></div>

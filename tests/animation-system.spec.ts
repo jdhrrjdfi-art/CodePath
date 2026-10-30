@@ -62,7 +62,7 @@ test('speed and intensity affect actual effects while minimal stays still and re
   for (const speed of ['fast', 'normal', 'slow']) {
     await selectDesignOption(page, 'Скорость анимаций', speed); durations.push((await sample(page)).duration);
   }
-  expect(durations).toEqual([280, 400, 960]);
+  expect(durations).toEqual([182, 260, 416]);
   await selectDesignOption(page, 'Выразительность анимаций', 'minimal');
   const minimal = await sample(page); expect(minimal.frames.every(frame => !frame.transform || frame.transform === 'none')).toBe(true);
   await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-motion-speed', 'slow');
@@ -87,13 +87,15 @@ test('all route families share chosen motion, real card entrances and animated p
   }
   await page.goto('/#/');
   await expect.poll(() => page.evaluate(() => (window as any).__motionCalls.filter((record: any) => record.element.matches('.interest-home-card') && record.animation.id === 'codepath-item').length)).toBeGreaterThan(0);
+  await page.goto('/#/learn/courses/python-basics');
+  await expect(page.getByRole('progressbar',{name:'Завершение курса',exact:true})).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as any).__motionCalls.filter((record: any) => record.animation.id === 'codepath-progress').length)).toBeGreaterThan(0);
   await writeFile(`${output}/route-motion.json`, JSON.stringify(evidence, null, 2));
 });
 
 test('native disclosures animate open and closed, rapid toggles and keyboard keep the final requested state', async ({ page }) => {
   await seedSyntheticProfile(page); await page.goto('/#/');
-  const details = page.locator('.language-goal'), summary = details.locator('summary');
+  const details = page.locator('.interest-home-links').first(), summary = details.locator('summary');
   const closed = (await details.boundingBox())!.height;
   await summary.click(); await expect(details).toHaveAttribute('open', '');
   await expect.poll(() => details.evaluate(element => element.getAnimations().some(animation => animation.id === 'codepath-disclosure'))).toBe(true);
@@ -185,7 +187,7 @@ test('changing style cancels an in-flight effect and disabling motion settles a 
   });
   await page.getByRole('button', { name: 'Анимации: Воздушный', exact: false }).click();
   expect(await page.evaluate(() => (window as any).__previousMotion.playState)).toBe('idle');
-  await page.goto('/#/'); const details = page.locator('.language-goal'), summary = details.locator('summary');
+  await page.goto('/#/'); const details = page.locator('.interest-home-links').first(), summary = details.locator('summary');
   await summary.click(); await expect.poll(() => details.evaluate(element => element.style.overflow)).toBe('');
   await summary.click();
   await expect.poll(() => details.evaluate(element => element.getAnimations().some(animation => animation.id === 'codepath-disclosure'))).toBe(true);

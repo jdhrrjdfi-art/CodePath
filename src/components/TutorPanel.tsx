@@ -1,10 +1,11 @@
+import {resetPending,onResetIntent} from '../accounts/reset-session';
 import { t } from "../i18n/locale";
 import { useEffect, useRef, useState } from 'react';
 import { tutorApi, watchTutorStatus } from '../ai/client';
 import type { DynamicStudyContext, TutorExercise, TutorResponse, TutorStatus } from '../ai/contracts';
 import { languageSkills, readySkills, skillReport } from '../learning/skills';
 import { useLearning } from '../state/learning-context';
-import { AiConnection, modelLabel } from './AiConnection';
+import { modelLabel } from './AiConnection';
 import { programPreparedLessonIds } from '../learning/program-practice';
 import { Button } from './ui';
 import { isAndroidPreview } from '../platform/environment';
@@ -26,13 +27,13 @@ export function TutorPanel(props: TutorPanelProps) {
 function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggestion, initialQuestion, compact = false, workbench = false, failure, revealQuestion = 0 }: TutorPanelProps) {
   const { profile, setAutomaticErrorHelp, saveState } = useLearning();
   const [status, setStatus] = useState<TutorStatus>({ available: false, session: null });
-  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [, setCheckingStatus] = useState(false);
   const statusRequest = useRef<AbortController | null>(null);
   const [question, setQuestion] = useState('');
   const [intent, setIntent] = useState('help');
   const [includeProgress, setIncludeProgress] = useState(false);
   const [includeGoal, setIncludeGoal] = useState(false);
-  const [includeCode, setIncludeCode] = useState(false);
+  const [includeCode, setIncludeCode] = useState(Boolean(workbench&&exercise));
   const [solution, setSolution] = useState(false);
   const [answer, setAnswer] = useState<TutorResponse | null>(null);
   const [error, setError] = useState('');
@@ -43,6 +44,10 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
   const [manualOpen, setManualOpen] = useState(workbench);
   const [helpDecision, setHelpDecision] = useState<{ id: string; accepted: boolean } | null>(null);
   const [answerEngine, setAnswerEngine] = useState<TutorStatus['engine']>();
+  const contextKey=JSON.stringify([languageId,exercise?.lessonId,exercise?.exerciseId,exercise?.code,exercise?.stdout,exercise?.error,exercise?.checks,dynamicStudy?.nodeId,failure?.id,profile.settings.cloudSyncAccountId,profile.aiSetup]);
+  const latestContext=useRef(contextKey);latestContext.current=contextKey;
+  useEffect(()=>{request.current?.abort();request.current=null;setBusy(false);setAnswer(null);setError('');setNotice('');setHelpDecision(null);},[contextKey]);
+  useEffect(()=>onResetIntent(()=>{if(resetPending()){request.current?.abort();setAnswer(null);}}),[]);
   const latestConsent = useRef(profile.aiConsent);
   latestConsent.current = profile.aiConsent;
   const automatic = automaticHelpEnabled(profile.aiConsent);
@@ -61,16 +66,17 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
     catch { if (!controller.signal.aborted) setStatus({ available: false, session: null }); }
     finally { if (!controller.signal.aborted) setCheckingStatus(false); }
   }
-  useEffect(() => { void refreshStatus(); return () => { statusRequest.current?.abort(); request.current?.abort(); }; }, []);
+  useEffect(() => { if(profile.aiSetup?.mode!=='none')void refreshStatus(); return () => { statusRequest.current?.abort(); request.current?.abort(); }; }, [profile.aiSetup?.mode]);
   useEffect(() => { request.current?.abort(); setAnswer(null); setError(''); setNotice(''); }, [profile.aiConsent?.at]);
   useEffect(() => { request.current?.abort(); setAnswer(null); setError(''); setNotice(''); }, [failure?.id]);
   useEffect(() => { if (!automatic && compact) request.current?.abort(); }, [automatic, compact]);
   useEffect(() => {
-    if ((!compact || helpDecision?.id === failure?.id && helpDecision?.accepted) && profile.aiSetup?.mode !== 'none' && saveState === 'saved' && !request.current && !busy && gate.current.take(failure, status, profile.aiConsent)) void ask(failure!);
+    if ((helpDecision?.id === failure?.id && helpDecision?.accepted) && profile.aiSetup?.mode !== 'none' && saveState === 'saved' && !request.current && !busy && gate.current.take(failure, status, profile.aiConsent)) void ask(failure!);
   }, [failure, status, profile.aiConsent, profile.aiSetup?.mode, busy, saveState, compact, helpDecision]);
   async function ask(automaticFailure?: TutorFailure) {
-    if (profile.aiSetup?.mode === 'none' || saveState !== 'saved' || !latestConsent.current?.enabled || !status.session || request.current || busy || (automaticFailure && !automaticHelpEnabled(latestConsent.current))) return;
+    if (resetPending() || profile.aiSetup?.mode === 'none' || saveState !== 'saved' || !latestConsent.current?.enabled || !status.session || request.current || busy || (automaticFailure && !automaticHelpEnabled(latestConsent.current))) return;
     const permission = latestConsent.current;
+    const requestContext=contextKey;
     const controller = new AbortController(); request.current = controller;
     const timer = setTimeout(() => {
       if (controller.signal.aborted) return;
@@ -92,6 +98,7 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
     }
     try {
       await confirmPermission();
+      if(helpExercise?.error.startsWith('Служебная проверка CodePath'))throw new Error(t('Не удалось проверить задание из-за ошибки CodePath; запусти код отдельно и повтори проверку'));
       const output = await tutorApi.ask({ consent: true, intent: automaticFailure ? 'help' : intent, languageId, question: automaticFailure ? errorHelpQuestion : question, facts, completedLessonIds, preparedLessonIds: !automaticFailure && includeProgress ? programPreparedLessonIds(profile, languageId) : [],
         goal: !automaticFailure && includeGoal ? [profile.languageLearning?.[languageId]?.goal?.kind ?? '', profile.languageLearning?.[languageId]?.goal?.description ?? ''].join(': ') : undefined,
         exercise: helpExercise ? boundedTutorExercise(helpExercise) : undefined,
@@ -99,12 +106,12 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
         solutionRequested: requestedSolution,
       }, status.session, controller.signal);
       await confirmPermission();
-      if (controller.signal.aborted || !latestConsent.current?.enabled || (automaticFailure && !automaticHelpEnabled(latestConsent.current))) return;
+      if (latestContext.current!==requestContext || resetPending() || controller.signal.aborted || !latestConsent.current?.enabled || (automaticFailure && !automaticHelpEnabled(latestConsent.current))) return;
       const allowed = readySkills(profile, languageId);
       if (output.recommendations.some(item => !allowed.some(skill => skill.id === item.skillId && skill.lessonId === item.lessonId))) throw new Error(t("Рекомендация не соответствует доступному пути. Выбери навык в дереве."));
       setAnswer(output); setAnswerEngine(status.engine); if (exercise) onHelp?.(requestedSolution);
     } catch (problem) { if (!controller.signal.aborted && latestConsent.current?.enabled) setError(problem instanceof Error ? problem.message : t("Не удалось получить ответ")); }
-    finally { clearTimeout(timer); setBusy(false); request.current = null; }
+    finally { clearTimeout(timer); if(request.current===controller){setBusy(false);request.current=null;} }
   }
   const attachments = exercise && <label className="tutor-choice"><input type="checkbox" aria-label={t("Отправить условие, текущий код, последний реальный вывод/ошибку результаты проверок и уровень использованной помощи (код до 6000 символов)")} checked={includeCode} onChange={event => setIncludeCode(event.target.checked)} />{t(workbench ? "Приложить код и результат" : "Отправить условие, текущий код, последний реальный вывод/ошибку результаты проверок и уровень использованной помощи (код до 6000 символов)")}</label>;
   const permissions = <>
@@ -120,13 +127,13 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
       {workbench && <div className="assistant-prompts" aria-label={t("Быстрые вопросы ИИ")}>
         {[t("Объясни задание"), t("Дай подсказку"), t("Разбери ошибку")].map((label, index) => <button type="button" key={label} onClick={() => { setQuestion((index === 0 ? t("Объясни простыми словами, что нужно сделать. Без готового решения.") + (exercise ? '\n' + exercise.task : '') : index === 1 ? t("Дай маленькую подсказку по этой теме, без готового решения.") : t("Помоги понять ошибку. Если я не приложил код и результат, сначала попроси их, не выдумывай причину.")).slice(0, 1000)); setIntent('help'); }}>{label}</button>)}
       </div>}
-      {(!workbench || !profile.aiConsent?.enabled) && <AiConsentControl />}
+      {!profile.aiConsent?.enabled&&<p>{t("Разреши обработку запросов в настройках")} <a href="#/settings?section=ai">{t("Настройки ИИ")}</a></p>}
       {!workbench && <label>{t("Что обсудим?")}<select aria-label={t("Задача наставника")} value={intent} onChange={event => { setIntent(event.target.value); setQuestion(''); }}>
         <option value="help">{t("Вопрос по теме")}</option>{!dynamicStudy && <><option value="recommend">{t("Посоветуй, что дальше")}</option><option value="map-goal">{t("Хочу научиться…")}</option><option value="report">{t("Проанализируй мой прогресс")}</option></>}
       </select></label>}
       <label>{t("Твой вопрос")}<textarea aria-label={t("Твой вопрос")} placeholder={workbench ? t("Например: почему программа ничего не выводит?") : undefined} maxLength={1000} value={question} onChange={event => setQuestion(event.target.value)} /></label>
-      {workbench && attachments}
-      {workbench ? <details className="assistant-permissions"><summary>{t("Данные и разрешения")}</summary>{permissions}</details> : permissions}
+
+      {!workbench&&permissions}
       <Button disabled={saveState !== 'saved' || !profile.aiConsent?.enabled || !question.trim() || busy} onClick={() => void ask()}>{busy ? t("Жду ответ…") : t("Отправить наставнику")}</Button>
     </>}
   </>;
@@ -141,11 +148,10 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
   if (compact && !workbench && !busy && !answer && !error && !notice && !manualOpen) return null;
   return <section className={'tutor-panel' + (compact ? ' tutor-inline' : '') + (workbench ? ' tutor-workbench' : '')} aria-label={t("ИИ-наставник")}>
     <h2>{workbench ? <><Sparkles size={19} />{t("ИИ-наставник")}</> : compact ? failure ? t("Разберём ошибку вместе") : t("Наставник рядом") : t("Спросить наставника")}</h2>
-    {!compact && <><p>{t("Модель может ошибаться. Её ответ — помощь, а не проверка кода. Упражнения засчитывают только реальные тесты.")}</p><AiConnection status={status} refresh={() => void refreshStatus()} checking={checkingStatus} /></>}
+    {!compact && <><p>{t("Модель может ошибаться. Её ответ — помощь, а не проверка кода. Упражнения засчитывают только реальные тесты.")}</p></>}
     {workbench && <>
-      <p className="assistant-intro">{t("Разберёмся вместе. Помогу понять задание и найти следующий шаг.")}</p>
+      {!status.available&&<p role="status">{t("Помощник не подключён")} <a href="#/settings?section=ai">{t("Настройки ИИ")}</a></p>}<p className="assistant-intro">{t("Разберёмся вместе. Помогу понять задание и найти следующий шаг.")}</p>
       {profile.aiSetup?.mode === 'none' && <p className="assistant-disabled" role="status">{t("ИИ выключен в твоём профиле. Выбери модель в настройках, чтобы задавать вопросы.")}</p>}
-      <AiConnection compact status={profile.aiSetup?.mode === 'none' ? { ...status, available: false } : status} refresh={() => void refreshStatus()} checking={checkingStatus} />
       {failure && automatic && profile.aiSetup?.mode !== 'none' && helpDecision?.id !== failure.id && !busy && !answer && <div className="assistant-error-offer"><h3>{t("Давай я помогу?")}</h3><p>{t("Могу дать подсказку по этой ошибке")}</p><Button disabled={!status.available || saveState !== 'saved'} onClick={() => setHelpDecision({ id: failure.id, accepted: true })}>{t("Да, подскажи")}</Button><Button variant="ghost" onClick={() => setHelpDecision({ id: failure.id, accepted: false })}>{t("Попробую сам")}</Button></div>}
     </>}
     {busy && <p role="status" className="tutor-pending">{t("ИИ разбирает запрос… Можно продолжать работать с кодом.")}</p>}
@@ -153,7 +159,7 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
     {notice && <p role="status">{notice}</p>}
     {saveState === 'error' && <p role="alert">{t("ИИ-запросы приостановлены: не удалось подтвердить сохранение разрешения. Код не отправлен автоматически.")}</p>}
     {error && <p role="alert">{error}{t(" Автоматического повтора не будет; можно задать вопрос вручную.")}</p>}
-    {answer && <div className="tutor-answer" aria-live="polite"><h3>{t("Ответ ИИ · ")}{modelLabel(answer.providerKind ?? status.providerKind, answerEngine)}</h3><p>{answer.text}</p>{answer.recommendations.map(item => <article key={item.skillId}><h4>{languageSkills(languageId).find(skill => skill.id === item.skillId)?.title}</h4><p>{item.reason}</p><p>{t("Основания: ")}{item.evidenceIds.length ? item.evidenceIds.join(', ') : t("общая последовательность, без заявления о твоих знаниях")}</p><a className="button button-secondary" href={'#/skills/' + languageId}>{t("Посмотреть и выбрать самому")}</a></article>)}</div>}
+    {answer && <div className="tutor-answer" aria-live="polite"><h3>{t("Ответ ИИ · ")}{modelLabel(answer.providerKind ?? status.providerKind, answerEngine)}</h3><p>{t(answer.text)}</p>{answer.recommendations.map(item => <article key={item.skillId}><h4>{languageSkills(languageId).find(skill => skill.id === item.skillId)?.title}</h4><p>{item.reason}</p><p>{t("Основания: ")}{item.evidenceIds.length ? item.evidenceIds.join(', ') : t("общая последовательность, без заявления о твоих знаниях")}</p><a className="button button-secondary" href={'#/skills/' + languageId}>{t("Посмотреть и выбрать самому")}</a></article>)}</div>}
     {compact ? manualOpen && <div className="tutor-manual">{form}</div> : form}
   </section>;
 }

@@ -28,6 +28,7 @@ test('all six creator forms run reference, alternative and negative programs in 
 });
 
 test('cancelled preflight publishes nothing; a new local form keeps the old draft and does not count references as learning', async ({ page }) => {
+  await page.route('**/api/accounts/**',route=>route.fulfill({json:new URL(route.request().url()).pathname.endsWith('/config')?{configured:false}:{user:null,csrf:null}}));
   await seedSyntheticProfile(page); await page.goto('/#/learn/python-first-program/practice');
   await writePython(page, 'print("Моя прежняя программа")');
   const before = await readStoredProfile(page);

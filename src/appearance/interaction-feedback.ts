@@ -47,12 +47,6 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     if (!settings.motion || window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof element.animate !== 'function') return;
     const rich = settings.motionLevel === 'rich', minimal = settings.motionLevel === 'minimal';
     const timing = motionTiming(settings.motionLevel, settings.motionStyle, settings.motionSpeed);
-    if (!element.matches('.brand-home-link')) {
-      reserveAnimation();
-      const pulse = element.animate([{ boxShadow: '0 0 0 0 var(--accent-soft)' }, { boxShadow: '0 0 0 3px var(--accent-soft)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: timing.duration * .65 });
-      animations.add(pulse); void pulse.finished.then(() => animations.delete(pulse), () => animations.delete(pulse));
-    }
-    if (minimal) return;
     if (!deselected && element.matches('.choice-card, [aria-pressed], [role="tab"], [role="radio"], [role="option"], [aria-current="step"]')) {
       surfaceMotion(element.closest('.theme-option, .interface-font-card, .accent-option, .skill-card') ?? element, 'select');
     }
@@ -61,6 +55,16 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
       layer.setAttribute('aria-hidden', 'true'); document.body.append(layer);
     }
     const rect = element.getBoundingClientRect();
+    if (minimal) {
+      reserveAnimation();
+      const outline = document.createElement('span'); outline.className = 'interaction-feedback-outline';
+      Object.assign(outline.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px', borderRadius: getComputedStyle(element).borderRadius });
+      layer.append(outline);
+      const animation = outline.animate([{ opacity: .7 }, { opacity: 0 }], { duration: timing.duration, fill: 'both' });
+      animations.add(animation);
+      const finish = () => { outline.remove(); animations.delete(animation); }; void animation.finished.then(finish, finish);
+      return;
+    }
     const position = event.detail === 0 ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : { x: event.clientX, y: event.clientY };
     for (let index = 0; index < (rich ? 2 : 1); index++) {
       reserveAnimation();

@@ -33,7 +33,7 @@ export function useExerciseRuntime(onChecked?: (assessment: ExerciseAssessment) 
     engine.invalidate();
     processed.current = null;
     setRequest(check ? { source, ...check } : null);
-    void engine.run(check ? pythonGradingSource(source) : source, [], { stdin });
+    void engine.run(check ? pythonGradingSource(source) : source, [], { stdin, internalAsync:Boolean(check) });
   }
 
   return {

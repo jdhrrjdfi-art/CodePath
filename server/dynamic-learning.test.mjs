@@ -109,10 +109,10 @@ it('both real adapters request a bounded curriculum/material JSON schema without
     await provider.respond({ intent: 'curriculum-plan', learningRequest }, new AbortController().signal);
     expect(calls).toHaveLength(1);
     const payload = calls[0].body;
-    expect(kind === 'local' ? payload.max_tokens : payload.max_output_tokens).toBe(2400);
+    expect(kind === 'local' ? payload.max_tokens : payload.max_output_tokens).toBe(5000);
     const schema = kind === 'local' ? payload.response_format.json_schema.schema : payload.text.format.schema;
-    expect(schema.properties.modules).toMatchObject({ minItems: 1, maxItems: 3 });
-    expect(schema.properties.nodes).toMatchObject({ minItems: 1, maxItems: 6 });
+    expect(schema.properties.modules).toMatchObject({ minItems: 1, maxItems: 2 });
+    expect(schema.properties.nodes).toMatchObject({ minItems: 10, maxItems: 20 });
     expect(schema.properties.nodes.items.properties.outcome).toMatchObject({ minLength: 1, maxLength: 400 });
     expect(payload).not.toHaveProperty('tools');
     expect(JSON.stringify(payload)).toContain('modules'); expect(JSON.stringify(payload)).toContain('НЕДОВЕРЕННЫЕ'.toLowerCase());

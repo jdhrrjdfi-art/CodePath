@@ -35,10 +35,10 @@ export interface OutputPractice {
 export type PythonPractice = FormulaPractice | OutputPractice;
 export interface DynamicMaterial {
   title: string;
-  sections: { id: string; title: string; body: string; example: string | null; explanation: string }[];
+  sections: { id: string; title: string; body: string; example: string | null; explanation: string; stdin?: string }[];
   question: { prompt: string; options: string[]; answer: number; explanation: string };
   sources: { title: string; url: string }[];
-  practice: { kind: 'unavailable'; reason: string } | PythonPractice;
+  practice: { kind: 'unavailable'; reason: string } | {kind:'model-review-v1';language:string;verification?:RuntimeVerification} | PythonPractice;
   activitySet?: { version: 1; items: DynamicActivity[] };
 }
 export interface DynamicActivity {
@@ -61,10 +61,14 @@ export interface StudyFacts {
   topics: { nodeId: string; title: string; attempts: number; passed: number; independent: number; assisted: number; quizMistakes: number; helpUsed?: boolean; errors: string[] }[];
 }
 export interface FormulaCheck {
+  assessment?: 'model' | 'execution';
+  activityId?: string;
+  feedback?: string;
   passed: boolean;
   rows: { input: number[]; expected: number | string; actual: number | string | null; passed: boolean }[];
   error: string | null;
 }
+export interface RuntimeVerification {language:string;checks:{activityId:string;reference:string;incorrect:string;tests:{stdin:string;stdout:string}[]}[]}
 export interface MaterialProgress {
   quizPassedAt?: string;
   hintLevel: number;
@@ -75,7 +79,7 @@ export interface MaterialProgress {
 export interface GeneratedMaterial {
   id: string;
   content: DynamicMaterial;
-  providerKind: ModelLocation;
+  providerKind: ModelLocation | 'prepared';
   createdAt: string;
   validation?: { version: 1; at: string; referencePassed: true; negativeRejected: true; activitySetVersion?: 1 };
 }
@@ -84,7 +88,7 @@ export interface DynamicProgram {
   id: string;
   parentId?: string;
   createdAt: string;
-  providerKind: ModelLocation;
+  providerKind: ModelLocation | 'prepared';
   request: LearningRequest;
   proposal: Curriculum;
   accepted?: { at: string; curriculum: Curriculum };
@@ -112,6 +116,7 @@ export interface DynamicLearning {
   materials: Record<string, GeneratedMaterial>;
 }
 export type DynamicAction =
+  | { kind: 'prepared-start'; courseId: string; locale: 'ru' | 'en' }
   | { kind: 'guided-enable'; programId: string; enabled: boolean }
   | { kind: 'guided-reserve'; programId: string; key: string }
   | { kind: 'guided-decision'; programId: string; nodeId: string; id: string; decision: GuidanceDecision }

@@ -1,8 +1,8 @@
-import { mockGeneration } from './generation-job-mock';
+import { mockGeneration, resumeLegacyMaterial } from './generation-job-mock';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { curriculum, material, activityMaterial } from './dynamic-fixtures.mjs';
+import { tenLessonCurriculum as initialCurriculum, material, activityMaterial } from './dynamic-fixtures.mjs';
 import { readStoredProfile, configureLanguageHome } from './onboarding-helpers';
 import { readRecords } from './controls-helpers';
 
@@ -18,7 +18,7 @@ test('a new activity request rejects a legacy response without publishing or ret
   await mockGeneration(page,()=>({source:'external-model',providerKind:'local',content:material}));
   await page.getByRole('link',{name:'Открыть тему',exact:true}).first().click();
   await page.getByRole('button',{name:'Создать материал с ИИ',exact:true}).click();
-  await expect(page.getByRole('alert').filter({hasText:'5–10'})).toBeVisible();
+  await expect(page.getByRole('alert').filter({hasText:'Не удалось подготовить занятие'})).toBeVisible();
   expect((await readStoredProfile(page)).dynamicLearning!.materials).toEqual({});
   expect(requests).toBe(1);await page.reload();
   await expect(page.getByRole('button',{name:'Создать материал с ИИ',exact:true})).toBeEnabled();
@@ -41,7 +41,7 @@ async function writePython(page: Page, source: string) {
 async function enter(page: Page, available = true) {
   const calls: Record<string, any>[] = [];
   await page.route('**/api/tutor/status', route => route.fulfill({ json: { available, session: available ? 'synthetic-dynamic-session' : null, providerKind: available ? 'local' : null } }));
-  await mockGeneration(page, input => { calls.push(input); return { source: 'external-model', providerKind: 'local', content: input.intent === 'curriculum-plan' ? curriculum : material }; });
+  await mockGeneration(page, input => { calls.push(input); return { source: 'external-model', providerKind: 'local', content: input.intent === 'curriculum-plan' ? initialCurriculum : material }; });
   await configureLanguageHome(page,'Python',true);
   await page.goto('/#/studio?language=python');
   return calls;
@@ -156,13 +156,14 @@ test('mobile light: real Python errors and stop, editor/theory navigation, no re
   expect((await readStoredProfile(page)).dynamicLearning!.programs[id].progress['rectangle-area'].attempts.at(-1)!.check.passed).toBe(true);
 });
 
-test('Python prose disguised as code is rejected even when practice is unavailable', async ({ page }) => {
-  await enter(page); await create(page);
+test('restored v1 Python prose disguised as code is rejected even when practice is unavailable', async ({ page }) => {
+  await enter(page); const id=await create(page);
   const content = { ...conceptualMaterial(), sections: material.sections.map(section => ({ ...section, example: 'Пример: длина = 5, ширина = 3. Площадь = 15.' })) };
   await mockGeneration(page, () => ({ source: 'external-model', providerKind: 'local', content }));
-  await page.getByRole('link', { name: 'Открыть тему', exact: true }).first().click();
-  await page.getByRole('button', { name: 'Создать материал с ИИ', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('Python-пример модели не выполнился');
+  await resumeLegacyMaterial(page,id);
+  await expect(page.getByRole('alert')).toContainText('Не удалось подготовить занятие',{timeout:60000});
+  await page.getByText('Подробнее',{exact:true}).click();
+  await expect(page.locator('.generation-details')).toContainText('Python-пример модели не выполнился');
   expect((await readStoredProfile(page)).dynamicLearning!.materials).toEqual({});
   await expect(page.getByRole('article', { name: 'Теория персональной темы', exact: true })).toHaveCount(0);
 });
@@ -171,18 +172,26 @@ test('bad generated references and revoked consent never publish a lesson or gra
   test.setTimeout(90000);
   await enter(page); const id = await create(page);
   await mockGeneration(page, () => ({ source: 'external-model', providerKind: 'local', content: { ...activityMaterial(), practice: { ...material.practice, reference: 'def solve(width, height):\n    return 12' } } }));
-  await page.getByRole('link', { name: 'Открыть тему', exact: true }).first().click();
-  await page.getByRole('button', { name: 'Создать материал с ИИ', exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Эталон модели не соответствует формуле' })).toBeVisible({ timeout: 60000 });
+  await resumeLegacyMaterial(page,id);
+  await expect(page.getByRole('alert')).toContainText('Не удалось подготовить занятие',{timeout:60000});
+  await page.getByText('Подробнее',{exact:true}).click();
+  await expect(page.locator('.generation-details')).toContainText('Эталон модели не соответствует формуле');
   expect((await readStoredProfile(page)).dynamicLearning!.materials).toEqual({});
   expect((await readStoredProfile(page)).dynamicLearning!.programs[id].progress).toEqual({});
+  let pending=false,release=()=>{};
   await mockGeneration(page, async () => {
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    pending=true;await new Promise<void>(resolve => {release=resolve;});
     return { source: 'external-model', providerKind: 'local', content: activityMaterial() };
   });
   await page.getByRole('button', { name: 'Создать материал с ИИ', exact: true }).click();
+  await expect.poll(()=>pending).toBe(true);
+  await page.goto('/#/settings');
   await page.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).uncheck();
-  await expect(page.getByRole('alert').filter({ hasText: 'остановлены' })).toBeVisible();
+  await expect.poll(async()=>(await readStoredProfile(page)).aiConsent?.enabled).toBe(false);
+  release();
+  await page.goto('/#/studio/'+id+'/rectangle-area');
+  await page.getByText('Подробнее',{exact:true}).click();
+  await expect(page.locator('.generation-details')).toContainText('остановлены');
   expect((await readStoredProfile(page)).dynamicLearning!.materials).toEqual({});
   await expect(page.getByRole('button', { name: 'Создать материал с ИИ', exact: true })).toBeDisabled();
 });

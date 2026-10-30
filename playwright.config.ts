@@ -1,10 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 const port = Number(process.env.CODEPATH_E2E_PORT ?? 5174);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid isolated e2e port');
+const maxFailures = Number(process.env.CODEPATH_E2E_MAX_FAILURES ?? 0);
+if (!Number.isInteger(maxFailures) || maxFailures < 0 || maxFailures > 1000) throw new Error('Invalid browser failure limit');
 export default defineConfig({
   testDir: './tests',
   fullyParallel: false,
   workers: 1,
+  maxFailures,
   timeout: 45000,
   expect: { timeout: 15000 },
   use: {

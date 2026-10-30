@@ -7,6 +7,27 @@ import { AiSetup } from './ai-setup.mjs';
 import { createTutorServer } from './app.mjs';
 import { listenForHttpTests } from './test-http.mjs';
 const folders = [], servers = [], managers = [];
+it('passes user-selected router/worker models through without losing price restrictions',async()=>{
+ const {manager}=await fixture();
+ await manager.select({mode:'api',provider:'openrouter',apiKey:'placeholder',model:'example/chosen-model'});
+ expect(manager.current).toMatchObject({engine:'openrouter',model:'example/chosen-model',paidAllowed:false});
+ await manager.select({mode:'api',provider:'openrouter',apiKey:'placeholder',model:'example/another-model',paidAllowed:true});
+ expect(manager.current).toMatchObject({model:'example/another-model',paidAllowed:true});
+ await manager.select({mode:'api',provider:'cloudflare',apiKey:'placeholder',accountId:'0'.repeat(32),model:'@cf/example/selected',freeConfirmed:true});
+ expect(manager.current).toMatchObject({engine:'cloudflare',model:'@cf/example/selected'});
+ const previous=manager.current;
+ await expect(manager.select({mode:'api',provider:'cloudflare',apiKey:'placeholder',accountId:'0'.repeat(32),model:'bad model',freeConfirmed:true})).rejects.toThrow();
+ expect(manager.current).toBe(previous);
+});
+it('reports provider quota without exposing credentials or replacing the working connection',async()=>{
+ let reject=false;
+ const {manager}=await fixture({checkConnection:async provider=>{if(reject)throw Object.assign(new Error('private provider diagnostic'),{code:'PROVIDER_QUOTA'});provider.verified=true;}});
+ await manager.select({mode:'api',provider:'openrouter',apiKey:'placeholder'});const before=manager.current;reject=true;
+ const server=createTutorServer({provider:manager,setupManager:manager});servers.push(server);await listenForHttpTests(server);
+ const base='http://127.0.0.1:'+server.address().port,catalog=await (await fetch(base+'/api/tutor/setup')).json();
+ const response=await fetch(base+'/api/tutor/setup/select',{method:'POST',headers:{Origin:'http://127.0.0.1:5173','Content-Type':'application/json','X-CodePath-Session':catalog.session},body:JSON.stringify({mode:'api',provider:'openrouter',apiKey:'placeholder'})});
+ expect(response.status).toBe(429);expect(await response.json()).toEqual({code:'PROVIDER_QUOTA',error:'Квота провайдера сейчас недоступна, прежняя настройка сохранена'});expect(manager.current).toBe(before);
+});
 afterEach(async () => {
   for (const manager of managers.splice(0)) manager.dispose();
   for (const server of servers.splice(0)) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
@@ -18,7 +39,7 @@ afterEach(async () => {
 async function fixture(extra = {}) {
   const root = await mkdtemp(path.join(tmpdir(), 'codepath-setup-')); folders.push(root);
   const settingsFile = path.join(root, 'settings.json');
-  const manager = new AiSetup({ root, settingsFile, ...extra }); managers.push(manager);
+  const manager = new AiSetup({ root, settingsFile, checkConnection: async provider => { provider.verified = true; }, ...extra }); managers.push(manager);
   return { root, settingsFile, manager };
 }
 it('detects a verified installed package without invoking any download', async () => {
@@ -27,7 +48,7 @@ it('detects a verified installed package without invoking any download', async (
   const { root, manager } = await fixture({ prepare, verify });
   const bundle = path.join(root, 'windows-qwen3-4b-q4km-vulkan');
   await mkdir(bundle); await writeFile(path.join(bundle, 'bundle.json'), '{}');
-  expect((await manager.catalog()).models).toHaveLength(4);
+  expect((await manager.catalog()).models.map(model=>model.id)).toEqual(['qwen3-4b-q4km','qwen3-06b-q8','qwen3-1.7b-q4km','qwen3-1.7b-q8','qwen3-8b-q4km']);
   expect((await manager.catalog()).models[0].installed).toBe(true);
   manager.startDownload('qwen3-4b-q4km'); await manager.download.promise;
   expect(manager.publicDownload().state).toBe('installed');
@@ -102,7 +123,7 @@ for(const engine of ['lmstudio','ollama','llamacpp'])it(engine+' selects only a 
   const input={mode:'external',engine,endpoint:'http://127.0.0.1:11434',model:'chosen-model'};
   await manager.select(input);
   expect(manager.kind).toBe('local');expect(manager.engine).toBe(engine);
-  const restarted=new AiSetup({root,settingsFile,externalFactory});managers.push(restarted);
+  const restarted=new AiSetup({root,settingsFile,externalFactory,checkConnection:async()=>{}});managers.push(restarted);
   await restarted.restore();
   expect(restarted.current.model).toBe(input.model);
   expect(restarted.mode).toBe('external');

@@ -14,6 +14,8 @@ server.requestTimeout=20000;
 server.headersTimeout=15000;
 server.keepAliveTimeout=5000;
 server.maxRequestsPerSocket=100;
+server.maxConnections=16;
+server.maxHeadersCount=30;
 server.listen(port,'127.0.0.1',()=>console.log('CodePath accounts listening on loopback port '+port));
 let closing=false;
 function shutdown(){if(closing)return;closing=true;server.close(()=>{accounts.close();sender?.close();});server.closeAllConnections();}

@@ -20,13 +20,18 @@ test('iPhone input accepts completions explicitly, deletes without spam and keep
     await expect(input).toHaveValue('pri');
     await page.goto('/#/');await page.evaluate(()=>window.scrollTo(0,900));
     await expect.poll(async()=>Math.round((await page.locator('.topbar').boundingBox())!.y)).toBe(0);
-    const actions=page.locator('.interest-home-actions a');
+    const card=page.locator('.interest-home-card').first();
+    const action=card.getByRole('button',{name:'Продолжить обучение',exact:true});
+    await expect(action).toHaveCount(1);
+    const history=card.locator('.interest-home-links summary');
     await expect.poll(async()=>{
-      const a=await actions.nth(0).boundingBox(),b=await actions.nth(1).boundingBox();
-      if(!a||!b)return 0;
-      return Math.abs(a.y-b.y)<5?b.x-a.x-a.width:b.y-a.y-a.height;
+      const a=await action.boundingBox(),b=await history.boundingBox();
+      return a&&b?b.y-a.y-a.height:0;
     }).toBeGreaterThanOrEqual(10);
-    expect(await page.locator('.interest-program-action').evaluate(element=>parseFloat(getComputedStyle(element).marginBottom))).toBeGreaterThanOrEqual(20);
+    const box=await action.boundingBox(),container=await card.boundingBox();
+    expect(box!.x-container!.x).toBeGreaterThanOrEqual(16);
+    expect(container!.x+container!.width-box!.x-box!.width).toBeGreaterThanOrEqual(16);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:'test-results/alpha-regression-iphone.png'});
   }finally{await context.close();}
 });

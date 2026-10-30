@@ -1,3 +1,4 @@
+import {structuredFetch} from './structured-request.mjs';
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
 import { providerSpecification, providerContext } from './provider-contract.mjs';
 
@@ -73,18 +74,18 @@ export class LMStudioProvider {
   }
   async respond(context, signal) {
     const { schema, instructions } = providerSpecification(context);
-    const response = await this.fetchImpl(this.endpoint + '/v1/chat/completions', {
+    const response = await structuredFetch(this.fetchImpl,this.endpoint + '/v1/chat/completions', {
       method: 'POST', signal, redirect: 'manual', headers: this.headers(),
       body: JSON.stringify({
         model: this.model, stream: false, max_tokens: generationTokens(context), temperature: 0.3,
         messages: [{ role: 'system', content: instructions }, { role: 'user', content: JSON.stringify(providerContext(context)) }],
         response_format: { type: 'json_schema', json_schema: { name: 'codepath_tutor', strict: true, schema } },
       }),
-    });
+    }, this.structuredCapabilities??={});
     const payload = await boundedJson(response);
     const choice = payload.choices?.[0];
     const content = choice?.message?.content;
-    if (choice?.finish_reason !== 'stop' || choice.message.refusal || choice.message.tool_calls?.length || typeof content !== 'string' || !content.trim() || content.length > (context.lessonFormat === 'activities-v1' ? 24000 : 16000)) throw new Error('Invalid local model output');
+    if (choice?.finish_reason !== 'stop' || choice.message.refusal || choice.message.tool_calls?.length || typeof content !== 'string' || !content.trim() || content.length > (['activities-v1','activities-v2'].includes(context.lessonFormat) ? 24000 : 16000)) throw new Error('Invalid local model output');
     return JSON.parse(content);
   }
 }

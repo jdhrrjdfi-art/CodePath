@@ -26,22 +26,26 @@ export function portableSettings(input){
   return checkedJson(result);
 }
 export const profileStateKeys=['selectedCourseId','learningPreferences','onboardingDraft','languageLearning','dynamicLearning','exerciseVariants'];
+const privateOutput='Вывод хранится на устройстве';
+const privateError='Ошибка выполнения; подробности остались на устройстве';
 export function portableState(profile){
   const state=checkedJson({settings:portableSettings(profile.settings),...keys(profile,profileStateKeys)});
   function clean(item){
     if(Array.isArray(item))return item.map(clean);
     if(!record(item))return item;
+    if(item.assessment==='execution'&&Array.isArray(item.rows))return {...item,error:typeof item.error==='string'?privateError:item.error,rows:item.rows.map(row=>({...row,actual:row.actual!==null&&row.passed===false?(row.expected===privateOutput?privateOutput+' ':privateOutput):row.actual}))};
     const result={};
-    for(const [key,value]of Object.entries(item))result[key]=key==='code'&&typeof item.at==='string'?'':clean(value);
+    for(const [key,value]of Object.entries(item))result[key]=key==='code'&&typeof item.at==='string'?'':key==='feedback'&&item.assessment==='model'?'Разбор ИИ хранится на устройстве':clean(value);
     return result;
   }
   return checkedJson(clean(state));
 }
 export function preservePrivateCode(local,remote){
   if(Array.isArray(remote))return remote.map((value,index)=>{
-    const previous=Array.isArray(local)?local.find(item=>record(item)&&record(value)&&((value.id&&item.id===value.id)||(value.at&&item.at===value.at)))??local[index]:undefined;
+    const previous=Array.isArray(local)?record(value)&&(value.id||value.at)?local.find(item=>record(item)&&(value.id?item.id===value.id:item.at===value.at)):local[index]:undefined;
     return preservePrivateCode(previous,value);
   });
   if(!record(remote))return remote;
-  return Object.fromEntries(Object.entries(remote).map(([key,value])=>[key,key==='code'&&value===''&&typeof local?.[key]==='string'?local[key]:preservePrivateCode(local?.[key],value)]));
+  if(remote.assessment==='execution'&&Array.isArray(remote.rows))return {...remote,error:remote.error===privateError&&typeof local?.error==='string'?local.error:remote.error,rows:remote.rows.map((row,index)=>({...row,actual:row.passed===false&&[privateOutput,privateOutput+' '].includes(row.actual)&&typeof local?.rows?.[index]?.actual==='string'&&local.rows[index].expected===row.expected&&local.rows[index].passed===false?local.rows[index].actual:row.actual}))};
+  return Object.fromEntries(Object.entries(remote).map(([key,value])=>[key,key==='code'&&value===''&&typeof local?.[key]==='string'?local[key]:key==='feedback'&&remote.assessment==='model'&&value==='Разбор ИИ хранится на устройстве'&&typeof local?.feedback==='string'?local.feedback:preservePrivateCode(local?.[key],value)]));
 }

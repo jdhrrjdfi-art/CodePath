@@ -21,7 +21,7 @@ test('learner edits Monaco, runs code, checks it and returns after reload', asyn
   await openFirstPractice(page);
   await expect(page.getByRole('heading', { name: 'Ваша первая веб-страница', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Проверить', exact: true }).click();
-  await expect(page.getByText('Ещё немного - и получится')).toBeVisible();
+  await expect(page.getByText('Ещё немного, и получится')).toBeVisible();
   await replaceCode(page, 'html', solutions[0].html);
   await page.getByRole('button', { name: /^Запустить/ }).click();
   await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Привет, я разработчик' })).toBeVisible();

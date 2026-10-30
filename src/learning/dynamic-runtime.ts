@@ -2,6 +2,7 @@ import { formulaCases } from '../content/dynamic-contract.mjs';
 import { outputCases } from '../content/output-practice.mjs';
 import { codeActivity } from '../content/dynamic-activities.mjs';
 import { PythonSession } from '../runtime/python/session';
+import { preflightServerMaterial } from './server-practice';
 import type { DynamicMaterial, FormulaCheck, FormulaPractice, OutputPractice, PythonPractice, GeneratedMaterial } from '../domain/dynamic';
 import type { ConsoleExecution, ExecutionPhase } from '../runtime/contracts';
 
@@ -74,7 +75,8 @@ export async function checkPractice(code: string, spec: PythonPractice, options:
   return decodeOutput(spec, execution);
 }
 export async function preflightMaterial(content: DynamicMaterial, python: boolean, options: RuntimeOptions): Promise<GeneratedMaterial['validation']> {
-  if (!python) return undefined;
+  if(content.practice.kind === 'model-review-v1' && content.practice.verification) return preflightServerMaterial(content,AbortSignal.any([options.signal,AbortSignal.timeout(240000)]));
+  if (!python || content.practice.kind === 'model-review-v1') return undefined;
   const signal = AbortSignal.any([options.signal, AbortSignal.timeout(120000)]);
   const bounded = { ...options, signal };
   for (const section of content.sections) {

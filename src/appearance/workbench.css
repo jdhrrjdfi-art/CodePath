@@ -84,3 +84,7 @@
   .dynamic-workbench .workspace-layout[data-mobile-view="code"] .code-panel { min-height: 420px; }
   .dynamic-workbench-toolbar { align-items: flex-start; }
 }
+
+.reviewed-code-activity { min-width: 0; }
+.reviewed-code-activity .dynamic-editor { height: 420px; min-height: 280px; margin-block: 16px; overflow: hidden; border-radius: 12px; }
+.reviewed-code-activity .action-group { margin-block: 16px; }

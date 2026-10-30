@@ -6,12 +6,12 @@ const reply = { source: 'external-model', providerKind: 'cloud', text: 'Конт
 const acceptHelp = async (page: Page) => { const tab = page.getByRole('button', { name: 'ИИ', exact: true }); if (await tab.isVisible()) await tab.click(); await page.getByRole('button', { name: 'Да, подскажи', exact: true }).click(); };
 async function refreshConnection(page: Page) {
   const other = await page.context().newPage();
-  try { await other.goto('/#/skills/python'); await expect(other.locator('.ai-connection')).toBeVisible(); }
+  try { await other.goto('/#/settings?section=ai'); await expect(other.locator('.ai-connection')).toBeVisible(); }
   finally { await other.close(); }
 }
 async function revokeConsent(page: Page) {
   const other = await page.context().newPage();
-  try { await other.goto('/#/skills/python'); await other.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).uncheck();
+  try { await other.goto('/#/settings?section=ai'); await other.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).uncheck();
     await expect.poll(async () => (await readStoredProfile(other)).aiConsent?.enabled).toBe(false);
   } finally { await other.close(); }
 }
@@ -180,7 +180,7 @@ test('revoking consent in another tab cancels pending help and cannot be resurre
   await openPractice(page);
   await failCheck(page); await acceptHelp(page); await expect.poll(() => sent).toBe(1);
   const other = await context.newPage();
-  await other.goto('/#/skills/python');
+  await other.goto('/#/settings?section=ai');
   await other.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).uncheck();
   try {
     await expect.poll(async () => (await readStoredProfile(page)).aiConsent?.enabled).toBe(false);
@@ -235,7 +235,7 @@ test('without BroadcastChannel a returning tab rereads permission and rejects a 
   await acceptHelp(page);
   await expect.poll(() => sent).toBe(1);
   const other = await context.newPage();
-  await other.goto('/#/skills/python');
+  await other.goto('/#/settings?section=ai');
   await other.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).uncheck();
   await expect.poll(async () => (await readStoredProfile(other)).aiConsent?.enabled).toBe(false);
   try {

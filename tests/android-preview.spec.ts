@@ -40,7 +40,7 @@ test('packaged Android HTTPS assets run actual Python and keep drafts offline wi
   await page.getByRole('button', { name: 'Продолжить без ИИ', exact: true }).click();
   await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
   await firstPythonPractice(page);
-  await expect(page.getByRole('link', { name: 'CodePath - главная', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'CodePath, главная', exact: true })).toBeVisible();
   await expect(page.locator('.brand-link .brand')).toHaveText('CodePath');
   await expect(page.locator('.sidebar-version')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText('CodePath AI');

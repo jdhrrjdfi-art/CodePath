@@ -110,7 +110,7 @@ test('an expired sign-in creates a fresh challenge without closing the dialog or
   });
   await page.goto('/#/progress');
   await page.getByRole('button',{name:'Google test sign-in'}).click();
-  await expect(page.getByRole('alert')).toHaveText('Вход устарел - попробуй ещё раз');
+  await expect(page.getByRole('alert')).toHaveText('Вход устарел, попробуй ещё раз');
   await expect(page.getByRole('button',{name:'Google test sign-in'})).toBeVisible();
   expect(challengeCount).toBeGreaterThanOrEqual(2);expect(loginCount).toBe(1);
   await page.getByRole('button',{name:'Google test sign-in'}).click();

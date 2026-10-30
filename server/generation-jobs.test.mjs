@@ -34,7 +34,7 @@ it('reports free-provider quota failure without publishing a partial result or r
   const id = randomUUID(); await connection.send('POST', id, input);
   await expect.poll(async () => (await (await connection.send('GET', id)).json()).state).toBe('failed');
   const output = await (await connection.send('GET', id)).json();
-  expect(output.error).toContain('Бесплатная квота'); expect(output.result).toBeUndefined(); expect(calls).toBe(1);
+  expect(output.error).toContain('Квота провайдера'); expect(output.result).toBeUndefined(); expect(calls).toBe(1);
 });
 async function connect(provider, options = {}) {
   const server = createTutorServer({ provider, ...options }); servers.push(server);

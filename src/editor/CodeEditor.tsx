@@ -68,6 +68,13 @@ export function SourceEditor({ path, language, value, onChange, onRun, readOnly 
   function mark(items: SourceDiagnostic[]) {
     if (model.current && !model.current.isDisposed()) monaco.editor.setModelMarkers(model.current, 'codepath-python', items.map(item => ({ startLineNumber: item.line, endLineNumber: item.line, startColumn: item.column, endColumn: item.column + 1, message: item.message, severity: monaco.MarkerSeverity.Error })));
   }
+  function adoptModel(next: monaco.editor.ITextModel | null) {
+    model.current = next;
+    // New files target the shared Linux runtimes. Existing/imported source
+    // keeps its own line endings and is never rewritten here.
+    if (next?.getValueLength() === 0) next.setEOL(monaco.editor.EndOfLineSequence.LF);
+    mark(diagnosticRef.current);
+  }
   useEffect(() => { mark(diagnostics); }, [diagnostics, path]);
   useEffect(() => () => { mark([]); model.current = null; }, [path]);
   const appearanceRef = useRef(appearance);
@@ -81,7 +88,7 @@ export function SourceEditor({ path, language, value, onChange, onRun, readOnly 
     theme={'codepath-' + profile.settings.theme + '-' + appearance.accent}
     loading={<Loading text={t("Загружаем редактор…")} />}
     onChange={(value) => onChange(value ?? '')}
-    onMount={(editor) => { model.current = editor.getModel(); mark(diagnosticRef.current); editor.onDidChangeModel(() => { model.current = editor.getModel(); mark(diagnosticRef.current); }); installEditorTypingMotion(editor, () => appearanceRef.current); void document.fonts.ready.then(() => monaco.editor.remeasureFonts()); if (runRef.current) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current?.()); }}
+    onMount={(editor) => { adoptModel(editor.getModel()); editor.onDidChangeModel(() => adoptModel(editor.getModel())); installEditorTypingMotion(editor, () => appearanceRef.current); void document.fonts.ready.then(() => monaco.editor.remeasureFonts()); if (runRef.current) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current?.()); }}
     options={{
       ...options,
       readOnly,

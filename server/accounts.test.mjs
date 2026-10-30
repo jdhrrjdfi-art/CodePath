@@ -5,6 +5,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Accounts } from './accounts.mjs';
+import {AccountSessionResolver} from './account-session.mjs';
+import {ExecutionQueue} from './execution-queue.mjs';
+import {createTutorServer} from './app.mjs';
+import {executionLanguages} from '../src/content/execution-contract.mjs';
 import {validatedAvatar} from './avatar.mjs';
 import { googleIdentityVerifier } from './google-identity.mjs';
 import { accountProgress, mergeAccountProgress, mergeAccountProgressWithLocal } from '../src/accounts/progress.js';
@@ -34,11 +38,54 @@ async function fixture({adminSubjects=[],ownerEmail='',claims={},now=()=>Date.no
     const challenge=await call('challenge',{});
     const signed=await call('google',{credential:subject,admin:true},{csrf:challenge.data.csrf,cookie:challenge.cookies[0].split(';')[0]});
     expect(signed.status).toBe(200);
-    return {csrf:signed.data.csrf,id:signed.data.user.id,cookie:signed.cookies.find(value=>value.startsWith('cp_session=')).split(';')[0],user:signed.data.user};
+    return {csrf:signed.data.csrf,id:signed.data.user.id,cookie:signed.cookies.find(value=>value.startsWith('cp_session=')).split(';')[0],executionCookie:signed.cookies.find(value=>value.startsWith('cp_execution=')).split(';')[0],user:signed.data.user};
   };
   return {call,login,origin,reopen:()=>{accounts.close();accounts=new Accounts(options);}};
 }
+it('adds execution transport to an existing account session without extending expiry or replacing the old cookie',async()=>{
+ let now=Date.now();const api=await fixture({now:()=>now}),alice=await api.login('alice');now+=60000;
+ const me=await api.call('me',undefined,alice);expect(me.data.user.id).toBe(alice.id);
+ const execution=me.cookies.find(value=>value.startsWith('cp_execution='));
+ expect(execution).toContain('Path=/api/tutor');expect(execution).toContain('HttpOnly');expect(execution).toContain('SameSite=Lax');expect(execution).toContain('Max-Age=604740');
+ expect(execution.split(';')[0].split('=')[1]).toBe(alice.cookie.split('=')[1]);
+ expect((await api.call('session',undefined,alice)).data).toEqual({user:{id:alice.id}});
+ const logout=await api.call('logout',{},alice);expect(logout.cookies.filter(value=>value.includes('Max-Age=0'))).toHaveLength(2);
+ expect((await api.call('session',undefined,alice)).data).toEqual({user:null});
+});
+it('binds executions to the authoritative account service and rejects other users and revoked sessions',async()=>{
+ const api=await fixture(),alice=await api.login('alice'),bob=await api.login('bob');
+ const resolver=new AccountSessionResolver({endpoint:api.origin,origin:api.origin});
+ const queue=new ExecutionQueue({adapter:{catalog:async()=>executionLanguages.map(x=>({...x,available:true})),run:async()=>({status:'success',stdout:'2\n',stderr:'',exitCode:0})}});cleanup.push(()=>queue.close());
+ const app=createTutorServer({origin:api.origin,execution:queue,accountSessions:resolver});await new Promise(resolve=>app.listen(0,'127.0.0.1',resolve));cleanup.push(async()=>{app.closeAllConnections();await new Promise(resolve=>app.close(resolve));});
+ // The queue facade supplies the catalog in the same shape as the private worker.
+ queue.catalog=()=>queue.adapter.catalog();
+ const base='http://127.0.0.1:'+app.address().port,catalog=await(await fetch(base+'/api/tutor/executions')).json();
+ const headers={Origin:api.origin,'Content-Type':'application/json','X-CodePath-Session':catalog.session,Cookie:alice.executionCookie,'X-Execution-Owner':bob.id};
+ const response=await fetch(base+'/api/tutor/executions',{method:'POST',headers,body:JSON.stringify({language:'python',entry:'main.py',files:{'main.py':'print(2)'},stdin:''})});expect(response.status).toBe(202);const job=await response.json();
+ expect(queue.jobs.get(job.id).owner).toBe(alice.id);
+ let debugOwner;queue.debugCreate=async owner=>{debugOwner=owner;return {id:'00000000-0000-4000-8000-000000000001',state:'queued'};};
+ expect((await fetch(base+'/api/tutor/debuggers',{method:'POST',headers,body:'{}'})).status).toBe(202);expect(debugOwner).toBe(alice.id);
+ const path=base+'/api/tutor/executions/'+job.id;
+ expect((await fetch(path,{headers:{...headers,Cookie:bob.executionCookie,'X-Execution-Receipt':job.receipt}})).status).toBe(404);
+ await api.call('logout',{},alice);
+ expect((await fetch(path,{headers:{...headers,'X-Execution-Receipt':job.receipt}})).status).toBe(401);
+ expect((await fetch(base+'/api/tutor/debuggers',{method:'POST',headers,body:'{}'})).status).toBe(401);
+});
 describe('Google identity signature and claims',()=>{
+  it('syncs project source through the existing account session and rejects stale or foreign writes',async()=>{
+    const api=await fixture(),alice=await api.login('alice'),bob=await api.login('bob');
+    const project={id:'one',name:'Synthetic',language:'javascript',entry:'main.js',files:{'main.js':'console.log(2)'},folders:[],stdin:''};
+    const library={version:1,revision:1,projects:[project]};
+    const saved=await api.call('projects',{action:'write',baseRevision:0,library},alice);
+    expect(saved.status).toBe(200);expect(saved.data.revision).toBe(1);
+    expect((await api.call('projects',{action:'read'},bob)).data.library.projects).toEqual([]);
+    expect((await api.call('projects',{action:'read'}, {...alice,id:bob.id})).status).toBe(401);
+    const stale=await api.call('projects',{action:'write',baseRevision:0,library:{...library,projects:[]}},alice);
+    expect(stale.data.conflict).toBe(true);expect(stale.data.library.projects[0].files['main.js']).toBe('console.log(2)');
+    api.reopen();expect((await api.call('projects',{action:'read'},alice)).data.library.projects).toEqual([project]);
+    expect((await api.call('logout',{},alice)).status).toBe(200);
+    expect((await api.call('projects',{action:'read'},alice)).status).toBe(401);
+  });
   it('verifies Google RSA signature, audience, nonce, issuer, expiry and verified identity',async()=>{
     const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
     const key={...publicKey.export({format:'jwk'}),kid:'test-key',alg:'RS256',use:'sig'};

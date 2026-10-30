@@ -79,17 +79,20 @@ test('one background spans all route families and keeps code editing, navigation
   expect(posts).toBe(0);
 });
 
-test('shared action spacing separates home buttons at desktop and mobile widths', async ({ page }) => {
+test('home keeps one learning action with comfortable card padding at desktop and mobile widths', async ({ page }) => {
   await seedSyntheticProfile(page); await page.goto('/#/');
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    const group = page.locator('.interest-home-actions');
-    await expect(group).toHaveCSS('gap', '12px');
-    // Read both boxes in one frame and wait for finite entrance/resize motion.
-    await expect.poll(() => group.evaluate(element => {
-      const buttons = element.querySelectorAll('.button');
-      const first = buttons[0].getBoundingClientRect(), second = buttons[1].getBoundingClientRect();
-      return second.y >= first.bottom + 10 || second.x >= first.right + 10;
+    const card = page.locator('.interest-home-card');
+    const action = card.getByRole('button', { name: 'Продолжить обучение', exact: true });
+    await expect(action).toHaveCount(1);
+    await expect(action).toBeVisible();
+    await expect.poll(() => card.evaluate(element => {
+      const style = getComputedStyle(element);
+      const button = Array.from(element.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Продолжить обучение');
+      if (!button) return false;
+      const outer = element.getBoundingClientRect(), inner = button.getBoundingClientRect();
+      return parseFloat(style.paddingLeft) >= 20 && inner.left >= outer.left + 19 && inner.right <= outer.right - 19;
     })).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }

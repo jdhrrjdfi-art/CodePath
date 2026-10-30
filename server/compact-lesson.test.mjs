@@ -1,0 +1,57 @@
+import {expect,it} from 'vitest';
+import {compactLessonSpecification,expandCompactLesson} from './compact-lesson.mjs';
+import {checkedMaterial,correctedMaterial} from './generated-material.mjs';
+import {providerContext} from './provider-contract.mjs';
+const context={intent:'curriculum-material',lessonFormat:'activities-v2',lessonTransport:'compact-v1',runtimeLanguage:'python',learningRequest:{subject:{kind:'language',key:'python',title:'Python'},goal:'Первые программы',level:'beginner',style:'examples',locale:'ru'}};
+const exercise={title:'Вопрос',prompt:'Выбери ответ',explanation:'Пояснение'};
+function sample(){return {compactLesson:{title:'Вывод текста',
+ overview:{title:'Первая строка',body:'print выводит текст',example:'print("Утро")',explanation:'Выводится Утро'},
+ application:{title:'Две строки',body:'Вызовы выполняются по порядку',example:'print("День")\nprint("Вечер")',explanation:'День и Вечер на разных строках'},
+ singleChoice:{...exercise,code:'print("Утро")',prompt:'Что напечатает программа?',correct:'Утро',wrongA:'Вечер',wrongB:'Ничего'},
+ multipleChoice:{...exercise,code:null,prompt:'Какие вызовы выводят текст?',correctA:'print("День")',correctB:"print('Вечер')",wrong:'delete("День")'},
+ findError:{...exercise,prompt:'В каком фрагменте ошибка?',validA:'print("А")',broken:'print("Б"',validB:'print("В")'},
+ repairCode:{...exercise,prompt:'Исправь вывод слова А',starter:'print("А"',reference:'print("А")',test:{stdin:'',stdoutLines:['А'],trailingNewline:true}},
+ writeCode:{...exercise,prompt:'Выведи слово День',reference:'print("День")',test:{stdin:'',stdoutLines:['День'],trailingNewline:true}},
+}};}
+it('preserves model content and correct semantic answers while hiding wire roles',()=>{
+ const output=sample(),before=structuredClone(output),content=checkedMaterial(output,context);
+ expect(output).toEqual(before);expect(content.sections.map(item=>item.example)).toEqual([output.compactLesson.overview.example,output.compactLesson.application.example]);
+ expect(content.activitySet.items.map(item=>item.kind)).toEqual(['single-choice','multiple-choice','find-error','repair-code','write-code']);
+ const [single,multi,error]=content.activitySet.items;
+ expect(single.answers.map(index=>single.options[index])).toEqual(['Утро']);
+ expect(single.prompt).toContain('print("Утро")');expect(multi.prompt).toBe('Какие вызовы выводят текст?');
+ expect(new Set(multi.answers.map(index=>multi.options[index]))).toEqual(new Set(['print("День")',"print('Вечер')"]));
+ expect(error.answers.map(index=>error.options[index])).toEqual(['print("Б"']);
+ expect(content.practice.verification.checks[1]).toEqual({activityId:'write-code',reference:'print("День")',incorrect:'print(2)\n',tests:[{stdin:'',stdout:'День\n'}]});
+});
+it('retains independent validation instead of accepting duplicate roles or vacuous checks',async()=>{
+ const duplicate=sample();duplicate.compactLesson.singleChoice.wrongA=duplicate.compactLesson.singleChoice.correct;
+ expect(()=>checkedMaterial(duplicate,context)).toThrow(/duplicate/);
+ const invalid=sample();invalid.compactLesson.writeCode.test.stdoutLines=[];
+ expect(()=>checkedMaterial(invalid,context)).toThrow();
+ let repairs=0;
+ const result=await correctedMaterial(duplicate,context,{respond:async draft=>{repairs++;const valid=checkedMaterial(sample(),context).activitySet.items[0];return {activity:{...valid,id:draft.activityDraft.id},verification:null};}},new AbortController().signal);
+ expect(result.activitySet.items).toHaveLength(5);expect(repairs).toBe(1);
+});
+it('does not reinterpret legacy output or accept unsolicited compact fields',()=>{
+ const legacy={lesson:{title:'old'}};expect(expandCompactLesson(legacy,context)).toBe(legacy);
+ expect(()=>expandCompactLesson(sample(),{...context,lessonTransport:undefined})).toThrow('Unexpected');
+ expect(()=>expandCompactLesson(sample(),{...context,lessonFormat:'activities-v1'})).toThrow();
+ const extra=sample();extra.compactLesson.findError.script='unwanted';expect(()=>expandCompactLesson(extra,context)).toThrow('fields');
+});
+it('preserves explicit final-newline choices and rejects embedded newlines instead of changing expected output to match execution',()=>{
+ const output=sample();output.compactLesson.writeCode.test.trailingNewline=false;
+ expect(checkedMaterial(output,context).practice.verification.checks[1].tests[0].stdout).toBe('День');
+ output.compactLesson.writeCode.test.stdoutLines=['День\n'];expect(()=>checkedMaterial(output,context)).toThrow('Invalid output lines');
+});
+it('rejects repeated theory and identical code exercise goals instead of calling them diverse',()=>{
+ const theory=sample();theory.compactLesson.application.example=theory.compactLesson.overview.example;
+ expect(()=>checkedMaterial(theory,context)).toThrow('Repeated compact theory');
+ const code=sample();code.compactLesson.writeCode.test=structuredClone(code.compactLesson.repairCode.test);
+ expect(()=>checkedMaterial(code,context)).toThrow('Repeated compact code exercise goal');
+});
+it('keeps unknown languages exact and removes unrelated curriculum from the model request',()=>{
+ const custom={...context,runtimeLanguage:undefined,learningRequest:{...context.learningRequest,subject:{kind:'language',key:'custom:zig',title:'Zig'}},node:{prerequisites:['one']},curriculum:{nodes:[{id:'one',title:'Basics',outcome:'Types'},{id:'unrelated',title:'Other'}]}};
+ expect(compactLessonSpecification(custom).schema.properties.compactLesson.properties.writeCode.properties).not.toHaveProperty('reference');
+ const sent=providerContext(custom);expect(sent.learningRequest.subject.title).toBe('Zig');expect(sent).not.toHaveProperty('curriculum');expect(sent.prerequisites).toEqual([{title:'Basics',outcome:'Types'}]);
+});

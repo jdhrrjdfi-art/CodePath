@@ -1,3 +1,5 @@
+import {ReviewedCodeActivity} from './ReviewedCodeActivity';
+import {preparedCourseId} from '../content/prepared/catalog';
 import { t } from "../i18n/locale";
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { DynamicActivity, DynamicProgram, FormulaCheck, PythonPractice, GeneratedMaterial } from '../domain/dynamic';
@@ -34,12 +36,12 @@ export function DynamicActivities({ material, program, nodeId }: { material: Gen
   useSurfaceMotion(surface, activity.id);
   const props = { activity, material, program, nodeId };
   return <section className="dynamic-activities panel" aria-label={t("Задания персональной темы")} tabIndex={-1} ref={surface}>
-    <header><p className="eyebrow">{t("ЗАДАНИЕ ")}{index + 1}{t(" ИЗ ")}{items.length} · {labels[activity.kind]}</p><h2>{activity.title}</h2><p className="dynamic-task">{activity.prompt}</p></header>
+    <header><p className="eyebrow">{t("ЗАДАНИЕ ")}{index + 1}{t(" ИЗ ")}{items.length} · {t(labels[activity.kind])}</p><h2>{activity.title}</h2><p className="dynamic-task">{activity.prompt}</p></header>
     <ProgressBar value={done / items.length * 100} label={t("Задания этой темы")} />
-    <p>{done}{t(" из ")}{items.length}{t(" выполнено. Программа и ошибки сохраняются на этом устройстве; ИИ не выставляет практическую оценку.")}</p>
-    {codeActivity(activity) && material.content.practice.kind !== 'unavailable' ? <CodeActivity key={activity.id} {...props} spec={material.content.practice} /> : <QuestionActivity key={activity.id} {...props} />}
-    {passed && <div className="test-success" role="status"><p>{codeActivity(activity) ? t("Программа прошла реальные тесты Python.") : t("Ответ совпал с ключом модели. Это самопроверка теории, не подтверждение практического навыка.")}</p>{progress.solutionViewedAt || progress.hintLevel > 0 || progress.attempts.some(attempt => attempt.passed && attempt.assisted) ? <p>{t("Помощь учтена отдельно от самостоятельного решения.")}</p> : null}
-      {index < items.length - 1 ? <Button onClick={() => dispatchDynamic({ kind: 'activity-select', programId: program.id, nodeId, activityId: items[index + 1].id })}>{t("Следующее задание")}</Button> : done === items.length ? <a className="button button-primary" href={'#/studio/' + program.id}>{t("Вернуться к программе")}</a> : <p>{t("Остались задания. Выбери их в списке ниже.")}</p>}</div>}
+    <p>{done}{t(" из ")}{items.length}{t(" выполнено")}</p>
+    {codeActivity(activity) && material.content.practice.kind === 'model-review-v1' ? <ReviewedCodeActivity key={activity.id} {...props}/> : codeActivity(activity) && material.content.practice.kind !== 'unavailable' ? <CodeActivity key={activity.id} {...props} spec={material.content.practice as PythonPractice} /> : <QuestionActivity key={activity.id} {...props} />}
+    {passed && <div className="test-success" role="status"><p>{codeActivity(activity) ? material.content.practice.kind === 'model-review-v1' ? material.content.practice.verification ? t("Программа прошла реальные тесты на сервере") : t("Решение принято ИИ. Это оценка модели, не результат выполнения программы") : t("Программа прошла реальные тесты Python.") : t(program.providerKind==='prepared'?"Ответ совпал с ключом готового курса":"Ответ совпал с ключом модели. Это самопроверка теории, не подтверждение практического навыка.")}</p>{progress.solutionViewedAt || progress.hintLevel > 0 || progress.attempts.some(attempt => attempt.passed && attempt.assisted) ? <p>{t("Помощь учтена отдельно от самостоятельного решения.")}</p> : null}
+      {index < items.length - 1 ? <Button onClick={() => dispatchDynamic({ kind: 'activity-select', programId: program.id, nodeId, activityId: items[index + 1].id })}>{t("Следующее задание")}</Button> : done === items.length ? <a className="button button-primary" href={program.providerKind==='prepared'?'#/prepared/'+preparedCourseId:'#/studio/' + program.id}>{t("Вернуться к программе")}</a> : <p>{t("Остались задания. Выбери их в списке ниже.")}</p>}</div>}
     <nav className="dynamic-activity-navigation" aria-label={t("Задания темы")}>{items.map((item, position) => <Button variant="ghost" key={item.id} aria-current={item.id === activity.id ? 'step' : undefined} onClick={() => dispatchDynamic({ kind: 'activity-select', programId: program.id, nodeId, activityId: item.id })}>{position + 1}. {item.title}{activityProgress(program, nodeId, item.id).attempts.some(attempt => attempt.passed) ? ' ✓' : ''}</Button>)}</nav>
   </section>;
 }
@@ -54,7 +56,7 @@ function QuestionActivity({ activity, program, nodeId }: ActivityProps) {
   const help: TutorExercise = { lessonId: nodeId, exerciseId: activity.id, task: t("Самопроверка теории по ключу модели, не выполнение Python. ") + activity.prompt + t("\nВарианты: ") + activity.options.join('; '), code: '', stdout: t("Выбрано: ") + answers.map(answer => activity.options[answer]).join('; '), error: submitted && !last?.passed ? t("Ответ не совпал с ключом модели; ключ не прошёл независимую предметную проверку.") : '', helpLevel: progress.hintLevel, solutionViewed: Boolean(progress.solutionViewedAt) };
   const [failure, setFailure] = useState<TutorFailure | null>(null);
   return <div className="dynamic-question">
-    <p>{multiple ? t("Выбери все подходящие варианты: правильных несколько.") : t("Выбери один вариант.")}{t(" Вопрос и ключ предложены ИИ и могут содержать ошибку.")}</p>
+    <p>{multiple ? t("Выбери все подходящие варианты: правильных несколько.") : t("Выбери один вариант.")}{program.providerKind!=='prepared'&&t(" Вопрос и ключ предложены ИИ и могут содержать ошибку.")}</p>
     <fieldset><legend>{multiple ? t("Подходящие ответы") : t("Твой ответ")}</legend>{activity.options.map((option, index) => <label key={index}>
       <input type={multiple ? 'checkbox' : 'radio'} name={'activity-' + activity.id} checked={answers.includes(index)} onChange={() => { setSubmitted(false); setFailure(null); setAnswers(multiple ? answers.includes(index) ? answers.filter(answer => answer !== index) : [...answers, index] : [index]); }} /><span>{option}</span>
     </label>)}</fieldset>
@@ -62,8 +64,8 @@ function QuestionActivity({ activity, program, nodeId }: ActivityProps) {
     {progress.attempts.length >= 200 && <p role="alert">{t("Для этого задания сохранено 200 попыток. Прежняя история не удалена.")}</p>}
     {submitted && last && <p role="status">{last.passed ? activity.explanation : t("Ответ пока не совпал с ключом. Сравни каждый вариант с объяснением в теории. Готовый ответ можно открыть отдельно.")}</p>}
     <Button variant="ghost" onClick={() => dispatchDynamic({ kind: 'activity-solution', programId: program.id, nodeId, activityId: activity.id })}>{t("Показать разбор и ответ")}</Button>
-    {progress.solutionViewedAt && <div className="revealed-solution"><p>{activity.explanation}</p><p>{t("По ключу модели: ")}{activity.answers.map(answer => activity.options[answer]).join('; ')}</p><p>{t("Разбор отмечен как помощь. Попробуй затем объяснить ответ своими словами.")}</p></div>}
-    <TutorPanel languageId="dynamic" compact exercise={help} failure={failure} dynamicStudy={{ subject: program.request.subject, nodeId, title: activity.title }} onHelp={solution => dispatchDynamic({ kind: solution ? 'activity-solution' : 'activity-hint', programId: program.id, nodeId, activityId: activity.id })} />
+    {progress.solutionViewedAt && <div className="revealed-solution"><p>{activity.explanation}</p><p>{t(program.providerKind==='prepared'?"Ответ курса: ":"По ключу модели: ")}{activity.answers.map(answer => activity.options[answer]).join('; ')}</p><p>{t("Разбор отмечен как помощь. Попробуй затем объяснить ответ своими словами.")}</p></div>}
+    {program.providerKind!=='prepared'&&<TutorPanel languageId="dynamic" compact exercise={help} failure={failure} dynamicStudy={{ subject: program.request.subject, nodeId, title: activity.title }} onHelp={solution => dispatchDynamic({ kind: solution ? 'activity-solution' : 'activity-hint', programId: program.id, nodeId, activityId: activity.id })} />}
   </div>;
 }
 function CodeActivity({ activity, material, program, nodeId, spec }: ActivityProps & { spec: PythonPractice }) {

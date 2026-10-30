@@ -1,6 +1,25 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readRecords, seedSyntheticProfile, writePython } from './controls-helpers';
+
+test('projects and trace controls follow English and preserve the glass surface', async ({ page }) => {
+  await seedSyntheticProfile(page);
+  const records = await readRecords(page);
+  const profile = records.profile.local as { settings: { interfaceLanguage: string } };
+  profile.settings.interfaceLanguage = 'en';
+  await page.evaluate(profile => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('codepath-ai');
+    request.onsuccess = () => { const db = request.result, tx = db.transaction('profile', 'readwrite'); tx.objectStore('profile').put(profile, 'local'); tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(tx.error); };
+    request.onerror = () => reject(request.error);
+  }), profile);
+  await page.goto('/#/playground/projects'); await page.reload();
+  await expect(page.getByRole('heading', { name: 'My projects', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Create project', exact: true }).click();
+  await expect(page.getByText('Step through Python', { exact: true })).toBeVisible();
+  const panel = page.locator('.project-code');
+  expect(await panel.evaluate(element => getComputedStyle(element).backdropFilter)).not.toBe('none');
+  expect(await panel.locator('p').first().evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(15);
+});
 async function replaceCode(page: Page, code: string) {
   const editor = page.getByRole('textbox', { name: 'Редактор python', exact: true });
   await editor.focus(); await editor.press('ControlOrMeta+A'); await editor.press('Delete');

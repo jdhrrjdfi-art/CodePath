@@ -257,8 +257,16 @@ async function scopedDraft<Value>(key: string, value?: Value, saving = false, be
               if (!beforeWrite) { drafts.put(value, scopedKey); return; }
               const previous = drafts.get(scopedKey);
               previous.onsuccess = () => {
-                try { beforeWrite(previous.result); drafts.put(value, scopedKey); }
-                catch (error) { failure = error; transaction.abort(); }
+                const persist = (stored: Value | undefined) => {
+                  try { beforeWrite(stored); drafts.put(value, scopedKey); }
+                  catch (error) { failure = error; transaction.abort(); }
+                };
+                // Reads expose the owner's legacy value until a scoped copy is
+                // saved. Compare against that same value on the first edit.
+                if (previous.result === undefined && owner === scope) {
+                  const legacy = drafts.get(key);
+                  legacy.onsuccess = () => persist(legacy.result);
+                } else persist(previous.result);
               };
               return;
             }
@@ -298,6 +306,18 @@ export const saveScreenLibrary = (library: ScreenLibrary, expectedRevision: numb
 export async function loadProjectLibrary(scope: string) {
   const value = await scopedDraft<unknown>('code-projects:v1', undefined, false, undefined, scope);
   return value === undefined ? emptyProjectLibrary() : validateProjectLibrary(value);
+}
+export interface ProjectSyncMeta { version:1; remoteRevision:number; base:ProjectLibrary }
+export async function loadProjectSyncMeta(scope:string):Promise<ProjectSyncMeta> {
+  const value=await scopedDraft<ProjectSyncMeta>('code-project-sync:v1',undefined,false,undefined,scope);
+  if(!value)return {version:1,remoteRevision:0,base:emptyProjectLibrary()};
+  if(value.version!==1||!Number.isSafeInteger(value.remoteRevision)||value.remoteRevision<0)throw new Error('Некорректная история синхронизации проектов');
+  return {...value,base:validateProjectLibrary(value.base)};
+}
+export function saveProjectSyncMeta(scope:string,value:ProjectSyncMeta){
+  return scopedDraft<ProjectSyncMeta>('code-project-sync:v1',{...value,base:validateProjectLibrary(value.base)},true,previous=>{
+    if(previous&&previous.remoteRevision>value.remoteRevision)throw new Error('Версия синхронизации устарела');
+  },scope).then(()=>{});
 }
 export function saveProjectLibrary(library: ProjectLibrary, expectedRevision: number, scope: string) {
   const next = validateProjectLibrary(library);

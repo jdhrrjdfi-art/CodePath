@@ -221,3 +221,9 @@
 :root[data-theme] .app-shell .workspace-layout :is(.editor-toolbar, .editor-status, .preview-toolbar, .editor-tabs > button) { border-radius: 0; }
 
 .tutor-help-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+
+/* Keep the selected typing effect visible on glass surfaces. */
+:root[data-theme] .app-shell .settings-page .settings-section .typing-style-choice[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
