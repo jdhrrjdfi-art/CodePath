@@ -109,8 +109,7 @@ test('the account dialog fits a phone without horizontal overflow',async({page})
     const url=route.request().url(),body=route.request().method()==='POST'?route.request().postDataJSON():{};
     return route.fulfill({json:url.endsWith('/config')?{configured:true,clientId:'123456789-test.apps.googleusercontent.com'}:url.endsWith('/progress')?{progress:body.progress??{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:body.state??null,stateRevision:0}:{user:{id:'synthetic-user',username:'student_with_long_name',admin:false},csrf:'synthetic-csrf'}});
   });
-  await page.goto('/#/progress');
-  await page.getByRole('link',{name:'Настройки',exact:true}).click();
+  await page.goto('/#/settings');
   await page.getByRole('region',{name:'Аккаунт',exact:true}).getByRole('button',{name:/student_with_long_name/}).click();
   const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
   const box=await dialog.boundingBox();
@@ -255,11 +254,11 @@ for(const width of [1440,390])test('Google frame activation respects shared moti
   await page.route('https://accounts.google.com/gsi/codepath-motion-test',route=>route.fulfill({contentType:'text/html',body:
     '<button style="position:absolute;inset:0" onclick="parent.postMessage(\'test-activate\',\'*\')">G</button>',
   }));
-  await page.goto('/#/progress');
-  const entry=page.locator(width>760?'.sidebar':'.mobile-account-access');
+  await page.goto(width>760?'/#/progress':'/#/settings');
+  const entry=width>760?page.locator('.sidebar'):page.getByRole('region',{name:'Аккаунт',exact:true});
   const google=entry.locator('.google-provider-icon');
   const button=google.frameLocator('iframe').getByRole('button',{name:'G',exact:true});
-  const mail=entry.locator('.account-provider-icon');
+  const mail=entry.getByRole('button',{name:'Войти по почте',exact:true});
   const translation=(control:typeof google)=>control.evaluate(el=>getComputedStyle(el).translate);
   await expect(google).toHaveAttribute('aria-busy','false');
   await expect(page.locator('html')).toHaveAttribute('data-motion','on');
