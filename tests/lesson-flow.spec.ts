@@ -35,11 +35,11 @@ test('theory gates direct practice, renders real HTML and resumes after reload',
   await page.getByRole('button', { name: 'Проверить понимание', exact: true }).click();
   await page.getByRole('radio', { name: 'Ссылку на другую страницу', exact: true }).check();
   await page.getByRole('button', { name: 'Ответить', exact: true }).click();
-  await expect(page.getByText('Разберём ещё раз.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Разберём ещё раз', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Перейти к практике', exact: true })).toHaveCount(0);
   await expect.poll(async () => (await readStoredProfile(page)).lessonLearning?.['hello-web'].lastAnswer).toBe('link');
   await page.reload();
-  await expect(page.getByText('Разберём ещё раз.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Разберём ещё раз', { exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Редактор html' })).toHaveCount(0);
   await page.getByRole('radio', { name: 'Главный заголовок «Моя страница»', exact: true }).check();
   await page.getByRole('button', { name: 'Ответить', exact: true }).click();
@@ -108,10 +108,10 @@ test('repeating theory preserves completed practice and the actual Monaco draft'
   await expect(page.getByText('Получилось. Отличная работа!', { exact: true })).toBeVisible();
   await expect.poll(async () => Boolean((await readStoredProfile(page)).completed['hello-web'])).toBe(true);
   const before = await readStoredProfile(page);
-  await page.getByRole('button', { name: 'Повторить теорию', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Страница начинается с текста', exact: true })).toBeVisible();
-  await expect(editor).toHaveCount(0);
-  await page.getByRole('button', { name: 'Вернуться к доступной практике', exact: true }).click();
+  await page.getByRole('button', { name: 'Теория урока', exact: true }).click();
+  await expect(page.getByRole('dialog',{name:'Теория урока',exact:true})).toBeVisible();
+  await expect(page.locator('.monaco-editor')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Вернуться к практике', exact: true }).click();
   await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Привет, я разработчик', exact: true })).toBeVisible();
   const after = await readStoredProfile(page);
   expect(after.completed).toEqual(before.completed);

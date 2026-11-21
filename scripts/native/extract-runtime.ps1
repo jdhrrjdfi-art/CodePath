@@ -1,14 +1,21 @@
 param(
   [Parameter(Mandatory=$true)][string]$Archive,
   [Parameter(Mandatory=$true)][string]$Destination,
-  [string]$LicenseDestination
+  [string]$LicenseDestination,
+  [string]$DependenciesArchive
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = (Resolve-Path -LiteralPath $Destination).Path.TrimEnd([IO.Path]::DirectorySeparatorChar)
 $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Archive).Path)
+$dependencyZip = $null
 try {
-  $entries = @($zip.Entries | Where-Object { $_.Name -eq 'llama-server.exe' -or $_.Name -match '^[a-zA-Z0-9_.-]+\.dll$' })
+  $allEntries = @($zip.Entries)
+  if ($DependenciesArchive) {
+    $dependencyZip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $DependenciesArchive).Path)
+    $allEntries += @($dependencyZip.Entries)
+  }
+  $entries = @($allEntries | Where-Object { $_.Name -eq 'llama-server.exe' -or $_.Name -match '^[a-zA-Z0-9_.-]+\.dll$' })
   if (!($entries | Where-Object Name -eq 'llama-server.exe')) { throw 'Missing runtime executable' }
   if (@($entries.Name | Select-Object -Unique).Count -ne $entries.Count) { throw 'Duplicate runtime entry' }
   foreach ($existing in Get-ChildItem -LiteralPath $root -Force) {
@@ -46,4 +53,4 @@ try {
       if ([IO.File]::ReadAllText($target) -ne $content) { throw 'Existing license differs; retained' }
     } else { [IO.File]::WriteAllText($target, $content) }
   }
-} finally { $zip.Dispose() }
+} finally { if ($dependencyZip) { $dependencyZip.Dispose() }; $zip.Dispose() }

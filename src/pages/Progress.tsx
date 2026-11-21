@@ -1,41 +1,56 @@
-import { ArrowUpRight, Check, ChartNoAxesCombined, Leaf, RotateCcw } from 'lucide-react';
-import { getLessonFeedback, getSelectedCourse } from '../content/catalog';
-import { courseProgress } from '../learning/course-progress';
-import { activeDays, recommendLesson, reviewLessons } from '../adaptive/recommendation';
-import { useLearning } from '../state/learning-context';
-import { Button, ProgressBar, SectionTitle, TopicIcon } from '../components/ui';
-import { openLesson } from '../learning/navigation';
-import type { Course } from '../domain/learning';
+import {t} from '../i18n/locale';
+import {languages,getSelectedCourse} from '../content/catalog';
+import {useLearning} from '../state/learning-context';
+import {activeLearningProgram,languageProgress} from '../learning/ai-forecast';
+import {languageSkills,skillReport} from '../learning/skills';
+import {topicFacts} from '../learning/dynamic';
+import {describeInterest} from '../content/interests';
+import {courseProgress} from '../learning/course-progress';
+import {InterestIcon} from '../components/InterestIcon';
+import type {LearningInterest} from '../domain/preferences';
+import {LanguageIcon} from '../components/LanguageIcon';
+import {ContinueLearning} from '../components/ContinueLearning';
+import {ProgressBar} from '../components/ui';
 
-
-export function Progress() {
-  const { profile } = useLearning();
-  const course = getSelectedCourse(profile.selectedCourseId);
-  if (!course || course.status === 'planned') {
-    const hasHistory = Object.keys(profile.completed).length > 0 || profile.attempts.length > 0 || Object.values(profile.dynamicLearning?.programs ?? {}).some(program => Object.values(program.progress).some(progress => progress.quizPassedAt || progress.attempts.length));
-    return <div className="progress-page animate-in">
-      <header className="page-intro"><p className="eyebrow">ТВОИ РЕАЛЬНЫЕ РЕЗУЛЬТАТЫ</p><h1>Твой прогресс.</h1><p>{hasHistory ? 'Твои занятия и написанный код сохранены. Результаты персональных программ и навыков собраны в «Моих знаниях».' : 'Здесь появится твой прогресс после первых занятий'}</p></header>
-      <a className="button button-primary" href="#/knowledge">Мои знания по языкам</a>
-      {!hasHistory && <a className="button button-secondary" href="#/learn">Начать обучение</a>}
-      {course && <p className="preferences-note">{course.title}: курс пока в разработке. Для него нет вымышленного процента прохождения.</p>}
-      {profile.selectedCourseId && !course && <p className="preferences-note">Данные курса «{profile.selectedCourseId}» сохранены, но он отсутствует в текущем каталоге.</p>}
-      <p className="preferences-note">Без аккаунта и обязательной настройки. Этот раздел не переводит тебя на другую страницу.</p>
-    </div>;
-  }
-  return <AvailableCourseProgress course={course} />;
-}
-
-function AvailableCourseProgress({ course }: { course: Course }) {
-  const { profile } = useLearning();
-  const { lessons, completed, attempts, percent } = courseProgress(profile, course.id);
-  const next = recommendLesson(profile, course.id);
-  const review = reviewLessons(profile, course.id);
-  const repeated = lessons.map((lesson) => {
-    const counts = new Map<string, number>();
-    attempts.filter((attempt) => attempt.lessonId === lesson.id).flatMap((attempt) => attempt.failedTests).forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
-    return { lesson, tests: [...counts].filter(([, count]) => count >= 2).map(([id]) => ({ id, feedback: getLessonFeedback(lesson.id, id) })) };
-  }).filter((entry) => entry.tests.length);
-  return <div className="progress-page animate-in"><a className="button button-secondary" href="#/knowledge">Мои знания по языкам</a><div className="page-intro"><p className="eyebrow">КАЖДЫЙ ШАГ ИМЕЕТ ЗНАЧЕНИЕ</p><h1>Вы уже на пути<span className="accent">.</span></h1><p>Не сравнивайте себя с другими. Посмотрите, что получается у вас.</p></div><div className="progress-summary"><div className="progress-ring" style={{ background: `conic-gradient(var(--accent) ${percent / 100 * 360}deg, var(--border) 0deg)` }}><span><strong>{percent}<small>%</small></strong><span>курса пройдено</span></span></div><div className="progress-summary-copy"><span className="eyebrow">{course.title}</span><h2>{completed.length ? `${completed.length} из ${lessons.length} занятий позади.` : 'Первый шаг ещё впереди.'}</h2><p>{attempts.length} проверок решений · {activeDays(profile, course.id).size} дней практики</p><Button disabled={!next} onClick={() => { if (next) openLesson(next); }}>Продолжить путь<ArrowUpRight size={16} /></Button></div><Leaf size={72} className="progress-leaf" strokeWidth={1} /></div>
-    <div className="progress-columns"><section><SectionTitle title="Что уже получается" />{[...new Set(lessons.map((lesson) => lesson.topic))].map((topic) => { const total = lessons.filter((lesson) => lesson.topic === topic).length; const count = completed.filter((lesson) => lesson.topic === topic).length; return <div className="skill-row" key={topic}><TopicIcon topic={topic} /><div><div><strong>{topic}</strong><span>{count} / {total}</span></div><ProgressBar value={count / total * 100} label={`Прогресс ${topic}`} /></div></div>; })}<SectionTitle title="Полезно повторить" />{review.length ? review.map((lesson) => <button key={lesson.id} className="review-row" onClick={() => openLesson(lesson)}><RotateCcw size={17} /><span>{lesson.title}</span><ArrowUpRight size={16} /></button>) : <div className="empty-inline"><Check size={20} /><p>Пока всё спокойно. Темы появятся здесь после сложных попыток или через три дня после завершения.</p></div>}</section><section><SectionTitle title="История практики" />{!attempts.length ? <div className="empty-state"><ChartNoAxesCombined size={32} strokeWidth={1.3} /><h3>Здесь будет ваша история.</h3><p>Проверьте первое решение — и мы начнём отмечать ваш прогресс.</p></div> : <div className="attempt-history">{attempts.slice(-20).reverse().map((attempt, index) => <div className="attempt-row" key={`${attempt.at}-${index}`}><span className={`attempt-marker ${attempt.passed ? 'passed' : ''}`}>{attempt.passed ? <Check size={15} /> : <RotateCcw size={14} />}</span><div><strong>{lessons.find((lesson) => lesson.id === attempt.lessonId)?.title ?? attempt.lessonId}</strong><span>{attempt.passed ? 'Все проверки пройдены' : 'Есть над чем поработать'}</span></div><time dateTime={attempt.at}>{new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(attempt.at))}</time></div>)}</div>}</section></div>
-    {repeated.length > 0 && <section className="repeated-errors"><SectionTitle eyebrow="ТОЧКИ РОСТА" title="Что стоит разобрать подробнее" />{repeated.map(({ lesson, tests }) => <div key={lesson.id}><h3>{lesson.title}</h3><ul>{tests.map((test) => <li key={test.id}>{test.feedback}</li>)}</ul><button className="text-link" onClick={() => openLesson(lesson)}>Вернуться к теме<ArrowUpRight size={15} /></button></div>)}</section>}</div>;
+export function Progress({knowledge=false}:{knowledge?:boolean}){
+ const {profile}=useLearning();
+ const interests=profile.learningPreferences?.interests??[];
+ const chosen:{key:string;language:string;title:string;kind:'language'|'topic';interest?:LearningInterest;courseIds?:string[]}[]=interests.map(interest=>{
+  const item=describeInterest(interest);
+  return {key:interest.kind==='language'?interest.languageId:item.key,
+    language:interest.kind==='language'?interest.languageId:'custom-language',
+    title:item.title,kind:interest.kind==='language'?'language':interest.kind==='custom'?interest.subjectKind:'topic',
+    interest,courseIds:['course','direction'].includes(interest.kind)?item.courses.map(course=>course.id):undefined};
+ });
+ if(!chosen.length)for(const id of getSelectedCourse(profile.selectedCourseId)?.languageIds??[])chosen.push({key:id,language:id,title:languages.find(item=>item.id===id)?.title??id,kind:'language'});
+ const subjects=chosen.map(subject=>{
+  const program=activeLearningProgram(profile,subject.key,subject.title,subject.kind);
+  const courses=subject.courseIds?.map(id=>courseProgress(profile,id));
+  const stored=courses?.flatMap(course=>course.lessons)??[];
+  const completed=courses?.flatMap(course=>course.completed)??[];
+  const progress=program||!stored.length?languageProgress(profile,subject.key,subject.title,subject.kind)
+    :{total:stored.length,completed:completed.length,percent:Math.round(completed.length*100/stored.length)};
+  const started=Boolean(progress.completed||program&&Object.keys(program.progress).length||
+    profile.attempts.some(attempt=>stored.some(lesson=>lesson.id===attempt.lessonId))||
+    (subject.kind==='language'&&languageSkills(subject.language).some(skill=>{
+      const facts=skillReport(profile,skill);
+      return facts.evidence.length>0||facts.theory;
+    })));
+  return {subject,program,progress,started};
+ });
+ return <div className="progress-page learning-overview">
+  <header className="page-intro"><h1>{t(knowledge?'Мои знания':'Твой прогресс')}</h1></header>
+  {!subjects.some(item=>item.started)?<p className="progress-empty-copy">{t('Обучение ещё не начато')}</p>:<div className={'learning-overview-grid'+(chosen.length===1?' single-language':'')}>
+   {subjects.map(({subject,program,progress})=>{
+    const topics=program?program.accepted!.curriculum.nodes.map(node=>{const facts=program.progress[node.id]?topicFacts(program.progress[node.id]):undefined;return {id:node.id,title:node.title,done:Boolean(facts?.completed),active:Boolean(facts?.understood||facts?.practice.length)};}):profile.aiSetup?[]:languageSkills(subject.language).filter(skill=>skill.availability==='verified').map(skill=>{const report=skillReport(profile,skill);return {id:skill.id,title:skill.title,done:report.completed,active:Boolean(report.passed||report.theory||report.review)};});
+    return <section className="panel learning-overview-card" data-motion-item key={subject.key} aria-label={t('Прогресс: ')+' '+subject.title}>
+     <div className="learning-overview-title"><span className="learning-overview-icon">{subject.interest?<InterestIcon interest={subject.interest}/>:<LanguageIcon languageId={subject.language}/>}</span><h2>{subject.title}</h2></div>
+     <p>{progress.total?`${progress.completed} / ${progress.total} ${t('занятий завершено')}`:t('Обучение ещё не начато')}</p>
+     {progress.total>0&&<ProgressBar value={progress.percent} label={t('Прогресс программы')}/>}
+     <ContinueLearning language={subject.language} title={subject.title} subjectKind={subject.kind} subjectKey={subject.key} courseId={subject.interest?.kind==="course"?subject.interest.courseId:undefined}/>
+     {topics.length>0&&<details className="learning-overview-topics"><summary>{t('Темы')}</summary><ul>{topics.map(topic=><li key={topic.id}><span>{topic.title}</span><span>{t(topic.done?'Пройдено':topic.active?'В работе':'Не начато')}</span></li>)}</ul></details>}
+    </section>;
+   })}
+  </div>}
+ </div>;
 }

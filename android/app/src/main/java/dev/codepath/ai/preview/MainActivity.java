@@ -18,35 +18,55 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.View;
 import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewFeature;
+import androidx.webkit.WebViewCompat;
+import java.util.Collections;
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.Locale;
 
 public final class MainActivity extends ComponentActivity {
     private WebView webView;
     private AssistantBridge assistant;
+    private AndroidFileBridge files;
+    private float nativeSafeTopDp;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         FrameLayout container = new FrameLayout(this);
-        container.setBackgroundColor(Color.rgb(22, 22, 22));
+        // Continue the app canvas behind the display cutout inset. A solid
+        // black window background looked like a second top toolbar.
+        int canvas = getPreferences(MODE_PRIVATE).getInt("canvas", Color.rgb(22, 22, 22));
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(canvas));
+        container.setBackgroundColor(canvas);
         webView = new WebView(this);
+        webView.setBackgroundColor(canvas);
         container.addView(webView, new FrameLayout.LayoutParams(-1, -1));
         container.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.displayCutout() | WindowInsets.Type.navigationBars() | WindowInsets.Type.ime());
+                nativeSafeTopDp = safe.top / getResources().getDisplayMetrics().density;
+                view.setPadding(safe.left, 0, safe.right, safe.bottom);
             } else {
-                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+                int cutoutTop = Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null ? insets.getDisplayCutout().getSafeInsetTop() : 0;
+                nativeSafeTopDp = cutoutTop / getResources().getDisplayMetrics().density;
+                view.setPadding(insets.getSystemWindowInsetLeft(), 0, insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             }
+            applyNativeSafeTop();
             return insets;
         });
         setContentView(container);
+        hideStatusBar();
         WebSettings settings = webView.getSettings();
+        settings.setUserAgentString(settings.getUserAgentString() + " CodePathAndroidApp/1");
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
@@ -61,6 +81,7 @@ public final class MainActivity extends ComponentActivity {
         settings.setUseWideViewPort(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+        files = new AndroidFileBridge(this);
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder().addPathHandler("/", path -> {
             String asset = path.isEmpty() ? "index.html" : path;
             if (!AssetPolicy.safePath("/" + asset)) return response(403, "Forbidden", "text/plain", "Unavailable");
@@ -69,6 +90,7 @@ public final class MainActivity extends ComponentActivity {
             } catch (Exception missing) { return response(404, "Not Found", "text/plain", "Unavailable"); }
         }).build();
         webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) { applyNativeSafeTop(); }
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 container.removeView(view);
                 view.destroy();
@@ -89,10 +111,16 @@ public final class MainActivity extends ComponentActivity {
                 return true;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (!BuildConfig.SHARED_SERVER_ORIGIN.isEmpty()) return ServerPolicy.allows(BuildConfig.SHARED_SERVER_ORIGIN, request.getUrl().toString()) ? null : response(403, "Forbidden", "text/plain", "Only the configured server is allowed");
                 if (!AssetPolicy.isLocal(request.getUrl().toString())) return response(403, "Forbidden", "text/plain", "Network disabled in offline preview");
                 if (request.getUrl().getPath().startsWith("/api/")) {
-                    if (request.getUrl().getPath().equals("/api/tutor/status") && request.getMethod().equals("GET")) return response(200, "OK", "application/json", "{\"available\":false,\"configured\":false,\"session\":null,\"providerKind\":null,\"engine\":null,\"state\":\"platform-unsupported\"}");
-                    return response(503, "Unavailable", "application/json", "{\"error\":\"ИИ в Android ещё не подключён\"}");
+                    if (request.getUrl().getPath().equals("/api/tutor/status") && request.getMethod().equals("GET")) {
+                        boolean bridgeSupported = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER);
+                        return response(200, "OK", "application/json", NativeAssistantStatus.json(BuildConfig.EMBEDDED_AI, BuildConfig.DEVICE_AI, bridgeSupported));
+                    }
+                    String error = request.getUrl().getPath().startsWith("/api/accounts/")
+                        ? "Сервис аккаунтов недоступен" : "Этот запрос недоступен в автономном режиме";
+                    return response(503, "Unavailable", "application/json", "{\"error\":\"" + error + "\"}");
                 }
                 if (!request.getMethod().equals("GET")) return response(405, "Method Not Allowed", "text/plain", "Unavailable");
                 WebResourceResponse result = loader.shouldInterceptRequest(request.getUrl());
@@ -101,23 +129,49 @@ public final class MainActivity extends ComponentActivity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String scheme = request.getUrl().getScheme();
                 if (!request.isForMainFrame() && ("about".equals(scheme) || "blob".equals(scheme))) return false;
-                boolean blocked = !AssetPolicy.isLocal(request.getUrl().toString());
-                if (blocked && request.isForMainFrame()) Toast.makeText(MainActivity.this, "Внешние страницы в тестовой APK не открываются", Toast.LENGTH_SHORT).show();
+                boolean blocked = BuildConfig.SHARED_SERVER_ORIGIN.isEmpty() ? !AssetPolicy.isLocal(request.getUrl().toString()) : !ServerPolicy.allows(BuildConfig.SHARED_SERVER_ORIGIN,request.getUrl().toString());
+                if (blocked && request.isForMainFrame()) Toast.makeText(MainActivity.this, "Эта ссылка недоступна в автономной версии", Toast.LENGTH_SHORT).show();
                 return blocked;
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
+            @Override public boolean onShowFileChooser(WebView view, android.webkit.ValueCallback<android.net.Uri[]> callback, FileChooserParams params) { return files.openJson(callback); }
         });
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() { navigateBack(); }
         });
-        assistant = new AssistantBridge(this, webView);
-        webView.loadUrl(AssetPolicy.ORIGIN + "/");
+        new AndroidUpdates(this, webView);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            String origin = BuildConfig.SHARED_SERVER_ORIGIN.isEmpty() ? AssetPolicy.ORIGIN : BuildConfig.SHARED_SERVER_ORIGIN;
+            WebViewCompat.addWebMessageListener(webView, "CodePathCanvas", Collections.singleton(origin), (view, message, source, mainFrame, proxy) -> {
+                String value = message.getData();
+                if (!mainFrame || value == null || !value.matches("#[0-9a-fA-F]{6}")) return;
+                int color = Color.parseColor(value);
+                container.setBackgroundColor(color);
+                view.setBackgroundColor(color);
+                getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(color));
+                getPreferences(MODE_PRIVATE).edit().putInt("canvas", color).apply();
+            });
+        }
+        assistant = new AssistantBridge(this, webView, files);
+        if (BuildConfig.SHARED_SERVER_ORIGIN.isEmpty()) {
+            webView.loadUrl(AssetPolicy.ORIGIN + "/");
+        } else {
+            if (!ServerPolicy.allows(BuildConfig.SHARED_SERVER_ORIGIN, BuildConfig.SHARED_SERVER_ORIGIN + "/")) throw new IllegalStateException("Invalid shared server origin");
+            settings.setUserAgentString(settings.getUserAgentString() + " CodePathAndroidRemote/1");
+            webView.loadUrl(BuildConfig.SHARED_SERVER_ORIGIN + "/");
+        }
     }
 
     private static WebResourceResponse response(int status, String reason, String mime, String body) {
         return new WebResourceResponse(mime, "UTF-8", status, reason, headers(), new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private void applyNativeSafeTop() {
+        if (webView == null) return;
+        String top = String.format(Locale.US, "%.2f", nativeSafeTopDp);
+        webView.evaluateJavascript("document.documentElement.style.setProperty('--native-safe-top', '" + top + "px')", null);
     }
 
     private static Map<String, String> headers() {
@@ -128,7 +182,27 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void navigateBack() { if (webView != null && webView.canGoBack()) webView.goBack(); else finish(); }
+    private void hideStatusBar() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsets.Type.statusBars());
+            }
+            return;
+        }
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        );
+    }
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideStatusBar();
+    }
     @Override protected void onPause() { if (assistant != null) assistant.pause(); if (webView != null) webView.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (webView != null) webView.onResume(); }
-    @Override protected void onDestroy() { if (assistant != null) assistant.close(); if (webView != null) webView.destroy(); super.onDestroy(); }
+    @Override protected void onResume() { super.onResume(); hideStatusBar(); if (webView != null) webView.onResume(); }
+    @Override protected void onDestroy() { if (assistant != null) assistant.close(); if (files != null) files.close(); if (webView != null) webView.destroy(); super.onDestroy(); }
 }

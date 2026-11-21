@@ -1,68 +1,35 @@
 {
-  "stage": "Private GitHub CodePath-AI published, verified PRIVATE/main, collaboration and CI configured; unfinished Android AI preserved",
+  "stage": "CodePath closed beta and public documentation preparation",
   "implemented": [
-    "Existing React/TypeScript/Vite application, three Python and six web lessons, actual Monaco/Pyodide/web execution, independent drafts, progress, routes and settings are preserved.",
-    "Existing catalog has twenty language interests and custom topics, not twenty ready courses or runtimes. Windows Qwen/Vulkan was live-tested in earlier checkpoints; this stage makes no new LLM quality claim.",
-    "Current source version is 0.3.2-alpha.3 / Android 30204. The unfinished optional Android native assistant prototype is retained, default disabled, without weights or binaries. It is not a validated Android release.",
-    "Added private collaboration workflow: CONTRIBUTING, Issue forms, PR template, read-only pinned GitHub Actions CI, source-index security audit with regression tests, strict gitignore and line-ending attributes.",
-    "Actual PRIVATE GitHub repository/main/source upload, successful Ubuntu CI, configured labels/templates/issues and exact Write invitation are verified. Auto-merge disabled; unavailable branch protection disclosed."
+    "Ready-made Python, browser sandbox, local progress, and Android OTA.",
+    "Standalone Android can download compatible models and provide guided practice."
   ],
   "changes": [
-    ".gitignore now excludes private/generated/model artifacts and fixes the old snapshots/ rule that incorrectly hid scripts/snapshots from Git; .gitattributes included in snapshot policy.",
-    "scripts/git-audit.mjs and server/git-publication.test.mjs scan staged blob bytes and test secret-safe findings, model/artifact exclusion, real source retention and Windows path handling.",
-    "Existing Android metadata regression updated from stale alpha.2/30203 to already present alpha.3/30204. No runtime, UI, storage or course rewrite.",
-    "Snapshot Git metadata now records an unborn commit as null and handles Windows path case; tested with a new synthetic repository.",
-    "AGENTS, README, CONTRIBUTING, docs/PRODUCT_VISION, ROADMAP, PROJECT_STATE, COLLABORATION and this context describe current state separately from historical checkpoints.",
-    "Current state moved to top of README/vision/roadmap/state, factual remote collaboration report and explicit Android AI/embedded/release limits updated; historical records preserved."
+    "User README, current release status, Android and account documentation, and relocation of historical reports."
   ],
   "decisions": [
-    "User explicitly authorizes initial commit and PRIVATE CodePath-AI creation/push, but not public access, force push, overwriting existing remotes or inviting guessed accounts.",
-    "Verified owner jdhrrjdfi-art authorized through existing Git Credential Manager, without secret output or new account. Exact friend celxca2282-blip receives Write only; pending acceptance.",
-    "No sources restored over the current tree; pending Java/JNI/compact AI work remains documented as experimental. Existing models, user data, signing key and old snapshots are untouched.",
-    "Language runtimes and useful local Android AI are next priorities. Google accounts and cloud sync are future public-Alpha gates, not already implemented or a rewriting of historic internal Alpha APKs."
+    "Keep the source repository private during review. Keep installer delivery in a separate OTA channel."
   ],
   "working": [
-    "Repository https://github.com/jdhrrjdfi-art/CodePath-AI (ID 1428585724) is PRIVATE, owned by verified jdhrrjdfi-art, default main. Initial remote main SHA matched local 02a0c0dbb142c90e5194419d167196e77c6dfa1d.",
-    "Actual GitHub CI run 39627705220 on Ubuntu completed success for first source commit. Follow-up documentation commit must have its own CI checked; a workflow file alone is not evidence.",
-    "Invitation 338955914 sent only to celxca2282-blip with permission write; pending acceptance at last verification. Seven requested labels, three Issue forms and PR template configured; initial Android AI issue 1 and language runtime issue 2 created.",
-    "Fresh initial full COMPLETE private-collaboration-prepared_9f207468 passed typecheck, 240 unit/integration, build, 103 browser scenarios and 14 archive tests. This final builder supplies another fresh five-gate CHECKS.json.",
-    "Clean local clone installed through npm ci, then passed typecheck, 240 unit/integration, build and 14 archive tests. Source allow-list and Git index matched 377 files, no missing/unexpected source; heuristic secret audit passed."
+    "Guest learning, sandbox execution for supported languages, local data import/export, and local Android updates."
   ],
   "notWorking": [
-    "GitHub server-enforced private main protection is NOT enabled: the actual PUT returned 403 requiring Pro or public visibility. No purchase and no public conversion. Manual reviewed PRs and successful CI are required by process, but Write users technically can push directly.",
-    "Android embedded AI prototype has no fresh native build, viable Russian tutor quality, offline device or 4GB RAM certification. No new APK produced by this collaboration stage.",
-    "Google accounts/sync, complete localization and all planned language runtimes remain future work. Local development AI server is not a secure public multi-user deployment."
+    "Production HTTPS account access for standalone Android and complete device certification."
   ],
   "bugs": [
-    "Initial fresh unit run exposed one stale alpha.2 metadata assertion (236 pass, one fail); it was aligned with existing source version and rerun successfully.",
-    "Publication regression caught the legacy broad snapshots gitignore rule and case-sensitive Windows Git root comparison; both fixed and covered.",
-    "No newly discovered red local targeted gate remains before final builder; final e2e state is determined only by fresh CHECKS.json, never by old green snapshots."
+    "Full tests have previously reported failures. This snapshot records the current results."
   ],
   "limitations": [
-    "Heuristic secret scanning does not prove absence of every obfuscated secret or personal detail. Index file list is manually reviewed; no .env, model, compiled runtime, archives, logs, APK, signing key or user records uploaded.",
-    "GitHub Free may deny server-enforced private branch protection; never buy a plan or make source public to work around it. Manual PR review is not technically equivalent to branch protection.",
-    "No physical Android, speakers, new cloud model, paid request or native inference tested. Preserve codepath-ai database, Android appId, signing identity and secure origin."
+    "Model output needs topic and correctness review. A signed APK and synthetic browser test do not certify device behavior."
   ],
   "validationNotes": [
-    "First full collaboration snapshot 9f207468 ZIP SHA256 459a1eb74a17dc857696fcca6f995bbc233d87c33ef1943e1e64c1e529edd0c3, all five gates green: 240 unit/integration, 103 e2e, 14 archive tests. Earlier alpha.2 checkpoint 5e7f53ac also verified, not restored over working source.",
-    "GitHub API verified exact owner/private flag/default main and remote SHA. Auto-merge is false. Branch protection API explicitly refused with 403. Invitation is sent, not assumed accepted. Initial actual CI success linked in docs/COLLABORATION.md.",
-    "Existing authorized Git Credential Manager account reused through standard credential access with values kept only in process memory; never printed, committed, added to URL or archived. Extra browser device-login wait was cancelled; no password/token requested in chat.",
-    "Current-state documentation was moved to the BEGINNING of README, vision, roadmap and project state; historical sections retained below. Added current experimental boundaries to Android/AI/release-gates documentation.",
-    "Stock final builder runs all five gates with no source edits during checks. Full browser/reset tests use synthetic profiles, never the real user's in-app browser/IndexedDB.",
-    "After packaging verify ZIP and run 14 archive tests from a new empty extraction before npm ci. Then verify clean install/typecheck/unit/build as appropriate and compare archived source manifest. Save restore report beside snapshot.",
-    "No new live model request, paid API, Android inference, phone test or model/toolchain download in this collaboration task. Physical-device/audio/quality limits remain explicit."
+    "No personal profile, access credentials or private production database are included."
   ],
   "nextSteps": [
-    "Finish final COMPLETE and restore validation, then verify current remote main commit/tree, PRIVATE, auto-merge off, actual final CI and collaborator invitation state.",
-    "Friend accepts GitHub invitation using celxca2282-blip. Future work uses own branch, agreed Issue, Pull Request, independent review and successful CI; no auto-merge or force push.",
-    "If private branch protection becomes supported later, configure one independent review, stale dismissal, strict CI and conversation resolution without bypassing privacy or purchasing services implicitly.",
-    "Stop after handoff; do not implement the Android AI or next language task automatically."
+    "Review the current changes and resolve release-blocking checks before making the repository public.",
+    "Review historical Git objects separately or publish a clean distribution history."
   ],
   "handoff": [
-    "Read the CURRENT FIRST sections of AGENTS, PRODUCT_VISION, ROADMAP, PROJECT_STATE, COLLABORATION and CONTRIBUTING. Older Alpha checkpoints below remain historical.",
-    "The private source is actually uploaded, not just a prepared URL. Verify final HEAD/CI on the server independently; initial CI success cannot be reused as evidence for a later commit.",
-    "celxca2282-blip was invited with Write only. Pending invitation is not an accepted collaborator session; do not grant admin or invite guessed users.",
-    "Never share credentials or actual learner records. Git and the source ZIP do not back up real IndexedDB or signing keys. Restore only into a new empty folder.",
-    "Android assistant prototype remains an experiment and model resources stay external. Preserve all old progress/runtime/security boundaries and snapshots."
+    "Read AGENTS.md, README.md and docs/PROJECT_STATE.md. Keep application, storage and signing identities stable."
   ]
 }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_github_code">Введи этот код на GitHub\n%1$s</string>
+    <string name="update_github_open">Скопировать код и открыть GitHub</string>
+    <string name="ota_personal_title">Обновления CodePath</string>
+    <string name="ota_personal_instructions">Создай ключ GitHub только для %1$s с правом Contents: Read-only и вставь его сюда.</string>
+    <string name="ota_personal_create">Создать ключ</string>
+    <string name="ota_personal_connect">Подключить</string>
+    <string name="ota_personal_invalid">Введи ключ, который начинается с github_pat_.</string>
+    <string name="ota_personal_no_browser">Браузер недоступен.</string>
+</resources>

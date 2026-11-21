@@ -1,6 +1,6 @@
 Language marks from Devicon, pinned commit 6a37858047b0e8d9c9c0e68f4a071fc410652e89.
 Source: https://github.com/devicons/devicon/tree/6a37858047b0e8d9c9c0e68f4a071fc410652e89/icons
 Devicon artwork distribution: MIT (see LICENSE.txt). Marks remain the property of their owners.
-Used only to identify the corresponding programming languages; no endorsement or affiliation is implied.
+Used only to identify the corresponding programming languages and web technologies; no endorsement or affiliation is implied.
 Python logo use follows https://www.python.org/community/logos/ and PSF trademark usage guidelines.
 All assets are bundled locally. No runtime CDN requests. Artwork unchanged; terminal whitespace normalized to one LF. Local and upstream SHA-256 in SOURCES.json.

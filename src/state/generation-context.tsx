@@ -1,26 +1,36 @@
+import {resetPending,onResetIntent} from '../accounts/reset-session';
+import { t } from "../i18n/locale";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { generationPending, generationRequest, generationTargetKey, readGenerationRegistry, withGenerationLock, writeGenerationRegistry } from '../ai/generation-jobs';
+import { generationEnvelope, generationPending, generationRequest, generationTargetKey, generationTargetsMatch, readGenerationRegistry, subscribeGenerationRegistry, withGenerationLock, writeGenerationRegistry } from '../ai/generation-jobs';
 import type { GenerationInput, GenerationJob, GenerationPhase, GenerationRegistry, GenerationTarget } from '../ai/generation-jobs';
-import { validateCurriculum, validateMaterial } from '../content/dynamic-contract.mjs';
-import type { Curriculum, DynamicMaterial } from '../domain/dynamic';
+import { dynamicContext, validateGeneratedCurriculum, validateModelMaterial } from '../content/dynamic-contract.mjs';
+import { validateGuidance, validateNovelMaterial } from '../content/dynamic-guidance.mjs';
+import type { Curriculum, DynamicMaterial, GuidanceDecision } from '../domain/dynamic';
+import { guidedWork } from '../learning/guided-learning';
 import { preflightMaterial } from '../learning/dynamic-runtime';
+import {serverMaterialValidation} from '../learning/server-practice';
 import { loadProfile, storageWritable, subscribeStorageEvents } from '../storage/database';
 import { useLearning } from './learning-context';
+import { withLegacyPreferences } from '../learning/preferences';
 
 interface GenerationState {
+  ready: boolean;
   jobs: GenerationJob[];
   error: string;
   start: (input: GenerationInput, target: GenerationTarget, session: string) => Promise<void>;
   cancel: (id: string) => Promise<void>;
+  stopForModeChange: () => Promise<void>;
   reconnect: (id: string) => Promise<void>;
 }
 const GenerationContext = createContext<GenerationState | null>(null);
 export const useGeneration = () => { const value = useContext(GenerationContext); if (!value) throw new Error('GenerationProvider missing'); return value; };
+const pollable = (job: GenerationJob) => generationPending(job) && !['disconnected', 'cancelling'].includes(job.phase);
 
 export function GenerationProvider({ children }: { children: ReactNode }) {
   const learning = useLearning();
   const current = useRef(learning); current.current = learning;
+  const aiEnabled=():boolean=>current.current.profile.aiConsent?.enabled===true&&current.current.profile.aiSetup?.mode!=='none';
   const [registry, setRegistry] = useState<GenerationRegistry | null>(null);
   const registryRef = useRef(registry); registryRef.current = registry;
   const [error, setError] = useState('');
@@ -31,11 +41,13 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
     const next = structuredClone(value);
     registryRef.current = next; setRegistry(next);
   }, []);
-  const patch = useCallback(async (id: string, changes: Partial<GenerationJob>) => withGenerationLock('registry', async () => {
+  const patch = useCallback(async (id: string, changes: Partial<GenerationJob>, cancellation = false) => withGenerationLock('registry', async () => {
     const value = await readGenerationRegistry();
     const job = value.jobs.find(item => item.id === id);
-    if (!job || job.phase === 'cancelled' || !storageWritable()) return;
-    Object.assign(job, changes); await writeGenerationRegistry(value); observe(value);
+    if (!job || job.phase === 'cancelled' || (!storageWritable() || resetPending())) return false;
+    // A poll started before Stop must not resurrect work or erase its cancellation error.
+    if (job.phase === 'cancelling' && !cancellation && changes.phase !== 'cancelled') return false;
+    Object.assign(job, changes); await writeGenerationRegistry(value); observe(value); return true;
   }), [observe]);
   const cancel = useCallback(async (id: string) => {
     active.current.get(id)?.abort();
@@ -45,108 +57,178 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
     await patch(id, { phase: 'cancelling', error: undefined });
     try {
       await generationRequest('DELETE', job, value.owner);
-      await patch(id, { phase: 'cancelled', error: 'Генерация и проверка остановлены. Старая работа не изменена.' });
+      await patch(id, { phase: 'cancelled', error: t("Генерация и проверка остановлены. Старая работа не изменена.") });
     } catch (problem) {
       const inaccessible = [403, 404].includes((problem as { status?: number }).status ?? 0);
-      await patch(id, { phase: inaccessible ? 'failed' : 'cancelling', error: inaccessible ? 'Старая задача больше недоступна на сервере. Ответ не будет сохранён. Новый AI-запрос возможен только вручную.' : 'Сервер не подтвердил отмену. Материал не публикуется. Проверь связь и повтори отмену.' });
+      await patch(id, { phase: inaccessible ? 'failed' : 'cancelling', error: inaccessible ? t("Старая задача больше недоступна на сервере. Ответ не будет сохранён. Новый AI-запрос возможен только вручную.") : t("Сервер не подтвердил отмену. Материал не публикуется. Проверь связь и повтори отмену.") }, true);
     }
   }, [patch]);
+  const stopForModeChange=useCallback(async()=>{
+    // Abort active pollers synchronously, before the registry read yields.
+    // Otherwise a generated response can be published while mode revocation
+    // waits for its IndexedDB transaction.
+    for (const controller of active.current.values()) controller.abort();
+    const saved=await readGenerationRegistry();
+    observe(saved);
+    await Promise.all(saved.jobs.filter(generationPending).map(job=>cancel(job.id)));
+    if((await readGenerationRegistry()).jobs.some(generationPending))throw new Error('Model cancellation not confirmed');
+  },[cancel,observe]);
   const cancelAll = useCallback(() => {
     for (const controller of active.current.values()) controller.abort();
     const value = registryRef.current;
     if (!value) return;
     for (const job of value.jobs.filter(job => generationPending(job) || job.phase === 'failed')) {
       void generationRequest('DELETE', job, value.owner).catch(() => {}).finally(() => {
-        if (storageWritable()) void patch(job.id, { phase: 'cancelled', error: 'Генерация и проверка остановлены: согласие отозвано.' }).catch(() => {});
+        if (storageWritable()) void patch(job.id, { phase: 'cancelled', error: t("Генерация и проверка остановлены: согласие отозвано.") }).catch(() => {});
       });
     }
   }, [patch]);
   useEffect(() => subscribeStorageEvents(() => cancelAll()), [cancelAll]);
-  useEffect(() => { if (learning.ready && !learning.profile.aiConsent?.enabled) cancelAll(); }, [learning.ready, learning.profile.aiConsent?.enabled, cancelAll]);
+  useEffect(()=>onResetIntent(()=>{if(resetPending())cancelAll();}),[cancelAll]);
+  useEffect(() => { if (learning.ready && (!learning.profile.aiConsent?.enabled||learning.profile.aiSetup?.mode==='none')) cancelAll(); }, [learning.ready, learning.profile.aiConsent?.enabled, learning.profile.aiSetup?.mode, cancelAll]);
+  useEffect(() => {
+    for (const job of registryRef.current?.jobs ?? []) if (job.target.kind !== 'plan' && job.target.automatic && generationPending(job) && !learning.profile.dynamicLearning?.programs[job.target.programId]?.guide?.enabled) void cancel(job.id);
+  }, [learning.profile.dynamicLearning, cancel]);
   useEffect(() => {
     if (!learning.ready || learning.storageSessionIssue) return;
     let disposed = false;
+    let reading = false;
+    let readAgain = false;
+    let restoreDisconnected = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function wake() {
+      clearTimeout(timer);
+      if (disposed || !storageWritable() || resetPending()) return;
+      if (reading) { readAgain = true; return; }
+      void tick();
+    }
     async function tick() {
-      if (disposed || !storageWritable()) return;
+      reading = true;
       try {
-        const value = await withGenerationLock('registry', readGenerationRegistry);
-        if (disposed) return;
+        const value = await withGenerationLock('registry', async () => {
+          const saved = await readGenerationRegistry();
+          if (restoreDisconnected && aiEnabled() && storageWritable() && !resetPending()) {
+            const disconnected = saved.jobs.filter(job => job.phase === 'disconnected');
+            for (const job of disconnected) { job.phase = 'waiting-model'; delete job.error; }
+            if (disconnected.length) await writeGenerationRegistry(saved);
+          }
+          restoreDisconnected = false;
+          return saved;
+        });
+        if (disposed || resetPending()) return;
         observe(value);
         const storedConsent = value.jobs.some(generationPending) ? (await loadProfile())?.aiConsent?.enabled : current.current.profile.aiConsent?.enabled;
-        if (!current.current.profile.aiConsent?.enabled || !storedConsent) { cancelAll(); return; }
-        for (const job of value.jobs.filter(job => generationPending(job) && !['disconnected', 'cancelling'].includes(job.phase))) {
+        if (!aiEnabled() || !storedConsent) { cancelAll(); return; }
+        for (const job of value.jobs.filter(pollable)) {
           if (active.current.has(job.id)) continue;
           const controller = new AbortController(); active.current.set(job.id, controller);
           void navigator.locks.request('codepath-generation-work-' + job.id, { ifAvailable: true }, async lock => {
             if (!lock || disposed) return;
             try {
               const newest = await readGenerationRegistry();
-              if (!newest.jobs.some(item => item.id === job.id && generationPending(item) && !['disconnected', 'cancelling'].includes(item.phase))) return;
+              if (!newest.jobs.some(item => item.id === job.id && pollable(item))) return;
               const result = await generationRequest('GET', job, value.owner, controller.signal);
               controller.signal.throwIfAborted();
-              if (result.state === 'failed' || result.state === 'cancelled') { await patch(job.id, { phase: result.state, error: result.error ?? 'Генерация и проверка остановлены.' }); return; }
+              if (result.state === 'failed' || result.state === 'cancelled') { await patch(job.id, { phase: result.state, error: result.error ?? t("Генерация и проверка остановлены.") }); return; }
               if (result.state !== 'generated') { if (job.phase !== result.state) await patch(job.id, { phase: result.state }); return; }
-              if (result.result?.source !== 'external-model' || !['local', 'cloud'].includes(result.result.providerKind)) throw new Error('Источник ответа не подтверждён сервером.');
-              await patch(job.id, { phase: 'validating', error: undefined });
-              const content = job.input.intent === 'curriculum-plan' ? validateCurriculum(result.result.content) as Curriculum : validateMaterial(result.result.content, job.input.request) as DynamicMaterial;
-              const validation = job.target.kind === 'material' ? await preflightMaterial(content as DynamicMaterial, job.input.request.subject.kind === 'language' && job.input.request.subject.key === 'python', { signal: controller.signal }) : undefined;
+              if (result.result?.source !== 'external-model' || !['local', 'cloud'].includes(result.result.providerKind)) throw new Error(t("Источник ответа не подтверждён сервером."));
+              if (!await patch(job.id, { phase: 'validating', error: undefined })) return;
+              const content = job.input.intent === 'curriculum-plan' ? validateGeneratedCurriculum(result.result.content, job.input.planFormat, job.input.request.subject) as Curriculum : job.input.intent === 'curriculum-next' ? validateGuidance(result.result.content, dynamicContext(generationEnvelope(job.input))) as GuidanceDecision : validateNovelMaterial(validateModelMaterial(result.result.content, job.input.request, job.input.lessonFormat), job.input.recentMaterials) as DynamicMaterial;
+              const validation = job.target.kind === 'material' ? await serverMaterialValidation(result.result.content,content as DynamicMaterial,result.result.executionValidation)??await preflightMaterial(content as DynamicMaterial, job.input.request.subject.kind === 'language' && job.input.request.subject.key === 'python', { signal: controller.signal }) : undefined;
               controller.signal.throwIfAborted();
-              if (!current.current.profile.aiConsent?.enabled || !storageWritable()) return;
-              await patch(job.id, { phase: 'saving' });
+              if (!aiEnabled() || (!storageWritable() || resetPending())) return;
+              if (current.current.saveState !== 'saved') return;
+              if (!await patch(job.id, { phase: 'saving' })) return;
               const stored = await loadProfile();
               controller.signal.throwIfAborted();
-              if (!current.current.profile.aiConsent?.enabled || !storageWritable()) return;
-              if (JSON.stringify(stored) !== JSON.stringify(current.current.profile)) throw new Error('Профиль изменился в другой вкладке. Обнови страницу и проверь сохранённый ответ ещё раз. Новый AI-запрос не нужен.');
+              if (!aiEnabled() || (!storageWritable() || resetPending())) return;
+              if (job.target.kind !== 'plan' && job.target.automatic && !current.current.profile.dynamicLearning?.programs[job.target.programId]?.guide?.enabled) { await cancel(job.id); return; }
+              const normalized = stored && withLegacyPreferences(stored, current.current.profile.learningPreferences?.onboarding?.at ?? '');
+              if (JSON.stringify(normalized) !== JSON.stringify(current.current.profile)) throw new Error(t("Профиль изменился в другой вкладке. Обнови страницу и проверь сохранённый ответ ещё раз. Новый AI-запрос не нужен."));
               const state = current.current.profile.dynamicLearning;
               if (job.target.kind === 'plan') {
-                if (!state?.programs[job.id]) current.current.dispatchDynamic({ kind: 'propose', program: { id: job.id, parentId: job.target.parentId, createdAt: new Date(job.createdAt).toISOString(), providerKind: result.result.providerKind, request: job.input.request, proposal: content as Curriculum, materials: {}, progress: {} } });
+                if (!state?.programs[job.id]) await current.current.dispatchDynamic({ kind: 'propose', program: { id: job.id, parentId: job.target.parentId, createdAt: new Date(job.createdAt).toISOString(), providerKind: result.result.providerKind, request: job.input.request, proposal: content as Curriculum, materials: {}, progress: {}, personalization: {enabled:true,at:new Date().toISOString()}, ...(job.target.guided ? { guide: { version: 1, enabled: true, currentNodeId: (content as Curriculum).nodes.find(node => !node.prerequisites.length)!.id, requested: [], decisions: [] } } : {}) } });
+              } else if (job.target.kind === 'guidance') {
+                if (!state?.programs[job.target.programId]?.guide?.decisions.some(item => item.id === job.id)) await current.current.dispatchDynamic({ kind: 'guided-decision', programId: job.target.programId, nodeId: job.target.nodeId, id: job.id, decision: content as GuidanceDecision });
               } else if (!state?.programs[job.target.programId]?.materials[job.target.nodeId]) {
-                current.current.dispatchDynamic({ kind: 'material', programId: job.target.programId, nodeId: job.target.nodeId, material: { id: job.id, createdAt: new Date().toISOString(), providerKind: result.result.providerKind, content: content as DynamicMaterial, validation } });
+                await current.current.dispatchDynamic({ kind: 'material', programId: job.target.programId, nodeId: job.target.nodeId, material: { id: job.id, createdAt: new Date().toISOString(), providerKind: result.result.providerKind, content: content as DynamicMaterial, validation } });
               }
               const saved = await loadProfile();
-              if (job.target.kind === 'plan' ? !saved?.dynamicLearning?.programs[job.id] : !saved?.dynamicLearning?.programs[job.target.programId]?.materials[job.target.nodeId]) throw new Error('Материал не сохранён в IndexedDB. Ответ остаётся на сервере до истечения срока; проверь сохранённый ответ ещё раз.');
+              if (job.target.kind === 'plan' ? !saved?.dynamicLearning?.programs[job.id] : job.target.kind === 'guidance' ? !saved?.dynamicLearning?.programs[job.target.programId]?.guide?.decisions.some(item => item.id === job.id) : !saved?.dynamicLearning?.programs[job.target.programId]?.materials[job.target.nodeId]) throw new Error(t("Материал не сохранён в IndexedDB. Ответ остаётся на сервере до истечения срока; проверь сохранённый ответ ещё раз."));
               await patch(job.id, { phase: 'done', error: undefined });
-              if (job.target.kind === 'plan' && window.location.hash === '#/studio' + (job.target.parentId ? '/' + job.target.parentId : '')) window.location.hash = '/studio/' + job.id;
+              if (job.target.kind === 'plan' && window.location.hash.split('?')[0] === '#/studio' + (job.target.parentId ? '/' + job.target.parentId : '')) window.location.hash = '/studio/' + job.id + (job.target.guided ? '/' + saved!.dynamicLearning!.programs[job.id].guide!.currentNodeId : '');
             } catch (problem) {
-              if (controller.signal.aborted || disposed || !storageWritable()) return;
+              if (controller.signal.aborted || disposed || (!storageWritable() || resetPending())) return;
               const failure = problem as Error & { status?: number };
-              await patch(job.id, { phase: !failure.status && ['TypeError', 'TimeoutError'].includes(failure.name) ? 'disconnected' : 'failed', error: failure.message || 'Связь с задачей потеряна. Повторный запрос модели не запущен.' });
+              await patch(job.id, { phase: !failure.status && ['TypeError', 'TimeoutError'].includes(failure.name) ? 'disconnected' : 'failed', error: failure.message || t("Связь с задачей потеряна. Повторный запрос модели не запущен.") });
             }
           }).catch(problem => { if (!disposed) setError((problem as Error).message); }).finally(() => active.current.delete(job.id));
         }
       } catch (problem) { if (!disposed) setError((problem as Error).message); }
+      finally {
+        reading = false;
+        if (!disposed && storageWritable() && !resetPending()) {
+          if (readAgain) { readAgain = false; wake(); }
+          else if (!registryRef.current || registryRef.current.jobs.some(pollable)) timer = setTimeout(wake, 1000);
+        }
+      }
     }
-    void tick(); const timer = setInterval(() => { void tick(); }, 1000);
-    return () => { disposed = true; clearInterval(timer); for (const controller of active.current.values()) controller.abort(); };
-  }, [learning.ready, learning.storageSessionIssue, observe, patch, cancelAll]);
+    const unsubscribe = subscribeGenerationRegistry(wake);
+    const unsubscribeReset = onResetIntent(wake);
+    const visible = () => { if (document.visibilityState === 'visible') wake(); };
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', visible);
+    wake();
+    return () => {
+      disposed = true; clearTimeout(timer); unsubscribe(); unsubscribeReset();
+      window.removeEventListener('focus', wake);
+      document.removeEventListener('visibilitychange', visible);
+      for (const controller of active.current.values()) controller.abort();
+    };
+  }, [learning.ready, learning.storageSessionIssue, learning.profile.settings.cloudSyncAccountId, observe, patch, cancelAll, cancel]);
   async function start(input: GenerationInput, target: GenerationTarget, session: string) {
     setError('');
     try {
-      if (!current.current.profile.aiConsent?.enabled || !storageWritable()) throw new Error('Нужно согласие на AI-обработку и доступное хранилище.');
+      if (!aiEnabled() || (!storageWritable() || resetPending())) throw new Error(t("Нужно согласие на AI-обработку и доступное хранилище."));
       await withGenerationLock('registry', async () => {
-        if (!(await loadProfile())?.aiConsent?.enabled) throw new Error('Согласие отозвано или не сохранено. Обнови страницу перед новым запросом.');
+        const permission=await loadProfile();
+        if (!permission?.aiConsent?.enabled || permission.aiSetup?.mode==='none' || resetPending()) throw new Error(t("Согласие отозвано или не сохранено. Обнови страницу перед новым запросом."));
         const value = await readGenerationRegistry();
-        if (value.jobs.some(job => generationPending(job) && generationTargetKey(job.target) === generationTargetKey(target))) { observe(value); return; }
+        if(resetPending()) return;
+        if (value.jobs.some(job => generationPending(job) && generationTargetsMatch(job, target))) { observe(value); return; }
+        if (target.kind !== 'plan' && target.automatic) {
+          const stored = await loadProfile();
+          const state = stored?.dynamicLearning;
+          const program = state?.programs[target.programId];
+          const work = program && state ? guidedWork(program, state) : null;
+          if (!work || generationTargetKey(work.target) !== generationTargetKey(target) || JSON.stringify(work.input) !== JSON.stringify(input)) throw new Error(t("Автоматический запрос уже начат, остановлен или устарел."));
+          await current.current.dispatchDynamic({ kind: 'guided-reserve', programId: target.programId, key: work.key });
+          const confirmed = await loadProfile();
+          if (resetPending() || !confirmed?.aiConsent?.enabled || !confirmed.dynamicLearning?.programs[target.programId]?.guide?.enabled || !confirmed.dynamicLearning.programs[target.programId].guide?.requested.includes(work.key)) throw new Error(t("Разрешение автоматического запроса не сохранено. Запрос не отправлен."));
+        }
         const kept = value.jobs.filter(job => generationPending(job));
         const completedSlots = Math.max(0, 7 - kept.length);
         value.jobs = [...(completedSlots ? value.jobs.filter(job => !generationPending(job)).slice(-completedSlots) : []), ...kept];
-        if (value.jobs.length >= 8) throw new Error('Лимит фоновых задач. Сначала заверши или отмени текущие.');
+        if (value.jobs.length >= 8) throw new Error(t("Лимит фоновых задач. Сначала заверши или отмени текущие."));
         const id = crypto.randomUUID();
         const job: GenerationJob = { id, serverId: id, session, input, target, phase: 'waiting-model', createdAt: Date.now() };
         value.jobs.push(job); await writeGenerationRegistry(value); observe(value);
+        if(resetPending()) return;
+        const startup=new AbortController();active.current.set(id,startup);
         try {
-          const result = await generationRequest('POST', job, value.owner);
+          const result = await generationRequest('POST', job, value.owner,startup.signal);
           job.serverId = result.id;
-          if (!current.current.profile.aiConsent?.enabled || !storageWritable()) {
+          if (!aiEnabled() || (!storageWritable() || resetPending())) {
             await generationRequest('DELETE', job, value.owner); job.phase = 'cancelled';
           }
-        } catch (problem) { job.phase = (problem as { status?: number }).status ? 'failed' : 'disconnected'; job.error = (problem as Error).message; }
-        if (storageWritable()) { await writeGenerationRegistry(value); observe({ ...value }); }
+        } catch (problem) { job.phase = startup.signal.aborted ? 'cancelled' : (problem as { status?: number }).status ? 'failed' : 'disconnected'; job.error = (problem as Error).message; }
+        finally {if(active.current.get(id)===startup)active.current.delete(id);}
+        if (storageWritable()&&!resetPending()) { await writeGenerationRegistry(value); observe({ ...value }); }
       });
     } catch (problem) { setError((problem as Error).message); }
   }
   async function reconnect(id: string) { await patch(id, { phase: 'waiting-model', error: undefined }); }
-  return <GenerationContext.Provider value={{ jobs: registry?.jobs ?? [], error, start, cancel, reconnect }}>{children}</GenerationContext.Provider>;
+  return <GenerationContext.Provider value={{ ready: registry !== null, jobs: registry?.jobs ?? [], error, start, cancel, reconnect, stopForModeChange }}>{children}</GenerationContext.Provider>;
 }
 
 export const generationLabels: Record<GenerationPhase, string> = { 'waiting-model': 'Ожидание модели', generating: 'Модель создаёт материал', validating: 'Проверка структуры и настоящего Python', saving: 'Сохранение в IndexedDB', done: 'Проверено и сохранено', cancelling: 'Останавливаем задачу', failed: 'Материал не опубликован', disconnected: 'Нужно проверить связь с задачей', cancelled: 'Остановлено' };

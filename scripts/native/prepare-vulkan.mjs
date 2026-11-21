@@ -1,3 +1,4 @@
+import { workspaceDirectory } from '../workspace-paths.mjs';
 import { existsSync } from 'node:fs';
 import { copyFile, link, lstat, mkdir, realpath, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -41,8 +42,8 @@ export async function prepareVulkan({ source, output, allowDownload = false }) {
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argument = name => process.argv[process.argv.indexOf(name) + 1];
-  const source = process.argv.includes('--source') ? argument('--source') : path.resolve(project, '../CodePathAI-native-resources/windows-qwen3-4b-q4km');
-  const output = process.argv.includes('--out') ? argument('--out') : path.resolve(project, '../CodePathAI-native-resources/windows-qwen3-4b-q4km-vulkan');
+  const source = process.argv.includes('--source') ? argument('--source') : path.resolve(workspaceDirectory(project, 'resources'), 'windows-qwen3-4b-q4km');
+  const output = process.argv.includes('--out') ? argument('--out') : path.resolve(workspaceDirectory(project, 'resources'), 'windows-qwen3-4b-q4km-vulkan');
   try { const bundle = await prepareVulkan({ source, output, allowDownload: process.argv.includes('--allow-download') }); console.log(JSON.stringify({ root: bundle.root, computeBackend: bundle.computeBackend, modelId: bundle.modelId, inferenceVerified: false })); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }

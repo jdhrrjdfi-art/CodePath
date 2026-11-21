@@ -1,0 +1,152 @@
+import { backgroundParticles, backgroundQuality, particlePosition, type BackgroundParticle, type BackgroundPreset } from './backgrounds';
+
+export interface BackgroundOptions { preset: BackgroundPreset; accent: string; theme: 'light' | 'dark'; motion: boolean; level: string }
+const channels = (hex: string) => hex.slice(1).match(/../g)!.map(value => parseInt(value, 16));
+const color = (rgb: number[], alpha: number) => `rgba(${rgb.join(',')},${alpha})`;
+
+export function drawBackground(context: CanvasRenderingContext2D, width: number, height: number, time: number, options: BackgroundOptions, particles: BackgroundParticle[], compact = width < 760) {
+  context.clearRect(0, 0, width, height);
+  if (options.preset === 'none') return;
+  const rgb = channels(options.accent), alternate = [rgb[2], rgb[1], rgb[0]], dark = options.theme === 'dark';
+  const prism = rgb.map((channel, index) => Math.round(channel * .68 + [122, 163, 255][index] * .32));
+  const strength = dark ? 1 : .87;
+
+  if (options.preset === 'flow') {
+    const bands = compact ? 2 : 3;
+    const rim = context.createLinearGradient(0, 0, width, 0);
+    rim.addColorStop(0, color(rgb, 0)); rim.addColorStop(.46, color(prism, .36 * strength)); rim.addColorStop(1, color(alternate, 0));
+    for (let index = 0; index < bands; index++) {
+      const phase = time * .24 + index * .85;
+      const y = height * (.2 + index * .13) + Math.sin(phase) * height * .13;
+      const wave = Math.sin(phase + 1.7) * height * .32;
+      const gradient = context.createLinearGradient(0, y, width, height - y);
+      gradient.addColorStop(0, color(rgb, 0)); gradient.addColorStop(.27, color(index % 2 ? alternate : rgb, .09 * strength)); gradient.addColorStop(.64, color(prism, .045 * strength)); gradient.addColorStop(1, color(alternate, 0));
+      context.beginPath(); context.moveTo(-width * .15, y);
+      context.bezierCurveTo(width * .25, y - wave, width * .52, y + wave, width * 1.15, height * .85 - y * .2);
+      context.lineTo(width * 1.15, height * .85 - y * .2 + height * .16);
+      context.bezierCurveTo(width * .52, y + wave + height * .12, width * .25, y - wave + height * .1, -width * .15, y + height * .12);
+      context.closePath(); context.fillStyle = gradient; context.fill();
+      context.beginPath(); context.moveTo(-width * .15, y);
+      context.bezierCurveTo(width * .25, y - wave, width * .52, y + wave, width * 1.15, height * .85 - y * .2);
+      context.strokeStyle = rim; context.lineWidth = 1; context.stroke();
+    }
+  }
+
+  if (options.preset === 'aurora') {
+    context.save(); context.translate(width * .5, height * .5); context.rotate(-.35); context.translate(-width * .5, -height * .5);
+    for (let index = 0; index < (compact ? 2 : 5); index++) {
+      const phase = time * .27 + index * .9, x = width * (.06 + index * .2) + Math.sin(phase) * width * .09;
+      const wave = Math.cos(phase + 1) * width * .19, thickness = width * .17;
+      const gradient = context.createLinearGradient(x - thickness, 0, x + thickness, 0);
+      gradient.addColorStop(0, color(rgb, 0)); gradient.addColorStop(.37, color(index % 2 ? alternate : rgb, .12 * strength)); gradient.addColorStop(.59, color(prism, .23 * strength)); gradient.addColorStop(1, color(alternate, 0));
+      context.beginPath(); context.moveTo(x, -height * .3);
+      context.bezierCurveTo(x + wave, height * .2, x - wave, height * .65, x + wave * .4, height * 1.3);
+      context.lineTo(x + wave * .4 + thickness, height * 1.3);
+      context.bezierCurveTo(x - wave + thickness, height * .65, x + wave + thickness, height * .2, x + thickness, -height * .3);
+      context.closePath(); context.fillStyle = gradient; context.fill();
+    }
+    context.restore();
+  }
+
+  if (options.preset === 'orbits') {
+    context.save(); context.translate(width * .42, height * .56); context.rotate(-.45 + Math.sin(time * .1) * .1);
+    for (let index = 0; index < (compact ? 2 : 4); index++) {
+      const radius = Math.min(width, height) * (.23 + index * .13), angle = time * (.1 + index * .025) + index * 1.5;
+      context.beginPath(); context.ellipse(0, 0, radius * 1.55, radius * .7, 0, 0, Math.PI * 2);
+      const ring = context.createLinearGradient(-radius, 0, radius, 0);
+      ring.addColorStop(0, color(rgb, .04 * strength)); ring.addColorStop(.64, color(prism, .26 * strength)); ring.addColorStop(1, color(alternate, .06 * strength));
+      context.strokeStyle = ring; context.lineWidth = 1; context.stroke();
+      const x = Math.cos(angle) * radius * 1.55, y = Math.sin(angle) * radius * .7;
+      context.beginPath(); context.arc(x, y, 4, 0, Math.PI * 2); context.fillStyle = color(rgb, .8 * strength); context.fill();
+      context.beginPath(); context.arc(x, y, 9, 0, Math.PI * 2); context.fillStyle = color(rgb, .1 * strength); context.fill();
+    }
+    context.restore();
+  }
+
+  const points = particles.map(particle => ({ ...particlePosition(particle, time, width, height), particle }));
+  if (options.preset === 'constellation') {
+    const reach = Math.min(180, width * .24);
+    for (let first = 0; first < points.length; first++) {
+      let links = 0;
+      for (let second = first + 1; second < points.length && links < 3; second++) {
+        const a = points[first], b = points[second], distance = Math.hypot(a.x - b.x, a.y - b.y);
+        if (distance >= reach) continue;
+        context.beginPath(); context.moveTo(a.x, a.y); context.lineTo(b.x, b.y);
+        context.strokeStyle = color(rgb, (1 - distance / reach) * .32 * strength); context.lineWidth = .8; context.stroke(); links++;
+      }
+    }
+  }
+  points.forEach(({ x, y, particle }, index) => {
+    const edge = Math.min(1, x / 40, (width - x) / 40, y / 40, (height - y) / 40);
+    const alpha = (.42 + Math.sin(time * .7 + particle.phase) * .16) * strength * Math.max(0, edge);
+    context.fillStyle = color(index % 3 ? rgb : alternate, alpha);
+    context.beginPath(); context.arc(x, y, particle.radius, 0, Math.PI * 2); context.fill();
+    if (index % 5 === 0) {
+      context.beginPath(); context.arc(x, y, particle.radius * 3.5, 0, Math.PI * 2); context.fillStyle = color(rgb, alpha * .1); context.fill();
+      if (options.preset === 'flow') {
+        context.beginPath(); context.moveTo(x - 18, y + 7); context.lineTo(x, y); context.strokeStyle = color(rgb, alpha * .28); context.lineWidth = .8; context.stroke();
+      }
+    }
+  });
+}
+
+export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOptions) {
+  const context = canvas.getContext('2d');
+  if (!context) { canvas.dataset.animation = 'unavailable'; return () => {}; }
+  const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let width = 1, height = 1, ratio = 1, frame = 0, last = 0, time = 2.4, disposed = false, compact = true;
+  let quality = backgroundQuality(1, 1, 1, options.level), particles = backgroundParticles(quality.particleCount);
+  let paintCost = 0;
+  // Compact devices use the lower frame rate and pixel budget from
+  // backgroundQuality, so the wallpaper can move without full-screen redraws.
+  const canAnimate = () => options.preset !== 'none' && options.motion && options.level !== 'minimal' && document.documentElement?.dataset.motion !== 'off' && document.documentElement?.dataset.motionLevel !== 'minimal' && !media.matches && !document.hidden;
+  const paint = () => {
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const started = performance.now();
+    drawBackground(context, width, height, time, options, particles, compact);
+    paintCost = paintCost * .85 + (performance.now() - started) * .15;
+  };
+  const clearSchedule = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+  };
+  const tick = (now: number) => {
+    frame = 0;
+    if (disposed || !canAnimate()) return;
+    const modelBusy = document.documentElement?.hasAttribute?.("data-device-generating");
+    const interval = 1000 / (modelBusy || paintCost > 5.5 ? 30 : quality.fps);
+    if (!last || now - last + .48 >= interval) {
+      if (last) time += Math.min(.1, (now - last) / 1000);
+      last = now; paint();
+    }
+    // RAF itself is the clock. A timeout followed by RAF added an extra
+    // display interval on Android and made the nominal 20fps loop stutter.
+    frame = requestAnimationFrame(tick);
+  };
+  const synchronize = () => {
+    if (disposed) return;
+    clearSchedule(); last = 0;
+    canvas.dataset.animation = canAnimate() ? 'running' : 'still';
+    if (!document.hidden) paint();
+    if (canAnimate()) frame = requestAnimationFrame(tick);
+  };
+  const resize = () => {
+    if (disposed) return;
+    const box = canvas.getBoundingClientRect(); width = Math.max(1, box.width); height = Math.max(1, box.height);
+    compact = width < 760 || window.matchMedia('(pointer: coarse)').matches;
+    quality = backgroundQuality(width, height, window.devicePixelRatio, options.level, compact); ratio = quality.pixelRatio;
+    particles = backgroundParticles(quality.particleCount);
+    canvas.width = Math.max(1, Math.floor(width * ratio)); canvas.height = Math.max(1, Math.floor(height * ratio));
+    synchronize();
+  };
+  const observer = new ResizeObserver(resize); observer.observe(canvas);
+  const appearanceObserver = document.documentElement ? new MutationObserver(synchronize) : undefined;
+  appearanceObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level', 'data-platform'] });
+  media.addEventListener('change', synchronize); document.addEventListener('visibilitychange', synchronize);
+  resize();
+  return () => {
+    disposed = true; clearSchedule();
+    observer.disconnect(); appearanceObserver?.disconnect(); media.removeEventListener('change', synchronize); document.removeEventListener('visibilitychange', synchronize);
+    canvas.dataset.animation = 'stopped';
+  };
+}

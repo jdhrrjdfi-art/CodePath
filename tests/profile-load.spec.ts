@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { configureLanguageHome } from './onboarding-helpers';
 import { readRecords, seedSyntheticProfile } from './controls-helpers';
 
 test('unknown synthetic profile format is left intact and no empty profile is written over it', async ({ page }) => {
@@ -38,37 +39,32 @@ test('a synthetic IndexedDB read error cannot replace saved data with a fresh pr
   await seedSyntheticProfile(page);
   const before = await readRecords(page);
   await page.addInitScript(() => {
-    const original = indexedDB.open.bind(indexedDB);
-    let failed = false;
+    const originalGet = IDBObjectStore.prototype.get;
+
     (window as any).syntheticProfileWrites = 0;
     const originalPut = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value, key) {
       if (this.name === 'profile' && key === 'local') (window as any).syntheticProfileWrites++;
       return originalPut.call(this, value, key);
     };
-    indexedDB.open = (name, version) => {
-      if (!failed && name === 'codepath-ai') {
-        failed = true;
-        const denied = { error: new DOMException('Synthetic read denial', 'SecurityError'), onerror: null as (() => void) | null };
-        queueMicrotask(() => denied.onerror?.());
-        return denied as unknown as IDBOpenDBRequest;
+    IDBObjectStore.prototype.get = function(key) {
+      const request=originalGet.call(this,key);
+      if(this.name==='profile'&&key==='local'&&this.transaction.mode==='readonly'){
+        queueMicrotask(()=>this.transaction.abort());
       }
-      return version === undefined ? original(name) : original(name, version);
+      return request;
     };
   });
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('Не удалось прочитать локальный профиль');
   expect(await readRecords(page)).toEqual(before);
-  await page.goto('/#/');
-  await page.getByRole('checkbox', { name: 'JavaScript', exact: true }).check();
-  await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
-  await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'JavaScript', exact: true })).toBeVisible();
+  await configureLanguageHome(page,'JavaScript',false);
+  await expect(page.getByRole('heading', { name: 'JavaScript', level:1, exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('остаются только в памяти');
   expect(await page.evaluate(() => (window as any).syntheticProfileWrites)).toBe(0);
   expect(await readRecords(page)).toEqual(before);
   const clean = await context.newPage();
   await clean.goto('/#/settings');
-  await expect(clean.getByRole('heading', { name: 'Ваше пространство.', exact: true })).toBeVisible();
+  await expect(clean.getByRole('heading', { name: 'Ваше пространство', exact: true })).toBeVisible();
   expect(await readRecords(clean)).toEqual(before);
 });

@@ -20,7 +20,8 @@ export async function prepareCompactAssets(resources, staging, assets) {
   const modelFile = await verified(model.filename, model.bytes, model.sha256);
   const archive = await verified('llama-' + model.runtimeCommit + '.zip', model.runtimeArchiveBytes, model.runtimeArchiveSha256);
   const source = path.join(staging, 'llama-source');
-  const extraction = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $args[0] -DestinationPath $args[1]', archive, source], { encoding: 'utf8', windowsHide: true });
+  await mkdir(source);
+  const extraction = spawnSync('tar.exe', ['-xf', archive, '-C', source], { encoding: 'utf8', windowsHide: true });
   if (extraction.status !== 0) throw new Error('Pinned native source extraction failed.');
   const llamaSource = path.join(source, 'llama.cpp-' + model.runtimeCommit);
   await mkdir(path.join(assets, 'ai'));
@@ -31,4 +32,22 @@ export async function prepareCompactAssets(resources, staging, assets) {
   await writeFile(path.join(assets, 'ai/model-LICENSE.txt'), license, { flag: 'wx' });
   await writeFile(path.join(assets, 'ai/NOTICE.txt'), 'Model: ' + model.name + '\nHuggingFaceTB and quantization contributors; ' + model.repository + '@' + model.revision + '\nLicense: Apache-2.0; modifications: GGUF quantization, no layers or vocabulary removed.\nRuntime: ggml-org/llama.cpp@' + model.runtimeCommit + ', MIT; no server/tools bundled.\nExperimental model; not a reliable Russian programming tutor.\n', { flag: 'wx' });
   return { ...model, source: llamaSource };
+}
+
+export async function prepareDeviceAiRuntime(resources, staging) {
+  const manifest = JSON.parse(await readFile(new URL('./compact-model.json', import.meta.url), 'utf8'));
+  if (!resources || !path.isAbsolute(resources)) throw new Error('Set CODEPATH_ANDROID_AI_RESOURCES to the already verified llama.cpp archive. Build performs no downloads.');
+  const archive = path.join(resources, 'llama-' + manifest.runtimeCommit + '.zip');
+  const info = await lstat(archive);
+  if (!info.isFile() || info.isSymbolicLink() || info.size !== manifest.runtimeArchiveBytes) throw new Error('Pinned llama.cpp source archive is missing or has the wrong size.');
+  const bytes = await readFile(archive);
+  if (sha256(bytes) !== manifest.runtimeArchiveSha256) throw new Error('Pinned llama.cpp source archive SHA mismatch.');
+  const root = path.join(staging, 'llama-source');
+  await mkdir(root);
+  const extraction = spawnSync('tar.exe', ['-xf', archive, '-C', root], { encoding: 'utf8', windowsHide: true });
+  if (extraction.status !== 0) throw new Error('Pinned native source extraction failed.');
+  const source = path.join(root, 'llama.cpp-' + manifest.runtimeCommit);
+  const license = await readFile(path.join(source, 'LICENSE'), 'utf8');
+  if (!license.includes('MIT License') || license.length > 30000) throw new Error('Pinned llama.cpp MIT license is missing or invalid.');
+  return { runtime: 'llama.cpp', runtimeCommit: manifest.runtimeCommit, runtimeArchiveBytes: manifest.runtimeArchiveBytes, runtimeArchiveSha256: manifest.runtimeArchiveSha256, license: 'MIT', source };
 }

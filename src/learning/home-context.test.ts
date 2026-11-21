@@ -8,23 +8,23 @@ const python: LearningInterest = { kind: 'language', languageId: 'python' };
 const web: LearningInterest = { kind: 'course', courseId: 'web-workshop' };
 
 describe('v0.2.2 home context UX hotfix', () => {
-  it('repeated setup clears only the old active context and never assigns the selected language', () => {
+  it('repeated setup selects the requested language without losing existing work', () => {
     const old = {
       ...createProfile(), selectedCourseId: 'web-workshop', completed: { 'hello-web': at, unknown: at },
       attempts: [{ lessonId: 'hello-web', at, passed: true, failedTests: [] }],
       lessonLearning: { 'hello-web': { contentVersion: 1, completedStepIds: ['page'], currentStepId: 'tags', phase: 'theory' as const } },
     };
     const next = completeOnboarding(old, [python], null, at);
-    expect(next.selectedCourseId).toBeNull();
+    expect(next.selectedCourseId).toBe('python-basics');
     expect(next.learningPreferences?.interests).toEqual([python]);
     expect(next.learningPreferences?.onboarding).toEqual({ status: 'completed', at });
-    for (const field of ['completed', 'attempts', 'settings', 'lessonLearning'] as const) expect(next[field]).toBe(old[field]);
+    for (const field of ['completed', 'attempts', 'lessonLearning'] as const) expect(next[field]).toBe(old[field]);
     expect(old.selectedCourseId).toBe('web-workshop');
   });
 
   it('honours cached v0.2.2 interests even before a user repeats setup', () => {
     const cached = updatePreferences({ ...createProfile(), selectedCourseId: 'web-workshop' }, [python], null, at);
-    expect(cached.selectedCourseId).toBe('web-workshop');
+    expect(cached.selectedCourseId).toBe('python-basics');
     expect(homeUsesInterests(cached)).toBe(true);
     expect(homeUsesInterests(updatePreferences(cached, [python, web], null, at))).toBe(true);
   });

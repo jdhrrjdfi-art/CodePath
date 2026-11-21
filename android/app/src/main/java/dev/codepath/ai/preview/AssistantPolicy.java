@@ -5,12 +5,23 @@ import java.net.URI;
 public final class AssistantPolicy {
     private AssistantPolicy() {}
     public static boolean trustedFrame(String address, boolean mainFrame) {
+        return trustedFrame(address, mainFrame, "");
+    }
+    public static boolean trustedFrame(String address, boolean mainFrame, String serverOrigin) {
         if (!mainFrame) return false;
         try {
             URI uri = new URI(address);
-            return "https".equals(uri.getScheme()) && "appassets.androidplatform.net".equals(uri.getHost())
-                && uri.getRawUserInfo() == null && (uri.getPort() == -1 || uri.getPort() == 443)
-                && (uri.getPath().isEmpty() || uri.getPath().equals("/")) && uri.getQuery() == null && uri.getFragment() == null;
+            if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getRawUserInfo() != null
+                || (uri.getPath() != null && !uri.getPath().isEmpty() && !uri.getPath().equals("/"))
+                || uri.getQuery() != null || uri.getFragment() != null) return false;
+            int port = uri.getPort() == -1 ? 443 : uri.getPort();
+            if (uri.getHost().equalsIgnoreCase("appassets.androidplatform.net") && port == 443) return true;
+            if (serverOrigin == null || serverOrigin.isEmpty()) return false;
+            URI configured = new URI(serverOrigin);
+            int configuredPort = configured.getPort() == -1 ? 443 : configured.getPort();
+            return "https".equals(configured.getScheme()) && configured.getHost() != null
+                && configured.getRawUserInfo() == null && configured.getQuery() == null && configured.getFragment() == null
+                && uri.getHost().equalsIgnoreCase(configured.getHost()) && port == configuredPort;
         } catch (Exception invalid) { return false; }
     }
     public static boolean validRequest(String id, String question, String context, boolean consent) {

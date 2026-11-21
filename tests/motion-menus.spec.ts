@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { writeFile } from 'node:fs/promises';
 import { seedSyntheticProfile, firstPythonPractice, writePython, readRecords } from './controls-helpers';
-import { readStoredProfile } from './onboarding-helpers';
+import { readStoredProfile, configureLanguageHome } from './onboarding-helpers';
 import { selectDesignOption } from './select-helpers';
 
 async function probeMotion(page: Page) {
@@ -23,13 +23,37 @@ async function sampleMotion(page: Page, kind: string) {
     const animation = entry.animation as Animation;
     const duration = Number(animation.effect!.getTiming().duration);
     animation.pause(); animation.currentTime = duration * .12;
-    const first = { transform: getComputedStyle(entry.element).transform, opacity: getComputedStyle(entry.element).opacity, shadow: getComputedStyle(entry.element).boxShadow };
+    const first = { transform: getComputedStyle(entry.element).transform, opacity: getComputedStyle(entry.element).opacity, shadow: getComputedStyle(entry.element).boxShadow, outline: getComputedStyle(entry.element).outlineColor };
     animation.currentTime = duration * .75;
-    const second = { transform: getComputedStyle(entry.element).transform, opacity: getComputedStyle(entry.element).opacity, shadow: getComputedStyle(entry.element).boxShadow };
+    const second = { transform: getComputedStyle(entry.element).transform, opacity: getComputedStyle(entry.element).opacity, shadow: getComputedStyle(entry.element).boxShadow, outline: getComputedStyle(entry.element).outlineColor };
     animation.play();
     return { kind, duration, first, second, target: entry.element.className || entry.element.tagName };
   }, kind);
 }
+
+test('settings menus and sheets play their exit animation before unmounting', async ({ page }) => {
+  await seedSyntheticProfile(page);
+  await page.evaluate(() => {
+    document.addEventListener('animationstart', event => {
+      if (event.animationName !== 'codepath-surface-exit' || !(event.target instanceof HTMLElement)) return;
+      const surface = event.target.matches('.select-menu') ? 'menu' : 'sheet';
+      document.documentElement.setAttribute('data-tested-exit-' + surface, event.animationName);
+    });
+  });
+  const field = page.getByRole('combobox', { name: 'Скорость анимаций', exact: true });
+  await field.click();
+  const menu = page.locator('.select-menu');
+  await expect(menu).toBeVisible();
+  await field.press('Escape');
+  await expect(page.locator('html')).toHaveAttribute('data-tested-exit-menu', 'codepath-surface-exit');
+  await expect(menu).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Изменить предпочтения', exact: true }).click();
+  const sheet = page.locator('.preferences-sheet');
+  await sheet.getByRole('button', { name: /^Закрыть:/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-tested-exit-sheet', 'codepath-surface-exit');
+  await expect(sheet).toHaveCount(0);
+});
 
 test('styled menus support keyboard, typeahead, focus, viewport placement and both palettes', async ({ page }) => {
   await seedSyntheticProfile(page); await page.goto('/#/settings');
@@ -41,10 +65,11 @@ test('styled menus support keyboard, typeahead, focus, viewport placement and bo
   expect((await readStoredProfile(page)).settings.appearance?.typography?.headingWeight).toBe(650);
   await expect(headingWeight).toBeFocused();
   await headingWeight.press('ArrowDown'); await headingWeight.press('End'); await headingWeight.press('Enter');
-  await expect(page.locator('.typography-sample h3')).toHaveCSS('font-weight', '700');
+  await expect(page.locator('.typography-sample h3')).toHaveCSS('font-weight', '900');
   const font = page.getByRole('combobox', { name: 'Шрифт заголовков', exact: true });
   await font.focus(); await font.press('c'); await font.press('Enter');
   await expect(page.locator('.typography-sample h3')).toHaveCSS('font-family', /CodePath Comfortaa/);
+  await expect(page.locator('.typography-sample h3')).toHaveCSS('font-weight', '700');
   await font.press('ArrowDown'); await font.press('Tab');
   await expect(page.getByRole('listbox')).toHaveCount(0); await expect(font).not.toBeFocused();
   const captures = [];
@@ -70,6 +95,40 @@ test('styled menus support keyboard, typeahead, focus, viewport placement and bo
   await writeFile('test-results/menu-verification.json', JSON.stringify({ captures, keyboard: true, axe: true, persisted: true }, null, 2));
 });
 
+test('learning and playground routes animate without fading text or transforming editors', async ({ page }) => {
+  await probeMotion(page); await seedSyntheticProfile(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const level of ['minimal', 'standard', 'rich']) {
+    await page.goto('/#/settings'); await selectDesignOption(page, 'Выразительность анимаций', level);
+    for (const label of ['Мой путь', 'Песочница']) {
+      await page.getByRole('navigation', { name: 'Основная навигация', exact: true }).getByRole('link', { name: label, exact: true }).click();
+      const sample = await sampleMotion(page, 'page');
+      expect(sample.first.opacity).toBe('1');expect(sample.second.opacity).toBe('1');
+      expect(sample.first.transform!==sample.second.transform||sample.first.outline!==sample.second.outline).toBe(true);
+      expect(sample.first.shadow).toBe(sample.second.shadow);
+      if (level === 'minimal'||await page.locator('.monaco-editor, iframe').count()>0) {
+        expect(sample.first.transform).toBe('none'); expect(sample.second.transform).toBe('none');
+      }
+      if (level === 'rich') {
+        for (const time of [40, 280]) {
+          await page.evaluate(time => {
+            const entry = (window as any).surfaceAnimations.findLast((entry: any) => entry.element.isConnected && entry.animation.id === 'codepath-page');
+            entry.animation.pause(); entry.animation.currentTime = time;
+          }, time);
+          await page.screenshot({ path: 'test-results/route-bounce-' + (label === 'Мой путь' ? 'learn' : 'playground') + '-' + time + '.png' });
+        }
+      }
+    }
+  }
+  await page.goto('/#/playground/python');
+  await expect(page.locator('.monaco-editor')).toBeVisible();
+  const editorSample = await sampleMotion(page, 'page');
+  expect(editorSample.first.opacity).toBe('1');expect(editorSample.second.opacity).toBe('1');
+  expect(editorSample.first.transform).toBe('none');expect(editorSample.second.transform).toBe('none');
+  expect(editorSample.first.shadow).toBe(editorSample.second.shadow);
+  expect(editorSample.first.outline).not.toBe(editorSample.second.outline);
+});
+
 test('ordinary routes and theory animate differently at every level, off and reduced motion stop real effects', async ({ page }) => {
   await probeMotion(page); await seedSyntheticProfile(page);
   const measurements = [];
@@ -89,7 +148,7 @@ test('ordinary routes and theory animate differently at every level, off and red
       }
     }
   }
-  expect(measurements.map(item => item.duration)).toEqual([110, 240, 360]);
+  expect(measurements.map(item => item.duration)).toEqual([100, 180, 220]);
   await page.goto('/#/learn/python-first-program/theory');
   await page.getByRole('navigation', { name: 'Шаги теории', exact: true }).getByRole('button').first().click();
   await page.getByRole('button', { name: 'Далее', exact: true }).click();
@@ -111,19 +170,22 @@ test('real Python run, check, exercise and lesson produce actual visual and dist
   test.setTimeout(100000);
   await probeMotion(page);
   await page.addInitScript(() => {
-    const Native = window.AudioContext; (window as any).toneEvents = [];
+    const Native = window.AudioContext; (window as any).soundEvents = [];
     window.AudioContext = class extends Native {
-      createOscillator() {
-        const oscillator = super.createOscillator(), start = oscillator.start.bind(oscillator);
-        oscillator.start = (...args) => { (window as any).toneEvents.push(oscillator.frequency.value); start(...args); };
-        return oscillator;
+      createBufferSource() {
+        const source = super.createBufferSource(), start = source.start.bind(source);
+        source.start = (...args) => {
+          const buffer=source.buffer;let peak=0,signature=2166136261;
+          if(buffer)for(let channel=0;channel<buffer.numberOfChannels;channel++){const data=buffer.getChannelData(channel);for(let i=0;i<data.length;i+=32){peak=Math.max(peak,Math.abs(data[i]));signature=Math.imul(signature^Math.round(data[i]*32767),16777619);}}
+          (window as any).soundEvents.push({duration:buffer?.duration??0,channels:buffer?.numberOfChannels??0,peak,signature:signature>>>0});start(...args);
+        };
+        return source;
       }
     };
   });
-  await page.goto('/'); await page.getByRole('checkbox', { name: 'Python', exact: true }).check();
-  await page.getByRole('button', { name: 'Продолжить', exact: true }).click(); await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
+  await configureLanguageHome(page,'Python',false);
   await page.goto('/#/settings'); await selectDesignOption(page, 'Выразительность анимаций', 'rich');
-  await page.getByRole('checkbox', { name: 'Нажатия и переключения', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Нажатия и переключения', exact: true }).uncheck();
   await page.getByRole('switch', { name: 'Звуки интерфейса', exact: true }).click();
   await firstPythonPractice(page);
   const initial = await readRecords(page);
@@ -146,21 +208,24 @@ test('real Python run, check, exercise and lesson produce actual visual and dist
   for (const [index, source] of ['print("Привет, мир!")', 'print("Лёша")', 'print("Пишу код")\nprint("Пробую идеи")'].entries()) {
     if (index) { await page.getByRole('button', { name: 'Следующее упражнение', exact: true }).click(); await page.setViewportSize({ width: 390, height: 844 }); }
     await writePython(page, source);
-    const count = await page.evaluate(() => (window as any).toneEvents.length);
+    const count = await page.evaluate(() => (window as any).soundEvents.length);
     await page.getByRole('button', { name: 'Проверить', exact: true }).click();
     await expect(page.locator('.test-success')).toBeVisible();
     const sample = await sampleMotion(page, index === 2 ? 'lesson' : 'success'); expect(sample.first).not.toEqual(sample.second); samples.push(sample);
-    expect(await page.evaluate(() => (window as any).toneEvents.length)).toBeGreaterThan(count);
+    await expect.poll(()=>page.evaluate(() => (window as any).soundEvents.length)).toBeGreaterThan(count);
   }
-  const frequencies = await page.evaluate(() => (window as any).toneEvents as number[]);
-  for (const expected of [392, 587.33, 659.25, 783.99]) expect(frequencies.some(frequency => Math.abs(frequency - expected) < .01)).toBe(true);
+  const soundEvents = await page.evaluate(() => (window as any).soundEvents as {duration:number;channels:number;peak:number;signature:number}[]);
+  // Interaction sounds are disabled: successful exercises and the finished
+  // lesson are the two distinct learning cues in this prepared lesson.
+  expect(new Set(soundEvents.map(event=>event.signature)).size).toBeGreaterThanOrEqual(2);
+  for(const event of soundEvents){expect(event.peak).toBeGreaterThan(0);expect(event.channels).toBe(2);}
   await page.locator('.python-result').scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/lesson-success-mobile.png' });
   const before = await readRecords(page); await page.reload();
   const after = await readRecords(page); expect(after.drafts).toEqual(before.drafts);
   expect((await readStoredProfile(page)).lessonPractice?.['python-first-program'].versions['2'].completedAt).toBeTruthy();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await writeFile('test-results/learning-feedback.json', JSON.stringify({ run, result, samples, sheetFrames, frequencies, realPython: true, mobile: true, reload: true, physicalSpeakers: 'not verified' }, null, 2));
+  await writeFile('test-results/learning-feedback.json', JSON.stringify({ run, result, samples, sheetFrames, soundEvents, realPython: true, mobile: true, reload: true, physicalSpeakers: 'not verified' }, null, 2));
 });
 
 test('ordinary text stays noneditable and selectable; editor settings are compact and code remains editable', async ({ page }) => {

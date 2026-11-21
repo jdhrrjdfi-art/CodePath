@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadSourceDraft, saveSourceDraft } from '../storage/database';
+import { loadDraft, loadSourceDraft, saveSourceDraft } from '../storage/database';
 import { useLearning } from '../state/learning-context';
 
 export function useSourceDraft(languageId: string, id: string, starter: string) {
@@ -11,9 +11,10 @@ export function useSourceDraft(languageId: string, id: string, starter: string) 
   const currentSource = useRef(starter);
   useEffect(() => {
     let disposed = false;
-    loadSourceDraft(languageId, id).then((draft) => {
+    loadSourceDraft(languageId, id).then(async (draft) => {
+      const legacy = !draft && languageId === 'javascript' && id === 'playground' ? await loadDraft('playground:javascript') : undefined;
       if (disposed) return;
-      const restored = draft?.version === 1 && draft.languageId === languageId && typeof draft.source === 'string' ? draft.source : starter;
+      const restored = draft?.version === 1 && draft.languageId === languageId && typeof draft.source === 'string' ? draft.source : legacy?.javascript ?? starter;
       currentSource.current = restored;
       setSource(restored);
       setStatus('Все изменения сохранены');

@@ -126,6 +126,8 @@ describe('local, factual feedback', () => {
     expect(pythonGradingSource(source)).toContain('__codepath_check__.py');
     expect(pythonGradingSource(source)).toContain('await __codepath_check__()');
     expect(pythonGradingSource(source)).not.toContain('__SOURCE_JSON__');
+    const internal=decodeGradingExecution({...execution,status:'error',error:"SyntaxError: 'await' outside function",stderr:'internal stack'});
+    expect(internal.valid).toBe(false);expect(internal.problem).toBeUndefined();expect(internal.execution.error).toContain('Служебная проверка CodePath');expect(internal.execution.error).not.toContain('await');expect(internal.execution.stderr).toBe('');
     expect(decodeGradingExecution({ ...execution, stdout: '{}' }).valid).toBe(false);
     expect(decodeGradingExecution({ ...execution, stdout: '{"protocol":"codepath-exercise-1","stdout":"","stderr":"","printCalls":1,"problem":null}' }).valid).toBe(true);
   });

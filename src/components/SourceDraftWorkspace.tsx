@@ -1,24 +1,41 @@
-import { isAndroidPreview } from '../platform/environment';
-import { lazy, Suspense } from 'react';
-import { Download, FileCode } from 'lucide-react';
+import {isAndroidPreview} from '../platform/environment';
+import {useLearning} from '../state/learning-context';
+import { t } from '../i18n/locale';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
 import { useSourceDraft } from '../editor/useSourceDraft';
 import { sourceFormats } from '../editor/languages';
+import { executionLanguages } from '../content/execution-contract.mjs';
+import { executionExamples } from '../content/execution-examples.mjs';
+import { executionCatalog, type RuntimeCatalog } from '../runtime/server-execution';
+import { useServerExecution } from '../runtime/useServerExecution';
 import { downloadJson } from './Workspace';
 import { EditorSettingsAccess } from './EditorSettings';
-import { Loading } from './ui';
+import { TutorPanel } from './TutorPanel';
+import { Button, Loading } from './ui';
 
-const SourceEditor = lazy(() => import('../editor/CodeEditor').then((module) => ({ default: module.SourceEditor })));
-
-export function SourceDraftWorkspace({ languageId, title }: { languageId: string; title: string }) {
-  const format = sourceFormats[languageId];
-  const draft = useSourceDraft(languageId, 'playground', format.starter);
-  if (!draft.loaded) return <Loading text="Открываем черновик…" />;
-  return <div className="learning-page free-workspace">
-    <div className="workspace-heading"><div className="workspace-title"><FileCode size={24} /><div><p className="workspace-eyebrow">ЧЕРНОВИК · ИСПОЛНИТЕЛЬ В РАЗРАБОТКЕ</p><h1>{title}</h1></div></div>{!isAndroidPreview() && (<button className="icon-button" aria-label="Скачать код" onClick={() => downloadJson('codepath-' + languageId + '-playground.json', { language: languageId, source: draft.source })}><Download size={18} /></button>)}</div>
-    <p className="playground-support">Код можно писать, сохранять и скачать. Выполнение {title} пока недоступно — другой язык не запускается вместо него.</p>
-    <section className="code-panel draft-only-panel" aria-label="Редактор черновика"><div className="editor-toolbar"><span className="python-file">{format.fileName}</span><EditorSettingsAccess /></div>
-      <div className="monaco-container"><Suspense fallback={<Loading text="Загружаем редактор…" />}><SourceEditor language={format.language} path={languageId + '/playground/' + format.fileName} value={draft.source} onChange={draft.update} /></Suspense></div>
-      <div className="editor-status" role="status"><span>{draft.status}</span><span>{title} · UTF-8</span></div>
+const SourceEditor=lazy(()=>import('../editor/CodeEditor').then(module=>({default:module.SourceEditor})));
+export function SourceDraftWorkspace({languageId,title}:{languageId:string;title:string}){
+  const {profile}=useLearning();
+  const known=executionLanguages.find(item=>item.id===languageId);
+  const format=sourceFormats[languageId]??{language:known?.id??'plaintext',fileName:known?.entry??'main.txt',starter:known?executionExamples[known.id as keyof typeof executionExamples]:''};
+  const draft=useSourceDraft(languageId,'playground',known?executionExamples[known.id as keyof typeof executionExamples]:format.starter);
+  const [catalog,setCatalog]=useState<RuntimeCatalog|null>(null),[stdin,setStdin]=useState('');
+  const execution=useServerExecution(languageId+':'+draft.source+':'+stdin);
+  useEffect(()=>{const controller=new AbortController();void executionCatalog(controller.signal).then(setCatalog).catch(()=>{});return()=>controller.abort();},[]);
+  const ready=Boolean(known&&catalog?.languages.find(item=>item.id===known.id)?.available);
+  if(!draft.loaded)return <Loading/>;
+  const run=()=>{if(ready&&!execution.busy)void execution.run({language:known!.id,files:{[format.fileName]:draft.source},entry:format.fileName,stdin});};
+  return <div className="learning-page free-workspace source-workspace">
+    <div className="workspace-heading"><h1>{title}</h1>{!isAndroidPreview()&&<button className="icon-button" aria-label={t('Скачать код')} onClick={()=>downloadJson('codepath-source.json',{language:languageId,source:draft.source})}><Download size={18}/></button>}</div>
+    <section className="code-panel" aria-label={t('Редактор черновика')}><div className="editor-toolbar source-editor-toolbar"><span className="source-editor-filename" title={format.fileName}>{format.fileName}</span><EditorSettingsAccess/></div>
+      <div className="monaco-container"><Suspense fallback={<Loading/>}><SourceEditor language={format.language} path={encodeURIComponent(languageId)+'/playground/'+format.fileName} value={draft.source} onChange={draft.update} onRun={run}/></Suspense></div>
+      <div className="editor-status" role="status">{draft.status}</div>
+      <div className="action-group"><Button disabled={!ready||execution.busy} onClick={run}>{t('Запустить')}</Button>{execution.busy&&<Button variant="secondary" onClick={execution.stop}>{t('Остановить')}</Button>}{!ready&&<span>{t('Исполнитель не подключён')}</span>}</div>
+      <details><summary>{t('Ввод программы')}</summary><textarea aria-label={t('Ввод программы')} maxLength={16000} value={stdin} onChange={event=>setStdin(event.target.value)}/></details>
+      {execution.error&&<p role="alert">{execution.error}</p>}
+      {execution.result&&<div role="log" aria-label={t('Вывод программы')}><pre>{execution.result.stdout}</pre>{execution.result.stderr&&<pre>{execution.result.stderr}</pre>}<p>{t(({success:'Программа выполнена',error:'Ошибка программы',canceled:'Выполнение остановлено',timeout:'Превышено время выполнения','output-limit':'Превышен лимит вывода',unavailable:'Исполнитель не подключён'})[execution.result.status])}</p></div>}
     </section>
+    {profile.aiSetup?.mode!=='none'&&<TutorPanel languageId="dynamic" dynamicStudy={{subject:{kind:'language',key:languageId.slice(0,100),title},nodeId:'sandbox',title}} exercise={{lessonId:'playground',exerciseId:'sandbox',task:title,code:draft.source,stdout:execution.result?.stdout??'',error:execution.result?.stderr??'',helpLevel:0,solutionViewed:false}} compact/>}
   </div>;
 }

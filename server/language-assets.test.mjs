@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 
-it('ships 20 reviewed local, pinned and licensed language marks without active SVG content', async () => {
+it('ships 22 reviewed local, pinned and licensed language marks without active SVG content', async () => {
   const manifest = JSON.parse(await readFile('public/language-icons/SOURCES.json', 'utf8'));
-  expect(manifest.files).toHaveLength(20); expect(manifest.license).toBe('MIT');
-  expect(new Set(manifest.files.map(item => item.file)).size).toBe(20);
+  expect(manifest.files).toHaveLength(22); expect(manifest.license).toBe('MIT');
+  expect(new Set(manifest.files.map(item => item.file)).size).toBe(22);
   for (const item of manifest.files) {
     const bytes = await readFile('public/language-icons/' + item.file), text = bytes.toString('utf8');
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(item.sha256);

@@ -94,6 +94,11 @@ test('credential findings abort before writing an archive without leaking values
 
 test('lexer token identifiers do not masquerade as credentials but long token values are blocked', () => {
   assert.deepEqual(scanSecrets(Buffer.from(JSON.stringify({ token: 'attribute.value', foreground: 'b2ce95' }))), []);
+  for (const name of ['attribute.value.number', 'attribute.value.unit']) {
+    assert.deepEqual(scanSecrets(Buffer.from(JSON.stringify({ token: name, foreground: '086640' }))), []);
+    assert.deepEqual(scanSecrets(Buffer.from(JSON.stringify({ token: name }))), ['credential_assignment']);
+  }
+  assert.deepEqual(scanSecrets(Buffer.from(JSON.stringify({ ['to' + 'ken']: 'a'.repeat(32), foreground: '086640' }))), ['credential_assignment']);
   assert.deepEqual(scanSecrets(Buffer.from(JSON.stringify({ ['to' + 'ken']: 'a'.repeat(32) }))), ['credential_assignment']);
 });
 

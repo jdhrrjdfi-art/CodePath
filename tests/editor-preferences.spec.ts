@@ -1,10 +1,9 @@
 import { selectDesignOption } from './select-helpers';
 import { expect, test } from '@playwright/test';
-import { readStoredProfile } from './onboarding-helpers';
+import { readStoredProfile, configureLanguageHome } from './onboarding-helpers';
 import { firstPythonPractice, readRecords } from './controls-helpers';
 test('editor preferences change actual Monaco rendering in sandboxes and lessons, persist and reset without clearing code', async ({ page }) => {
-  await page.goto('/'); await page.getByRole('checkbox', { name: 'Python', exact: true }).check();
-  await page.getByRole('button', { name: 'Продолжить', exact: true }).click(); await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
+  await configureLanguageHome(page,'Python',false);
   await page.goto('/#/playground/python');
   const lines = page.locator('.monaco-editor .view-lines').first();
   await expect(lines).toHaveCSS('font-size', '14px');
@@ -36,7 +35,7 @@ test('editor preferences change actual Monaco rendering in sandboxes and lessons
     await editor.focus(); await editor.press('ControlOrMeta+End'); await editor.press('Enter'); await editor.press('Tab'); await page.keyboard.insertText('indentation_probe');
     await expect.poll(async () => {
       const drafts = (await readRecords(page)).drafts;
-      return language === 'python' ? (drafts['source:python:playground'] as { source?: string })?.source : (drafts['playground:javascript'] as { javascript?: string })?.javascript;
+      return language === 'python' ? (drafts['source:python:playground'] as { source?: string })?.source : (drafts['source:javascript:playground'] as { source?: string })?.source;
     }).toContain('\n        indentation_probe');
   }
   await page.reload(); await expect(lines).toHaveCSS('font-size', '28px');

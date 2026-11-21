@@ -1,50 +1,38 @@
-import { InterestIcon } from '../components/InterestPicker';
-import { LanguageGoal } from '../components/LanguageGoal';
-import { ArrowUpRight } from 'lucide-react';
+import { Compass } from 'lucide-react';
+import { AnimatedTitle } from '../components/AnimatedTitle';
+import { HomeAdvice } from '../components/HomeAdvice';
+import type {LearningInterest} from '../domain/preferences';
+import { t } from "../i18n/locale";
+import { InterestIcon } from '../components/InterestIcon';
+import { ContinueLearning } from '../components/ContinueLearning';
+import { chosenInterests } from '../content/supplementary-courses';
 import { describeInterest } from '../content/interests';
-import { courseHref, getPythonLesson } from '../content/catalog';
-import { practiceProgress } from '../learning/practice-progress';
 import { useLearning } from '../state/learning-context';
-import { dailyGoalLabel } from '../learning/preferences';
-import { courseProgress } from '../learning/course-progress';
-import { recommendLesson } from '../adaptive/recommendation';
-import { ProgressBar } from '../components/ui';
-import { getLessonFlow } from '../content/lesson-flows';
-import { canPractice } from '../learning/lesson-flow';
+import { GuidedProgramList } from '../components/GuidedLearning';
+import { activeLearningProgram } from '../learning/ai-forecast';
 
-export function InterestHome() {
+export function InterestHome({interestsOverride}:{interestsOverride?:LearningInterest[]}={}) {
   const { profile } = useLearning();
-  const interests = (profile.learningPreferences?.interests ?? []).map(describeInterest);
+  const interests = chosenInterests(interestsOverride ?? profile.learningPreferences?.interests ?? []).map(describeInterest);
   const single = interests.length === 1;
   return <div className="interest-home">
-    <header className="interest-home-heading"><p className="eyebrow">ВЫБРАНО ВАМИ</p>
-      <h1>{single ? interests[0].title : 'Ваши направления.'}</h1>
-      <p>{single ? 'Это ваш выбранный путь. Доступность занятий указана ниже — начинайте, когда будете готовы.' : 'Все ваши интересы на одном месте. Ни один не назначен главным — решайте, с чего начать.'}</p>
-      <a className="subtle-link" href="#/settings">Изменить выбор<ArrowUpRight size={15} /></a>
+    <header className="interest-home-heading">
+      <div className="interest-hero-title">
+        <div className={'interest-hero-emblem' + (single ? '' : ' interest-hero-emblem-overview')} aria-hidden="true">
+          {single ? <InterestIcon interest={interests[0].interest} /> : <Compass size={27} strokeWidth={1.75} />}
+        </div>
+        <div className="interest-hero-copy"><h1><AnimatedTitle text={single ? interests[0].title : t("Твои курсы")} /></h1></div>
+      </div>
+      <a className="button button-secondary" href="#/settings">{t("Изменить выбор")}</a>
     </header>
-    <a className="button button-secondary" href="#/studio">Персональная программа с ИИ<ArrowUpRight size={15} /></a>
-    <section className={'interest-home-grid' + (single ? ' single-interest' : '')} aria-label="Выбранные направления">
-      {interests.map((item) => <article className="interest-home-card" key={item.key} aria-label={'Направление ' + item.title}>
-        <div className="interest-home-card-top"><span className="interest-home-icon" aria-hidden="true"><InterestIcon interest={item.interest} /></span><span className="choice-status">{item.displayStatus}</span></div>
-        <h2>{single ? !item.hasAvailableCourse ? 'Готовим учебный путь.' : 'Доступная практика' : item.title}</h2>
-        <p>{item.description}</p>
-        {item.courses.filter((course) => course.status === 'available').map((course) => {
-          const progress = courseProgress(profile, course.id);
-          const next = recommendLesson(profile, course.id);
-          const flow = next ? getLessonFlow(next.id) : undefined;
-          const python = next ? getPythonLesson(next.id) : undefined;
-          const practice = python ? practiceProgress(profile, python) : undefined;
-          return <div className="interest-course-progress" key={course.id}>
-            {item.title !== course.title && <h3>{course.title}</h3>}<ProgressBar value={progress.percent} label={'Прогресс курса ' + course.title} />
-            <p>{progress.completed.length} из {progress.lessons.length} занятий завершено · {progress.percent}%</p>
-            {practice && <p>{practice.legacyCompleted ? 'Завершение прошлой версии сохранено. Новая практика: ' : 'Упражнения урока: '}{practice.completed.length} из {practice.total}</p>}
-            {next && <><p className="interest-next-lesson">{next.title}</p><a className="button button-primary" href={'#/learn/' + next.id + (flow && !canPractice(profile, flow) ? '/theory' : '')}>{profile.completed[next.id] ? 'Повторить урок' : flow && canPractice(profile, flow) ? 'Продолжить обучение' : 'Начать обучение'}<ArrowUpRight size={15} /></a></>}
-          </div>;
-        })}
-        {item.interest.kind === 'language' && <><LanguageGoal key={item.key} languageId={item.interest.languageId} /><a className="button button-secondary" href={'#/program/' + item.interest.languageId}>Моя программа</a><a className="button button-secondary" href={'#/skills/' + item.interest.languageId}>Выбрать следующий навык</a><a className="subtle-link" href="#/knowledge">Мои знания</a></>}
-        <div className="interest-home-links">{item.courses.map((course) => <a className="subtle-link" href={courseHref(course.id)} key={course.id}>{course.status === 'available' ? 'Открыть: ' : 'О плане: '}{course.title}<ArrowUpRight size={15} /></a>)}</div>
+    <HomeAdvice/>
+    <section className={'interest-home-grid' + (single ? ' single-interest' : '')} aria-label={t("Выбранные направления")}>
+      {interests.map((item) => <article className="interest-home-card" key={item.key} aria-label={t("Направление ") + item.title}>
+        <div className="interest-home-card-top"><span className="interest-home-icon" aria-hidden="true"><InterestIcon interest={item.interest} /></span></div>
+        <h2>{item.title}</h2>
+        <ContinueLearning cardAction courseId={item.interest.kind==='course'?item.interest.courseId:item.interest.kind==='direction'&&item.interest.directionId==='computer-science'?'cs-foundations':undefined} language={item.interest.kind==='language'?item.interest.languageId:'custom-language'} title={item.title} subjectKind={item.interest.kind==='language'?'language':item.interest.kind==='custom'?item.interest.subjectKind:'topic'} subjectKey={item.interest.kind==='custom'?'custom:'+item.interest.id:undefined}/>
       </article>)}
     </section>
-    <footer className="interest-home-footer"><span>{dailyGoalLabel(profile.learningPreferences?.dailyGoal)} · в вашем ритме</span><p>Прежние занятия и результаты остаются доступны в <a href="#/learn">каталоге курсов</a>.</p></footer>
+    <GuidedProgramList excludeProgramIds={interests.flatMap(item=>{const language=item.interest.kind==='language'?item.interest.languageId:item.interest.kind==='custom'?'custom:'+item.interest.id:item.key;const program=activeLearningProgram(profile,language,item.title,item.interest.kind==='language'?'language':item.interest.kind==='custom'?item.interest.subjectKind:'topic');return program?[program.id]:[];})}/>
   </div>;
 }

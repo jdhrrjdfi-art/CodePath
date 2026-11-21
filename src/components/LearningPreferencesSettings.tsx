@@ -1,62 +1,59 @@
-import { useEffect, useState } from 'react';
-import { useLearning } from '../state/learning-context';
-import { courses, getSelectedCourse } from '../content/catalog';
-import { describeInterest } from '../content/interests';
-import { dailyGoalLabel } from '../learning/preferences';
-import { InterestPicker } from './InterestPicker';
-import { DailyGoalPicker, goalDraft, goalFromDraft } from './DailyGoalPicker';
-import { Button, SectionTitle } from './ui';
-import { Sheet } from './Sheet';
+import {t} from '../i18n/locale';
+import {useEffect,useState} from 'react';
+import {useLearning} from '../state/learning-context';
+import {chosenInterests} from '../content/supplementary-courses';
+import {InterestPicker} from './InterestPicker';
+import {LanguageGroupChoices} from './LanguageGroupChoices';
+import {Button} from './ui';
+import {Sheet} from './Sheet';
 
-export function LearningPreferencesSettings() {
-  const { profile, savePreferences, selectCourse, saveState } = useLearning();
-  const saved = profile.learningPreferences;
-  const [open, setOpen] = useState(false);
-  const [interests, setInterests] = useState(saved?.interests ?? []);
-  const [goal, setGoal] = useState(() => goalDraft(saved?.dailyGoal));
-  const [error, setError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState(false);
-  const [savedNotice, setSavedNotice] = useState(false);
-  const course = getSelectedCourse(profile.selectedCourseId);
-  const knownCourse = !profile.selectedCourseId || Boolean(course);
-  useEffect(() => {
-    if (submitted && saveState === 'saved') { setOpen(false); setSubmitted(false); setSavedNotice(true); }
-  }, [submitted, saveState]);
-
-  function edit() {
-    setInterests(saved?.interests ?? []);
-    setGoal(goalDraft(saved?.dailyGoal));
-    setError(null);
+export function LearningPreferencesSettings(){
+  const {profile,savePreferences,saveState}=useLearning();
+  const saved=profile.learningPreferences;
+  const [open,setOpen]=useState(false),[step,setStep]=useState<'groups'|'languages'>('languages');
+  const [interests,setInterests]=useState(saved?.interests??[]);
+  const [group,setGroup]=useState('all');
+  const [error,setError]=useState(''),[submitted,setSubmitted]=useState(false);
+  const languageIds=interests.flatMap(item=>item.kind==='language'?[item.languageId]:[]);
+  useEffect(()=>{
+    if(!submitted||saveState!=='saved')return;
+    setOpen(false);
     setSubmitted(false);
-    setSavedNotice(false);
+    if(new URLSearchParams(window.location.hash.split('?')[1]??'').get('return')==='progress')window.location.hash='/progress';
+  },[submitted,saveState]);
+
+  function edit(){
+    setInterests(chosenInterests(saved?.interests??[]));
+    setGroup('all');
+    setStep('languages');
+    setError('');
+    setSubmitted(false);
     setOpen(true);
   }
-  function save() {
-    try {
-      savePreferences(interests, goalFromDraft(goal));
-      setError(null);
+  function save(){
+    try{
+      savePreferences(interests,saved?.dailyGoal??null);
+      setError('');
       setSubmitted(true);
-    } catch (error) { setError(error instanceof Error ? error.message : 'Проверь выбранное время.'); }
+    }catch(reason){setError((reason as Error).message);}
   }
+  function close(){if(saveState!=='saving')setOpen(false);}
 
-  return <section className="settings-section preferences-settings"><SectionTitle title="Ваши направления" />
-    <div className="preferences-summary"><p>{saved?.interests.length ? saved.interests.map((interest) => describeInterest(interest).title).join(' · ') : 'Направления пока не выбраны'}</p><p className="muted">{dailyGoalLabel(saved?.dailyGoal)}</p><Button variant="secondary" onClick={edit}>Изменить предпочтения</Button></div>
-    <p className="preferences-note">Языки и интенсивность можно менять без потери кода и истории обучения.</p>
-    {savedNotice && <p role="status">Предпочтения сохранены на этом устройстве.</p>}
-    <Sheet open={open} title="Изменить предпочтения" onClose={() => { if (saveState !== 'saving') setOpen(false); }} className="preferences-sheet">
-      <p>Добавь или убери интересы и выбери удобный ритм. Это не сброс данных и не смена активного курса.</p>
-      <form onSubmit={(event) => { event.preventDefault(); save(); }}>
-        <InterestPicker variant="compact" selected={interests} onChange={setInterests} />
-        <DailyGoalPicker draft={goal} onChange={setGoal} />
-        {error && <p role="alert" className="preference-error">{error}</p>}
-        {submitted && <p role={saveState === 'error' ? 'alert' : 'status'}>{saveState === 'error' ? 'Не удалось сохранить. Выбор пока доступен только в памяти этой вкладки.' : 'Сохраняем предпочтения…'}</p>}
-        <div className="sheet-actions"><Button variant="secondary" type="button" disabled={saveState === 'saving'} onClick={() => setOpen(false)}>Отмена</Button><Button type="submit" disabled={saveState === 'saving'}>Сохранить предпочтения</Button></div>
-      </form>
+  return <section className="preferences-settings settings-preferences-action" id="preferences-settings">
+    <Button variant="secondary" onClick={edit}>{t('Изменить предпочтения')}</Button>
+    <Sheet open={open} title={t('Изменить предпочтения')} className="preferences-sheet" iconClose onClose={close}
+      footer={<div className="sheet-actions"><Button variant="secondary" disabled={saveState==='saving'} onClick={close}>{t('Отмена')}</Button><Button disabled={saveState==='saving'} onClick={save}>{t('Сохранить')}</Button></div>}>
+      <div className="preferences-step-list" role="group" aria-label={t('Изменить предпочтения')}>
+        <button type="button" className="preferences-step" aria-pressed={step==='groups'} onClick={()=>setStep('groups')}>{t('Направление')}</button>
+        <button type="button" className="preferences-step" aria-pressed={step==='languages'} onClick={()=>{setGroup('all');setStep('languages');}}>{t('Языки')}</button>
+      </div>
+      <div className="preferences-pane" key={step}>
+        {step==='groups'
+          ? <LanguageGroupChoices selectedLanguageIds={languageIds} selectedGroupId={group} onChoose={id=>{setGroup(id);setStep('languages');}}/>
+          : <InterestPicker key={group} groupId={group} variant="onboarding" concise selected={interests} onChange={setInterests}/>}
+      </div>
+      {error&&<p role="alert" className="preference-error">{t(error)}</p>}
+      {submitted&&saveState==='error'&&<p role="alert">{t('Не удалось сохранить настройки')}</p>}
     </Sheet>
-    <div className="active-course-setting"><label htmlFor="active-course">Активный курс</label><p>Контекст статистики и открытых занятий. Выбранные направления на главной всегда важнее; они не заменяются этим курсом.</p><select id="active-course" value={profile.selectedCourseId ?? ''} onChange={(event) => selectCourse(event.target.value || null)}>
-      <option value="">Курс не выбран</option>
-      {!knownCourse && <option value={profile.selectedCourseId!}>Сохранённый курс недоступен ({profile.selectedCourseId})</option>}
-      {courses.map((item) => <option key={item.id} value={item.id}>{item.title}{item.status === 'planned' ? ' — запланирован' : ' — доступен'}</option>)}
-    </select><p className="preferences-note">{course?.status === 'planned' ? 'Этот курс пока не готов. Он останется выбранным, без подмены веб-практикумом.' : 'Открытие курса или урока также переключает активный курс, но не добавляет интересы.'}</p></div>
   </section>;
 }

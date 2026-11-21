@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "id": "smollm2-135m-instruct-q3ks",
+      "title": "SmolLM2 · 135M · Q3_K_S",
+      "family": "SmolLM2",
+      "repository": "QuantFactory/SmolLM2-135M-Instruct-GGUF",
+      "revision": "476854d00ede130660aba430d15f9347ad2e7d0e",
+      "filename": "SmolLM2-135M-Instruct.Q3_K_S.gguf",
+      "bytes": 88201792,
+      "sha256": "352142b0127d4e325d99fbd6a9578f940843ec3f9475ce51f023fdfc343afa40",
+      "license": "Apache-2.0",
+      "minRamBytes": 3221225472,
+      "minAvailableBytes": 536870912,
+      "quality": "Экспериментальная модель. Русский язык и программирование ненадёжны."
+    },
+    {
+      "id": "qwen3-06b-q8",
+      "title": "Qwen3 · 0.6B · Q8_0",
+      "family": "Qwen3",
+      "repository": "ggml-org/Qwen3-0.6B-GGUF",
+      "revision": "13ac06624948e4d8589cb4b6f90100837342fcb8",
+      "filename": "Qwen3-0.6B-Q8_0.gguf",
+      "bytes": 804753632,
+      "sha256": "361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d",
+      "license": "Apache-2.0",
+      "minRamBytes": 6442450944,
+      "minAvailableBytes": 1610612736,
+      "quality": "Экспериментальная модель. Скорость и качество на этом телефоне не измерены."
+    },
+    {
+      "id": "qwen3-1.7b-q4km",
+      "title": "Qwen3 · 1.7B · Q4_K_M",
+      "family": "Qwen3",
+      "repository": "ggml-org/Qwen3-1.7B-GGUF",
+      "revision": "daeb8e2d528a760970442092f6bf1e55c3b659eb",
+      "filename": "Qwen3-1.7B-Q4_K_M.gguf",
+      "bytes": 1282439264,
+      "sha256": "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
+      "license": "Apache-2.0",
+      "minRamBytes": 9663676416,
+      "minAvailableBytes": 2684354560,
+      "quality": "Экспериментальная модель. Скорость и качество на этом телефоне не измерены."
+    }
+  ]
+}

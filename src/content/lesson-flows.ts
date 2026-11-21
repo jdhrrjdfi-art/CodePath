@@ -1,5 +1,6 @@
 import { pythonBranchFlows } from './python-branches';
 import type { LessonFlowDefinition } from '../domain/lesson-flow';
+import { localizePreparedContent } from '../i18n/prepared-content';
 import { firstPythonFlow } from './python-course';
 
 export const firstWebFlow: LessonFlowDefinition = {
@@ -64,5 +65,5 @@ export const firstWebFlow: LessonFlowDefinition = {
 const lessonFlows: Readonly<Record<string, LessonFlowDefinition>> = { [firstWebFlow.lessonId]: firstWebFlow, [firstPythonFlow.lessonId]: firstPythonFlow, ...Object.fromEntries(pythonBranchFlows.map(flow => [flow.lessonId, flow])) };
 
 export function getLessonFlow(lessonId: string) {
-  return lessonFlows[lessonId];
+  return localizePreparedContent(lessonFlows[lessonId]);
 }

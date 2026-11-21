@@ -11,9 +11,18 @@ export interface DailyGoalDraft {
   customMinutes: string;
 }
 
+export interface AiSetupChoice {
+  mode: 'local' | 'external' | 'subscription' | 'api' | 'none';
+  external?: { engine: 'lmstudio' | 'ollama' | 'llamacpp'; endpoint: string; model: string };
+  api?: { provider: 'openrouter' | 'cloudflare' | 'openai' | 'google' | 'anthropic' | 'compatible'; model: string; apiBase: string; accountId: string };
+  modelId: 'smollm2-135m-instruct-q3ks' | 'qwen3-4b-q4km' | 'qwen3-1.7b-q4km' | 'qwen3-06b-q8' | 'qwen3-1.7b-q8' | 'qwen3-8b-q4km';
+}
+
 export interface OnboardingDraft {
   version: 1;
-  step: 'interests' | 'goal';
+  step: 'groups' | 'interests' | 'goal' | 'ai';
+  ai?: AiSetupChoice;
+  groupId?: string;
   interests: LearningInterest[];
   goal: DailyGoalDraft;
 }

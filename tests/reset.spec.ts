@@ -7,6 +7,36 @@ async function confirmReset(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: 'Подтвердить полный сброс', exact: true }).click();
 }
 
+test.beforeEach(async({context})=>{
+ await context.route('**/api/accounts/**',route=>route.fulfill({json:new URL(route.request().url()).pathname.endsWith('/config')?{configured:false}:{user:null,csrf:null}}));
+});
+
+test('standalone Android can reset its local profile while account endpoints are unavailable', async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 780 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: navigator.userAgent + ' CodePathAndroidApp/1' });
+  });
+  const accountPaths: string[] = [];
+  await context.route('**/api/accounts/**', route => {
+    accountPaths.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 503, json: { error: 'ИИ в Android ещё не подключён' } });
+  });
+  await seedSyntheticProfile(page);
+  await page.evaluate(async () => {
+    const { saveSourceDraft } = await import('/src/storage/database.ts');
+    await saveSourceDraft('python', 'android-reset-fixture', 'print(123)');
+  });
+  const before = await readRecords(page);
+  await page.getByRole('button', { name: 'Сбросить все данные', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Введи СБРОС для подтверждения' }).fill('сброс');
+  await page.getByRole('button', { name: 'Подтвердить полный сброс' }).click();
+  await expect(page.getByRole('heading', { name: 'Что хочешь освоить?' })).toBeVisible();
+  expect(accountPaths.some(path => /\/(me|logout)$/.test(path))).toBe(false);
+  const after = await readRecords(page);
+  expect(after.version).toBe(before.version + 1);
+  expect(after.drafts).toEqual({});
+});
+
 test('synthetic profile: cancel keeps everything, confirmed reset removes all user records and survives reload', async ({ page }) => {
   await seedSyntheticProfile(page);
   await page.evaluate(async () => {
@@ -23,6 +53,7 @@ test('synthetic profile: cancel keeps everything, confirmed reset removes all us
     next.dynamicLearning = dynamic.dynamicLearning;
     await storage.saveSourceDraft('python', 'dynamic:dynamic-reset:rectangle-area:fixture', 'def solve(width, height): return width * height');
     next.settings.appearance = { version: 1, accent: 'violet', motion: false, sounds: { enabled: true, volume: 0.2 } };
+    next.aiConsent = { enabled: true, at: '2026-10-21T00:00:00Z', automaticErrors: { enabled: true, at: '2026-10-21T00:00:00Z' } };
     await storage.saveProfile(next);
     await storage.saveSourceDraft('python', lesson.id + ':variant-v1:reset-fixture', 'print("Synthetic reset variant")');
   });
@@ -30,8 +61,8 @@ test('synthetic profile: cancel keeps everything, confirmed reset removes all us
   const before = await readRecords(page);
   await page.getByRole('button', { name: 'Сбросить все данные', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Сбросить все данные?', exact: true });
-  await expect(dialog).toContainText('все написанные программы');
-  await expect(dialog).toContainText(/импорт/i);
+  await expect(dialog).toContainText('Локальный прогресс, черновики и настройки будут удалены');
+  await expect(dialog.locator('.sheet-content > p')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Подтвердить полный сброс', exact: true })).toBeDisabled();
   await expect.poll(() => readRecords(page)).toEqual(before);
   await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
@@ -107,5 +138,5 @@ test('blocked, denied and aborted synthetic resets report failure without later 
   await expect(page.getByRole('alert')).toContainText('Сброс не выполнен');
   await page.reload();
   expect(await readRecords(page)).toEqual(before);
-  await expect(page.getByRole('heading', { name: 'Ваше пространство.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ваше пространство', exact: true })).toBeVisible();
 });

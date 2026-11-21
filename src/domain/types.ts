@@ -1,4 +1,6 @@
 import type { EditorPreferences } from '../editor/preferences';
+import type { WorkbenchPreferences } from '../learning/workbench';
+import type { InterfaceLanguage } from '../i18n/locale';
 import type { DynamicLearning } from './dynamic';
 import type { LanguageLearning } from './skills';
 import type { VariantCollection } from './variants';
@@ -62,15 +64,17 @@ export interface Profile {
   dynamicLearning?: DynamicLearning;
   exerciseVariants?: VariantCollection;
   languageLearning?: Record<string, LanguageLearning>;
-  aiConsent?: { enabled: boolean; at: string };
+  aiConsent?: { enabled: boolean; at: string; automaticErrors?: { enabled: boolean; at: string } };
   selectedCourseId?: CourseId | null;
   learningPreferences?: LearningPreferences;
   onboardingDraft?: OnboardingDraft;
+  aiSetupDemo?: import('./preferences').AiSetupChoice;
+  aiSetup?: import('./preferences').AiSetupChoice;
   lessonLearning?: Record<string, LessonLearningProgress>;
   lessonPractice?: Record<string, LessonPracticeProgress>;
   completed: Record<string, string>;
   attempts: Attempt[];
-  settings: { theme: Theme; fontSize: number; wordWrap: boolean; editor?: EditorPreferences; appearance?: AppearanceSettings };
+  settings: { workbench?: WorkbenchPreferences; forecastAi?: Record<string, { enabled: boolean; revision?: number; analysis?: import('../learning/ai-forecast').ForecastAnalysis }>; theme: Theme; interfaceLanguage?: InterfaceLanguage; demoAccount?: boolean; demoUsername?: string; cloudSyncAccountId?: string; cloudStateRevision?:number; forecastLanguage?: string; nativeLessonCompletedAt?: string; nativePractice?: { subject: string; topic: string; answered: number; correct?: number; total: number; review: boolean }[]; forecastGoals?: Record<string, { goal: string; daysPerWeek: number; groupId?: string }>; fontSize: number; wordWrap: boolean; editor?: EditorPreferences; appearance?: AppearanceSettings };
 }
 export interface RuntimeReport {
   channel: 'codepath-runtime';

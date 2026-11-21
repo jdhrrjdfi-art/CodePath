@@ -13,18 +13,27 @@ async function fixture() {
   await writeFile(path.join(dist, 'assets/python_stdlib-fixture.zip'), Buffer.from([80, 75]));
   return { root, dist, output: path.join(root, 'packaged') };
 }
-it('publishes CodePath Alpha while retaining installed-app and storage identities for updates', async () => {
+it('publishes CodePath Closed Beta while retaining installed-app and storage identities for updates', async () => {
   const project = JSON.parse(await readFile('package.json', 'utf8'));
   const locked = JSON.parse(await readFile('package-lock.json', 'utf8'));
   const gradle = await readFile('android/app/build.gradle', 'utf8');
   const manifest = await readFile('android/app/src/main/AndroidManifest.xml', 'utf8');
   const database = await readFile('src/storage/database.ts', 'utf8');
-  expect(project).toMatchObject({ name: 'codepath', displayName: 'codepath', releaseChannel: 'alpha', releaseLabel: 'Alpha 3', version: '0.3.2-alpha.3' });
+  const settings = await readFile('src/pages/Settings.tsx', 'utf8');
+  expect(project).toMatchObject({ name: 'codepath', displayName: 'CodePath', releaseChannel: 'closed-beta', releaseLabel: 'Closed Beta' });
+  expect(project.androidVersionName.startsWith(project.version + '_Closed_Beta_Patch')).toBe(true);
+  expect(project.androidVersionName).toMatch(/_Patch[1-9]\d*$/);
+  expect(Number.isInteger(project.androidVersionCode) && project.androidVersionCode > 0).toBe(true);
+  expect(settings).toContain('<ProfileTransferControls />');
+  expect(settings).not.toContain('!isAndroidPreview() && <ProfileTransferControls />');
   expect(locked.name).toBe(project.name); expect(locked.version).toBe(project.version);
   expect(locked.packages[''].name).toBe(project.name); expect(locked.packages[''].version).toBe(project.version);
   expect(gradle).toContain("applicationId 'dev.codepath.ai.preview'");
-  expect(gradle).toContain('versionCode 30204'); expect(gradle).toContain("versionName '" + project.version + "'");
-  expect(manifest).toContain('android:label="codepath"'); expect(manifest).not.toContain('CodePath AI');
+  expect(gradle).toContain("rootProject.file('../package.json')");
+  expect(gradle).toContain("releaseMetadata.androidVersionCode");
+  expect(gradle).toContain("releaseMetadata.androidVersionName");
+  expect(manifest).toContain('android:label="CodePath"'); expect(manifest).not.toContain('CodePath AI');
+  expect(settings).toContain('<p>{androidVersionName}</p>');
   expect(database).toContain("const databaseName = 'codepath-ai'");
   expect(androidOrigin).toBe('https://appassets.androidplatform.net');
   expect(androidApkName).toBe('codepath.apk');
@@ -37,7 +46,7 @@ it('packages local secure-origin assets exactly, changes only the Android entryp
   expect(await readFile(path.join(current.dist, 'index.html'), 'utf8')).toBe(original);
   expect(await readFile(path.join(current.output, 'index.html'), 'utf8')).toContain('data-platform="android-preview"');
   for (const file of report.files) expect(sha256(await readFile(path.join(current.output, file.path)))).toBe(file.sha256);
-  expect(offlineTutorStatus).toMatchObject({ available: false, session: null, state: 'platform-unsupported' });
+  expect(offlineTutorStatus).toMatchObject({ available: false, session: null, state: 'bundle-missing' });
 });
 it('does not overwrite an earlier staged project or dist', async () => {
   const current = await fixture();
@@ -61,13 +70,19 @@ it('requires a recognizable unmodified HTML entrypoint', () => {
   expect(() => androidHtml('no entrypoint')).toThrow();
   expect(() => androidHtml('<html data-platform="android-preview">')).toThrow();
 });
-it('native source declares no Internet/file permissions or JavaScript bridge and denies remote resource loading', async () => {
+it('native source permits the expected Android update and network permissions and confines file messages to the app or configured HTTPS origin', async () => {
   const manifest = await readFile('android/app/src/main/AndroidManifest.xml', 'utf8');
   const source = await readFile('android/app/src/main/java/dev/codepath/ai/preview/MainActivity.java', 'utf8');
-  expect(manifest).not.toMatch(/uses-permission|usesCleartextTraffic="true"|allowBackup="true"/);
+  expect([...manifest.matchAll(/<uses-permission\s+android:name="([^"]+)"/g)].map(match=>match[1])).toEqual(['android.permission.INTERNET', 'android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.ACCESS_NETWORK_STATE', 'android.permission.RECEIVE_BOOT_COMPLETED']);
+  expect(manifest).not.toMatch(/usesCleartextTraffic="true"|allowBackup="true"/);
   expect(source).not.toMatch(/addJavascriptInterface|\.proceed\(/);
   expect(source).toContain('setAllowFileAccess(false)'); expect(source).toContain('setAllowContentAccess(false)');
   expect(source).toContain('!AssetPolicy.isLocal'); expect(source).toContain('request.deny()');
+  expect(source).toContain('ServerPolicy.allows(BuildConfig.SHARED_SERVER_ORIGIN, request.getUrl().toString())');
+  expect(source).toContain('NativeAssistantStatus.json(BuildConfig.EMBEDDED_AI, BuildConfig.DEVICE_AI, bridgeSupported)');
+  expect(source).toContain('files = new AndroidFileBridge(this)');
+  expect(source).toContain('assistant = new AssistantBridge(this, webView, files)');
+  expect(source).toContain('files.openJson(callback)');
   expect(source).toContain('getOnBackPressedDispatcher().addCallback');
   expect(source).not.toContain('@Override public void onBackPressed()');
   expect(source).toContain('onRenderProcessGone');

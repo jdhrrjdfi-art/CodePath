@@ -1,5 +1,42 @@
 .dynamic-entry { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px; margin-bottom: 28px; border: 1px solid var(--border); border-radius: 20px; background: var(--panel); }
 .dynamic-entry h2 { margin: 8px 0; font-size: 22px; }
+.language-groups { margin: 32px 0; min-width: 0; }
+.language-groups > h3 { margin: 0 0 20px; line-height: 1.3; }
+.language-groups-heading { margin-bottom: 20px; }
+.language-groups-heading h2 { font-size: 24px; line-height: 1.3; margin-bottom: 10px; }
+.language-groups-heading p, .language-group-note { color: var(--muted); font-size: var(--font-ui-body); line-height: 1.7; }
+.language-group-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; margin-bottom: 20px; }
+.language-group-card, .language-choice-card { min-width: 0; border: 1px solid var(--border); background: var(--panel); border-radius: 16px; padding: 22px; text-align: left; overflow-wrap: anywhere; }
+.language-group-card { display: flex; flex-direction: column; gap: 12px; transition: border-color 180ms, background-color 180ms; }
+.language-group-card:hover { border-color: var(--accent); background: var(--panel-hover); }
+.language-group-card strong { font-size: 19px; color: var(--text); }
+.language-group-card > span:not(.language-group-icons), .language-choice-card > p { font-size: var(--font-ui-body); color: var(--muted); line-height: 1.7; }
+.language-group-card small { color: var(--quiet); margin-top: auto; }
+.language-group-icons { display: flex; flex-wrap: wrap; gap: 12px; }
+.language-group-heading, .language-choice-title { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
+.language-group-heading h3 { font-size: 22px; }
+.language-choice-title h4 { font-size: 20px; margin: 0; }
+.language-choice-card { display: flex; flex-direction: column; gap: 16px; }
+.supplementary-choice-card { position:relative; overflow:hidden; padding:26px; border-radius:22px; background:radial-gradient(circle at top left,var(--accent-soft),transparent 70%),var(--panel); box-shadow:0 16px 36px rgba(0,0,0,.16); transition:border-color var(--enter-duration),box-shadow var(--enter-duration),translate var(--enter-duration) var(--ease-surface); }
+.supplementary-choice-card::before { content:''; position:absolute; inset:0 0 auto; height:3px; background:linear-gradient(90deg,var(--accent),transparent 80%); }
+.supplementary-choice-heading { display:flex; align-items:center; gap:14px; }
+.supplementary-choice-heading > span { display:grid; place-items:center; width:50px; height:50px; flex:none; border:1px solid var(--border); border-radius:16px; background:var(--glass-control); color:var(--accent); }
+.supplementary-choice-heading h4 { margin:0; font-size:22px; }
+@media(hover:hover) and (prefers-reduced-motion:no-preference){html[data-motion='on'] .supplementary-choice-card:hover{translate:0 -3px;border-color:var(--accent);box-shadow:0 22px 42px rgba(0,0,0,.2)}}
+.language-choice-card .language-choice-title { margin-bottom: 0; }
+.language-choice-card .subtle-link { margin-top: auto; }
+.language-course-status { font-size: var(--font-ui-small); color: var(--text); }
+.language-course-match p { color: var(--muted); font-size: var(--font-ui-small); line-height: 1.7; margin-bottom: 12px; }
+.language-course-match .button { width: 100%; }
+.language-group-note { margin-top: 18px; }
+.supplementary-courses { margin: 24px 0; padding: 24px; border: 1px solid var(--border); border-radius: 20px; background: radial-gradient(circle at top left, var(--accent-soft), transparent 65%), var(--panel); box-shadow: 0 12px 32px rgba(0, 0, 0, .12); }
+.supplementary-courses h3 { display: flex; gap: 10px; align-items: center; font-size: 18px; margin: 0 0 10px; }
+.supplementary-courses > p { font-size: var(--font-ui-small); color: var(--muted); line-height: 1.7; }
+.supplementary-courses ul { list-style: none; padding: 0; margin: 16px 0 0; }
+.supplementary-courses li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--border); }
+.supplementary-courses li > div { flex: 1 1 220px; min-width: 0; }
+.supplementary-courses li p { font-size: var(--font-ui-small); color: var(--muted); line-height: 1.7; margin: 6px 0 0; }
+.supplementary-status { font-size: var(--font-ui-small); color: var(--muted); }
 .dynamic-entry p { max-width: 620px; color: var(--muted); line-height: 1.7; }
 .dynamic-page { max-width: 1260px; margin: auto; }
 .dynamic-page .panel { border: 1px solid var(--border); border-radius: 20px; padding: clamp(18px, 3vw, 32px); background: var(--panel); }
@@ -7,14 +44,14 @@
 .dynamic-page h3 { font-size: 19px; line-height: 1.5; margin: 20px 0 10px; }
 .dynamic-page p { line-height: 1.8; }
 .dynamic-page label { display: grid; gap: 8px; line-height: 1.5; font-size: 14px; }
-.dynamic-page input:not([type=checkbox]):not([type=radio]), .dynamic-page select, .dynamic-page textarea { min-width: 0; width: 100%; box-sizing: border-box; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; font: inherit; }
+.dynamic-page input:not([type=checkbox]):not([type=radio]), .dynamic-page select, .dynamic-page textarea { min-width: 0; width: 100%; box-sizing: border-box; color: var(--text); background: var(--glass-control); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; font: inherit; }
 .dynamic-page textarea { min-height: 88px; resize: vertical; }
 .dynamic-page input:focus-visible, .dynamic-page select:focus-visible, .dynamic-page textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .dynamic-form { display: grid; gap: 20px; margin: 20px 0; }
 .dynamic-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .dynamic-page .dynamic-check, .dynamic-question label { display: flex; align-items: flex-start; gap: 12px; }
 .dynamic-check input, .dynamic-question input { flex: 0 0 auto; margin-top: 4px; accent-color: var(--accent); }
-.dynamic-disclosure { color: var(--muted); font-size: 13px; line-height: 1.8; }
+.dynamic-disclosure { color: var(--muted); font-size: var(--font-ui-small); line-height: 1.8; }
 .dynamic-library { margin-top: 40px; }
 .dynamic-library ul, .dynamic-cases { padding: 0; list-style: none; }
 .dynamic-library a { display: flex; gap: 14px; align-items: center; padding: 18px 0; color: var(--text); border-bottom: 1px solid var(--border); text-decoration: none; }
@@ -29,15 +66,15 @@
 .dynamic-theory section { scroll-margin-top: 24px; padding-bottom: 16px; }
 .dynamic-topics, .dynamic-tabs, .dynamic-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
 .dynamic-theory p { color: var(--text); font-size: 16px; white-space: pre-line; }
-.dynamic-theory pre, .dynamic-code pre, .dynamic-result pre { overflow: auto; max-width: 100%; padding: 16px; border-radius: 12px; background: var(--bg); color: var(--text); font-size: 13px; line-height: 1.7; }
+.dynamic-theory pre, .dynamic-code pre, .dynamic-result pre { overflow: auto; max-width: 100%; padding: 16px; border-radius: 12px; background: var(--bg); color: var(--text); font-size: var(--font-ui-small); line-height: 1.7; }
 .dynamic-question { display: grid; gap: 16px; padding: 18px; border: 1px solid var(--border); border-radius: 14px; margin: 24px 0; }
 .dynamic-question legend { padding: 0 6px; font-weight: 600; line-height: 1.6; }
 .dynamic-practice { min-width: 0; display: grid; gap: 20px; }
 .dynamic-code header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.dynamic-task { font-size: 17px; color: var(--text); }
+.dynamic-task { font-size: 17px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dynamic-task code { overflow-wrap: anywhere; color: var(--accent); }
 .dynamic-editor { min-height: 320px; height: 360px; margin: 20px -10px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-.dynamic-cases { display: grid; gap: 10px; font-size: 13px; font-family: Consolas, monospace; }
+.dynamic-cases { display: grid; gap: 10px; font-size: var(--font-ui-small); font-family: Consolas, monospace; }
 .dynamic-cases li { padding: 10px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
 .dynamic-result { min-width: 0; }
 .dynamic-result pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -80,3 +117,27 @@
 @media (max-width: 600px) { .editor-settings-grid, .editor-option-list { grid-template-columns: 1fr; } }
 
 @media (min-width: 761px) { .topbar .topbar-actions .mobile-profile-settings { display: none; } }
+.dynamic-activities { margin-top: 24px; scroll-margin-top: 24px; }
+.dynamic-activities > header h2 { margin: 10px 0 16px; }
+.dynamic-question fieldset { display: grid; gap: 12px; margin: 20px 0; border: 0; padding: 0; min-width: 0; }
+.dynamic-question legend { margin-bottom: 12px; font-weight: 600; }
+.dynamic-question fieldset label { display: flex; align-items: flex-start; gap: 12px; padding: 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 14px; cursor: pointer; overflow-wrap: anywhere; }
+.dynamic-question fieldset label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.dynamic-question fieldset input { flex-shrink: 0; width: 19px; height: 19px; margin-top: 3px; accent-color: var(--accent); }
+.dynamic-activity-navigation { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+.dynamic-activity-navigation [aria-current="step"] { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.dynamic-activities > .dynamic-editor { margin-top: 16px; }
+.dynamic-activities details { margin: 16px 0; }
+.dynamic-activities pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dynamic-question > .button { margin: 0 12px 12px 0; }
+
+.guided-course-status { padding: 24px; display: grid; gap: 16px; border-radius: 24px; }
+.guided-course-status > h2, .guided-course-status > p { margin: 0; }
+.guided-course-status > .button { justify-self: start; margin: 0; }
+.guided-course-status .generation-progress { padding: 0; border: 0; background: transparent; }
+.generation-details, .guided-options { color: var(--muted); line-height: 1.6; }
+.generation-details > summary, .guided-options > summary { padding: 8px 0; cursor: pointer; }
+.prepared-course-overview { padding: clamp(1.25rem, 3vw, 2rem); }
+.prepared-course-overview ol { display: grid; gap: .75rem; padding-inline-start: 1.5rem; }
+.prepared-course-overview li { padding: .65rem .4rem; }
+.dynamic-activities fieldset label span { white-space: pre-wrap; overflow-wrap: anywhere; }

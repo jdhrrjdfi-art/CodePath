@@ -31,8 +31,10 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         await page.evaluate(async profile => { const storage = await import('/src/storage/database.ts'); await storage.saveProfile(profile); await storage.saveSourceDraft('python', 'navigation-fixture', 'print("keep my draft")'); }, profile);
         await page.reload();
         await expect(page.locator('main')).toHaveAttribute('data-page', 'progress');
-        if (state !== 'saved') await expect(page.getByRole('heading', { name: 'Твой прогресс.', exact: true })).toBeVisible();
-        if (['new', 'guest', 'no-interests', 'python', 'partial', 'accepted-program'].includes(state)) await expect(page.getByText('Здесь появится твой прогресс после первых занятий', { exact: true })).toBeVisible();
+        if (state !== 'saved') await expect(page.getByRole('heading', { name: 'Твой прогресс', exact: true })).toBeVisible();
+        const hasLanguage=profile.learningPreferences?.interests.some(interest=>interest.kind==='language');
+        if(hasLanguage)await expect(page.locator('.learning-overview-card')).toBeVisible();
+        else await expect(page.getByRole('link',{name:'Выбрать язык',exact:true})).toBeVisible();
         const nav = page.getByRole('navigation', { name: viewport.width > 760 ? 'Основная навигация' : 'Мобильная навигация', exact: true });
         for (const [label, path, expected] of [['Мой путь', '/learn', 'learn'], ['Песочница', '/playground', 'playground'], ['Прогресс', '/progress', 'progress']] as const) {
           const link = nav.getByRole('link', { name: label, exact: true });
@@ -40,13 +42,15 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
           expect(target).toBe('#' + path); await link.click();
           await expect(page).toHaveURL(new RegExp('#' + path + '$')); await expect(page.locator('main')).toHaveAttribute('data-page', expected);
         }
-        await page.getByRole('link', { name: 'Мои знания по языкам', exact: true }).click();
+        await page.goto('/#/knowledge');
         await expect(page).toHaveURL(/#\/knowledge$/);
         await expect(page.locator('main')).toHaveAttribute('data-page', 'progress');
         const progress = nav.getByRole('link', { name: 'Прогресс', exact: true });
         await progress.click({ clickCount: 3 }); await expect(page).toHaveURL(/#\/progress$/);
         await page.getByRole('link', { name: 'Настройки', exact: true }).filter({ visible: true }).click();
-        await expect(page.locator('main')).toHaveAttribute('data-page', 'settings'); await page.goBack();
+        if(state==='new')await expect(page.locator('.setup-settings-layout')).toBeVisible();
+        else await expect(page.locator('main')).toHaveAttribute('data-page','settings');
+        await page.goBack();
         await expect(page.locator('main')).toHaveAttribute('data-page', 'progress');
         await page.goto('/#/studio'); await expect(page.locator('main')).toHaveAttribute('data-page', 'learn');
         await progress.click(); await expect(page).toHaveURL(/#\/progress$/);
@@ -77,9 +81,10 @@ test('short desktop keeps the one profile and settings reachable; logo uses the 
   for (const theme of ['dark', 'light']) {
     await page.evaluate(async theme => { const storage = await import('/src/storage/database.ts'); const profile = (await storage.loadProfile()) ?? storage.createProfile(); if (profile) { profile.settings.theme = theme; profile.settings.appearance = { version: 1, accent: 'violet', motion: false, sounds: { enabled: false, volume: 0.35 } }; await storage.saveProfile(profile); } }, theme);
     await page.reload();
+    await page.goto('/#/progress');
     await expect(page.locator('html')).toHaveAttribute('data-accent', 'violet');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    const colors = await page.locator('.sidebar .brand-symbol').evaluate(element => { const path = element.querySelector('svg path:last-child')!; const probe = document.createElement('span'); probe.style.color = 'var(--accent)'; document.body.append(probe); const expected = getComputedStyle(probe).color; probe.remove(); return { color: getComputedStyle(path).stroke, expected, background: getComputedStyle(element).backgroundColor }; });
+    const colors = await page.locator('.brand-symbol:visible').first().evaluate(element => { const path = element.querySelector('svg path:last-child')!; const probe = document.createElement('span'); probe.style.color = 'var(--accent)'; document.body.append(probe); const expected = getComputedStyle(probe).color; probe.remove(); return { color: getComputedStyle(path).stroke, expected, background: getComputedStyle(element).backgroundColor }; });
     expect(colors.color).toBe(colors.expected);
     expect(colors.background).toBe('rgba(0, 0, 0, 0)');
   }

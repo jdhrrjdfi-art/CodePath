@@ -87,7 +87,7 @@ describe('universal dynamic programs, not a static lesson registry', () => {
   it('minimizes model context and chooses an actual generated-content schema', () => {
     const input = { intent: 'curriculum-material', consent: true, question: 'Explain', languageId: 'dynamic', completedLessonIds: [], learningRequest: request, curriculum: proposal, nodeId: 'rectangle-area', revisionNote: '' };
     const context = dynamicContext(input);
-    expect(context.node.id).toBe('rectangle-area'); expect(context.validationCapability).toBe('python-formula-v1');
+    expect(context.node.id).toBe('rectangle-area'); expect(context.validationCapability).toBe('python-browser-v1');
     expect(context).not.toHaveProperty('profile'); expect(context).not.toHaveProperty('previousCurriculum.nodes');
     expect(dynamicSpecification(context).schema).toHaveProperty('properties.practice.anyOf.0.properties.expression.type', 'string');
     expect(() => dynamicContext({ ...input, consent: false })).toThrow();

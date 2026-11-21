@@ -1,3 +1,4 @@
+import { workspaceDirectory } from '../workspace-paths.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,10 +8,10 @@ import { createTutorServer } from '../../server/app.mjs';
 
 if (!process.argv.includes('--run-local-model')) throw new Error('Explicit --run-local-model required. Only the owned local model and a fresh synthetic browser are used.');
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const directory = path.resolve(project, '../CodePathAI-native-resources/live-learning-' + new Date().toISOString().replace(/[:.]/g, '-'));
+const directory = path.resolve(workspaceDirectory(project, 'resources'), 'live-learning-' + new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(directory);
 const report = { at: new Date().toISOString(), synthetic: true, cloudRequests: 0, passed: false, aiRequests: 0, phases: [], replay: [], modelOutputs: [] };
-const provider = new EmbeddedProvider({ resourceRoot: path.resolve(project, '../CodePathAI-native-resources/windows-qwen3-4b-q4km-vulkan') });
+const provider = new EmbeddedProvider({ resourceRoot: path.resolve(workspaceDirectory(project, 'resources'), 'windows-qwen3-4b-q4km-vulkan') });
 const respond = provider.respond.bind(provider);
 provider.respond = async (context, signal) => { report.aiRequests++; const start = performance.now(); const output = await respond(context, signal); report.modelOutputs.push({ intent: context.intent, durationMs: Math.round(performance.now() - start), output }); return output; };
 const server = createTutorServer({ provider });

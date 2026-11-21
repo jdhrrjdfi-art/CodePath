@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readRecords, seedSyntheticProfile } from './controls-helpers';
-import { readStoredProfile } from './onboarding-helpers';
+import { readStoredProfile,mockAiSetup } from './onboarding-helpers';
+test.beforeEach(async({page})=>{await mockAiSetup(page);await page.route('**/api/accounts/config',route=>route.fulfill({json:{configured:false}}));});
 
 const proposal = { summary: 'Предложение контролируемого UI-контракта. Не живая модель.', explanationStyle: 'step-by-step', targetSkillId: 'python.files',
   steps: [{ skillId: 'python.print', action: 'review', practiceCount: 2, difficulty: 'basic', reason: 'Есть историческое завершение; оно не доказывает самостоятельность новых решений.', evidenceIds: ['completed:python-first-program'] },
@@ -68,10 +69,12 @@ test('program unavailable mode remains honest and a changed goal cannot silently
   await page.route('**/api/tutor/status', route => route.fulfill({ json: { available: ready, providerKind: ready ? 'cloud' : null, session: ready ? 'synthetic' : null } }));
   await page.route('**/api/tutor', route => route.fulfill({ json: { source: 'external-model', providerKind: 'cloud', proposal } }));
   await seedSyntheticProfile(page); await page.goto('/#/program/python');
-  await expect(page.getByText('ИИ-наставник пока не подключён', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText:'Помощник не подключён'})).toBeVisible();
   await expect(page.getByRole('button', { name: 'Запросить программу у ИИ', exact: true })).toBeDisabled();
   ready = true;
+  await page.getByRole('link',{name:'Настройки ИИ',exact:true}).click();
   await page.getByRole('button', { name: 'Проверить подключение', exact: true }).click();
+  await page.goto('/#/program/python');
   await page.getByRole('checkbox', { name: 'Отправить сводку подтверждённых проверок и исторических результатов', exact: true }).check();
   await page.getByRole('button', { name: 'Запросить программу у ИИ', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Принять программу', exact: true })).toBeVisible();

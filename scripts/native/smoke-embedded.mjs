@@ -1,3 +1,4 @@
+import { workspaceDirectory } from '../workspace-paths.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,8 +8,8 @@ import { createTutorServer } from '../../server/app.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 if (!process.argv.includes('--run-local-model')) throw new Error('Explicit --run-local-model required. No downloads or cloud requests are performed.');
-const resources = process.env.CODEPATH_MODEL_RESOURCES || path.resolve(project, '../CodePathAI-native-resources/windows-qwen3-4b-q4km');
-const directory = path.resolve(project, '../CodePathAI-native-resources/verification-' + new Date().toISOString().replace(/[:.]/g, '-'));
+const resources = process.env.CODEPATH_MODEL_RESOURCES || path.resolve(workspaceDirectory(project, 'resources'), 'windows-qwen3-4b-q4km');
+const directory = path.resolve(workspaceDirectory(project, 'resources'), 'verification-' + new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(directory);
 const report = { at: new Date().toISOString(), synthetic: true, provider: 'embedded', cloudRequests: 0, resources, profile: 'no-repack-small-batch', startupMs: null, status: null, samples: [], modelOutputs: [], inferenceUsage: [], qualityParityVerified: false };
 const provider = new EmbeddedProvider({ resourceRoot: resources,
@@ -48,7 +49,7 @@ try {
   if (proposal) {
     const node = proposal.content.nodes.at(-1);
     report.materialTopic = node ? { id: node.id, title: node.title, prerequisites: node.prerequisites, scope: 'API smoke of the last proposed topic, not evidence of prerequisite completion' } : null;
-    if (node) await send({ ...envelope, intent: 'curriculum-material', question: 'Объясни эту тему и предложи подходящую практику.', curriculum: proposal.content, nodeId: node.id });
+    if (node) await send({ ...envelope, intent: 'curriculum-material', question: 'Объясни эту тему и предложи подходящую практику.', curriculum: proposal.content, nodeId: node.id, lessonFormat: 'activities-v1' });
   }
   report.passed = report.samples.length === 3 && report.samples.every(sample => sample.passed);
   report.note = 'Real local HTTP responses, not a quality benchmark. Generated practice still needs independent browser Python preflight before publication.';
