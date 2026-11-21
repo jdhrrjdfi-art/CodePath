@@ -7,8 +7,8 @@
 [Скачать актуальный APK](https://github.com/jdhrrjdfi-art/CodePath-Android-Updates/releases/latest) · [Как пользоваться](docs/USER_GUIDE.md)
 
 <p>
-  <img src="public/guide/android-home.webp" width="245" alt="Главная CodePath на Android с курсами Python и основы информатики">
-  <img src="public/guide/android-playground.webp" width="245" alt="Песочница CodePath на Android с выбором языков программирования">
+  <img src="public/guide/android-home.png" width="245" alt="Главная CodePath на Android с курсами Python и основы информатики">
+  <img src="public/guide/android-playground.png" width="245" alt="Песочница CodePath на Android с выбором языков программирования">
 </p>
 
 ## Сайт · в разработке
