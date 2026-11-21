@@ -243,7 +243,8 @@ test('Android settings lists local models and a lesson starts with a progress ci
   await expect(page.getByRole('button', { name: 'Удалить модель' })).toBeVisible();
   await page.goto('/#/learn/device-lesson?topic=Python');
   const progress = page.getByRole('progressbar', { name: 'Подготовка занятия' });
-  await expect(progress).toHaveAttribute('aria-valuenow', '35');
+  // The bridge reports 35% of the theory stage, which fills the first 43% of the ring.
+  await expect(progress).toHaveAttribute('aria-valuenow', '15');
   await expect(progress.locator('circle').last()).toHaveAttribute('stroke-dasharray', '100');
   await expect(progress.locator('circle').last()).toHaveCSS('transition-property', 'stroke-dashoffset');
   await expect(page.locator('html')).toHaveAttribute('data-lesson-requests', '1');

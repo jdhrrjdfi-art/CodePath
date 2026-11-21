@@ -12,9 +12,12 @@ import { GoogleAccountPanel } from '../components/GoogleAccountPanel';
 import { ResetData } from '../components/ResetData';
 import { SectionTitle } from '../components/ui';
 import { ProfileTransferControls } from '../components/ProfileTransferControls';
+import { isAndroidPreview } from '../platform/environment';
 import { androidVersionName, displayName } from '../../package.json';
 
 export function Settings({ initialSetup = false }: { initialSetup?: boolean }) {
+  const android = isAndroidPreview();
+  const aboutTitle = android ? t("О приложении") : t("О сайте");
   useEffect(()=>{
     let first=0,second=0,release:undefined|(()=>void);
     const move=()=>{
@@ -44,10 +47,10 @@ export function Settings({ initialSetup = false }: { initialSetup?: boolean }) {
       <ProfileTransferControls />
       <ResetData />
     </section>
-    <section className="settings-section app-about" aria-label={t("О приложении")}>
-      <SectionTitle title={t("О приложении")} />
-      <p>{displayName}</p><p>{androidVersionName}</p>
-      <AndroidUpdateSettings />
+    <section className="settings-section app-about" aria-label={aboutTitle}>
+      <SectionTitle title={aboutTitle} />
+      <p>{displayName}</p><p>{android ? androidVersionName : t("Сайт в разработке")}</p>
+      {android && <AndroidUpdateSettings />}
     </section>
   </div>;
 }

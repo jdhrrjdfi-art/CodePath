@@ -2284,6 +2284,8 @@ const translations: Readonly<Record<string, string>> = {
   "Русский. Другие языки — в следующих версиях.": "Russian. More languages in future versions.",
   "Данные и приватность": "Data and privacy",
   "О приложении": "About",
+  "О сайте": "About the website",
+  "Сайт в разработке": "Website in development",
   "Ваши файлы, настройки и история хранятся локально в IndexedDB этого браузера. Аккаунт не нужен. Очистка данных сайта удалит прогресс. Для обычного обучения лучше использовать одну вкладку. Во время полного сброса остальные вкладки приостановят запись.": "Your files, settings and history are stored locally in this browser's IndexedDB. No account needed. Clearing site data deletes progress. Use one tab for regular learning. During a full reset, other tabs pause writes.",
   "Скачать историю и настройки": "Download history and settings",
   "Тестовая APK сохраняет код и прогресс только на этом устройстве. Экспорт файлов, импорт и встроенный Android-ИИ ещё недоступны. Данные с ПК автоматически не переносятся.": "This test APK saves code and progress on this device only. File export, import and built-in Android AI are not available yet. PC data does not transfer automatically.",
