@@ -131,7 +131,8 @@ test('no model means no generation and reload does not send a hidden request', a
   await page.route('**/api/tutor/jobs/**', route => { requests++; return route.fulfill({ status: 403, json: { error: 'ИИ не подключён' } }); });
   await page.goto('/');
   await page.locator('.interest-home-card').getByRole('button',{name:'Продолжить обучение',exact:true}).click();
-  await expect(page.locator('.interest-home-card').getByRole('link',{name:'Настройки ИИ',exact:true})).toBeVisible();
+  await expect(page).toHaveURL(/#\/settings\?section=ai$/);
+  await expect(page.getByRole('heading',{name:'Настройки ИИ',exact:true})).toBeVisible();
   await expect(page.locator('.dynamic-form')).toHaveCount(0);
   await page.reload(); expect(requests).toBe(0);
 });

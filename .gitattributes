@@ -8,3 +8,5 @@
 *.woff binary
 *.woff2 binary
 *.ttf binary
+# The language icon manifest hashes the original SVG bytes.
+public/language-icons/*.svg -text !eol whitespace=cr-at-eol
