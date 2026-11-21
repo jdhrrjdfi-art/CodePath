@@ -110,7 +110,8 @@ test('the account dialog fits a phone without horizontal overflow',async({page})
     return route.fulfill({json:url.endsWith('/config')?{configured:true,clientId:'123456789-test.apps.googleusercontent.com'}:url.endsWith('/progress')?{progress:body.progress??{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:body.state??null,stateRevision:0}:{user:{id:'synthetic-user',username:'student_with_long_name',admin:false},csrf:'synthetic-csrf'}});
   });
   await page.goto('/#/progress');
-  await page.locator('.mobile-account-access .profile-identity').click();
+  await page.getByRole('link',{name:'Настройки',exact:true}).click();
+  await page.getByRole('region',{name:'Аккаунт',exact:true}).getByRole('button',{name:/student_with_long_name/}).click();
   const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
   const box=await dialog.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(390);expect(box!.height).toBeLessThanOrEqual(812);

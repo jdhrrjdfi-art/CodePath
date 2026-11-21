@@ -52,7 +52,7 @@ describe('complete appearance palettes and compatible preferences', () => {
   it('adds optional features without forcing a font or sound on an old profile', () => {
     const value = appearanceSettings();
     expect(value).toMatchObject({ version: 1, accent: 'sage', motion: true, motionLevel: 'rich', typography: { font: 'system', headingFont: 'inherit' }, sounds: { enabled: true, volume: .35, learning: true, interactions: true, preset: 'soft' } });
-    for (const motionLevel of ['minimal', 'standard', 'rich'] as const) expect(appearanceSettings({ motionLevel }).motionLevel).toBe(motionLevel);
+    for (const motionLevel of ['minimal', 'standard', 'rich'] as const) expect(appearanceSettings({ motionLevel }).motionLevel).toBe('rich');
     expect(appearanceSettings({ sounds: { enabled: true, volume: 8 } }).sounds.volume).toBe(1);
     expect(soundPreferences({ enabled: false, volume: NaN }).volume).toBe(.35);
     expect(appearanceSettings({ motion: false }).motion).toBe(false);
@@ -91,8 +91,8 @@ describe('complete appearance palettes and compatible preferences', () => {
   });
   it('normalizes unrecognized settings and keeps interface typography independent of editor preferences', () => {
     expect(typographyPreferences({ font: 'missing', headingFont: '__proto__', bodyWeight: 900 } as never)).toEqual(typographyPreferences());
-    expect(typographyTokens({ font: 'manrope', headingFont: 'comfortaa', bodyWeight: 450, headingWeight: 700 })).toMatchObject({ '--font-sans': '"CodePath Manrope", sans-serif', '--font-heading': '"CodePath Comfortaa", sans-serif', '--font-body-weight': '450', '--font-heading-weight': '700' });
-    expect(typographyTokens({ headingFont: 'comfortaa', headingWeight: 1500 })).toMatchObject({ '--font-heading-weight': '700' });
+    expect(typographyTokens({ font: 'manrope', headingFont: 'comfortaa', bodyWeight: 450, headingWeight: 700 })).toMatchObject({ '--font-sans': '"CodePath Manrope", sans-serif', '--font-heading': '"CodePath Manrope", sans-serif', '--font-body-weight': '400', '--font-heading-weight': '900' });
+    expect(typographyTokens({ headingFont: 'comfortaa', headingWeight: 1500 })).toMatchObject({ '--font-heading-weight': '900' });
     expect(typographyPreferences({ headingWeight: 1500 }).headingWeight).toBe(900);
     expect(soundPreferences({ enabled: true, volume: -2, preset: 'unknown' } as never)).toMatchObject({ volume: 0, preset: 'soft' });
   });

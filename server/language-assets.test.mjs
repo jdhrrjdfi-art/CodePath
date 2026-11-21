@@ -24,6 +24,7 @@ it('uses a distinct CP mark and neutral native accents without changing update i
   const ui = await readFile('src/components/ui.tsx', 'utf8');
   expect(style).toContain('<item name="android:colorAccent">#808080</item>');
   expect(style).not.toMatch(/C1EC87|121610/i);
-  expect(ui).toContain('M30 44V15h8'); expect(foreground).toContain('M56,68');
+  expect(ui).toMatch(/M30 46V21h8[^"]+" stroke="#69baff"/);
+  expect(foreground).toMatch(/android:strokeColor="#69BAFF"[^>]+android:pathData="M56,71 L56,43/);
   expect(await readFile('android/app/build.gradle', 'utf8')).toContain("applicationId 'dev.codepath.ai.preview'");
 });

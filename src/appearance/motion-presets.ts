@@ -28,9 +28,9 @@ export function motionPlan(event: MotionEvent, level: string | undefined, style:
     ? [{ transform: 'translate3d(0, 14px, 0)' }, { transform: 'translate3d(0, -2px, 0)', offset: .72 }, { transform: 'none' }]
     : [{ transform: preset === 'airy' ? 'translate3d(0, 9px, 0)' : 'translate3d(0, 12px, 0)' }, { transform: 'translate3d(0, 2px, 0)', offset: .65 }, { transform: 'none' }];
   else if (event === 'item') frames = [
-    { opacity: .78, transform: 'translate3d(0, ' + (rich ? 16 : 8) + 'px, 0)' },
-    { opacity: 1, transform: preset === 'spring' ? 'translate3d(0, -1px, 0)' : 'translate3d(0, 1px, 0)', offset: .76 },
-    { opacity: 1, transform: 'none' },
+    { transform: `translate3d(0, ${preset === 'airy' ? distance : rich ? 16 : 8}px, 0)` },
+    { transform: preset === 'spring' ? 'translate3d(0, -1px, 0)' : 'translate3d(0, 1px, 0)', offset: .76 },
+    { transform: 'none' },
   ];
   else if (event === 'progress') frames = [{ transform: 'scaleX(0)', transformOrigin: 'left' }, { transform: 'scaleX(1)', transformOrigin: 'left' }];
   else if (event === 'select') frames = preset === 'spring'

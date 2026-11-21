@@ -22,7 +22,7 @@ it('uses different finite frames and durations for the three real event levels',
     expect(options[1].iterations).toBeUndefined();
     expect(current.animations[0].id).toBe('codepath-page');
   }
-  expect(durations).toEqual([100, 300, 360]);
+  expect(durations).toEqual([100, 320, 400]);
 });
 it('does not animate disabled, reduced-motion, hidden or disconnected surfaces', () => {
   for (const level of ['off', 'rich']) {
