@@ -1,13 +1,16 @@
 # CodePath
 
-Учитесь программировать с нуля. Начните с курса Python или пишите и запускайте свой код в песочнице.
+Учитесь программировать, решайте задания и проверяйте свой код в песочнице.
 
-## Android
+## Android · закрытая бета
 
-[Скачать последнюю версию](https://github.com/jdhrrjdfi-art/CodePath-Android-Updates/releases/latest)
+[Скачать актуальный APK](https://github.com/jdhrrjdfi-art/CodePath-Android-Updates/releases/latest) · [Как пользоваться](docs/USER_GUIDE.md)
 
-Приложение в закрытой бете.
+<p>
+  <img src="public/guide/android-home.png" width="245" alt="Главная CodePath на Android с курсами Python и основы информатики">
+  <img src="public/guide/android-playground.png" width="245" alt="Песочница CodePath на Android с выбором языков программирования">
+</p>
 
-## На компьютере
+## Сайт · в разработке
 
-[Запустить в браузере из исходников](CONTRIBUTING.md#локальный-запуск).
+На ПК CodePath будет работать в браузере. Новые версии сайта будут появляться после обновления сервера. [Локальный запуск для разработчиков](CONTRIBUTING.md#локальный-запуск)
