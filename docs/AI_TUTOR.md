@@ -1,4 +1,24 @@
+# Mentor connections · 25 October 2026
+
+Device settings now support explicit models through OpenAI, Google Gemini, Anthropic Claude, a user-selected compatible HTTPS API base, the existing OpenRouter/Cloudflare paths, downloaded embedded models and loopback Ollama/LM Studio/llama.cpp servers. External local connections use the OpenAI-compatible `/v1/models` and `/v1/chat/completions` routes; enter the server origin and an already loaded model ID. No model download or cloud fallback occurs when selecting an external server. A missing model leaves the previous connection intact.
+
+Cloud connections requiring charge confirmation cannot activate before the user selects a model and accepts provider charges. Keys are cleared from inputs after success, retained only in server memory and excluded from profiles/catalogs/settings files. Non-secret provider/model/API-base choices can be restored on this device. Requests retain cancellation, strict JSON schemas, bounded responses and independent content/Python validation. Incompatible structured-output models fail explicitly; there is no unstructured or paid fallback.
+
+Subscription preparation is deliberately unavailable: the catalog reports `configured:false, available:false`, the UI explains that service/payment selection is pending and the server rejects browser claims of payment/admin status. Future activation must authenticate the account and verify entitlement/quota on the server for each request; a browser flag cannot authorize access. No payment SDK, billing endpoint or subscription secret has been invented.
+
+Protocol references: [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [Google compatibility](https://ai.google.dev/gemini-api/docs/openai), [Anthropic structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs), [Ollama compatibility](https://docs.ollama.com/api/openai-compatibility). Adapter/UI tests use synthetic keys and controlled responses. A live local Qwen forecast returned all three periods; live paid cloud models and external local installations are not yet accepted.
+
 # Актуальное состояние сервера и эксперимента
+
+## Последний UX-hotfix · автоматический разбор
+
+22 октября: исправлен отзыв согласия между вкладками, атомарно защищён от восстановления устаревшим сохранением. Перед запросом/показом ответа проверяется сохранённая редакция разрешения; авторазбор ждёт успешного commit. Отмена и таймаут имеют видимое объяснение, отказ сохранения блокирует отправку. Это privacy-field согласование, а не полный merge учебных профилей; контекст, ранее отправленный провайдеру, невозможно отозвать. Проверено на контролируемом API и синтетических профилях, не новой живой моделью.
+
+Подготовленная Python-практика показывает компактный TutorPanel рядом с результатом, не скрытую форму внизу. Отдельный сохраняемый opt-in разрешает автоматический запрос по новому фактическому провалу; старое общее согласие не равно разрешению передачи кода. Один event ID — один POST, без auto-retry при ошибках/reload. Правка, отмена и отзыв согласия прекращают ожидание; ответ фиксируется как помощь, а не зачёт. Технические детали свёрнуты, свой вопрос доступен. Контракты серверного провайдера, независимая проверка и free-only routing сохранены. Тестирование изолировано от настоящего ключа; живой AI-ответ в этом hotfix не проверен. AUTO_ERROR_HELP.md описывает область действия и ограничения, включая неподключённые dynamic/native сценарии и межвкладочное разрешение.
+
+## Новое подключение · OpenRouter
+
+21 октября 2026: по выбору пользователя добавлен отдельный OpenRouter-адаптер с точным `google/gemma-4-31b-it:free`. Ключ только на сервере в игнорируемом `.env`; инструкции — [OPENROUTER.md](OPENROUTER.md). Запросы идут через прежние согласие, минимизацию, validators и независимую проверку кода. Фиксированный HTTPS endpoint, нулевые потолки цены, без платной подмены/плагинов/повторов; JSON object с последующей строгой проверкой приложения. Статус «Настроено» не выдаётся за реальную проверку модели. OpenAI/LM Studio/Windows Qwen сохранены. Контракт проверяется контролируемым fetch/HTTP и browser-тестами, не живой моделью. Публичный сервер/Android-cloud deployment и реальные ответы без ключа не проверены.
 
 21 октября 2026: текущий обзор — PROJECT_STATE.md и COLLABORATION.md. Реальный Windows Qwen/Vulkan проверялся в прежних LIVE_AI/GENERATION_HOTFIX отчётах; старые фразы ниже «модель не подключена» относятся к своим этапам. OpenAI/LM Studio адаптеры сохранены, платные запросы и новый публичный multi-user backend в задаче GitHub не создавались. Android JNI assistant — незавершённый, выключенный по умолчанию эксперимент, не проверенный наставник. Независимая проверка Python не зависит от LLM. Dev API нельзя просто открывать в интернет без отдельной защиты.
 
@@ -74,3 +94,6 @@ Exercise-variant может получить programStep только с action/
 ## Текущий стабилизационный срез
 
 Динамические curricula/materials используют управляемые сервером задачи с прежними consent/provider/quota/validation, не новый AI-stack. См. GENERATION_HOTFIX.md. Настоящий Qwen3 через owned Vulkan проверен отдельно от mocks. Локальные ответы не являются гарантией педагогического качества/общего фактчекинга; один ранний live UI timeout не получил доказанной причины и не скрыт. OpenAI/LMStudio сохранены; платных запросов не делалось.
+# Текущий срез наставника · 23 октября 2026
+
+Прямой вопрос локальному наставнику Windows проверен через живой UI. Таймауты и ожидание загрузки модели связаны с формами; полный урок `activities-v1` модель пока не выдаёт валидным. Внешние API не проверялись реальными ключами. Текущие критерии проверки описаны в [Проверке качества уроков](GENERATION_QUALITY.md).

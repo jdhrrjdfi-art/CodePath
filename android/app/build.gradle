@@ -2,7 +2,13 @@ plugins { id 'com.android.application' }
 
 def webAssets = providers.gradleProperty('codepathWebAssets')
 def embeddedAi = providers.gradleProperty('codepathEmbeddedAi').getOrElse('false') == 'true'
+def deviceAi = providers.gradleProperty('codepathDeviceAi').getOrElse('false') == 'true'
 if (!webAssets.isPresent()) throw new GradleException('Prepare packaged web assets with npm run android:build or android:prepare. See docs/ANDROID.md.')
+
+def versionCodeOverride = providers.gradleProperty('codepathVersionCode')
+def versionNameOverride = providers.gradleProperty('codepathVersionName')
+def releaseMetadata = versionCodeOverride.isPresent() && versionNameOverride.isPresent()
+        ? [:] : new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
 
 android {
     namespace 'dev.codepath.ai.preview'
@@ -11,12 +17,18 @@ android {
         applicationId 'dev.codepath.ai.preview'
         minSdk 26
         targetSdk 36
-        versionCode 30204
-        versionName '0.3.2-alpha.3'
+        versionCode(versionCodeOverride.isPresent() ? versionCodeOverride.get().toInteger() : releaseMetadata.androidVersionCode as int)
+        versionName(versionNameOverride.isPresent() ? versionNameOverride.get() : releaseMetadata.androidVersionName as String)
         buildConfigField 'boolean', 'EMBEDDED_AI', embeddedAi.toString()
+        buildConfigField 'boolean', 'DEVICE_AI', deviceAi.toString()
+        buildConfigField 'String', 'PRIVATE_UPDATE_REPOSITORY', groovy.json.JsonOutput.toJson(providers.gradleProperty('codepathPrivateRepository').getOrElse(''))
+        buildConfigField 'String', 'PRIVATE_UPDATE_APP_SLUG', groovy.json.JsonOutput.toJson(providers.gradleProperty('codepathPrivateAppSlug').getOrElse(''))
+        buildConfigField 'String', 'PRIVATE_UPDATE_CLIENT_ID', groovy.json.JsonOutput.toJson(providers.gradleProperty('codepathPrivateClientId').getOrElse(''))
+        buildConfigField 'String', 'UPDATE_FEED', groovy.json.JsonOutput.toJson(providers.gradleProperty('codepathUpdateFeed').getOrElse(''))
+        buildConfigField 'String', 'SHARED_SERVER_ORIGIN', groovy.json.JsonOutput.toJson(providers.gradleProperty('codepathSharedServer').getOrElse(''))
         buildConfigField 'long', 'MODEL_BYTES', providers.gradleProperty('codepathModelBytes').getOrElse('0') + 'L'
         buildConfigField 'String', 'MODEL_SHA256', '"' + providers.gradleProperty('codepathModelSha').getOrElse('') + '"'
-        if (embeddedAi) {
+        if (embeddedAi || deviceAi) {
             ndk { abiFilters providers.gradleProperty('codepathAbi').getOrElse('arm64-v8a') }
             externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static', '-DCMAKE_BUILD_TYPE=Release', '-DCODEPATH_LLAMA_SOURCE=' + providers.gradleProperty('codepathLlamaSource').get(); cppFlags '-O2' } }
         }
@@ -28,7 +40,7 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     buildTypes { release { minifyEnabled false } }
-    if (embeddedAi) {
+    if (embeddedAi || deviceAi) {
         ndkVersion '28.2.13676358'
         externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.31.6' } }
     }

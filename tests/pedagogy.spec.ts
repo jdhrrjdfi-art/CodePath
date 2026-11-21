@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { readStoredProfile } from './onboarding-helpers';
+import { configureLanguageHome, readStoredProfile } from './onboarding-helpers';
 
 async function openPractice(page: Page, skip = true) {
   await page.goto('/#/learn/python-first-program/theory');
@@ -21,57 +21,46 @@ async function writeCode(page: Page, source: string) {
   await expect(page.getByRole('status').filter({ hasText: 'Все изменения сохранены' })).toBeVisible();
 }
 
-test('actual syntax errors, progressive help and explicit solution disclosure preserve assistance', async ({ page }) => {
+test('actual syntax errors require accepted model hints; progressive assistance persists without exposing a ready solution', async ({ page }) => {
+  test.setTimeout(120000);
+  const sent:any[]=[];
+  await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:true,configured:true,providerKind:'local',session:'synthetic-progressive-hints'}}));
+  await page.route('**/api/tutor',route=>{sent.push(route.request().postDataJSON());return route.fulfill({json:{source:'external-model',providerKind:'local',text:'Контролируемая подсказка: проверь парные кавычки и скобки.',recommendations:[]}});});
+  await configureLanguageHome(page,'Python',true);
   await openPractice(page);
-  await writeCode(page, 'print("Привет, мир!")');
-  const editor = page.getByRole('textbox', { name: 'Редактор python', exact: true });
-  await editor.press('End');
-  await editor.press('ArrowLeft');
-  await editor.press('Backspace');
-  await page.getByRole('button', { name: 'Проверить', exact: true }).click();
-  const error = page.getByRole('alert', { name: 'Ошибка выполнения Python' });
-  await expect(error).toContainText('кавыч');
-  await expect(error).toContainText('SyntaxError');
-  await expect(page.getByLabel('Строка с ошибкой')).toContainText('строка 1');
-  await expect(error.locator('details')).not.toHaveAttribute('open');
-  await expect(error.locator('summary')).toHaveText('Подробности Python');
-  await expect(page.locator('.hint-text')).toHaveCount(0);
-  await page.getByRole('button', { name: /Нужна подсказка/ }).click();
-  await expect(page.locator('.hint-text')).toHaveCount(1);
-  await expect(page.locator('.hint-text')).toContainText('кавыч');
-  await page.getByRole('button', { name: /Следующая подсказка/ }).click();
-  await expect(page.locator('.hint-text')).toHaveCount(2);
-  await page.getByRole('button', { name: /Следующая подсказка/ }).click();
-  await expect(page.locator('.hint-text')).toHaveCount(3);
-  await expect(page.getByRole('button', { name: /Следующая подсказка/ })).toBeDisabled();
-  await page.getByRole('button', { name: 'Помощь и пример решения', exact: true }).click();
-  await page.getByRole('button', { name: 'Показать решение', exact: true }).click();
-  await expect(page.locator('.revealed-solution')).toHaveCount(0);
-  expect((await readStoredProfile(page)).lessonPractice?.['python-first-program'].versions['2'].exercises['change-greeting'].help.solutionViewedAt).toBeUndefined();
-  await page.getByRole('button', { name: 'Пока попробую сам', exact: true }).click();
-  await page.getByRole('button', { name: 'Закрыть: Помощь: Измени приветствие', exact: true }).click();
-  await page.getByRole('button', { name: 'Помощь и пример решения', exact: true }).click();
-  await page.getByRole('button', { name: 'Показать решение', exact: true }).click();
-  await page.getByRole('button', { name: 'Да, показать решение', exact: true }).click();
-  await expect(page.locator('.revealed-solution')).toContainText('print("Привет, мир!")');
-  await page.screenshot({ path: 'test-results/python-contextual-help.png', fullPage: true });
-  await expect(page.locator('.monaco-editor')).toContainText('print("Привет, мир!)');
-  const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
-  expect(audit.violations).toEqual([]);
-  await page.getByRole('button', { name: 'Закрыть пример', exact: true }).click();
-  await page.getByRole('button', { name: 'Закрыть: Помощь: Измени приветствие', exact: true }).click();
-  await writeCode(page, 'print("Привет, мир!")');
-  await page.getByRole('button', { name: 'Проверить', exact: true }).click();
-  await expect(page.locator('.exercise-assistance')).toContainText('самостоятельный навык пока не подтверждён');
-  await expect.poll(async () => (await readStoredProfile(page)).attempts.length).toBe(2);
-  const profile = await readStoredProfile(page);
-  expect(profile.completed).toEqual({});
-  expect(profile.attempts[1].assistance).toMatchObject({ hintLevel: 3, solutionViewedAt: expect.any(String) });
+  await page.goto('/#/settings?section=ai');
+  await expect.poll(async()=>(await readStoredProfile(page)).aiConsent?.enabled).toBe(true);
+  await expect(page.getByRole('checkbox',{name:/Разрешаю ИИ-обработку/})).toHaveCount(0);
+  await page.goto('/#/learn/python-first-program/practice');
+  for(const [index,text] of ['Привет, мир!','Вторая попытка','Третья попытка'].entries()){
+    const source='print("'+text+')';
+    await writeCode(page,'print("'+text+'")');
+    const editor=page.getByRole('textbox',{name:'Редактор python',exact:true});
+    await editor.press('End');await editor.press('ArrowLeft');await editor.press('Backspace');
+    await expect(page.locator('.monaco-editor')).toContainText(source);
+    await page.getByRole('button',{name:'Проверить',exact:true}).click();
+    const error=page.getByRole('alert',{name:'Ошибка выполнения Python'});
+    await expect(error).toContainText('SyntaxError');
+    await expect(page.getByLabel('Строка с ошибкой')).toContainText('строка 1');
+    await expect(page.locator('.hint-text,.revealed-solution')).toHaveCount(0);
+    await expect(page.getByRole('button',{name:/Нужна подсказка|Следующая подсказка|Помощь и пример/})).toHaveCount(0);
+    expect(sent).toHaveLength(index);
+    await page.getByRole('button',{name:'Да, подскажи',exact:true}).click();
+    await expect(page.locator('.tutor-answer')).toContainText('Контролируемая подсказка');
+    expect(sent[index]).toMatchObject({intent:'help',solutionRequested:false,exercise:{code:source,helpLevel:index}});
+    await expect.poll(async()=>(await readStoredProfile(page)).lessonPractice!['python-first-program'].versions['2'].exercises['change-greeting'].help.hintLevel).toBe(index+1);
+    expect((await readStoredProfile(page)).attempts.at(-1)!.passed).toBe(false);
+  }
+  await writeCode(page,'print("Привет, мир!")');
+  await page.getByRole('button',{name:'Проверить',exact:true}).click();
+  await expect(page.locator('.test-success')).toBeVisible();
+  const profile=await readStoredProfile(page);
+  expect(profile.completed).toEqual({});expect(profile.attempts).toHaveLength(4);
+  expect(profile.attempts.at(-1)!.assistance).toMatchObject({hintLevel:3});
+  expect(profile.attempts.at(-1)!.assistance!.solutionViewedAt).toBeUndefined();
   await page.reload();
-  await expect(page.locator('.help-disclosure')).toBeVisible();
-  await expect(page.locator('.hint-text')).toHaveCount(3);
-  await expect(page.locator('.revealed-solution')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'К упражнению 2', exact: true })).toBeEnabled();
+  expect((await readStoredProfile(page)).lessonPractice!['python-first-program'].versions['2'].exercises['change-greeting'].help.hintLevel).toBe(3);
+  expect(sent).toHaveLength(3);await expect(page.locator('.hint-text,.revealed-solution,.tutor-answer')).toHaveCount(0);
 });
 
 test('v0.2.4 completion, history, preferences and drafts remain intact beside new practice', async ({ page }) => {
@@ -129,15 +118,17 @@ test('mobile guide follows real tabs, stays in flow and can be skipped or reopen
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openPractice(page, false);
   const guide = page.getByRole('complementary', { name: 'Знакомство с редактором', exact: true });
-  for (const [target, panel] of [['files', 'Мой код'], ['editor', 'Мой код'], ['run', 'Мой код'], ['preview', 'Результат'], ['check', 'Результат']]) {
+  for (const [target, panel] of [['files', 'Мой код'], ['editor', 'Мой код'], ['run', 'Мой код'], ['preview', 'Результат'], ['check', 'Мой код']]) {
     await expect(guide).toHaveAttribute('data-guide-step', target);
     await expect(page.getByRole('button', { name: panel, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(guide).not.toHaveCSS('position', 'fixed');
     await expect(guide).not.toHaveCSS('position', 'absolute');
     if (target === 'files' || target === 'preview') await page.screenshot({ path: 'test-results/python-mobile-guide-' + target + '.png', fullPage: true });
     const box = await guide.boundingBox();
-    const content = await page.locator(target === 'preview' ? '.python-output' : '.monaco-container').boundingBox();
-    if (box && content && target !== 'check') expect(box.y + box.height).toBeLessThanOrEqual(content.y + 2);
+    const action = target === 'run' || target === 'check';
+    const content = await page.locator(target === 'preview' ? '.python-output' : action ? '.practice-runbar' : '.monaco-container').boundingBox();
+    if (box && content) expect(box.y + box.height).toBeLessThanOrEqual(content.y + 2);
+    if (action) await page.getByRole('button', { name: target === 'run' ? 'Запустить' : 'Проверить', exact: true }).click({ trial: true });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (target !== 'check') await guide.getByRole('button', { name: 'Дальше', exact: true }).click();
   }

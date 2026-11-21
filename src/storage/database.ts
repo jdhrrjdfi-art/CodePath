@@ -1,6 +1,11 @@
 import type { CodeFiles, Profile } from '../domain/types';
 import { createLearningPreferences } from '../learning/preferences';
 import type { SourceDraft } from '../domain/python';
+import { withAutomaticErrorHelp } from '../domain/ai-consent';
+import { isRestorableProfile } from './profile-format';
+import type { ScreenLibrary } from '../domain/ui-screen';
+import { emptyScreenLibrary, validateScreenLibrary } from '../learning/screen-library';
+import { emptyProjectLibrary, validateProjectLibrary, type ProjectLibrary } from '../learning/projects';
 
 export function createProfile(): Profile {
   return { version: 1, selectedCourseId: null, learningPreferences: createLearningPreferences(), completed: {}, attempts: [], settings: { theme: 'dark', fontSize: 14, wordWrap: true } };
@@ -8,8 +13,9 @@ export function createProfile(): Profile {
 
 const databaseName = 'codepath-ai';
 const epochKey = '__codepath_storage_epoch__';
-type StorageEvent = { kind: 'paused'; reason: string } | { kind: 'reset-complete' };
+type StorageEvent = { kind: 'paused'; reason: string } | { kind: 'reset-complete' } | {kind:'profile-replaced'};
 const listeners = new Set<(event: StorageEvent) => void>();
+const consentListeners = new Set<() => void>();
 let connection: Promise<IDBDatabase> | undefined;
 let epoch: string | null | undefined;
 let paused = false;
@@ -17,7 +23,13 @@ const channel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'un
 function emit(event: StorageEvent) { listeners.forEach((listener) => listener(event)); }
 if (channel) channel.onmessage = (event) => {
   if (event.data === 'reset-complete') { paused = true; emit({ kind: 'reset-complete' }); }
+  if (event.data === 'profile-replaced') { paused=true;emit({kind:'profile-replaced'}); }
+  if (event.data === 'ai-consent-changed') consentListeners.forEach(listener => listener());
 };
+export function subscribeAiConsent(listener: () => void) {
+  consentListeners.add(listener);
+  return () => { consentListeners.delete(listener); };
+}
 export function subscribeStorageEvents(listener: (event: StorageEvent) => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
@@ -87,7 +99,10 @@ async function write(store: string, key: string, value: unknown): Promise<void> 
     let failure: unknown;
     const generation = transaction.objectStore('profile').get(epochKey);
     generation.onsuccess = () => {
-      try { checkEpoch(generation.result); transaction.objectStore(store).put(value, key); }
+      try {
+        checkEpoch(generation.result);
+        checkEpoch(generation.result); transaction.objectStore(store).put(value, key);
+      }
       catch (error) { failure = error; transaction.abort(); }
     };
     transaction.oncomplete = () => resolve();
@@ -112,11 +127,13 @@ export async function resetLocalData(): Promise<void> {
     let abandoned = false;
     let settled = false;
     let upgraded = false;
+    let blockedTimeout: ReturnType<typeof setTimeout> | undefined;
     const fail = (message: string) => {
       abandoned = true;
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
+      clearTimeout(blockedTimeout);
       pause(message);
       reject(new Error(message));
     };
@@ -124,12 +141,18 @@ export async function resetLocalData(): Promise<void> {
     let request: IDBOpenDBRequest;
     try { request = indexedDB.open(databaseName, nextVersion); }
     catch { fail('Сброс не выполнен: браузер запретил доступ к IndexedDB. Обнови приложение и проверь доступ к хранилищу.'); return; }
-    request.onblocked = () => fail('Сброс не выполнен: другая вкладка удерживает хранилище. Ничего не удалено. Закрой её и обнови приложение. Для нового сброса потребуется подтверждение.');
+    // close() waits for active transactions, including those in another tab.
+    // Give cooperative clients a bounded drain period; a real blocker still
+    // abandons this request, and any later upgrade must abort before clearing.
+    request.onblocked = () => {
+      blockedTimeout ??= setTimeout(() => fail('Сброс не выполнен: другая вкладка удерживает хранилище. Ничего не удалено. Закрой её и обнови приложение. Для нового сброса потребуется подтверждение.'), 1000);
+    };
     request.onupgradeneeded = () => {
       const transaction = request.transaction!;
       if (abandoned) { transaction.abort(); return; }
       upgraded = true;
       clearTimeout(timeout);
+      clearTimeout(blockedTimeout);
       try {
         for (const store of request.result.objectStoreNames) transaction.objectStore(store).clear();
         transaction.objectStore('profile').put(crypto.randomUUID(), epochKey);
@@ -142,6 +165,7 @@ export async function resetLocalData(): Promise<void> {
       if (!upgraded) { fail('Хранилище уже изменилось в другой вкладке. Обнови приложение перед новым действием.'); return; }
       settled = true;
       clearTimeout(timeout);
+      clearTimeout(blockedTimeout);
       channel?.postMessage('reset-complete');
       emit({ kind: 'reset-complete' });
       resolve();
@@ -149,10 +173,171 @@ export async function resetLocalData(): Promise<void> {
   });
 }
 
+export type ConsentChange = 'general' | 'automatic' | 'mode';
+export async function saveLearningProfile(profile: Profile, consentChange?: ConsentChange): Promise<Profile> {
+  requireWritable();
+  const db = await database();
+  requireWritable();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('profile', 'readwrite');
+    const store = transaction.objectStore('profile');
+    let failure: unknown;
+    let saved = profile;
+    const generation = store.get(epochKey);
+    generation.onsuccess = () => {
+      try {
+        checkEpoch(generation.result);
+        const latest = store.get('local');
+        latest.onsuccess = () => {
+          try {
+            if (latest.result !== undefined && !isRestorableProfile(latest.result)) throw new Error('Формат профиля изменился. Обнови приложение перед сохранением.');
+            const stored: Profile | undefined = latest.result;
+            if (consentChange === 'automatic') saved = withAutomaticErrorHelp(stored ?? profile, profile.aiConsent?.automaticErrors?.enabled === true, profile.aiConsent!.at);
+            else if (consentChange === 'mode') saved = { ...(stored ?? profile), aiSetup: profile.aiSetup, aiConsent: profile.aiConsent };
+            else if (consentChange === 'general') saved = { ...(stored ?? profile), aiConsent: profile.aiConsent };
+            else {
+              saved = { ...profile };
+              if (stored?.aiSetup) saved.aiSetup = stored.aiSetup;
+              if (stored?.aiConsent) saved.aiConsent = stored.aiConsent;
+              else delete saved.aiConsent;
+            }
+            store.put(saved, 'local');
+          } catch (problem) { failure = problem; transaction.abort(); }
+        };
+      } catch (problem) { failure = problem; transaction.abort(); }
+    };
+    transaction.oncomplete = () => {
+      resolve(saved);
+      if (consentChange) {
+        consentListeners.forEach(listener => listener());
+        try { channel?.postMessage('ai-consent-changed'); } catch {}
+      }
+    };
+    transaction.onerror = () => reject(failure ?? transaction.error);
+    transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('Сохранение прервано.'));
+  });
+}
 export const loadProfile = () => read<Profile>('profile', 'local');
+export const loadScopedProfile=(scope:string)=>read<Profile>('profile','scope:'+scope);
+// Replace only the profile. Drafts stay intact; an epoch barrier rejects old-tab writes.
+export async function replaceLocalProfile(next:Profile):Promise<void>{
+  if(!isRestorableProfile(next))throw new Error('Некорректный профиль');
+  requireWritable();const db=await database();requireWritable();
+  await new Promise<void>((resolve,reject)=>{
+    const transaction=db.transaction('profile','readwrite'),store=transaction.objectStore('profile');let failure:unknown;
+    const generation=store.get(epochKey);
+    generation.onsuccess=()=>{
+      try{
+        checkEpoch(generation.result);
+        const old=store.get('local');
+        old.onsuccess=()=>{
+          try{
+            const legacyOwner=store.get('meta:draft-legacy-scope');
+            legacyOwner.onsuccess=()=>{if(legacyOwner.result===undefined)store.put(old.result?.settings?.cloudSyncAccountId?'account:'+old.result.settings.cloudSyncAccountId:'guest','meta:draft-legacy-scope');};
+            if(old.result&&isRestorableProfile(old.result))store.put(old.result,'scope:'+(old.result.settings.cloudSyncAccountId?'account:'+old.result.settings.cloudSyncAccountId:'guest'));
+            store.put(next,'local');store.put(crypto.randomUUID(),epochKey);
+          }catch(error){failure=error;transaction.abort();}
+        };
+      }catch(error){failure=error;transaction.abort();}
+    };
+    transaction.oncomplete=()=>resolve();transaction.onerror=transaction.onabort=()=>reject(failure??transaction.error??new Error('Замена профиля не выполнена'));
+  });
+  paused=true;try{channel?.postMessage('profile-replaced');}catch{}emit({kind:'profile-replaced'});
+}
 export const saveProfile = (profile: Profile) => write('profile', 'local', profile);
-export const loadDraft = (id: string) => read<CodeFiles>('drafts', id);
-export const saveDraft = (id: string, files: CodeFiles) => write('drafts', id, files);
+// Claim legacy drafts once, without exposing them to another account or deleting them.
+async function scopedDraft<Value>(key: string, value?: Value, saving = false, beforeWrite?: (previous: Value | undefined) => void, expectedScope?: string): Promise<Value | undefined> {
+  requireWritable();
+  const db = await database();
+  requireWritable();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(['profile', 'drafts'], 'readwrite');
+    const profiles = transaction.objectStore('profile'), drafts = transaction.objectStore('drafts');
+    let failure: unknown, result: Value | undefined;
+    const generation = profiles.get(epochKey);
+    generation.onsuccess = () => {
+      try {
+        checkEpoch(generation.result);
+        const current = profiles.get('local');
+        current.onsuccess = () => {
+          const scope = current.result?.settings?.cloudSyncAccountId ? 'account:' + current.result.settings.cloudSyncAccountId : 'guest';
+          if (expectedScope !== undefined && scope !== expectedScope) { failure = new Error('Профиль изменился. Открой проекты заново.'); transaction.abort(); return; }
+          const scopedKey = ['scope', scope, key];
+          const legacyOwner = profiles.get('meta:draft-legacy-scope');
+          legacyOwner.onsuccess = () => {
+            const owner = legacyOwner.result ?? scope;
+            if (saving && legacyOwner.result === undefined) profiles.put(owner, 'meta:draft-legacy-scope');
+            if (saving) {
+              if (!beforeWrite) { drafts.put(value, scopedKey); return; }
+              const previous = drafts.get(scopedKey);
+              previous.onsuccess = () => {
+                const persist = (stored: Value | undefined) => {
+                  try { beforeWrite(stored); drafts.put(value, scopedKey); }
+                  catch (error) { failure = error; transaction.abort(); }
+                };
+                // Reads expose the owner's legacy value until a scoped copy is
+                // saved. Compare against that same value on the first edit.
+                if (previous.result === undefined && owner === scope) {
+                  const legacy = drafts.get(key);
+                  legacy.onsuccess = () => persist(legacy.result);
+                } else persist(previous.result);
+              };
+              return;
+            }
+            const stored = drafts.get(scopedKey);
+            stored.onsuccess = () => {
+              result = stored.result;
+              if (result === undefined && owner === scope) {
+                const legacy = drafts.get(key);
+                legacy.onsuccess = () => { result = legacy.result; if (result !== undefined && legacyOwner.result === undefined) profiles.put(owner, 'meta:draft-legacy-scope'); };
+              }
+            };
+          };
+        };
+      } catch (error) { failure = error; transaction.abort(); }
+    };
+    transaction.oncomplete = () => resolve(result);
+    transaction.onerror = transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('Не удалось сохранить черновик'));
+  });
+}
+export const loadDraft = (id: string) => scopedDraft<CodeFiles>(id);
+export const saveDraft = (id: string, files: CodeFiles) => scopedDraft(id, files, true).then(() => {});
 export const sourceDraftKey = (languageId: string, id: string) => 'source:' + languageId + ':' + id;
-export const loadSourceDraft = (languageId: string, id: string) => read<SourceDraft>('drafts', sourceDraftKey(languageId, id));
-export const saveSourceDraft = (languageId: string, id: string, source: string) => write('drafts', sourceDraftKey(languageId, id), { version: 1, languageId, source } satisfies SourceDraft);
+export const loadSourceDraft = (languageId: string, id: string) => scopedDraft<SourceDraft>(sourceDraftKey(languageId, id));
+export const saveSourceDraft = (languageId: string, id: string, source: string) => scopedDraft(sourceDraftKey(languageId, id), { version: 1, languageId, source } satisfies SourceDraft, true).then(() => {});
+export const loadScreenLibrary = async () => {
+  const value = await scopedDraft<unknown>('learning-screens:v1');
+  return value === undefined ? emptyScreenLibrary() : validateScreenLibrary(value);
+};
+export const saveScreenLibrary = (library: ScreenLibrary, expectedRevision: number) => {
+  const next = validateScreenLibrary(library);
+  if (next.revision !== expectedRevision + 1) return Promise.reject(new Error('Недопустимая версия библиотеки экранов.'));
+  return scopedDraft<ScreenLibrary>('learning-screens:v1', next, true, previous => {
+    const current = previous === undefined ? emptyScreenLibrary() : validateScreenLibrary(previous);
+    if (current.revision !== expectedRevision) throw new Error('Экраны изменились в другой вкладке. Обнови библиотеку; новая работа не перезаписала историю.');
+  }).then(() => {});
+};
+export async function loadProjectLibrary(scope: string) {
+  const value = await scopedDraft<unknown>('code-projects:v1', undefined, false, undefined, scope);
+  return value === undefined ? emptyProjectLibrary() : validateProjectLibrary(value);
+}
+export interface ProjectSyncMeta { version:1; remoteRevision:number; base:ProjectLibrary }
+export async function loadProjectSyncMeta(scope:string):Promise<ProjectSyncMeta> {
+  const value=await scopedDraft<ProjectSyncMeta>('code-project-sync:v1',undefined,false,undefined,scope);
+  if(!value)return {version:1,remoteRevision:0,base:emptyProjectLibrary()};
+  if(value.version!==1||!Number.isSafeInteger(value.remoteRevision)||value.remoteRevision<0)throw new Error('Некорректная история синхронизации проектов');
+  return {...value,base:validateProjectLibrary(value.base)};
+}
+export function saveProjectSyncMeta(scope:string,value:ProjectSyncMeta){
+  return scopedDraft<ProjectSyncMeta>('code-project-sync:v1',{...value,base:validateProjectLibrary(value.base)},true,previous=>{
+    if(previous&&previous.remoteRevision>value.remoteRevision)throw new Error('Версия синхронизации устарела');
+  },scope).then(()=>{});
+}
+export function saveProjectLibrary(library: ProjectLibrary, expectedRevision: number, scope: string) {
+  const next = validateProjectLibrary(library);
+  if (next.revision !== expectedRevision + 1) return Promise.reject(new Error('Неверная версия проектов.'));
+  return scopedDraft<ProjectLibrary>('code-projects:v1', next, true, previous => {
+    const current = previous === undefined ? emptyProjectLibrary() : validateProjectLibrary(previous);
+    if (current.revision !== expectedRevision) throw new Error('Проекты изменены в другой вкладке. Экспортируй текущую копию и обнови страницу.');
+  }, scope).then(() => {});
+}

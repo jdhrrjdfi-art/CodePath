@@ -2,14 +2,16 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { ProgramProposal, ProgramStep } from '../src/domain/program';
-import { readStoredProfile } from './onboarding-helpers';
+import { configureLanguageHome, readStoredProfile } from './onboarding-helpers';
 import { writePython, readRecords } from './controls-helpers';
+test.beforeEach(async({page})=>{await page.route('**/api/accounts/config',route=>route.fulfill({json:{configured:false}}));});
 const step=(skillId:string,changes:Partial<ProgramStep>={}):ProgramStep=>({skillId,action:'practice',difficulty:'intro',practiceCount:2,reason:'Контролируемый сценарий программы, не живая модель',evidenceIds:[],...changes});
 const plan=(steps:ProgramStep[]):ProgramProposal=>({summary:'Контролируемый ответ программы для browser-контракта',explanationStyle:'examples',targetSkillId:null,steps});
 async function choosePython(page:Page) {
-  await page.goto('/');await page.getByRole('checkbox',{name:'Python',exact:true}).check();
-  await page.getByRole('button',{name:'Продолжить',exact:true}).click();await page.getByRole('button',{name:'Завершить настройку',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Python',exact:true})).toBeVisible();
+  await configureLanguageHome(page,'Python',true);
+  // Legacy prepared-variant history remains accessible without a chosen learning mode.
+  await page.evaluate(async()=>{const {loadProfile,saveProfile}=await import('/src/storage/database.ts');const p=await loadProfile();delete p.aiSetup;await saveProfile(p);});await page.reload();
+  await expect(page.getByRole('heading',{name:'Python',level:1,exact:true})).toBeVisible();
 }
 async function acceptPlan(page:Page,proposal:ProgramProposal) {
   const requests:Record<string,any>[]=[];
@@ -28,7 +30,12 @@ async function prepared(page:Page) {
   const dialog=page.getByRole('dialog',{name:'Другое задание',exact:true});
   await dialog.getByRole('button',{name:'Открыть подготовленный вариант',exact:true}).click();
   await expect(dialog).not.toBeVisible({timeout:45000});
-  const guide=page.getByRole('button',{name:'Пропустить',exact:true});if(await guide.isVisible())await guide.click();
+  await expect(page.getByRole('textbox',{name:'Редактор python',exact:true})).toBeVisible();
+  const guide=page.getByRole('button',{name:'Пропустить',exact:true});if(await guide.isVisible()) {
+    await guide.click();
+    await expect(page.getByRole('complementary',{name:'Знакомство с редактором',exact:true})).toHaveCount(0);
+    await expect.poll(async()=>(await readStoredProfile(page)).languageLearning?.python?.program?.editorGuide?.status).toBe('skipped');
+  }
   const profile=await readStoredProfile(page), state=profile.languageLearning!.python.program!;
   const current=Object.values(state.practiceByRevision![state.activeId!]).at(-1)!.activeVariantId!;
   return profile.exerciseVariants!.items[current];
@@ -57,7 +64,9 @@ test('an accepted series really requires its count, opens preparation without in
   expect((await readStoredProfile(page)).exerciseVariants!.activeByLesson).toEqual({});
   await page.goto('/#/learn/python-first-program/practice');await writePython(page,'print("Обычный урок отдельно")');
   await page.goto(base+'/0/practice');await page.getByRole('combobox',{name:'Мои варианты',exact:true}).selectOption(first.id);await expect(page.locator('.monaco-editor')).toContainText(first.spec.parameters.text!);
-  await page.goto('/#/knowledge');await page.getByText('Практика программы · версия 1',{exact:true}).click();await expect(page.getByText(/2 из 2; без подсказок/)).toBeVisible();
+  await page.goto('/#/knowledge');await expect(page.getByRole('heading',{name:'Мои знания',exact:true})).toBeVisible();
+  const savedProgress=await page.evaluate(async revisionId=>{const {loadProfile}=await import('/src/storage/database.ts');const {programStepProgress}=await import('/src/learning/program-practice.ts');return programStepProgress((await loadProfile())!,{languageId:'python',revisionId,stepIndex:0});},revision);
+  expect(savedProgress).toMatchObject({completed:2,total:2,independent:2});
   expect(requests).toHaveLength(1);
   await acceptPlan(page,plan([step('python.print',{practiceCount:1,difficulty:'basic'})]));
   await page.getByText(/История версий программы/).click();
@@ -100,10 +109,10 @@ test('a program refuses a controlled AI form beyond difficulty; consent, offline
   await page.goto('/#/settings');await page.getByRole('button',{name:'Сбросить все данные',exact:true}).click();await page.getByRole('textbox',{name:'Введи СБРОС для подтверждения',exact:true}).fill('СБРОС');await page.getByRole('button',{name:'Подтвердить полный сброс',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Что хочешь освоить?',exact:true})).toBeVisible();const reset=await readRecords(page);expect(reset.drafts).toEqual({});expect(reset.profile).toEqual({__codepath_storage_epoch__:expect.any(String)});
 });
-test('a valid controlled AI task really passes preflight; solution help and independent reinforcement keep their own code and evidence',async({page})=>{
+test('a valid controlled AI task passes preflight; explicit model hints preserve drafts and do not count as independent work',async({page})=>{
   test.setTimeout(120000);await choosePython(page);const {revision}=await acceptPlan(page,plan([step('python.print',{practiceCount:1})]));await page.goto('/#/program/python/'+revision+'/0/practice');
   const modelCalls:Record<string,unknown>[]=[];
-  await page.route('**/api/tutor',route=>{modelCalls.push(route.request().postDataJSON());return route.fulfill({json:{source:'external-model',providerKind:'local',spec:{skillId:'python.print',templateId:'print.text',templateVersion:1,parameters:{text:'Новая задача в программе',a:null,b:null,c:null,operation:null,situation:'greeting'}}}});});
+  await page.route('**/api/tutor',route=>{const input=route.request().postDataJSON();modelCalls.push(input);if(input.intent==='help')return route.fulfill({json:{source:'external-model',providerKind:'local',text:'Контролируемая подсказка: сравни сообщение с условием.',recommendations:[]}});return route.fulfill({json:{source:'external-model',providerKind:'local',spec:{skillId:'python.print',templateId:'print.text',templateVersion:1,parameters:{text:'Новая задача в программе',a:null,b:null,c:null,operation:null,situation:'greeting'}}}});});
   await page.getByRole('button',{name:'Подготовить первое задание',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Другое задание',exact:true});
   await dialog.getByRole('button',{name:'Запросить вариант у ИИ',exact:true}).click();await expect(dialog).not.toBeVisible({timeout:45000});
   const skip=page.getByRole('button',{name:'Пропустить',exact:true});if(await skip.isVisible())await skip.click();
@@ -111,14 +120,17 @@ test('a valid controlled AI task really passes preflight; solution help and inde
   expect(profile.exerciseVariants!.items[id]).toMatchObject({origin:'ai',providerKind:'local',program:{languageId:'python',revisionId:revision,stepIndex:0}});
   expect(profile.exerciseVariants!.items[id].preflight!.cases).toHaveLength(3);expect(profile.attempts).toEqual([]);
   expect(modelCalls).toHaveLength(1);expect(modelCalls[0].programStep).toEqual({action:'practice',difficulty:'intro'});expect(modelCalls[0].goal).toBeUndefined();expect(modelCalls[0].exercise).toBeUndefined();
-  await page.getByRole('button',{name:'Помощь: Сообщение в консоли',exact:true}).click();const help=page.getByRole('dialog',{name:'Помощь: Сообщение в консоли',exact:true});
-  await help.getByRole('button',{name:'Показать решение',exact:true}).click();await help.getByRole('button',{name:'Да, показать решение',exact:true}).click();await help.getByRole('button',{name:'Закрыть: Помощь: Сообщение в консоли',exact:true}).click();
-  await writePython(page,'print("Новая задача в программе", end="")');await page.getByRole('button',{name:'Проверить',exact:true}).click();await expect(page.locator('.test-success')).toBeVisible();await expect(page.getByText(/без подсказок решено разных задач: 0/)).toBeVisible();
-  profile=await readStoredProfile(page);expect(profile.exerciseVariants!.items[id].attempts[0].help.solutionViewedAt).toBeTruthy();
-  await page.getByRole('button',{name:'Помощь: Сообщение в консоли',exact:true}).click();await help.getByRole('button',{name:'Закрепить самому',exact:true}).click();
-  const reinforcement=page.getByRole('dialog',{name:'Закрепить тему',exact:true});await reinforcement.getByRole('button',{name:'Открыть подготовленный вариант',exact:true}).click();await expect(reinforcement).not.toBeVisible({timeout:45000});
-  profile=await readStoredProfile(page);const extraId=profile.languageLearning!.python.program!.practiceByRevision![revision]['0'].activeVariantId!;
-  expect(extraId).not.toBe(id);expect(profile.exerciseVariants!.items[extraId].help.relatedSolutionViewedAt).toBeTruthy();
-  await page.getByRole('combobox',{name:'Мои варианты',exact:true}).selectOption(id);await expect(page.locator('.monaco-editor')).toContainText('end=""');
-  await page.reload();await expect(page.locator('.monaco-editor')).toContainText('Новая задача в программе');expect(modelCalls).toHaveLength(1);expect((await readStoredProfile(page)).completed).toEqual({});
+  await expect(page.getByRole('button',{name:/^Помощь:/})).toHaveCount(0);
+  await writePython(page,'print("Неверное сообщение")');await page.getByRole('button',{name:'Проверить',exact:true}).click();
+  expect(modelCalls).toHaveLength(1);
+  await page.getByRole('button',{name:'Да, подскажи',exact:true}).click();
+  await expect(page.locator('.tutor-answer')).toContainText('Контролируемая подсказка');
+  await expect.poll(async()=>(await readStoredProfile(page)).exerciseVariants!.items[id].help.hintLevel).toBe(1);
+  await writePython(page,'print("Новая задача в программе", end="")');await page.getByRole('button',{name:'Проверить',exact:true}).click();
+  await expect(page.locator('.test-success')).toBeVisible();
+  await expect(page.getByText(/без подсказок решено разных задач: 0/)).toBeVisible();
+  profile=await readStoredProfile(page);const passed=profile.exerciseVariants!.items[id].attempts.find(attempt=>attempt.passed)!;
+  expect(passed.help.hintLevel).toBe(1);expect(passed.help.solutionViewedAt).toBeUndefined();
+  await page.reload();await expect(page.locator('.monaco-editor')).toContainText('Новая задача в программе');
+  expect(modelCalls).toHaveLength(2);expect((await readStoredProfile(page)).completed).toEqual({});
 });

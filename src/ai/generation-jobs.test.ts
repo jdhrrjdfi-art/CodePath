@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { generationEnvelope, generationPending, generationRequest, generationTargetKey, readGenerationRegistry, writeGenerationRegistry } from './generation-jobs';
+import { generationEnvelope, generationPending, generationRequest, generationTargetKey, generationTargetsMatch, readGenerationRegistry, writeGenerationRegistry } from './generation-jobs';
 import type { GenerationInput, GenerationJob } from './generation-jobs';
 import { learningRequest, curriculum } from '../../tests/dynamic-fixtures.mjs';
 const storage = vi.hoisted(() => ({ value: undefined as unknown, writes: 0 }));
@@ -18,6 +18,23 @@ it('stores job handles in an independent draft record and restores the same iden
   expect(generationPending(value.jobs[0])).toBe(true);
   expect(generationPending({ ...value.jobs[0], phase: 'cancelling' })).toBe(true);
   expect(generationTargetKey({ kind: 'material', programId: id, nodeId: 'one' })).not.toBe(generationTargetKey({ kind: 'material', programId: id, nodeId: 'two' }));
+});
+it('deduplicates a pending plan for the same course without blocking a different course', () => {
+  const python = { kind: 'plan' as const, requestKey: 'language:python' };
+  expect(generationTargetKey(python)).toBe(generationTargetKey({ ...python }));
+  expect(generationTargetKey(python)).not.toBe(generationTargetKey({ kind: 'plan', requestKey: 'language:javascript' }));
+});
+it('matches a legacy pending plan to its subject after reload', () => {
+  const id = crypto.randomUUID();
+  const job: GenerationJob = { id, serverId: id, session: 'controlled-session', input: { ...input, request: { ...input.request, subject: { kind: 'language', key: 'python', title: 'Python' } } }, target: { kind: 'plan', guided: true }, phase: 'disconnected', createdAt: Date.now() };
+  expect(generationTargetsMatch(job, { kind: 'plan', requestKey: 'language:python' })).toBe(true);
+  expect(generationTargetsMatch(job, { kind: 'plan', requestKey: 'language:javascript' })).toBe(false);
+});
+it('restores a subject-specific pending plan key', async () => {
+  const value = await readGenerationRegistry(); const id = crypto.randomUUID();
+  value.jobs.push({ id, serverId: id, session: 'controlled-session', input, target: { kind: 'plan', requestKey: 'topic:course:computer-science' }, phase: 'disconnected', createdAt: Date.now() });
+  await writeGenerationRegistry(value);
+  expect((await readGenerationRegistry()).jobs[0].target).toEqual(value.jobs[0].target);
 });
 it('does not erase or overwrite malformed and future-version job state', async () => {
   storage.value = { version: 1, languageId: 'generation', source: JSON.stringify({ version: 2, owner: crypto.randomUUID(), jobs: [] }) };

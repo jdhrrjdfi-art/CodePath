@@ -1,0 +1,95 @@
+import {onResetIntent, resetPending} from '../accounts/reset-session';
+import { t } from "../i18n/locale";
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { generationPending, generationTargetKey } from '../ai/generation-jobs';
+import { tutorApi } from '../ai/client';
+import type { DynamicProgram } from '../domain/dynamic';
+import { guidedWork } from '../learning/guided-learning';
+import { emptyDynamic } from '../learning/dynamic';
+import { useGeneration } from '../state/generation-context';
+import { useLearning } from '../state/learning-context';
+import { GenerationProgress } from './GenerationProgress';
+import { Button } from './ui';
+
+export function GuidedLearningDriver({programId}: {programId?:string}) {
+  const learning = useLearning();
+  const generation = useGeneration();
+  const resetting = useSyncExternalStore(onResetIntent, resetPending, () => false);
+  const state = programId ? learning.profile.dynamicLearning : undefined;
+  const program = programId ? state?.programs[programId] : undefined;
+  const canRequest = Boolean(program && !resetting && learning.profile.aiSetup?.mode !== 'none' &&
+    generation.ready && learning.ready && !learning.storageSessionIssue && learning.saveState === 'saved' &&
+    learning.profile.aiConsent?.enabled && !generation.jobs.some(generationPending));
+  const start = useRef(generation.start);
+  start.current = generation.start;
+  const inFlight = useRef<Promise<void> | null>(null);
+  useEffect(() => {
+    if (!canRequest || !state || !program) return;
+    const controller = new AbortController();
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const work = guidedWork(program, state);
+    if (!work) return;
+    const {input, target} = work;
+
+    async function attempt() {
+      await inFlight.current;
+      if (controller.signal.aborted || resetPending()) return;
+      const request = (async () => {
+        try {
+          const status = await tutorApi.status(AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]));
+          const [, route, currentProgram] = window.location.hash.split('?')[0].split('/');
+          if (controller.signal.aborted || resetPending() || route !== 'studio' || currentProgram !== programId) return;
+          if (status.available && status.session) await start.current(input, target, status.session);
+        } catch { /* Retry temporary connection failures while this work is still eligible. */ }
+        if (!controller.signal.aborted) retryTimer = setTimeout(() => void attempt(), 15000);
+      })();
+      inFlight.current = request;
+      await request;
+      if (inFlight.current === request) inFlight.current = null;
+    }
+    void attempt();
+    return () => { controller.abort(); clearTimeout(retryTimer); };
+  }, [canRequest, programId, program, state]);
+  return null;
+}
+
+export function GuidedProgramList({excludeProgramIds=[]}:{excludeProgramIds?:string[]}={}) {
+  const { profile } = useLearning();
+  const programs = Object.values(profile.dynamicLearning?.programs ?? {}).filter(program => program.guide && program.accepted&&!excludeProgramIds.includes(program.id)).reverse();
+  if (!programs.length) return null;
+  return <section className="interest-home-grid" aria-label={t("Твои персональные курсы")}>{programs.map(program => {
+    const node = program.accepted!.curriculum.nodes.find(item => item.id === program.guide!.currentNodeId);
+    return <article className="interest-home-card" data-motion-item key={program.id}><h2>{program.request.subject.title}</h2><p>{program.accepted!.curriculum.title}</p><a className="button button-primary" href={'#/studio/' + program.id + '/' + program.guide!.currentNodeId}>{t('Продолжить обучение')}</a><small>{program.guide!.finishedAt ? t("Темы программы выполнены") : node?.title}</small></article>;
+  })}</section>;
+}
+
+export function GuidedCourseStatus({ program }: { program: DynamicProgram }) {
+  const { profile } = useLearning();
+  const generation = useGeneration();
+  const [error, setError] = useState('');
+  if (!program.guide) return null;
+  const guide = program.guide;
+  const work = guidedWork(program, profile.dynamicLearning ?? emptyDynamic(), true);
+  const current = program.accepted?.curriculum.nodes.find(node => node.id === guide.currentNodeId);
+  const viewingCurrent = window.location.hash.split('?')[0] === '#/studio/' + program.id + '/' + guide.currentNodeId;
+  const job = work ? generation.jobs.filter(item => generationTargetKey(item.target) === generationTargetKey(work.target)).at(-1) : undefined;
+  const blocked = Boolean(work && guide.requested.includes(work.key) && (!job || ['failed', 'cancelled'].includes(job.phase)));
+  if(viewingCurrent&&!work&&!guide.finishedAt&&guide.enabled)return null;
+  async function retry() {
+    if (!work || work.target.kind === 'plan') return;
+    try {
+      const status = await tutorApi.status();
+      if (!status.available || !status.session) throw new Error(t("ИИ недоступен. Сохранённые уроки и проверки продолжают работать."));
+      await generation.start(work.input, { ...work.target, automatic: false }, status.session);
+    } catch (problem) { setError((problem as Error).message); }
+  }
+  return <section className="panel guided-course-status" aria-label={t("ИИ ведёт программу")}>
+    {!work&&<h2>{guide.finishedAt ? t("Все темы этой программы выполнены") : work?t("Подготовка занятия"):t("Твоя программа")}</h2>}
+
+    {current && !guide.finishedAt && !viewingCurrent && <a className="button button-primary" href={'#/studio/' + program.id + '/' + current.id}>{t("Продолжить обучение")}</a>}
+    {work && <GenerationProgress target={work.target} />}
+    {blocked && guide.enabled && <Button disabled={!profile.aiConsent?.enabled || generation.jobs.some(generationPending)} onClick={() => void retry()}>{t("Продолжить обучение")}</Button>}
+    {error && <p role="alert">{error}</p>}
+    {guide.finishedAt && <p>{t("Это выполнение твоей программы, не владение всем языком. Любую тему можно открыть снова; прежний код сохранён.")}</p>}
+  </section>;
+}

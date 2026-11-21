@@ -1,5 +1,11 @@
+import { alignAiLearning, selectedAiLearning } from '../learning/learning-mode';
+import { t } from "../i18n/locale";
+import { mergeAccountProgressWithLocal, type AccountProgress } from '../accounts/progress.js';
+import {preservePrivateCode,type PortableState} from '../accounts/portable-state.js';
 import type { DynamicAction } from '../domain/dynamic';
+import { setInterfaceLanguage } from '../i18n/locale';
 import { applyDynamic } from '../learning/dynamic';
+import { withAiConsent, withAutomaticErrorHelp } from '../domain/ai-consent';
 import { isRestorableProfile } from '../storage/profile-format';
 import type { ModelLocation } from '../ai/contracts';
 import type { ProgramProposal, ProgramSnapshot } from '../domain/program';
@@ -9,7 +15,7 @@ import { saveLanguageLearning } from '../learning/skills';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Profile, TestResult } from '../domain/types';
-import { createProfile, loadProfile, saveProfile, storageWritable, subscribeStorageEvents } from '../storage/database';
+import { createProfile, loadProfile, saveLearningProfile, storageWritable, subscribeStorageEvents, subscribeAiConsent, type ConsentChange } from '../storage/database';
 import { getCourse, getLesson, getPythonLesson } from '../content/catalog';
 import type { ExerciseAssessment, ExerciseHelpAction } from '../domain/practice';
 import { recordExerciseCheck, startReinforcement, updateExerciseHelp, visitExercise } from '../learning/practice-progress';
@@ -17,7 +23,7 @@ import { getLessonFlow } from '../content/lesson-flows';
 import { applyLearningEvent } from '../learning/lesson-flow';
 import type { LessonLearningEvent } from '../domain/lesson-flow';
 import type { DailyGoal, LearningInterest, OnboardingDraft } from '../domain/preferences';
-import { completeOnboarding, skipOnboarding, updatePreferences, withLegacyPreferences } from '../learning/preferences';
+import { alignSelectedLanguage, completeOnboarding, skipOnboarding, updatePreferences, withLegacyPreferences } from '../learning/preferences';
 
 import type { VariantSpec, ExerciseVariant, VariantPublication } from '../domain/variants';
 import { createVariant, chooseVariant, variantHelp, checkVariant as recordVariant } from '../learning/variants';
@@ -28,7 +34,8 @@ import { installInteractionFeedback } from '../appearance/interaction-feedback';
 import { configureSound, playSound } from '../audio/interface-sounds';
 
 interface LearningState {
-  dispatchDynamic: (action: DynamicAction) => void;
+  mergeCloudProgress: (progress: AccountProgress,state?:PortableState|null,stateRevision?:number) => void | Promise<void>;
+  dispatchDynamic: (action: DynamicAction) => void | Promise<void>;
   proposeProgram: (languageId: string, proposal: ProgramProposal, kind: ModelLocation, snapshot: ProgramSnapshot) => void;
   decideProgram: (languageId: string, revisionId: string, accept: boolean) => void;
   addVariant: (lessonId: string, parentId: string, spec: VariantSpec, origin: ExerciseVariant['origin'], purpose: ExerciseVariant['purpose'], publication?: VariantPublication) => void;
@@ -39,6 +46,7 @@ interface LearningState {
   profile: Profile;
   updateLanguage: (languageId: string, changes: Partial<LanguageLearning>) => void;
   setAiConsent: (enabled: boolean) => void;
+  setAutomaticErrorHelp: (enabled: boolean) => void;
   ready: boolean;
   storageError: string | null;
   storageSessionIssue: string | null;
@@ -47,6 +55,7 @@ interface LearningState {
   updateSettings: (settings: Partial<Profile['settings']>) => void;
   selectCourse: (courseId: string | null) => void;
   savePreferences: (interests: LearningInterest[], dailyGoal: DailyGoal | null) => void;
+  saveAiSetup: (choice: NonNullable<Profile['aiSetup']>) => void | Promise<void>;
   finishOnboarding: (interests: LearningInterest[], dailyGoal: DailyGoal | null) => void;
   deferOnboarding: () => void;
   saveOnboardingDraft: (draft: OnboardingDraft) => void;
@@ -69,14 +78,15 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const [storageSessionIssue, setStorageSessionIssue] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<LearningState['saveState']>('saved');
   const saveRevision = useRef(0);
+  const consentRevision = useRef(0);
   const notifyStorageError = useCallback(() => {
     setSaveState('error');
-    setStorageError('Не удалось сохранить данные в браузере. Проверьте доступ к хранилищу. Перед закрытием скачайте копию кода.');
+    setStorageError(previous => memoryOnlyProfile.current && previous ? previous : t("Не удалось сохранить данные в браузере. Проверьте доступ к хранилищу. Перед закрытием скачайте копию кода."));
   }, []);
 
   useEffect(() => subscribeStorageEvents((event) => {
     if (event.kind === 'paused') setStorageSessionIssue(event.reason);
-    else { window.location.hash = '/'; window.location.reload(); }
+    else { if(event.kind==='reset-complete')window.location.hash = '/'; window.location.reload(); }
   }), []);
 
   useEffect(() => {
@@ -90,39 +100,82 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         current.current = restored;
         setProfile(restored);
       } else {
-        setStorageSessionIssue('Формат локального профиля не поддерживается этой версией. Данные и код оставлены без изменений; запись поверх них не начата. Нужна проверка формата или совместимая версия приложения.');
+        setStorageSessionIssue(t("Формат локального профиля не поддерживается этой версией. Данные и код оставлены без изменений; запись поверх них не начата. Нужна проверка формата или совместимая версия приложения."));
       }
     }).catch(() => {
       if (!disposed) {
         memoryOnlyProfile.current = true;
         setSaveState('error');
-        setStorageError('Не удалось сохранить данные в браузере. Не удалось прочитать локальный профиль. Можно продолжить без сохранения: изменения профиля в этом сеансе остаются только в памяти и не заменят прежние записи. Перед закрытием скачай свой код. Для восстановления сохранения проверь доступ к хранилищу и обнови страницу.');
+        setStorageError(t("Не удалось сохранить данные в браузере. Не удалось прочитать локальный профиль. Можно продолжить без сохранения: изменения профиля в этом сеансе остаются только в памяти и не заменят прежние записи. Перед закрытием скачай свой код. Для восстановления сохранения проверь доступ к хранилищу и обнови страницу."));
       }
     }).finally(() => { if (!disposed) setReady(true); });
     return () => { disposed = true; canWriteProfile.current = false; memoryOnlyProfile.current = false; };
   }, [notifyStorageError]);
 
-  const update = useCallback((transform: (previous: Profile) => Profile) => {
+  useEffect(() => {
+    if (!ready) return;
+    let disposed = false;
+    function syncConsent() {
+      const revision = consentRevision.current;
+      void loadProfile().then(stored => {
+        if (disposed || revision !== consentRevision.current || !storageWritable()) return;
+        const consent = stored?.aiConsent;
+        if (JSON.stringify(consent) !== JSON.stringify(current.current.aiConsent) || JSON.stringify(stored?.aiSetup) !== JSON.stringify(current.current.aiSetup)) {
+          current.current = { ...current.current, aiConsent: consent, aiSetup: stored?.aiSetup };
+          setProfile(current.current);
+        }
+      }).catch(() => { if (!disposed) notifyStorageError(); });
+    }
+    const unsubscribe = subscribeAiConsent(syncConsent);
+    const visible = () => { if (document.visibilityState === 'visible') syncConsent(); };
+    window.addEventListener('focus', syncConsent);
+    document.addEventListener('visibilitychange', visible);
+    syncConsent();
+    return () => { disposed = true; unsubscribe(); window.removeEventListener('focus', syncConsent); document.removeEventListener('visibilitychange', visible); };
+  }, [ready, notifyStorageError]);
+
+  const update = useCallback((transform: (previous: Profile) => Profile, consentChange?: ConsentChange) => {
     if ((!canWriteProfile.current && !memoryOnlyProfile.current) || !storageWritable()) { notifyStorageError(); return; }
-    const next = transform(current.current);
+    if (consentChange) consentRevision.current++;
+    const permissionRevision = consentRevision.current;
+    const revision = ++saveRevision.current;
+    const next = alignAiLearning(transform(current.current));
     current.current = next;
     setProfile(next);
     if (memoryOnlyProfile.current) { setSaveState('error'); return; }
-    const revision = ++saveRevision.current;
     setSaveState('saving');
-    void saveProfile(next).then(() => { if (saveRevision.current === revision) setSaveState('saved'); }).catch(notifyStorageError);
+    return saveLearningProfile(next, consentChange).then(saved => {
+      if (consentRevision.current === permissionRevision && (consentChange === 'mode' || JSON.stringify(current.current.aiConsent) !== JSON.stringify(saved.aiConsent) || JSON.stringify(current.current.aiSetup) !== JSON.stringify(saved.aiSetup))) {
+        current.current = { ...current.current, aiConsent: saved.aiConsent, aiSetup: saved.aiSetup, ...(consentChange === 'mode' ? {dynamicLearning:saved.dynamicLearning} : {}) };
+        setProfile(current.current);
+      }
+      if (saveRevision.current === revision) setSaveState('saved');
+    }).catch(notifyStorageError);
   }, [notifyStorageError]);
+
+  useEffect(()=>{
+    if(ready&&!storageSessionIssue&&alignSelectedLanguage(profile)!==profile)update(previous=>alignSelectedLanguage(previous));
+  },[ready,storageSessionIssue,profile.selectedCourseId,profile.learningPreferences,profile.settings.forecastLanguage,update]);
 
   const dispatchDynamic = useCallback((action: DynamicAction) => update(previous => applyDynamic(previous, action, new Date().toISOString(), crypto.randomUUID())), [update]);
   const updateLanguage = useCallback((languageId: string, changes: Partial<LanguageLearning>) => update(previous => saveLanguageLearning(previous, languageId, changes)), [update]);
   const selectProgramVariant = useCallback((reference: ProgramReference, id: string) => update(previous => selectProgramWork(previous, reference, id)), [update]);
   const proposeProgram = useCallback((languageId: string, proposal: ProgramProposal, kind: ModelLocation, snapshot: ProgramSnapshot) => update(previous => addProgramProposal(previous, languageId, proposal, kind, snapshot, crypto.randomUUID(), new Date().toISOString())), [update]);
   const decideLearningProgram = useCallback((languageId: string, revisionId: string, accept: boolean) => update(previous => decideProgram(previous, languageId, revisionId, accept, new Date().toISOString())), [update]);
-  const setAiConsent = useCallback((enabled: boolean) => update(previous => ({ ...previous, aiConsent: { enabled, at: new Date().toISOString() } })), [update]);
+  const setAiConsent = useCallback((enabled: boolean) => update(previous => withAiConsent(previous, enabled, new Date().toISOString()), 'general'), [update]);
+  const setAutomaticErrorHelp = useCallback((enabled: boolean) => update(previous => withAutomaticErrorHelp(previous, enabled, new Date().toISOString()), 'automatic'), [update]);
 
   const updateSettings = useCallback((settings: Partial<Profile['settings']>) => {
     update((previous) => ({ ...previous, settings: { ...previous.settings, ...settings } }));
   }, [update]);
+  const mergeCloudProgress = useCallback((progress: AccountProgress,state?:PortableState|null,stateRevision?:number) => update(previous => {
+    const merged=mergeAccountProgressWithLocal(previous,progress);
+    if(state){
+      Object.assign(merged,preservePrivateCode(previous,state));
+      merged.settings={...state.settings,forecastAi:previous.settings.forecastAi,cloudSyncAccountId:previous.settings.cloudSyncAccountId,cloudStateRevision:stateRevision??previous.settings.cloudStateRevision};
+    }else if(stateRevision!==undefined)merged.settings={...previous.settings,cloudStateRevision:stateRevision};
+    return JSON.stringify(previous)===JSON.stringify(merged)?previous:merged;
+  }), [update]);
 
   const addVariant = useCallback((lessonId: string, parentId: string, spec: VariantSpec, origin: ExerciseVariant['origin'], purpose: ExerciseVariant['purpose'], publication?: VariantPublication) => {
     const lesson = getPythonLesson(lessonId);
@@ -183,6 +236,12 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     update((previous) => ({ ...previous, selectedCourseId: courseId }));
   }, [update]);
 
+  const saveAiSetup = useCallback((choice:NonNullable<Profile['aiSetup']>)=>update(previous=>{const at=new Date().toISOString(),enabled=choice.mode!=='none';return {...previous,aiSetup:choice,aiConsent:{enabled,at,...(enabled?{automaticErrors:{enabled:true,at}}:{})}};},'mode'),[update]);
+  useEffect(()=>{
+    if (!ready || storageSessionIssue || saveState !== 'saved') return;
+    if (selectedAiLearning(profile) && profile.aiConsent?.enabled === false) return;
+    if (alignAiLearning(profile) !== profile) update(previous=>previous);
+  },[ready,storageSessionIssue,saveState,profile,saveAiSetup,update]);
   const savePreferences = useCallback((interests: LearningInterest[], dailyGoal: DailyGoal | null) => {
     update((previous) => updatePreferences(previous, interests, dailyGoal, new Date().toISOString()));
   }, [update]);
@@ -206,16 +265,19 @@ export function LearningProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => installInteractionFeedback(() => appearanceSettings(current.current.settings.appearance)), []);
 
+  useLayoutEffect(() => { setInterfaceLanguage(profile.settings.interfaceLanguage); }, [profile.settings.interfaceLanguage]);
+
   useLayoutEffect(() => {
+    if (!ready) return;
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
     const apply = () => applyAppearance(profile.settings.theme, profile.settings.appearance, media.matches);
     apply();
     configureSound(appearanceSettings(profile.settings.appearance).sounds);
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
-  }, [profile.settings.theme, profile.settings.appearance]);
+  }, [ready, profile.settings.theme, profile.settings.appearance]);
 
-  return <LearningContext.Provider value={{ dispatchDynamic, proposeProgram, decideProgram: decideLearningProgram, addVariant, selectVariant, selectProgramVariant, requestVariantHelp, checkVariant, profile, updateLanguage, setAiConsent, ready, storageError, storageSessionIssue, saveState, notifyStorageError, updateSettings, selectCourse, recordAttempt, updateLessonLearning, savePreferences, finishOnboarding, deferOnboarding, saveOnboardingDraft, checkExercise, selectExercise, requestExerciseHelp, reinforceExercise }}>{children}</LearningContext.Provider>;
+  return <LearningContext.Provider value={{ mergeCloudProgress, dispatchDynamic, proposeProgram, decideProgram: decideLearningProgram, addVariant, selectVariant, selectProgramVariant, requestVariantHelp, checkVariant, profile, updateLanguage, setAiConsent, setAutomaticErrorHelp, ready, storageError, storageSessionIssue, saveState, notifyStorageError, updateSettings, selectCourse, recordAttempt, updateLessonLearning, savePreferences, finishOnboarding, deferOnboarding, saveOnboardingDraft, checkExercise, selectExercise, requestExerciseHelp, reinforceExercise, saveAiSetup }}>{children}</LearningContext.Provider>;
 }
 
 export function useLearning() {

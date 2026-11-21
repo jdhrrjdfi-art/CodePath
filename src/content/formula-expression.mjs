@@ -1,5 +1,6 @@
-export function parseFormulaExpression(source, parameters) {
-  if (typeof source !== 'string' || source.length > 300 || !Array.isArray(parameters) || parameters.length < 1 || parameters.length > 3) throw new Error('Invalid formula expression');
+export function parseFormulaExpression(source, parameters, {maxParameters=3}={}) {
+  if (!Number.isInteger(maxParameters) || maxParameters < 1 || maxParameters > 8) throw new Error('Invalid parameter bound');
+  if (typeof source !== 'string' || source.length > 300 || !Array.isArray(parameters) || parameters.length < 1 || parameters.length > maxParameters) throw new Error('Invalid formula expression');
   const tokens = source.match(/[a-z][a-z0-9_]*|\d+|[()+*,-]/g) ?? [];
   if (tokens.length < 1 || tokens.length > 80 || tokens.join('') !== source.replace(/\s/g, '')) throw new Error('Unsupported formula syntax');
   let cursor = 0;

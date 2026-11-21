@@ -7,7 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { downloadRanges } from '../scripts/native/download-ranges.mjs';
-import { downloadVerified, prepareWindows, resourceManifest, runtimeArtifact } from '../scripts/native/prepare-windows.mjs';
+import { downloadVerified, modelLicenseUrl, prepareWindows, resourceManifest, runtimeArtifact } from '../scripts/native/prepare-windows.mjs';
+it('uses a license from the selected model family and refuses unsupported licenses',()=>{
+ expect(modelLicenseUrl({license:'Apache-2.0',repository:'Qwen/Qwen3-8B-GGUF'})).toContain('Qwen3-4B');
+ expect(modelLicenseUrl({license:'Apache-2.0',repository:'ibm-granite/granite-3.3-2b-instruct-GGUF'})).toContain('apache.org');
+ expect(modelLicenseUrl({license:'MIT',repository:'second-state/Phi-4-mini-instruct-GGUF'})).toContain('microsoft/Phi-4-mini-instruct');
+ expect(modelLicenseUrl({license:'gemma',repository:'ggml-org/gemma-3-1b-it-GGUF'})).toContain('google-gemma/docs/6750328');
+ expect(()=>modelLicenseUrl({license:'unknown',repository:'unknown'})).toThrow('license packaging');
+});
 const folders = [];
 afterEach(async () => {
   for (const folder of folders.splice(0)) {
@@ -33,6 +40,13 @@ it('requires explicit download permission and the model byte budget before doing
   await expect(prepareWindows({ output })).rejects.toThrow();
   await expect(prepareWindows({ output, allowDownload: true, maxModelBytes: 100 })).rejects.toThrow();
   expect(await readdir(output)).toEqual([]); expect(runtimeArtifact.sha256).toMatch(/^[a-f0-9]{64}$/);
+});
+it('keeps unverified candidates separate and requires an explicit pinned source and budget',async()=>{
+ const output=await fixture();
+ await expect(prepareWindows({output,modelId:'phi4-mini-q4km',allowDownload:true,maxModelBytes:3000000000})).rejects.toThrow();
+ await expect(prepareWindows({output,candidate:true,modelId:'phi4-mini-q4km',source:'modelscope',allowDownload:true,maxModelBytes:3000000000})).rejects.toThrow();
+ await expect(prepareWindows({output,candidate:true,modelId:'phi4-mini-q4km'})).rejects.toThrow();
+ expect(await readdir(output)).toEqual([]);
 });
 it('streams a byte/hash-verified artifact, and reuses it without another download', async () => {
   const folder = await fixture(), target = path.join(folder, 'artifact'); let calls = 0;
@@ -71,10 +85,18 @@ it.skipIf(process.platform !== 'win32')('extracts only verified archive members 
   await mkdir(runtime);
   const members = new Map([['project_snapshot/nested/llama-server.exe', Buffer.from('Synthetic executable, never run')], ['project_snapshot/nested/ggml.dll', Buffer.from('Synthetic DLL, never loaded')]]);
   await writeFile(archive, createZip(members, new Date('2026-10-20T00:00:00Z')));
+  const dependencies = path.join(folder, 'dependencies.zip');
+  const dependencyBytes = createZip(new Map([['project_snapshot/cudart.dll', Buffer.from('Synthetic dependency, never loaded')]]), new Date('2026-10-20T00:00:00Z'));
+  await writeFile(dependencies, dependencyBytes);
   const script = fileURLToPath(new URL('../scripts/native/extract-runtime.ps1', import.meta.url));
-  const extract = () => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script, '-Archive', archive, '-Destination', runtime], { windowsHide: true, timeout: 15000, encoding: 'utf8' });
+  const extract = () => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script, '-Archive', archive, '-DependenciesArchive', dependencies, '-Destination', runtime], { windowsHide: true, timeout: 15000, encoding: 'utf8' });
   expect(extract().status).toBe(0); expect(extract().status).toBe(0);
   expect(await readFile(path.join(runtime, 'llama-server.exe'), 'utf8')).toBe('Synthetic executable, never run');
+  expect(await readFile(path.join(runtime, 'cudart.dll'), 'utf8')).toBe('Synthetic dependency, never loaded');
+  await writeFile(dependencies, createZip(new Map([['project_snapshot/ggml.dll', Buffer.from('Conflicting dependency, never loaded')]]), new Date('2026-10-20T00:00:00Z')));
+  expect(extract().status).not.toBe(0);
+  expect(await readFile(path.join(runtime, 'ggml.dll'), 'utf8')).toBe('Synthetic DLL, never loaded');
+  await writeFile(dependencies, dependencyBytes);
   await writeFile(path.join(runtime, 'injected.dll'), 'retain');
   expect(extract().status).not.toBe(0);
   expect(await readFile(path.join(runtime, 'injected.dll'), 'utf8')).toBe('retain');

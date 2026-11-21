@@ -1,6 +1,8 @@
+import { t } from "../i18n/locale";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
+import { useExitPresence } from '../appearance/use-exit-presence';
 
 export interface SelectOption { value: string; label: string; disabled?: boolean }
 export function Select({ label, value, options, onChange, disabled = false }: {
@@ -8,6 +10,7 @@ export function Select({ label, value, options, onChange, disabled = false }: {
 }) {
   const id = useId(), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false), [active, setActive] = useState(0);
+  const present = useExitPresence(open);
   const [position, setPosition] = useState({ left: 12, top: 12, width: 240, maxHeight: 280 });
   const search = useRef({ text: '', at: 0 });
   const available = options.map((option, index) => option.disabled ? -1 : index).filter(index => index >= 0);
@@ -23,7 +26,7 @@ export function Select({ label, value, options, onChange, disabled = false }: {
     onChange(option.value); setOpen(false); trigger.current?.focus({ preventScroll: true });
   }
   useLayoutEffect(() => {
-    if (!open || !trigger.current || !menu.current) return;
+    if (!present || !trigger.current || !menu.current) return;
     function place(event?: Event) {
     if (event?.target instanceof Node && menu.current?.contains(event.target)) return;
     if (!trigger.current) return;
@@ -39,7 +42,7 @@ export function Select({ label, value, options, onChange, disabled = false }: {
       width: Math.min(rect.width, innerWidth - 24), maxHeight });
     }
     place();
-    menu.current.showPopover();
+    menu.current.showPopover?.();
     window.addEventListener('resize', place);
     document.addEventListener('scroll', place, true);
     window.visualViewport?.addEventListener('resize', place);
@@ -48,7 +51,7 @@ export function Select({ label, value, options, onChange, disabled = false }: {
       window.removeEventListener('resize', place); document.removeEventListener('scroll', place, true);
       window.visualViewport?.removeEventListener('resize', place);
     };
-  }, [open, options.length]);
+  }, [present, options.length]);
   useEffect(() => {
     if (!open) return;
     const outside = (event: Event) => {
@@ -89,10 +92,10 @@ export function Select({ label, value, options, onChange, disabled = false }: {
     <button ref={trigger} type="button" role="combobox" aria-label={label} aria-controls={open ? id : undefined} aria-haspopup="listbox"
       aria-expanded={open} aria-activedescendant={open ? id + '-' + active : undefined} disabled={disabled}
       className="select-trigger" onKeyDown={keyDown} onClick={() => open ? setOpen(false) : show()}>
-      <span>{options[selected]?.label ?? 'Выбери вариант'}</span><ChevronDown size={17} aria-hidden="true" />
+      <span>{options[selected]?.label ?? t("Выбери вариант")}</span><ChevronDown size={17} aria-hidden="true" />
     </button>
-    {open && createPortal(<div ref={menu} id={id} role="listbox" aria-label={label} popover="manual"
-      className="select-menu" style={position}>
+    {present && createPortal(<div ref={menu} id={id} role="listbox" aria-label={label} popover="manual"
+      className="select-menu" style={position} data-closing={!open || undefined} inert={!open}>
       {options.map((option, index) => <div key={option.value} id={id + '-' + index} role="option"
         aria-selected={value === option.value} aria-disabled={option.disabled || undefined} data-highlighted={active === index} data-value={option.value}
         className="select-option" onPointerMove={() => { if (!option.disabled) setActive(index); }}

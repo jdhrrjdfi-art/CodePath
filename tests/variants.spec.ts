@@ -7,7 +7,7 @@ import { preparedSpecs, buildVariantExercise } from '../src/content/exercise-tem
 async function prepared(page: import('@playwright/test').Page) {
   await page.getByRole('button', {name:'Другое задание',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Другое задание',exact:true});
-  await expect(dialog.getByText('ИИ-наставник пока не подключён',{exact:true})).toBeVisible();
+  await expect(dialog.getByRole('status').filter({hasText:'Помощник не подключён'})).toBeVisible();
   await expect(dialog.getByRole('button',{name:'Запросить вариант у ИИ',exact:true})).toBeDisabled();
   await dialog.getByRole('button',{name:'Открыть подготовленный вариант',exact:true}).click();
 }
@@ -33,7 +33,7 @@ test('all fourteen prepared variants run real Python, keep independent drafts/hi
       if(spec.templateId==='variable.update'){
         await writePython(page,'value = '+spec.parameters.b+'\nprint(value)');
         await page.getByRole('button',{name:'Проверить',exact:true}).click();
-        await expect(page.locator('.test-feedback')).toContainText('два присваивания');
+        await expect(page.locator('.test-feedback')).toContainText('История изменённой переменной не связана с выводом');
         await check(page,'count = '+spec.parameters.a+'\ncount += '+(spec.parameters.b-spec.parameters.a)+'\nprint(count)');
         if (spec.parameters.a === 3) await check(page,'count, extra = 3, 0\ncount = 8\nprint(count)');
       } else if(spec.templateId==='arithmetic.binary'&&spec.parameters.operation==='+'){
@@ -53,7 +53,7 @@ test('all fourteen prepared variants run real Python, keep independent drafts/hi
   }
   await page.setViewportSize({width:390,height:844});
   for(let theme=0;theme<2;theme++){
-    await page.locator('.topbar-actions button').click();
+    await page.getByRole('button',{name:/Включить (светлую|тёмную) тему/,exact:true}).click();
     await page.getByRole('button',{name:'Мой код',exact:true}).click();
     await page.getByRole('button',{name:'Запустить',exact:true}).click();
     await expect(page.getByRole('log',{name:'Вывод программы Python',exact:true})).toContainText('54');
@@ -69,6 +69,7 @@ test('all fourteen prepared variants run real Python, keep independent drafts/hi
 });
 
 test('AI variant consent and validation: controlled provider only, no silent fallback or replacement',async({page})=>{
+  test.setTimeout(90000); // Includes cold WASM startup and real preflight checks.
   await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:true,providerKind:'cloud',session:'test-only'}}));
   let invalid=true;const requests:Record<string,unknown>[]=[];
   await page.route('**/api/tutor',async route=>{requests.push(route.request().postDataJSON());await route.fulfill({json:{source:'external-model',providerKind:'cloud',spec:invalid?{passed:true}:preparedSpecs('python.print')[0]}});});
@@ -82,7 +83,7 @@ test('AI variant consent and validation: controlled provider only, no silent fal
   await expect(dialog.getByRole('alert')).toContainText('Недопустимый');
   expect((await readStoredProfile(page)).exerciseVariants).toBeUndefined();
   invalid=false;await dialog.getByRole('button',{name:'Запросить вариант у ИИ',exact:true}).click();
-  await expect(dialog).not.toBeVisible();
+  await expect(dialog).not.toBeVisible({timeout:45000});
   await expect(page.locator('.reinforcement-banner')).toContainText('параметры от ИИ');
   expect(requests[1].facts).toEqual([]);expect(requests[1].goal).toBeUndefined();expect(requests[1].exercise).toBeUndefined();
   expect(requests[1].skillId).toBe('python.print');
@@ -96,21 +97,21 @@ test('explain error lazily opens real tutor contract, requires explicit context 
   await page.route('**/api/tutor/status',route=>{statuses++;return route.fulfill({json:{available:true,providerKind:'cloud',session:'test-only'}});});
   await page.route('**/api/tutor',route=>{sent=route.request().postDataJSON();return route.fulfill({json:{source:'external-model',providerKind:'cloud',text:'Контролируемый тестовый ответ по фактической ошибке. Не живая модель.',recommendations:[]}});});
   await seedSyntheticProfile(page);await page.goto('/#/learn/python-first-program/practice');
-  await expect(page.locator('.monaco-editor')).toBeVisible();expect(statuses).toBe(0);
+  await expect(page.locator('.monaco-editor')).toBeVisible();await expect.poll(()=>statuses).toBeGreaterThan(0);
   await writePython(page,'print(1 + )');await page.getByRole('button',{name:'Проверить',exact:true}).click();
   await expect(page.getByRole('alert',{name:'Ошибка выполнения Python',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Объясни ошибку · ИИ',exact:true}).click();
-  await expect(page.getByRole('textbox',{name:'Твой вопрос',exact:true})).toBeVisible();
-  await expect(page.getByRole('checkbox',{name:/Отправить условие, текущий код/})).not.toBeChecked();
-  await page.getByRole('checkbox',{name:/Отправить условие, текущий код/}).check();
-  await page.getByRole('button',{name:'Отправить наставнику',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Ответ ИИ · облачная модель · OpenAI',exact:true})).toBeVisible();
+  expect(sent).toBeUndefined();
+  await expect(page.getByRole('heading',{name:'Давай я помогу?',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Да, подскажи',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Ответ ИИ · облачная модель',exact:true})).toBeVisible();
+  expect(sent!.solutionRequested).toBe(false);
   expect(sent!.exercise.code).toBe('print(1 + )');expect(sent!.exercise.error).toContain('SyntaxError');
   expect(sent!.exercise.checks.every((item:{passed:boolean})=>item.passed===false)).toBe(true);
   expect((await readStoredProfile(page)).attempts.at(-1)!.passed).toBe(false);
 });
 
 test('settings gear, central colors, muted audio, motion and persistence work on desktop/mobile and both themes',async({page})=>{
+  test.setTimeout(90000); // Sixteen accessibility audits plus the final screenshot.
   await page.addInitScript(()=>{
     const Native=window.AudioContext;
     (window as any).soundContexts=0;
@@ -149,31 +150,31 @@ test('settings gear, central colors, muted audio, motion and persistence work on
   await page.screenshot({path:'test-results/v032-settings-mobile.png',fullPage:true});
 });
 
-test('variant solution help and reinforcement preserve original draft, theory and assisted evidence on mobile',async({page})=>{
-  test.setTimeout(60000);
-  await page.setViewportSize({width:390,height:844});
-  await seedSyntheticProfile(page);await page.goto('/#/learn/python-first-program/practice');
-  await prepared(page);
-  await writePython(page,'print("Мой отдельный черновик")');
+test('accepted model hints preserve assisted evidence and separate variant drafts on mobile',async({page})=>{
+  test.setTimeout(90000);await page.setViewportSize({width:390,height:844});
+  await seedSyntheticProfile(page);await page.goto('/#/learn/python-first-program/practice');await prepared(page);
+  let hints=0;
+  await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:true,providerKind:'local',session:'synthetic-mobile-variant-hint'}}));
+  await page.route('**/api/tutor',route=>{hints++;return route.fulfill({json:{source:'external-model',providerKind:'local',text:'Контролируемая подсказка: сравни сообщение с условием.',recommendations:[]}});});
+  await page.reload();
   const originalId=(await readStoredProfile(page)).exerciseVariants!.activeByLesson['python-first-program']!;
-  await page.getByRole('button',{name:'Помощь: Сообщение в консоли',exact:true}).click();
-  const help=page.getByRole('dialog',{name:'Помощь: Сообщение в консоли',exact:true});
-  await help.getByRole('button',{name:'Посмотреть похожий пример',exact:true}).click();
-  await help.getByRole('button',{name:'Показать решение',exact:true}).click();
-  await help.getByRole('button',{name:'Да, показать решение',exact:true}).click();
-  await expect(page.locator('.monaco-editor')).toContainText('Мой отдельный черновик');
-  await help.getByRole('button',{name:'Закрепить самому',exact:true}).click();
-  await page.getByRole('dialog',{name:'Закрепить тему',exact:true}).getByRole('button',{name:'Открыть подготовленный вариант',exact:true}).click();
-  await check(page,'print("Первая моя идея")\nprint("Вторая моя идея")');
-  await expect(page.locator('.exercise-assistance')).toContainText('самостоятельный навык пока не подтверждён');
+  const text=(await readStoredProfile(page)).exerciseVariants!.items[originalId].spec.parameters.text;
+  expect(typeof text).toBe('string');
+  await writePython(page,'print("Мой отдельный черновик")');await page.getByRole('button',{name:'Проверить',exact:true}).click();
+  expect(hints).toBe(0);await page.getByRole('button',{name:'Спросить ИИ',exact:true}).click();await page.getByRole('button',{name:'Да, подскажи',exact:true}).click();
+  await expect(page.locator('.tutor-answer')).toContainText('Контролируемая подсказка');
+  await page.getByRole('button',{name:'Мой код',exact:true}).click();
+  await check(page,'print('+JSON.stringify(text)+')');
   await page.getByRole('button',{name:'Теория урока',exact:true}).click();
   await expect(page.getByRole('dialog').locator('pre').first()).toBeVisible();
-  await page.getByRole('dialog').getByRole('button',{name:/Закрыть:/}).click();
-  await expect(page.locator('.test-success')).toBeVisible();
-  const profile=await readStoredProfile(page),current=profile.exerciseVariants!.activeByLesson['python-first-program']!;
-  expect(profile.exerciseVariants!.items[current].attempts[0].help.relatedSolutionViewedAt).toBeTruthy();
-  expect(profile.exerciseVariants!.items[originalId].help.solutionViewedAt).toBeTruthy();
+  await page.getByRole('button',{name:'Вернуться к практике',exact:true}).click();
+  const profile=await readStoredProfile(page),passed=profile.exerciseVariants!.items[originalId].attempts.find(attempt=>attempt.passed)!;
+  expect(passed.help.hintLevel).toBe(1);expect(passed.help.solutionViewedAt).toBeUndefined();
+  await page.getByRole('button',{name:'Другое задание',exact:true}).click();
+  await page.getByRole('dialog',{name:'Другое задание',exact:true}).getByRole('button',{name:'Открыть подготовленный вариант',exact:true}).click();
+  expect((await readStoredProfile(page)).exerciseVariants!.activeByLesson['python-first-program']).not.toBe(originalId);
   await page.getByRole('combobox',{name:'Мои варианты',exact:true}).selectOption(originalId);
-  await expect(page.locator('.monaco-editor')).toContainText('Мой отдельный черновик');
+  await expect(page.locator('.monaco-editor')).toContainText(String(text));
   expect(profile.lessonPractice!['python-first-program'].versions['2'].exercises['change-greeting'].passedAt).toBeUndefined();
+  expect(hints).toBe(1);
 });

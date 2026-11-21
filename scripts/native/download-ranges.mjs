@@ -34,7 +34,7 @@ export async function downloadRanges(url, target, expected, { fetchImpl = fetch,
   const total = Math.ceil(expected.bytes / chunkBytes);
   let next = 0, written = 0, announced = -1;
   const publishProgress = () => {
-    const percent = Math.floor(written * 100 / expected.bytes / 10) * 10;
+    const percent = Math.floor(written * 100 / expected.bytes);
     if (percent > announced) { announced = percent; onProgress(percent); }
   };
   async function saveCheckpoint() {

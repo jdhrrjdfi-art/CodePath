@@ -1,3 +1,4 @@
+import { listenForHttpTests } from './test-http.mjs';
 import skills from '../src/content/skills.json' with { type: 'json' };
 import { createServer } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +13,7 @@ afterEach(async () => {
 });
 async function listen(server) {
   servers.push(server);
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await listenForHttpTests(server);
   return 'http://127.0.0.1:' + server.address().port;
 }
 async function localStub(handler) {

@@ -1,22 +1,44 @@
+import { t } from "../i18n/locale";
 import { generationPending, generationTargetKey } from '../ai/generation-jobs';
 import type { GenerationTarget } from '../ai/generation-jobs';
 import { generationLabels, useGeneration } from '../state/generation-context';
+import { useLearning } from '../state/learning-context';
 import { Button } from './ui';
+import { LessonProgressRing } from './LessonProgressRing';
+import { tutorApi } from '../ai/client';
+import { useState } from 'react';
 
 export function GenerationProgress({ target }: { target: GenerationTarget }) {
-  const { jobs, error, cancel, reconnect } = useGeneration();
+  const {profile}=useLearning();
+  const { jobs, error, cancel, reconnect, start } = useGeneration();
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState('');
   const job = jobs.filter(item => generationTargetKey(item.target) === generationTargetKey(target)).at(-1);
-  return <section className="generation-progress" aria-label="Состояние генерации">
-    {error && <p role="alert">{error}</p>}
-    {job && <><p role="status"><strong>{job.phase === 'validating' && job.target.kind === 'plan' ? 'Проверка структуры программы' : generationLabels[job.phase]}</strong></p>
-      <small>Задача {job.id.slice(0, 8)} · {job.input.request.subject.title}</small>
-      <details><summary>Запрос к этой задаче</summary><p>{job.input.request.subject.title} · {job.input.request.goal || 'Цель не указана'}</p></details>
-      {generationPending(job) && <p>Можно перейти в другой раздел или вкладку. Модель продолжает работу на сервере. После перезагрузки восстановится эта же задача, без нового запроса. Сервер хранит результат до 30 минут. Если он перезапустится, покажем ошибку, а не начнём генерацию заново.</p>}
-      {job.phase === 'validating' && job.target.kind === 'material' && <p>Ответ модели уже получен. Проверяем примеры и доступную практику; до этого урок не публикуется.</p>}
-      {job.error && <p role="alert">{job.error}</p>}
-      {generationPending(job) && <Button variant="secondary" onClick={() => { void cancel(job.id); }}>{target.kind === 'plan' ? 'Отменить генерацию' : 'Остановить'}</Button>}
-      {['failed', 'disconnected'].includes(job.phase) && <Button variant="secondary" onClick={() => { void reconnect(job.id); }}>Проверить сохранённый ответ ещё раз</Button>}
-      {job.phase === 'done' && target.kind === 'plan' && <a className="button button-secondary" href={'#/studio/' + job.id}>Открыть программу</a>}
+  if(!job&&!error)return null;
+  const message=job?.phase==='cancelling'?'Отмена пока не подтверждена':job?.phase==='cancelled'?'Подготовка остановлена':job?.phase==='disconnected'?'Связь прервалась':job?.target.kind==='plan'?'Не удалось создать программу':'Не удалось подготовить занятие';
+  async function retry() {
+    if (!job || retrying) return;
+    setRetrying(true); setRetryError('');
+    try {
+      const status = await tutorApi.status();
+      if (!status.available || !status.session) throw new Error(t('Помощник не подключён'));
+      const retryTarget = job.target.kind === 'plan' ? job.target : { ...job.target, automatic: false };
+      await start(job.input, retryTarget, status.session);
+    } catch (problem) { setRetryError((problem as Error).message || t('Не удалось повторить')) }
+    finally { setRetrying(false); }
+  }
+  return <section className="generation-progress" aria-label={t('Состояние генерации')}>
+    {error&&<p role="alert">{error}</p>}
+    {job&&<>
+      {generationPending(job)&&<div className="lesson-progress-loading">
+        {target.kind !== "plan" && ["waiting-model", "generating", "validating", "saving"].includes(job.phase) && <LessonProgressRing progress={job.phase === "saving" ? 94 : job.phase === "validating" ? 78 : job.phase === "generating" ? 26 : 5} />}
+        <p role="status">{t(job.phase==='validating'?(target.kind==='plan'?'Проверяем программу':'Проверяем занятие'):generationLabels[job.phase])}</p></div>}
+      {job.error&&<p role={job.phase==='cancelled'?'status':'alert'}>{t(message)}</p>}
+      {job.phase==='failed'&&<Button variant="secondary" disabled={retrying||!profile.aiConsent?.enabled} onClick={()=>void retry()}>{retrying?t('Повторяем'):t('Повторить')}</Button>}
+      {!profile.aiSetup&&generationPending(job)&&<Button variant="ghost" onClick={()=>void cancel(job.id)}>{t('Остановить')}</Button>}
+      {job.phase==='disconnected'&&<Button variant="secondary" onClick={()=>void reconnect(job.id)}>{t('Восстановить связь')}</Button>}
+      {job.phase==='done'&&target.kind==='plan'&&<a className="button button-primary" href={'#/studio/'+job.id}>{t('Продолжить обучение')}</a>}
     </>}
+    {retryError&&<p role="alert">{t(retryError)}</p>}
   </section>;
 }

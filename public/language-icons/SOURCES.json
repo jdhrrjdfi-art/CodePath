@@ -120,6 +120,18 @@
       "source": "https://raw.githubusercontent.com/devicons/devicon/6a37858047b0e8d9c9c0e68f4a071fc410652e89/icons/typescript/typescript-original.svg",
       "sha256": "dedf94c96bf3fa869765daa67552d1b615592d1cee209f911cf64cbd3448726c",
       "upstreamSha256": "c9191199f4049920c2fc19035b8a6664f37f4689fcd9e8434e786097e78863f0"
+    },
+    {
+      "file": "html5.svg",
+      "source": "https://raw.githubusercontent.com/devicons/devicon/6a37858047b0e8d9c9c0e68f4a071fc410652e89/icons/html5/html5-original.svg",
+      "sha256": "d1e38363a394bcd508b6d750c43dd03d38031b4f0fd4511d7b2e55ebdd9bdd19",
+      "upstreamSha256": "34826e5b3315daadf4fa15f723a3c1d5ba4a89277bfd94e22ac4d7d3d54338c5"
+    },
+    {
+      "file": "css3.svg",
+      "source": "https://raw.githubusercontent.com/devicons/devicon/6a37858047b0e8d9c9c0e68f4a071fc410652e89/icons/css3/css3-original.svg",
+      "sha256": "fc87cc2b9ba526a161aff8d7850c1b71ece14ae59b123b409fe5bc5ac4850de4",
+      "upstreamSha256": "36b7d94b657d571d3f94042acbf6a4c86a5301a222f83f4b4583ad2acf6e297d"
     }
   ],
   "license": "MIT",

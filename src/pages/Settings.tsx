@@ -1,14 +1,56 @@
-import { isAndroidPreview } from '../platform/environment';
-import { Download, ShieldCheck, Sparkles } from 'lucide-react';
+import {revealNavigationTarget} from '../appearance/navigation-target';
+import { t } from "../i18n/locale";
+import { useEffect } from 'react';
+import { AndroidUpdateSettings } from '../components/AndroidUpdateControls';
+import { InterfaceLanguageSettings } from '../components/InterfaceLanguageSettings';
+import { ShieldCheck } from 'lucide-react';
+import { AnimatedTitle } from '../components/AnimatedTitle';
 import { AppearanceSettings } from '../components/AppearanceSettings';
 import { LearningPreferencesSettings } from '../components/LearningPreferencesSettings';
-import { useLearning } from '../state/learning-context';
+import { AiSettings } from '../components/AiSettings';
+import { GoogleAccountPanel } from '../components/GoogleAccountPanel';
 import { ResetData } from '../components/ResetData';
-import { AiConsentControl } from '../components/TutorPanel';
-import { Button, SectionTitle } from '../components/ui';
-import { downloadJson } from '../components/Workspace';
+import { SectionTitle } from '../components/ui';
+import { ProfileTransferControls } from '../components/ProfileTransferControls';
+import { isAndroidPreview } from '../platform/environment';
+import { androidVersionName, displayName } from '../../package.json';
 
-export function Settings() {
-  const { profile } = useLearning();
-  return <div className="settings-page animate-in"><div className="page-intro"><p className="eyebrow">ПУСТЬ ВАМ БУДЕТ УДОБНО</p><h1>Ваше пространство<span className="accent">.</span></h1><p>Небольшие настройки для большой концентрации.</p></div><LearningPreferencesSettings /><AppearanceSettings /><section className="settings-section"><SectionTitle title="Твой редактор" /><p>Размер, шрифт и интервал меняются рядом с кодом: открой «Шрифт и вид» в любой песочнице или практике. Там сразу виден настоящий пример.</p><a className="subtle-link" href="#/playground">Открыть песочницу</a></section><section className="settings-section"><SectionTitle title="Обучение" /><div className="setting-row"><div><h3>Язык интерфейса</h3><p>Русский. Другие языки — в следующих версиях.</p></div><span className="muted">RU</span></div></section><section className="settings-section"><SectionTitle title="Данные и приватность" /><div className="privacy-note"><ShieldCheck size={23} /><p>Ваши файлы, настройки и история хранятся локально в IndexedDB этого браузера. Аккаунт не нужен. Очистка данных сайта удалит прогресс. Для обычного обучения лучше использовать одну вкладку. Во время полного сброса остальные вкладки приостановят запись.</p></div>{!isAndroidPreview() && (<Button variant="secondary" onClick={() => downloadJson('codepath-progress.json', profile)}><Download size={16} />Скачать историю и настройки</Button>)}<p className="settings-small-print">{isAndroidPreview() ? 'Тестовая APK сохраняет код и прогресс только на этом устройстве. Экспорт файлов, импорт и встроенный Android-ИИ ещё недоступны. Данные с ПК автоматически не переносятся.' : "Этот экспорт содержит только профиль, историю и настройки, но не все черновики. Код можно скачать отдельно из редактора. Импорт не реализован: экспорт не восстановит приложение после сброса."}</p><ResetData /></section><section className="planned-feature"><Sparkles size={23} /><div><span className="eyebrow">ПОДКЛЮЧАЕТСЯ ОТДЕЛЬНО</span><h3>Внешний ИИ-наставник</h3><p>Внешний наставник подключается отдельно через сервер. Без него работают обычные проверки и локальные подсказки. Код отправляется только после отдельного выбора в форме запроса.</p><AiConsentControl /></div></section></div>;
+export function Settings({ initialSetup = false }: { initialSetup?: boolean }) {
+  const android = isAndroidPreview();
+  const aboutTitle = android ? t("О приложении") : t("О сайте");
+  useEffect(()=>{
+    let first=0,second=0,release:undefined|(()=>void);
+    const move=()=>{
+      const section=new URLSearchParams(window.location.hash.split('?')[1]??'').get('section');
+      if(!['forecast','ai','learning'].includes(section??''))return;
+      cancelAnimationFrame(first);cancelAnimationFrame(second);release?.();
+      first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{release=revealNavigationTarget(document.getElementById(section==='ai'?'ai-settings':'preferences-settings'),{pageTop:true});});});
+    };
+    const repeat=(event:MouseEvent)=>{const anchor=(event.target as Element)?.closest<HTMLAnchorElement>('a[href]');if(anchor&&anchor.hash===window.location.hash)move();};
+    move();window.addEventListener('hashchange',move);document.addEventListener('click',repeat);
+    return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);release?.();window.removeEventListener('hashchange',move);document.removeEventListener('click',repeat);};
+  },[]);
+  return <div className="settings-page animate-in">
+    <div className="page-intro"><h1><AnimatedTitle text={t("Ваше пространство")} /></h1></div>
+    <section className="settings-account" aria-label={t('Аккаунт')}>
+      <GoogleAccountPanel />
+      <GoogleAccountPanel profileAccess onlySignedIn />
+      {new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("signin") === "github-error" && <p role="alert">{t("Не удалось войти через GitHub. Попробуй ещё раз")}</p>}
+    </section>
+    {!initialSetup && <LearningPreferencesSettings />}
+    <AiSettings />
+    <AppearanceSettings />
+    <InterfaceLanguageSettings />
+    <section className="settings-section">
+      <SectionTitle title={t("Данные и приватность")} />
+      <div className="privacy-note"><ShieldCheck size={23} /><p>{t("Без аккаунта данные хранятся на устройстве")}</p></div>
+      <ProfileTransferControls />
+      <ResetData />
+    </section>
+    <section className="settings-section app-about" aria-label={aboutTitle}>
+      <SectionTitle title={aboutTitle} />
+      <p>{displayName}</p><p>{android ? androidVersionName : t("Сайт в разработке")}</p>
+      {android && <AndroidUpdateSettings />}
+    </section>
+  </div>;
 }

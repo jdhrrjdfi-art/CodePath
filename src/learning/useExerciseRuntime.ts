@@ -29,11 +29,11 @@ export function useExerciseRuntime(onChecked?: (assessment: ExerciseAssessment) 
     checked.current?.(assessment);
   }, [raw, assessment]);
 
-  function run(source: string, check?: { lesson: PythonLesson; exercise: PythonExercise; help: ExerciseHelpState; reinforcementOf?: string }) {
+  function run(source: string, check?: { lesson: PythonLesson; exercise: PythonExercise; help: ExerciseHelpState; reinforcementOf?: string }, stdin = '') {
     engine.invalidate();
     processed.current = null;
     setRequest(check ? { source, ...check } : null);
-    void engine.run(check ? pythonGradingSource(source) : source);
+    void engine.run(check ? pythonGradingSource(source) : source, [], { stdin, internalAsync:Boolean(check) });
   }
 
   return {

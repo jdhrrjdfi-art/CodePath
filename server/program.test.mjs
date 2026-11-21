@@ -1,3 +1,4 @@
+import { listenForHttpTests } from './test-http.mjs';
 import { OpenAIProvider } from './provider.mjs';
 import { createTutorServer } from './app.mjs';
 import { providerSpecification } from './provider-contract.mjs';
@@ -12,7 +13,7 @@ const request = { intent: 'program-plan', consent: true, languageId: 'python', q
 async function start(respond) {
   const server = createTutorServer({ provider: { kind: 'local', respond } });
   servers.push(server);
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await listenForHttpTests(server);
   const base = 'http://127.0.0.1:' + server.address().port;
   const status = await fetch(base + '/api/tutor/status').then(response => response.json());
   return body => fetch(base + '/api/tutor', { method: 'POST', headers: { Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json', 'X-CodePath-Session': status.session }, body: JSON.stringify(body) });
@@ -60,7 +61,7 @@ describe('AI Learning Architect contract with explicit test provider, not a live
     expect(context.exercise).toBeUndefined(); expect(context.programFacts).toEqual([]);
   });
   it('uses the actual cloud adapter transport contract for programs without an API request', async () => {
-    const fetchImpl = vi.fn(async () => ({ ok: true, json: async () => ({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(beginner) }] }] }) }));
+    const fetchImpl = vi.fn(async () => Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(beginner) }] }] }));
     const provider = new OpenAIProvider({ apiKey: 'placeholder', model: 'user-selected', fetchImpl });
     expect(await provider.respond({ intent: 'program-plan', programSkills: skills, programFacts: [], startingPoint: 'zero' }, new AbortController().signal)).toEqual(beginner);
     const body = JSON.parse(fetchImpl.mock.calls[0][1].body);

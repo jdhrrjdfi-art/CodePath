@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export const androidOrigin = 'https://appassets.androidplatform.net';
 export const androidApkName = 'codepath.apk';
-export const offlineTutorStatus = { available: false, configured: false, session: null, providerKind: null, engine: null, state: 'platform-unsupported' };
+export const offlineTutorStatus = { available: false, configured: false, session: null, providerKind: null, engine: null, state: 'bundle-missing' };
 const extensions = new Set(['.html', '.js', '.mjs', '.css', '.json', '.txt', '.svg', '.png', '.ico', '.woff', '.woff2', '.ttf', '.wasm', '.zip']);
 export function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
 export function androidHtml(html) {

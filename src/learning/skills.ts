@@ -1,12 +1,13 @@
 import { variantFingerprint } from '../content/exercise-templates.mjs';
 import registry from '../content/skills.json';
+import { localizePreparedContent } from '../i18n/prepared-content';
 import { validateGraph, availableRecommendations } from './skill-graph.mjs';
 import type { LanguageLearning, LearningGoal, Skill, SkillEvidence } from '../domain/skills';
 import type { Profile } from '../domain/types';
 import { lessonCatalog, languages, getPythonLesson } from '../content/catalog';
 import { programPreparedLessonIds } from './program-practice';
 
-export const skills = registry as Skill[];
+export const skills = localizePreparedContent(registry as Skill[]);
 validateGraph(skills, lessonCatalog.map(lesson => lesson.id), languages.map(language => language.id));
 export const languageSkills = (languageId: string) => skills.filter(skill => skill.languageId === languageId);
 export const skillForLesson = (lessonId: string) => skills.find(skill => skill.lessonId === lessonId);

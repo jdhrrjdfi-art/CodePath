@@ -1,6 +1,8 @@
+import { workspaceDirectory } from '../workspace-paths.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { createConnection } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { EmbeddedProvider } from '../../server/embedded-provider.mjs';
 import { createTutorServer } from '../../server/app.mjs';
@@ -11,10 +13,25 @@ const baseline = JSON.parse(await readFile(baselinePath, 'utf8'));
 if (!baseline.synthetic || !baseline.passed) throw new Error('Use a successful synthetic baseline, never a user profile');
 const previousPlan = baseline.samples.find(sample => sample.intent === 'curriculum-plan' && sample.passed)?.result.content;
 if (!previousPlan) throw new Error('Baseline plan unavailable');
+await Promise.all([5173,8787].map(port=>new Promise((resolve,reject)=>{
+  const socket=createConnection({host:'127.0.0.1',port});
+  const finish=error=>{socket.destroy();if(error)reject(error);else resolve();};
+  socket.setTimeout(3500,()=>finish(new Error('Cannot confirm that CodePath is stopped')));
+  socket.once('connect',()=>finish(new Error('Stop CodePath before this isolated benchmark')));
+  socket.once('error',error=>finish(error.code==='ECONNREFUSED'?null:error));
+})));
+const processes=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+  "if(Get-Process -Name llama-server,cs2 -ErrorAction SilentlyContinue){exit 1}; if(Get-Process -Name ollama -ErrorAction SilentlyContinue){'ollama'}"],
+  {windowsHide:true,timeout:10000,encoding:'utf8'});
+if(processes.status!==0)throw new Error('A model or game is active, or process state could not be checked');
+if(processes.stdout.trim()==='ollama'){
+  const response=await fetch('http://127.0.0.1:11434/api/ps',{signal:AbortSignal.timeout(4000)});
+  if(!response.ok||(await response.json()).models.length)throw new Error('An Ollama model is already active');
+}
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const backend = process.argv.includes('--cpu') ? 'cpu' : 'vulkan';
-const resources = path.resolve(project, '../CodePathAI-native-resources/windows-qwen3-4b-q4km' + (backend === 'vulkan' ? '-vulkan' : ''));
-const directory = path.resolve(project, '../CodePathAI-native-resources/generation-benchmark-' + new Date().toISOString().replace(/[:.]/g, '-'));
+const resources = path.resolve(workspaceDirectory(project, 'resources'), 'windows-qwen3-4b-q4km' + (backend === 'vulkan' ? '-vulkan' : ''));
+const directory = path.resolve(workspaceDirectory(project, 'resources'), 'generation-benchmark-' + new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(directory);
 const report = { at: new Date().toISOString(), synthetic: true, cloudRequests: 0, backend, resources, baseline: baselinePath, startupMs: null, samples: [], inferenceUsage: [], memory: [], deviceProof: [], qualityParityVerified: false };
 const provider = new EmbeddedProvider({ resourceRoot: resources,
@@ -44,7 +61,7 @@ function memory(stage) {
 }
 const server = createTutorServer({ provider, hourlyLimit: 12, dailyLimit: 30 });
 try {
-  const started = performance.now(); await provider.status(); await provider.initialization;
+  const started = performance.now(); await provider.prepare();
   report.startupMs = Math.round(performance.now() - started); report.status = await provider.status();
   if (!report.status.available || report.status.computeBackend !== backend) throw new Error('Requested backend did not become available');
   memory('loaded');
@@ -67,6 +84,7 @@ try {
 } catch (error) { report.passed = false; report.error = error.message; }
 finally {
   provider.dispose(); server.closeAllConnections(); if (server.listening) await new Promise(resolve => server.close(resolve));
+  try { await provider.whenStopped(); } catch (error) { report.passed = false; report.shutdownError = error.message; }
   await writeFile(path.join(directory, 'BENCHMARK.json'), JSON.stringify(report, null, 2), { flag: 'wx' });
   console.log(JSON.stringify({ directory, passed: report.passed, startupMs: report.startupMs, deviceProof: report.deviceProof }));
   if (!report.passed) process.exitCode = 1;

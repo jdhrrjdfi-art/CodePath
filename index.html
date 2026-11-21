@@ -4,9 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#161616" />
-    <meta name="application-name" content="codepath" />
+    <meta name="application-name" content="CodePath" />
     <meta name="description" content="CodePath — учитесь настоящему программированию. Небольшие занятия, живой редактор и ваш собственный путь в веб-разработку." />
-    <title>codepath — ваш путь в код</title>
+    <title>CodePath</title>
+    <style>
+      :root:not([data-theme]) {
+        background-color: var(--startup-canvas, #161616);
+        color: var(--startup-text, #f0f0f0);
+        color-scheme: var(--startup-scheme, dark);
+        --accent: var(--startup-accent, #9bd4ff);
+      }
+    </style>
+    <script src="/startup-theme.js"></script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>

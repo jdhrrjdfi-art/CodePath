@@ -16,7 +16,7 @@ const excludedDirectories = new Set([
 const privateName = /(^|[._-])(credentials?|secrets?|passwords?|tokens?|auth[-_]?state|storage[-_]?state)([._-]|$)/i;
 const excludedSuffix = /\.(zip|7z|tar|gz|log|local|tsbuildinfo|map|db|sqlite3?|pem|key|p12|pfx|exe|dll|bak|apk|aab|aar|dex|class|jks|keystore|gguf|so|o|a)$/i;
 const binaryAssets = /\.(png|jpe?g|webp|gif|ico|woff2?|ttf)$/i;
-const textExtensions = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.css', '.html', '.svg', '.json', '.md', '.txt', '.yaml', '.yml', '.toml', '.ps1', '.bat', '.sh', '.gradle', '.properties', '.java', '.xml', '.cpp', '.h']);
+const textExtensions = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.css', '.html', '.svg', '.json', '.md', '.txt', '.yaml', '.yml', '.toml', '.ps1', '.bat', '.sh', '.gradle', '.properties', '.java', '.cs', '.xml', '.cpp', '.h']);
 const secretPatterns = [
   ['private_key', /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----/],
   ['provider_key', /\bsk-[A-Za-z0-9_-]{20,}\b/],
@@ -34,6 +34,10 @@ export function scanSecrets(data) {
   for (const match of text.matchAll(assignments)) {
     const value = match[2];
     if (match[1].toLowerCase() === 'token' && value.length < 20) continue;
+    // These public Monaco lexer names describe CSS highlighting, not authentication.
+    // Require the adjacent foreground property; other assignments remain blocked.
+    if (match[1].toLowerCase() === 'token' && ['attribute.value.number','attribute.value.unit'].includes(value) &&
+        /^\s*,\s*["']?foreground["']?\s*:\s*["'][0-9a-f]{6}["']/i.test(text.slice(match.index + match[0].length))) continue;
     if (!/^(?:<[^>]+>|YOUR[_ -].*|REPLACE[_ -].*|CHANGEME|example|placeholder|\$\{[^}]+\})$/i.test(value)) findings.push('credential_assignment');
   }
   return [...new Set(findings)];

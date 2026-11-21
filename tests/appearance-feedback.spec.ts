@@ -8,6 +8,27 @@ import { readStoredProfile } from './onboarding-helpers';
 
 const rgb = (hex: string) => 'rgb(' + hex.slice(1).match(/../g)!.map(value => parseInt(value, 16)).join(', ') + ')';
 
+test('white palette applies neutral surfaces, persists and reaches the actual editor in both themes', async ({ page }) => {
+  const before = await seedSyntheticProfile(page);
+  await page.getByRole('button', { name: 'Жемчуг', exact: true }).click();
+  for (const theme of ['dark', 'light'] as const) {
+    await page.getByRole('button', { name: theme === 'dark' ? 'Тёмная' : 'Светлая', exact: true }).click();
+    const tokens = appearanceTokens(theme, 'white');
+    await expect(page.locator('html')).toHaveAttribute('data-accent', 'white');
+    await expect(page.locator('html')).toHaveCSS('background-color', rgb(tokens['--bg']));
+    await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(page.locator('.user-avatar')).toHaveCSS('background-color', rgb(tokens['--accent']));
+    await page.screenshot({ path: 'test-results/white-palette-' + theme + '.png', animations: 'disabled' });
+    await page.goto('/#/playground/python');
+    await expect(page.locator('.monaco-editor .monaco-editor-background').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await page.goto('/#/settings');
+  }
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Жемчуг', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const stored = await readStoredProfile(page);
+  expect(stored.completed).toEqual(before.completed); expect(stored.attempts).toEqual(before.attempts);
+});
+
 test('all surfaces follow every accent in both themes, including real Monaco and mobile', async ({ page }) => {
   await seedSyntheticProfile(page); await page.goto('/#/settings');
   const measurements: unknown[] = [];
@@ -18,7 +39,7 @@ test('all surfaces follow every accent in both themes, including real Monaco and
       const tokens = appearanceTokens(theme, accent as keyof typeof accentPalettes);
       await expect(page.locator('html')).toHaveCSS('background-color', rgb(tokens['--bg']));
       expect(await page.evaluate(() => document.getAnimations().filter(animation => animation instanceof CSSTransition && /color|^(fill|stroke)$/.test(animation.transitionProperty)).map(animation => (animation as CSSTransition).transitionProperty))).toEqual([]);
-      await expect(page.locator('.sidebar')).toHaveCSS('background-color', rgb(tokens['--sidebar']));
+      await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
       await expect(page.locator('.user-avatar')).toHaveCSS('background-color', rgb(tokens['--accent']));
       measurements.push({ theme, accent, actual: await page.evaluate(() => ({ background: getComputedStyle(document.documentElement).backgroundColor, sidebar: getComputedStyle(document.querySelector('.sidebar')!).backgroundColor })) });
     }
@@ -29,7 +50,7 @@ test('all surfaces follow every accent in both themes, including real Monaco and
   await page.getByRole('button', { name: 'Ирис', exact: true }).click();
   await page.screenshot({ path: 'test-results/appearance-violet-light.png', fullPage: true, animations: 'disabled' });
   await page.goto('/#/playground/python');
-  await expect(page.locator('.monaco-editor .monaco-editor-background').first()).toHaveCSS('background-color', rgb(appearanceTokens('light', 'violet')['--editor']));
+  await expect(page.locator('.monaco-editor .monaco-editor-background').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/#/settings');
   await page.getByRole('button', { name: 'Шрифт: Comfortaa', exact: true }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -98,10 +119,10 @@ test('interaction feedback animates actual frames, keeps hit testing intact and 
   expect(frames).toHaveLength(2); expect(frames[0]).not.toBe(frames[1]);
   await writeFile('test-results/appearance-motion.json', JSON.stringify({ at: new Date().toISOString(), measuredTransforms: frames, synthetic: true, note: 'Actual browser WAAPI sampled at 40 and 300 ms, not a dataset-only assertion' }, null, 2));
   await page.getByRole('button', { name: 'Предпросмотр анимаций', exact: true }).click();
-  await expect(page.locator('.interaction-feedback-ring').first()).toBeAttached();
+  await expect(page.locator('.interaction-feedback-ring')).toHaveCount(0);
   expect(await page.locator('.interaction-feedback-layer').evaluate(element => getComputedStyle(element).pointerEvents)).toBe('none');
   for (let index = 0; index < 15; index++) await page.getByRole('button', { name: 'Предпросмотр анимаций', exact: true }).click();
-  expect(await page.locator('.interaction-feedback-ring').count()).toBeLessThanOrEqual(12);
+  expect(await page.locator('.interaction-feedback-ring').count()).toBe(0);
   await page.getByRole('switch', { name: 'Анимации интерфейса', exact: true }).click();
   await expect(page.locator('.interaction-feedback-ring')).toHaveCount(0);
   await page.getByRole('button', { name: 'Предпросмотр анимаций', exact: true }).click();
@@ -111,6 +132,7 @@ test('interaction feedback animates actual frames, keeps hit testing intact and 
   await page.getByRole('button', { name: 'Предпросмотр анимаций', exact: true }).click(); await expect(page.locator('.interaction-feedback-ring')).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('navigation', { name: 'Мобильная навигация', exact: true }).getByRole('link', { name: 'Прогресс', exact: true }).click();
+  await expect(page.locator('.interaction-feedback-ring')).toHaveCount(0);
   await expect(page.locator('main')).toHaveAttribute('data-page', 'progress');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -118,7 +140,7 @@ test('interaction feedback animates actual frames, keeps hit testing intact and 
 test('real Web Audio produces a measured signal with opt-in, presets and interaction sounds, never typing or muted audio', async ({ page }) => {
   await page.addInitScript(() => {
     const Native = window.AudioContext;
-    const probe = { contexts: 0, starts: 0, peak: 0, frequencies: [] as number[] };
+    const probe = { contexts: 0, starts: 0, peak: 0, textures: [] as string[], durations: [] as number[] };
     (window as any).audioProbe = probe;
     window.AudioContext = class extends Native {
       constructor(options?: AudioContextOptions) { super(options); probe.contexts++; }
@@ -134,9 +156,15 @@ test('real Web Audio produces a measured signal with opt-in, presets and interac
         return node;
       }
       _probe = false;
-      createOscillator() {
-        const node = super.createOscillator(), original = node.start.bind(node);
-        node.start = (...args) => { probe.starts++; probe.frequencies.push(node.frequency.value); original(...args); };
+      createBufferSource() {
+        const node = super.createBufferSource(), original = node.start.bind(node);
+        node.start = (...args) => {
+          probe.starts++;
+          const samples = node.buffer!.getChannelData(0);
+          probe.textures.push(Array.from(samples.slice(0, 900)).filter((_, i) => i % 17 === 0).map(x => x.toFixed(6)).join(','));
+          probe.durations.push(node.buffer!.duration);
+          original(...args);
+        };
         return node;
       }
     };
@@ -144,17 +172,24 @@ test('real Web Audio produces a measured signal with opt-in, presets and interac
   await seedSyntheticProfile(page); await page.goto('/#/settings');
   expect(await page.evaluate(() => (window as any).audioProbe.contexts)).toBe(0);
   await page.getByRole('checkbox', { name: 'Нажатия и переключения', exact: true }).check();
-  await page.getByRole('switch', { name: 'Звуки интерфейса', exact: true }).click();
+  const soundSwitch = page.getByRole('switch', { name: 'Звуки интерфейса', exact: true });
+  if (await soundSwitch.getAttribute('aria-checked') !== 'true') await soundSwitch.click();
   await selectDesignOption(page, 'Звуковой пресет', 'glass');
   await page.getByRole('button', { name: 'Прослушать', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).audioProbe.peak)).toBeGreaterThan(.001);
-  await expect(page.getByRole('status').filter({ hasText: 'Сигнал воспроизведён браузером' })).toBeVisible();
-  for (const [preset, frequency] of [['soft', 440], ['arcade', 330]] as const) {
+  await expect(page.getByRole('status').filter({ hasText: 'Сигнал воспроизведён браузером' })).toHaveCount(0);
+  const textures: string[] = [];
+  for (const preset of ['soft', 'glass', 'arcade', 'velvet', 'pearl', 'dew', 'bamboo', 'piano', 'aurora', 'cosmos', 'marimba', 'lofi']) {
     await selectDesignOption(page, 'Звуковой пресет', preset);
+    const before = await page.evaluate(() => (window as any).audioProbe.starts);
     await page.getByRole('button', { name: 'Прослушать', exact: true }).click();
-    expect(await page.evaluate(value => (window as any).audioProbe.frequencies.includes(value), frequency)).toBe(true);
-    await page.waitForTimeout(350);
+    expect(await page.evaluate(() => (window as any).audioProbe.starts)).toBe(before + 1);
+    textures.push(await page.evaluate(() => (window as any).audioProbe.textures.at(-1)));
+    await page.waitForTimeout(160);
   }
+  expect(new Set(textures).size).toBe(12);
+  // The buffer includes the stereo reflection tail as well as the short cue.
+  expect(await page.evaluate(() => Math.max(...(window as any).audioProbe.durations))).toBeLessThan(1);
   await selectDesignOption(page, 'Звуковой пресет', 'glass');
   await page.getByLabel(/Громкость звуков/).fill('20');
   await expect.poll(async () => (await readStoredProfile(page)).settings.appearance!.sounds.volume).toBe(.2);
@@ -177,7 +212,7 @@ test('real Web Audio produces a measured signal with opt-in, presets and interac
   expect(await page.evaluate(() => (window as any).audioProbe.starts)).toBe(muted);
   await page.reload(); await expect(page.getByRole('switch', { name: 'Звуки интерфейса', exact: true })).not.toBeChecked();
   expect((await readStoredProfile(page)).settings.appearance!.sounds).toMatchObject({ enabled: false, preset: 'glass', interactions: true });
-  await writeFile('test-results/appearance-audio.json', JSON.stringify({ at: new Date().toISOString(), passed: true, measuredRealWave: true, signal, muteVerified: true, note: 'Actual AudioContext/oscillators/analyser with nonzero samples; physical speaker audibility not verified' }, null, 2));
+  await writeFile('test-results/appearance-audio.json', JSON.stringify({ at: new Date().toISOString(), passed: true, measuredRealWave: true, signal, muteVerified: true, note: 'Actual AudioContext/buffers/analyser with nonzero samples and 12 distinct material textures; physical speaker listening not performed' }, null, 2));
   await page.getByRole('switch', { name: 'Звуки интерфейса', exact: true }).click();
   await page.goto('/#/playground/python'); const editor = page.getByRole('textbox', { name: 'Редактор python', exact: true });
   await editor.focus(); await page.keyboard.insertText('# no typing audio');

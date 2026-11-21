@@ -79,6 +79,22 @@ describe('explicit local reset', () => {
     db.close();
   });
 
+  it('lets a cooperative connection finish closing before declaring reset blocked', async () => {
+    const storage = await import('./database');
+    await storage.saveProfile({ ...storage.createProfile(), completed: { saved: 'fixture' } });
+    await storage.saveSourceDraft('python', 'playground', 'old synthetic draft');
+    const closing = await openDatabase();
+    closing.onversionchange = () => { setTimeout(() => closing.close(), 25); };
+    await storage.resetLocalData();
+    vi.resetModules();
+    const fresh = await import('./database');
+    expect(await fresh.loadProfile()).toBeUndefined();
+    expect(await fresh.loadSourceDraft('python', 'playground')).toBeUndefined();
+    const db = await openDatabase();
+    expect(db.version).toBe(2);
+    db.close();
+  });
+
   it('invalidates a stale session when the persisted generation changes', async () => {
     const storage = await import('./database');
     await storage.saveProfile(storage.createProfile());

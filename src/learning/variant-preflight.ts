@@ -20,7 +20,7 @@ export async function preflightVariant(spec: VariantSpec, options: { signal: Abo
     let abort: (() => void) | undefined;
     try {
       const execution = await Promise.race([
-        session.run(pythonGradingSource(test.code), () => {}),
+        session.run(pythonGradingSource(test.code), () => {}, {internalAsync:true}),
         new Promise<never>((_, reject) => {
           abort = () => { session.dispose(); reject(new DOMException('Проверка задания отменена', 'AbortError')); };
           signal.addEventListener('abort', abort, { once: true });

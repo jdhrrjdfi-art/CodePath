@@ -4,6 +4,7 @@ import type { OutputTest } from '../../domain/python';
 import type { TestResult } from '../../domain/types';
 import { PythonSession } from './session';
 import { checkOutput } from '../../learning/check-output';
+import type { PythonRunOptions } from './project-options';
 
 export function usePython(onChecked: (results: TestResult[]) => void) {
   const [phase, setPhase] = useState<ExecutionPhase>('idle');
@@ -25,7 +26,7 @@ export function usePython(onChecked: (results: TestResult[]) => void) {
     setResults([]);
   }, []);
 
-  async function run(code: string, tests: readonly OutputTest[] = []) {
+  async function run(code: string, tests: readonly OutputTest[] = [], options: PythonRunOptions = {}) {
     const current = ++generation.current;
     session.current?.dispose();
     session.current = new PythonSession();
@@ -37,7 +38,7 @@ export function usePython(onChecked: (results: TestResult[]) => void) {
       result = await session.current.run(code, (next) => {
         if (next === 'running') started = true;
         if (generation.current === current) setPhase(next);
-      });
+      }, options);
     } catch {
       session.current?.dispose();
       result = { status: 'error', stdout: '', stderr: '', error: 'Браузер не смог создать исполнитель. Проверьте поддержку WebAssembly, Worker и MessageChannel.', durationMs: 0 };

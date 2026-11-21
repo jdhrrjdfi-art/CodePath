@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { collectSources, REQUIRED_SNAPSHOT_TOOLS, ROOT_FILES, scanSecrets, SOURCE_DIRS } from './policy.mjs';
 import { createZip, readZip } from './zip.mjs';
 import { runChecks } from './checks.mjs';
+import { workspaceDirectory } from '../workspace-paths.mjs';
 
 export const CONTEXT_FIELDS = ['stage', 'implemented', 'changes', 'decisions', 'working', 'notWorking', 'bugs', 'limitations', 'validationNotes', 'nextSteps', 'handoff'];
 export const sha256 = (data) => createHash('sha256').update(data).digest('hex');
@@ -54,7 +55,7 @@ function section(title, values) {
 }
 
 function stateDocument(context, metadata, checks) {
-  let document = '# CodePath AI — состояние разработки\n\n';
+  let document = '# CodePath — состояние разработки\n\n';
   document += '- Этап: ' + context.stage + '\n- Версия: ' + metadata.project.version;
   document += '\n- Создан: ' + metadata.created_at_local + ' (Europe/Moscow)';
   document += '\n- UTC: ' + metadata.created_at_utc + '\n- Тип: ' + metadata.phase;
@@ -96,7 +97,7 @@ export function verifySnapshot(archivePath) {
 
 export function createSnapshot({ projectRoot, outputRoot, context, label, phase = 'after-stage', checkRunner = runChecks, now = new Date() }) {
   projectRoot = realpathSync(projectRoot);
-  outputRoot = resolvePhysical(path.resolve(outputRoot ?? path.join(projectRoot, '..', 'CodePathAI-snapshots')));
+  outputRoot = resolvePhysical(path.resolve(outputRoot ?? workspaceDirectory(projectRoot, 'snapshots')));
   if (isWithin(projectRoot, outputRoot) || isWithin(outputRoot, projectRoot)) throw new Error('Snapshots must use a separate directory outside and not above the source project.');
   if (!['after-stage', 'before-architecture'].includes(phase)) throw new Error('Unknown snapshot phase.');
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(label ?? '')) throw new Error('Use a short lowercase ASCII label, for example initial-mvp.');
@@ -125,7 +126,7 @@ export function createSnapshot({ projectRoot, outputRoot, context, label, phase 
   add('SNAPSHOT_METADATA.json', json(metadata));
   add('CHECKS.json', json({ generated_at_utc: createdAt.toISOString(), checks, raw_output_included: false }));
   add('PROJECT_STATE.md', stateDocument(context, metadata, checks));
-  add('README_FOR_CHATGPT.md', '# CodePath AI — передача контекста\n\nНачните с PROJECT_STATE.md: он самодостаточен и содержит состояние, решения, ограничения, проверки и инструкции следующему ИИ.\n\nВерсия: ' + project.version + '. Создан: ' + local + '.\n\nВ ZIP лежит project_snapshot/ с исходниками, lockfile, тестами и документами. Это восстанавливаемая копия исходников, но не резервная копия пользовательского IndexedDB.\n\nСначала прочитайте AGENTS.md, PROJECT_STATE.md, README.md, SNAPSHOT_METADATA.json, CHECKS.json и MANIFEST.json. Правила снапшотов — docs/SNAPSHOTS.md. Не заменяйте существующий рабочий проект поверх его изменений: распаковывайте в новую пустую папку.\n\nДо открытия проекта проверьте SHA256SUMS.txt. После распаковки выполните node scripts/snapshots/verify.mjs /путь/к/project_snapshot.zip. Затем npm ci и проверки из REPRO_STEPS.md. Скрипты пакета проверены для этого снапшота; перед запуском незнакомой копии изучите их.\n');
+  add('README_FOR_CHATGPT.md', '# CodePath — передача контекста\n\nНачните с PROJECT_STATE.md: он самодостаточен и содержит состояние, решения, ограничения, проверки и инструкции следующему ИИ.\n\nВерсия: ' + project.version + '. Создан: ' + local + '.\n\nВ ZIP лежит project_snapshot/ с исходниками, lockfile, тестами и документами. Это восстанавливаемая копия исходников, но не резервная копия пользовательского IndexedDB.\n\nСначала прочитайте AGENTS.md, PROJECT_STATE.md, README.md, SNAPSHOT_METADATA.json, CHECKS.json и MANIFEST.json. Правила снапшотов — docs/SNAPSHOTS.md. Не заменяйте существующий рабочий проект поверх его изменений: распаковывайте в новую пустую папку.\n\nДо открытия проекта проверьте SHA256SUMS.txt. После распаковки выполните node scripts/snapshots/verify.mjs /путь/к/project_snapshot.zip. Затем npm ci и проверки из REPRO_STEPS.md. Скрипты пакета проверены для этого снапшота; перед запуском незнакомой копии изучите их.\n');
   add('REPRO_STEPS.md', '# Восстановление и проверка\n\n1. Сверьте SHA-256 ZIP с SHA256SUMS.txt (PowerShell: Get-FileHash -Algorithm SHA256).\n2. Распакуйте ZIP в новую пустую директорию. Исходники находятся в project_snapshot/.\n3. Прочитайте AGENTS.md и PROJECT_STATE.md, затем откройте терминал в project_snapshot/.\n4. Требуется Node.js >=22.12 и npm. Выполните npm ci.\n5. Выполните npm run typecheck, npm test, npm run build, npm run test:e2e, npm run test:snapshots.\n6. Для e2e нужен Google Chrome; fallback для Chromium описан в README.md.\n7. npm run dev открывает приложение на http://127.0.0.1:5173/. Порт 5173 должен быть свободен или обслуживать именно эту копию.\n8. Безопасная проверка ZIP не требует установки зависимостей: node scripts/snapshots/verify.mjs /полный/путь/к/project_snapshot.zip.\n\nДля npm ci нужен доступ к реестру npm. Ключи API не нужны. История браузера и IndexedDB исходного устройства не восстанавливаются.\n');
   add('SANITIZATION_REPORT.md', '# Политика отбора и секретов\n\nФормат основан на DZ: project_snapshot/, README_FOR_CHATGPT.md, SNAPSHOT_METADATA.json, MANIFEST.json, PROJECT_TREE.txt, REPRO_STEPS.md, SANITIZATION_REPORT.md и SECURITY_FINDINGS.md.\n\nВ отличие от обзорного DZ-экспорта, исходники здесь не переписываются: SHA-256 относится к оригинальным байтам. При подозрении на секрет сборка блокируется. Сначала положительный список путей, затем исключения и сканирование; симлинки и junction в выбранных исходниках запрещены. Автоскан — эвристика, не гарантия обнаружения любых персональных данных или обфусцированных секретов. Проверяйте новые разрешённые каталоги и бинарные ресурсы вручную перед добавлением.\n\nРазрешённые корневые файлы: ' + ROOT_FILES.join(', ') + '.\nРазрешённые каталоги: ' + SOURCE_DIRS.join(', ') + '.\n\nНе включаются node_modules, dist/build, кэши, артефакты тестов, .git, .env и его варианты (кроме проверенного .env.example), локальные базы, логи, ключи, архивы, учётные данные и пользовательские данные браузера. Корневые файлы вне allow-list не копируются.\n\nИсключения внутри разрешённых деревьев:\n' + (final.excluded.length ? final.excluded.map((entry) => '- ' + entry.path + ': ' + entry.reason).join('\n') : '- Не обнаружены.') + '\n');
   add('SECURITY_FINDINGS.md', '# Проверка секретов\n\nPASS: известных признаков секретов в выбранных исходниках и документах не обнаружено. Значения не печатаются в диагностике. При находке ZIP не создаётся. Это эвристическая проверка; её границы описаны в SANITIZATION_REPORT.md.\n');

@@ -22,7 +22,7 @@ it('uses different finite frames and durations for the three real event levels',
     expect(options[1].iterations).toBeUndefined();
     expect(current.animations[0].id).toBe('codepath-page');
   }
-  expect(durations).toEqual([110, 240, 360]);
+  expect(durations).toEqual([100, 320, 400]);
 });
 it('does not animate disabled, reduced-motion, hidden or disconnected surfaces', () => {
   for (const level of ['off', 'rich']) {
@@ -46,5 +46,6 @@ it('does not transform iframe, Monaco or workspace hit-test containers', () => {
   Object.assign(current.element, { querySelector: () => ({ tagName: 'IFRAME' }) });
   surfaceMotion(current.element, 'result');
   const [frames] = current.animate.mock.calls[0] as unknown as [Keyframe[]];
-  expect(frames.every(frame => frame.transform === undefined && frame.filter === undefined && frame.opacity === undefined)).toBe(true);
+  expect(frames.every(frame => frame.transform === undefined && frame.filter === undefined)).toBe(true);
+  expect(frames.map(frame => frame.opacity)).toEqual([1, 1]);
 });

@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 
-it('ships 20 reviewed local, pinned and licensed language marks without active SVG content', async () => {
+it('ships 22 reviewed local, pinned and licensed language marks without active SVG content', async () => {
   const manifest = JSON.parse(await readFile('public/language-icons/SOURCES.json', 'utf8'));
-  expect(manifest.files).toHaveLength(20); expect(manifest.license).toBe('MIT');
-  expect(new Set(manifest.files.map(item => item.file)).size).toBe(20);
+  expect(manifest.files).toHaveLength(22); expect(manifest.license).toBe('MIT');
+  expect(new Set(manifest.files.map(item => item.file)).size).toBe(22);
   for (const item of manifest.files) {
     const bytes = await readFile('public/language-icons/' + item.file), text = bytes.toString('utf8');
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(item.sha256);
@@ -24,6 +24,7 @@ it('uses a distinct CP mark and neutral native accents without changing update i
   const ui = await readFile('src/components/ui.tsx', 'utf8');
   expect(style).toContain('<item name="android:colorAccent">#808080</item>');
   expect(style).not.toMatch(/C1EC87|121610/i);
-  expect(ui).toContain('M30 44V15h8'); expect(foreground).toContain('M56,68');
+  expect(ui).toMatch(/M30 46V21h8[^"]+" stroke="#69baff"/);
+  expect(foreground).toMatch(/android:strokeColor="#69BAFF"[^>]+android:pathData="M56,71 L56,43/);
   expect(await readFile('android/app/build.gradle', 'utf8')).toContain("applicationId 'dev.codepath.ai.preview'");
 });

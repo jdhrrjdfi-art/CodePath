@@ -1,8 +1,9 @@
+import {openLearningOptions} from './learning-options-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { writeFile } from 'node:fs/promises';
 import { seedSyntheticProfile, readRecords } from './controls-helpers';
-import { readStoredProfile } from './onboarding-helpers';
+import { mockAiSetup, readStoredProfile } from './onboarding-helpers';
 import { accentPalettes, appearanceTokens, appearanceSettings } from '../src/appearance/settings';
 import type { Profile } from '../src/domain/types';
 
@@ -19,6 +20,9 @@ async function putProfile(page: Page, profile: Profile) {
   }), profile);
   await page.goto('/'); await page.reload();
   await expect(page.getByRole('heading', { name: 'Что хочешь освоить?', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Все языки', exact: true }).click();
+  await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
+  while (await page.getByRole('button', { name: /Ещё языки/ }).count()) await page.getByRole('button', { name: /Ещё языки/ }).click();
 }
 
 test('all palettes use live selection colors, real AA contrast and visible keyboard focus', async ({ page }) => {
@@ -41,15 +45,18 @@ test('all palettes use live selection colors, real AA contrast and visible keybo
       return { border: rgba(style.borderColor), accent: rgba(getComputedStyle(document.documentElement).getPropertyValue('--accent')), text: [...element.querySelectorAll('strong, .interest-description, .interest-status')].map(node => contrast(getComputedStyle(node).color)), control: contrast(getComputedStyle(element.querySelector('.choice-card-check')!).backgroundColor) };
     });
     expect(colors.border).toEqual(colors.accent);
-    for (const contrast of colors.text) expect(contrast).toBeGreaterThanOrEqual(4.5);
-    expect(colors.control).toBeGreaterThanOrEqual(3);
+    // Axe composites the translucent foreground/background layers; treating
+    // their uncomposited RGB values as opaque gives a false contrast ratio.
+    const selectedAudit = await new AxeBuilder({ page }).include('[data-interest="language:python"]').withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(selectedAudit.violations.map(item => ({id:item.id,targets:item.nodes.map(node=>node.target)}))).toEqual([]);
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(selected).toHaveCSS('border-color', 'rgb(' + colors.accent.join(', ') + ')');
     await checkbox.uncheck(); await page.mouse.move(0, 0);
     await expect(selected).not.toHaveClass(/chosen/);
     await expect(selected).toHaveCSS('box-shadow', 'none');
+    const idleBackground = await selected.evaluate(element => getComputedStyle(element).backgroundColor);
     await selected.hover();
-    await expect(selected).toHaveCSS('border-color', 'rgb(' + colors.accent.join(', ') + ')');
+    await expect(selected).not.toHaveCSS('background-color', idleBackground);
     await page.mouse.down();
     await expect(selected).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await page.mouse.up(); await checkbox.uncheck(); await page.mouse.move(0, 0);
@@ -73,18 +80,21 @@ test('all palettes use live selection colors, real AA contrast and visible keybo
 test('touch selection, filters, custom interest and unfinished setup survive reload without changing old work', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
+  await mockAiSetup(page);
+  await page.route('**/api/accounts/config', route => route.fulfill({ json: { configured: false } }));
   await seedSyntheticProfile(page);
   const original = await readRecords(page), profile = await readStoredProfile(page);
   profile.learningPreferences = { version: 1, interests: [], dailyGoal: null, onboarding: null };
   await putProfile(page, profile);
-  await expect(page.getByRole('checkbox')).toHaveCount(22);
+  await expect(page.locator('[data-interest^="language:"] input[type="checkbox"]')).toHaveCount(20);
   await page.getByRole('checkbox', { name: 'Python', exact: true }).tap();
   await page.getByRole('checkbox', { name: 'Rust', exact: true }).tap();
   await page.getByRole('button', { name: 'Включить тёмную тему', exact: true }).tap();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('checkbox', { name: 'Python', exact: true })).toBeChecked();
-  await page.getByRole('combobox', { name: 'Показать языки', exact: true }).tap();
-  await page.getByRole('option', { name: 'С практикой', exact: true }).tap();
+  await page.getByRole('button', { name: 'К группам', exact: true }).tap();
+  await page.getByRole('button', { name: 'Группа: ИИ и данные', exact: true }).tap();
+  await page.getByRole('button', { name: 'Продолжить', exact: true }).tap();
   await expect(page.getByRole('checkbox', { name: 'Rust', exact: true })).toHaveCount(0);
   await expect(page.getByRole('checkbox', { name: 'Python', exact: true })).toBeChecked();
   await page.getByRole('textbox', { name: 'Название', exact: true }).fill('Свой очень длинный язык и специализация');
@@ -97,12 +107,17 @@ test('touch selection, filters, custom interest and unfinished setup survive rel
   await expect.poll(async () => (await readStoredProfile(page)).onboardingDraft?.goal.customMinutes).toBe('17');
   await page.reload();
   await expect(page.getByRole('spinbutton')).toHaveValue('17');
-  await page.getByRole('button', { name: 'К направлениям', exact: true }).tap();
-  await expect(page.getByRole('checkbox', { name: 'Rust', exact: true })).toBeChecked(); await expect(custom).toBeChecked();
-  await page.getByRole('checkbox', { name: 'Rust', exact: true }).tap();
+  await page.getByRole('button', { name: 'К языкам', exact: true }).tap();
+  await expect(page.getByRole('button', { name: 'Убрать Rust', exact: true })).toBeVisible(); await expect(custom).toBeChecked();
+  await page.getByRole('button', { name: 'Убрать Rust', exact: true }).tap();
   await page.getByRole('button', { name: 'Продолжить', exact: true }).tap();
+  await page.getByRole('button', { name: 'Продолжить', exact: true }).tap();
+  await page.getByRole('radio', { name: /Пока без ИИ/ }).check();
+  await page.getByRole('button', { name: 'Продолжить без ИИ', exact: true }).tap();
   await page.getByRole('button', { name: 'Завершить настройку', exact: true }).tap();
-  await expect(page.getByRole('article', { name: 'Направление Свой очень длинный язык и специализация', exact: true })).toContainText('Практика не готова');
+  const customDirection = page.getByRole('article', { name: 'Направление Свой очень длинный язык и специализация', exact: true });
+  await expect(customDirection).toContainText('Без ИИ');
+  await expect(customDirection.getByRole('button', { name: 'Продолжить обучение', exact: true })).toHaveCount(1);
   await page.reload();
   const stored = await readStoredProfile(page);
   expect(stored.onboardingDraft).toBeUndefined(); expect(stored.learningPreferences?.interests).toHaveLength(2);
@@ -110,9 +125,12 @@ test('touch selection, filters, custom interest and unfinished setup survive rel
   expect((await readRecords(page)).drafts).toEqual(original.drafts);
   await page.goto('/#/studio');
   const interest = stored.learningPreferences!.interests.find(interest => interest.kind === 'custom')!;
-  await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('custom:' + (interest.kind === 'custom' ? interest.id : ''));
-  await expect(page.getByRole('button', { name: 'Создать программу с ИИ', exact: true })).toBeDisabled();
+  await page.getByRole('combobox', {name:'Что изучать',exact:true}).selectOption('custom:' + (interest.kind === 'custom' ? interest.id : ''));
+  await openLearningOptions(page);
+  await expect(page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Продолжить обучение', exact: true })).toBeDisabled();
   await page.goto('/#/settings'); await page.getByRole('button', { name: 'Изменить предпочтения', exact: true }).tap();
+  await page.locator('.preferences-step').filter({hasText:'Языки'}).click();
   await expect(custom).toBeChecked();
   await page.getByRole('button', { name: 'Сохранить предпочтения', exact: true }).tap();
   await page.getByRole('button', { name: 'Сбросить все данные', exact: true }).tap();
@@ -126,7 +144,9 @@ test('touch selection, filters, custom interest and unfinished setup survive rel
 
 test('sticky actions stay reachable, skip clears the draft and never preselects a course', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 }); await page.goto('/');
+  await page.getByRole('button', { name: 'Все языки', exact: true }).click();
   const next = page.getByRole('button', { name: 'Продолжить', exact: true });
+  await next.click();
   await expect(next).toBeDisabled();
   await page.getByRole('checkbox', { name: 'Python', exact: true }).check();
   await page.getByRole('textbox', { name: 'Название', exact: true }).scrollIntoViewIfNeeded();

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_github_code">GitHub will ask for this code\n%1$s</string>
+    <string name="update_github_open">Copy code and open GitHub</string>
+    <string name="ota_personal_title">CodePath updates</string>
+    <string name="ota_personal_instructions">Create a fine-grained GitHub token for only %1$s with Contents read-only, then paste it here.</string>
+    <string name="ota_personal_create">Create key</string>
+    <string name="ota_personal_connect">Connect</string>
+    <string name="ota_personal_invalid">Enter a fine-grained token starting with github_pat_.</string>
+    <string name="ota_personal_no_browser">No browser is available.</string>
+</resources>
