@@ -1,5 +1,6 @@
 import { t } from "../i18n/locale";
 import { typographyPreferences, typographyTokens, type TypographyPreferences } from './typography';
+import {restoreCustomFont} from './custom-font';
 import { backgroundPreset, type BackgroundPreset } from './backgrounds';
 import { motionStyle, motionSpeed, motionTiming, type MotionStyle, type MotionSpeed } from './motion-presets';
 import { soundPreset, type SoundPreset } from '../audio/sound-presets';
@@ -78,21 +79,27 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
     '--accent': color, '--accent-text': text, '--accent-soft': color + '14',
     '--hero': holiday ? dark ? '#253650' : '#e1eefc' : hero,
     '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : end, '--accent-selection': color + '55',
-    '--bg': shade(dark ? 14 : 15, dark ? 8 : 92),
-    '--sidebar': shade(dark ? 16 : 14, dark ? 6.5 : 91),
-    '--panel': dark ? shade(13, 11) : shade(13, 95),
-    '--surface': dark ? shade(13, 11) : shade(13, 94),
-    '--panel-hover': shade(dark ? 17 : 18, dark ? 15 : 90),
-    '--text': shade(dark ? 12 : 4, dark ? 94 : 15),
-    '--muted': shade(dark ? 10 : 4, dark ? 69 : 34),
-    '--quiet': shade(dark ? 10 : 4, dark ? 65 : 38),
+    '--bg': shade(dark ? 14 : 8, dark ? 8 : 89),
+    '--sidebar': shade(dark ? 16 : 7, dark ? 6.5 : 87),
+    '--panel': dark ? shade(13, 11) : shade(7, 83),
+    '--surface': dark ? shade(13, 11) : shade(7, 86),
+    '--panel-hover': shade(dark ? 17 : 7, dark ? 15 : 81),
+    '--text': shade(dark ? 12 : 4, dark ? 94 : 18),
+    '--muted': shade(dark ? 10 : 4, dark ? 69 : 30),
+    '--quiet': shade(dark ? 10 : 4, dark ? 65 : 33),
+    '--error':dark?'#f0a598':'#96392d',
     '--border': shade(dark ? 13 : 15, dark ? 22 : 71),
-    '--editor': dark ? shade(14, 8.5) : shade(8, 94),
+    '--editor': dark ? shade(14, 8.5) : shade(6, 90),
     '--shadow': dark ? '0 12px 45px #00000024' : '0 12px 38px #25395612',
   };
 }
-export function applyAppearance(theme: 'dark' | 'light', input: AppearanceSettings | undefined, reducedMotion: boolean) {
+export function resolvedTheme(theme: 'dark' | 'light' | 'system'): 'dark' | 'light' {
+  return theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme;
+}
+export function applyAppearance(preference: 'dark' | 'light' | 'system', input: AppearanceSettings | undefined, reducedMotion: boolean) {
+  const theme = resolvedTheme(preference);
   const value = appearanceSettings(input), root = document.documentElement;
+  if(value.typography.font==='custom')void restoreCustomFont();
   const paletteChanged = root.dataset.theme !== theme || root.dataset.accent !== value.accent || root.dataset.holiday !== "false";
   root.dataset.theme = theme; root.dataset.accent = value.accent;
   root.dataset.background = value.background;
@@ -121,8 +128,9 @@ export function applyAppearance(theme: 'dark' | 'light', input: AppearanceSettin
       localStorage.setItem('codepath.startup-scheme', theme);
     } catch { /* Storage can be disabled. */ }
     (globalThis as typeof globalThis & { CodePathCanvas?: { postMessage: (color: string) => void } }).CodePathCanvas?.postMessage(canvas);
+  (globalThis as typeof globalThis & { CodePathAppIcon?: { postMessage: (choice: string) => void } }).CodePathAppIcon?.postMessage(value.accent + '|' + theme);
   }
-  if (paletteChanged && typeof CSSTransition !== 'undefined') {
+  if (paletteChanged && !root.dataset.paletteTransition && typeof CSSTransition !== 'undefined') {
     for (const animation of root.getAnimations({ subtree: true })) {
       if (animation instanceof CSSTransition && /color|^(fill|stroke)$/.test(animation.transitionProperty)) animation.finish();
     }

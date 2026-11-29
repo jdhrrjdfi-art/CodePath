@@ -2,6 +2,12 @@ import { practiceEnglish } from './practice-en';
 import { screenEnglish } from './screen-en';
 import { projectsEnglish } from './projects-en';
 const translations: Readonly<Record<string, string>> = {
+  'Пример заголовка': 'Heading example',
+  'Так будут выглядеть текст и заголовки с выбранным шрифтом': 'This is how text and headings will look in the selected font',
+  'Выбери тему и продолжай учиться': 'Choose a topic and keep learning',
+  'Пиши код и проверяй результат': 'Write code and check the result',
+  'Обучение и практика': 'Learn and practise',
+  'Как используются данные и сторонние сервисы': 'How data and third-party services are used',
   'Проверь, какую функцию выбирает код и что он возвращает.': 'Check which handler your code selects and what it returns.',
   'Сначала присвой значение переменной, затем передай её в print.': 'Assign a value to a variable, then pass that variable to print.',
 'Не удалось подтвердить отключение ИИ на сервере, проверь соединение': 'Could not confirm that AI was disabled on the server. Check the connection',
@@ -2489,6 +2495,8 @@ const translations: Readonly<Record<string, string>> = {
   "Подключить доступ GitHub": "Connect GitHub access",
   "Твои курсы": "Your courses",
   "Войти через GitHub": "Sign in with GitHub",
+  "Войти через Discord": "Sign in with Discord",
+  "Не удалось войти через Discord. Попробуй ещё раз": "Could not sign in with Discord. Try again",
   "Загрузка обновления": "Downloading the update",
   "Локальные модели": "Local models",
   "Нет моделей, подходящих по памяти": "No models fit the device memory",
@@ -2508,10 +2516,24 @@ const translations: Readonly<Record<string, string>> = {
   "Ответ к заданию": "Exercise answer",
   "Подключить GitHub для обновлений": "Connect GitHub for updates",
   "GitHub не подключён": "GitHub is not connected",
+  "Интеграции": "Integrations",
+  "Привязать почту": "Link email",
+  "Гость": "Guest",
+  "Сменить аккаунт": "Switch account",
+  "Сохранено": "Saved",
+  "Сохраняем": "Saving",
+  "Подключено": "Connected",
+  "Discord не подключён": "Discord is not connected",
+  "Не удалось привязать Discord. Попробуй ещё раз": "Could not link Discord. Try again",
+  "ИИ на сайте пока в разработке": "Website AI is still in development",
+  "Этот способ входа уже связан с другим аккаунтом": "This sign-in method is already linked to another account",
+  "Аккаунт изменился во время импорта": "The account changed during import",
   "Не удалось войти через GitHub. Попробуй ещё раз": "Could not sign in with GitHub. Try again",
   "Прими приглашение в закрытый репозиторий и войди снова": "Accept the invitation to the private repository and sign in again",
   "Использовать ключ владельца": "Use the owner key",
   "Для закрытых обновлений": "For private updates",
+  "После входа история, настройки и сохранённые проекты с кодом синхронизируются с аккаунтом": "After signing in, history, settings and saved projects including source code sync with your account",
+  "Сброс данных на устройстве не удаляет облачную копию аккаунта": "Resetting data on this device does not delete your account's cloud copy",
 };
 
 // Lookup trims interface labels; normalize legacy fragments the same way.

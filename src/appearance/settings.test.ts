@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { accentPalettes, applyAppearance, appearanceSettings, appearanceTokens, soundPreferences } from './settings';
+import { accentPalettes, applyAppearance, appearanceSettings, appearanceTokens, resolvedTheme, soundPreferences } from './settings';
 import { typographyPreferences, typographyTokens } from './typography';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -27,6 +27,12 @@ function contrast(first: string, second: string) {
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
 describe('complete appearance palettes and compatible preferences', () => {
+  it('resolves the system theme from the device preference', () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({matches:true})));
+    expect(resolvedTheme('system')).toBe('dark');
+    vi.stubGlobal('matchMedia', vi.fn(() => ({matches:false})));
+    expect(resolvedTheme('system')).toBe('light');
+  });
   it('keeps the white palette neutral in both themes rather than adding a colored surface tint', () => {
     expect(appearanceSettings({ accent: 'white' }).accent).toBe('white');
     for (const theme of ['dark', 'light'] as const) {
@@ -80,12 +86,15 @@ describe('complete appearance palettes and compatible preferences', () => {
     for (const accent of Object.keys(accentPalettes) as (keyof typeof accentPalettes)[]) {
       const tokens = appearanceTokens('light', accent);
       for (const surface of ['--panel', '--surface', '--editor'] as const) {
-        expect(luminance(tokens[surface])).toBeGreaterThan(.78);
-        expect(luminance(tokens[surface])).toBeLessThan(.90);
+        expect(luminance(tokens[surface])).toBeGreaterThan(.62);
+        expect(luminance(tokens[surface])).toBeLessThan(.82);
         expect(contrast(tokens[surface], tokens['--text'])).toBeGreaterThan(4.5);
+        expect(contrast(tokens[surface],tokens['--error'])).toBeGreaterThan(4.5);
+        expect(contrast(tokens[surface],'#1d6533')).toBeGreaterThan(4.5);
       }
       const channels = tokens['--bg'].slice(1).match(/../g)!.map(value => parseInt(value, 16));
-      expect(Math.min(...channels)).toBeGreaterThanOrEqual(225);
+      expect(Math.min(...channels)).toBeGreaterThanOrEqual(218);
+      expect(Math.max(...channels)).toBeLessThanOrEqual(235);
       expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(14);
     }
   });
@@ -96,4 +105,8 @@ describe('complete appearance palettes and compatible preferences', () => {
     expect(typographyPreferences({ headingWeight: 1500 }).headingWeight).toBe(900);
     expect(soundPreferences({ enabled: true, volume: -2, preset: 'unknown' } as never)).toMatchObject({ volume: 0, preset: 'soft' });
   });
+});
+
+it('uses a medium heading weight for Golos Text while preserving its body font',()=>{
+ expect(typographyTokens({font:'golos'})).toMatchObject({'--font-heading-weight':'650','--font-body-weight':'400','--font-heading':'"CodePath Golos Text", sans-serif'});
 });

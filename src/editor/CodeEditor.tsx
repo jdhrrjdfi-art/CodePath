@@ -20,6 +20,11 @@ import 'monaco-editor/languages/definitions/javascript/register.js';
 import 'monaco-editor/languages/definitions/python/register.js';
 import 'monaco-editor/languages/definitions/typescript/register.js';
 import 'monaco-editor/languages/definitions/cpp/register.js';
+import 'monaco-editor/languages/definitions/scala/register.js';
+import 'monaco-editor/languages/definitions/clojure/register.js';
+import 'monaco-editor/languages/definitions/perl/register.js';
+import 'monaco-editor/languages/definitions/sql/register.js';
+import 'monaco-editor/languages/definitions/fsharp/register.js';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import TypeScriptWorker from 'monaco-editor/languages/features/typescript/ts.worker.js?worker';
 import HtmlWorker from 'monaco-editor/languages/features/html/html.worker.js?worker';
@@ -32,7 +37,6 @@ import { Loading } from '../components/ui';
 import { MobileCodeEditor } from './MobileCodeEditor';
 import './register-completions';
 import { usesNativeCodeInput } from './platform';
-import { installEditorTypingMotion } from './typing-motion';
 import type { SourceDiagnostic } from '../runtime/python/diagnostics';
 
 self.MonacoEnvironment = { getWorker: (_moduleId, label) => {
@@ -52,11 +56,14 @@ export default function CodeEditor({ files, file, id, onChange, onRun }: { files
   return <SourceEditor path={id + '/' + name} language={file} value={files[file]} onChange={onChange} onRun={onRun} />;
 }
 
-export function SourceEditor({ path, language, value, onChange, onRun, readOnly = false, diagnostics = [] }: { path: string; language: string; value: string; onChange: (value: string) => void; onRun?: () => void; readOnly?: boolean; diagnostics?: SourceDiagnostic[] }) {
+export function SourceEditor({ path, language, value, onChange, onRun, readOnly = false, compact = false, diagnostics = [] }: { path: string; language: string; value: string; onChange: (value: string) => void; onRun?: () => void; readOnly?: boolean; compact?: boolean; diagnostics?: SourceDiagnostic[] }) {
   const { profile } = useLearning();
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
   useEffect(() => { const media = window.matchMedia('(prefers-reduced-motion: reduce)'); const changed = () => setReducedMotion(media.matches); media.addEventListener('change', changed); return () => media.removeEventListener('change', changed); }, []);
+  useEffect(() => { const media = window.matchMedia('(prefers-color-scheme: dark)'); const changed = () => setSystemDark(media.matches); media.addEventListener('change', changed); return () => media.removeEventListener('change', changed); }, []);
   const appearance = appearanceSettings(profile.settings.appearance), options = editorOptions(profile.settings);
+  const compactHeight = Math.min(420, Math.max(126, (value.split('\n').length + 1) * Math.round(options.fontSize * 1.55) + 28));
   useEffect(() => {
     let active = true;
     void document.fonts.load(options.fontSize + 'px ' + options.fontFamily).then(() => { if (active) monaco.editor.remeasureFonts(); }).catch(() => {});
@@ -77,15 +84,14 @@ export function SourceEditor({ path, language, value, onChange, onRun, readOnly 
   }
   useEffect(() => { mark(diagnostics); }, [diagnostics, path]);
   useEffect(() => () => { mark([]); model.current = null; }, [path]);
-  const appearanceRef = useRef(appearance);
-  appearanceRef.current = appearance;
   runRef.current = onRun;
   if (usesNativeCodeInput()) return <MobileCodeEditor key={path} language={language} value={value} onChange={onChange} onRun={onRun} options={options} readOnly={readOnly} />;
   return <Editor
+    height={compact ? compactHeight : '100%'}
     path={path}
     language={language}
     value={value}
-    theme={'codepath-' + profile.settings.theme + '-' + appearance.accent}
+    theme={'codepath-' + (profile.settings.theme === 'system' ? (systemDark ? 'dark' : 'light') : profile.settings.theme) + '-' + appearance.accent}
     loading={<Loading text={t("Загружаем редактор…")} />}
     onChange={(nextValue) => {
       // Monaco can switch models before React replaces the previous callback.
@@ -93,12 +99,12 @@ export function SourceEditor({ path, language, value, onChange, onRun, readOnly 
       if(model.current?.uri.toString()!==monaco.Uri.parse(path).toString())return;
       onChange(nextValue ?? '');
     }}
-    onMount={(editor) => { adoptModel(editor.getModel()); editor.onDidChangeModel(() => adoptModel(editor.getModel())); installEditorTypingMotion(editor, () => appearanceRef.current); void document.fonts.ready.then(() => monaco.editor.remeasureFonts()); if (runRef.current) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current?.()); }}
+    onMount={(editor) => { adoptModel(editor.getModel()); editor.onDidChangeModel(() => adoptModel(editor.getModel())); void document.fonts.ready.then(() => monaco.editor.remeasureFonts()); if (runRef.current) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current?.()); }}
     options={{
       ...options,
       readOnly,
       scrollBeyondLastLine: false, 
-      padding: { top: 22, bottom: 22 }, lineNumbersMinChars: 3, folding: false,
+      padding: { top: compact ? 12 : 22, bottom: compact ? 12 : 22 }, lineNumbersMinChars: compact ? 2 : 3, folding: false,
       automaticLayout: true, insertSpaces: true,
       overviewRulerLanes: 0, hideCursorInOverviewRuler: true,
       roundedSelection: true, contextmenu: false,

@@ -52,7 +52,7 @@ test('all surfaces follow every accent in both themes, including real Monaco and
   await page.goto('/#/playground/python');
   await expect(page.locator('.monaco-editor .monaco-editor-background').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/#/settings');
-  await page.getByRole('button', { name: 'Шрифт: Comfortaa', exact: true }).click();
+  await page.getByRole('button', { name: 'Comfortaa' }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/appearance-mobile-light.png', fullPage: true, animations: 'disabled' });
   await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-accent', 'violet');
@@ -64,7 +64,7 @@ test('bundled Cyrillic interface fonts, independent headings and actual editor p
   const before = await readRecords(page), beforeProfile = await readStoredProfile(page);
   const widths: number[] = [];
   for (const [name, family] of [['Manrope', 'CodePath Manrope'], ['Golos Text', 'CodePath Golos Text'], ['Comfortaa', 'CodePath Comfortaa']]) {
-    await page.getByRole('button', { name: 'Шрифт: ' + name, exact: true }).click();
+    await page.getByRole('button', { name }).click();
     await expect(page.locator('body')).toHaveCSS('font-family', new RegExp(family));
     widths.push(await page.evaluate(async face => {
       await document.fonts.load('24px "' + face + '"', 'Привет, программирование!');

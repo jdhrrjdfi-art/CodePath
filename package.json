@@ -4,19 +4,19 @@
   "releaseChannel": "closed-beta",
   "releaseLabel": "Closed Beta",
   "private": true,
-  "version": "0.8.0",
-  "androidVersionName": "0.8.0_Closed_Beta_Patch8",
-  "androidVersionCode": 30808,
+  "version": "0.8.5",
+  "androidVersionName": "0.8.5_Closed_Beta_Patch17",
+  "androidVersionCode": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Сброс снова работает. В настройках можно очистить прогресс, черновики и настройки прямо на телефоне.",
-      "Буквы заголовков появляются по очереди. Пока идёт анимация, текст остаётся на своём месте.",
-      "В уроке видно одно задание за раз. Можно выбрать ответ, найти ошибку или написать код. Проверь решение и переходи к следующему заданию."
+      "Уточнено положение анимированных букв в полях ввода и окнах при масштабировании.",
+      "Убраны лишние переключатели звуков, ссылка выбора режима ИИ и подпись гостевого профиля на первом экране.",
+      "Обновлены кнопки входа, повторная отправка кода, строка аккаунта и отступы настроек. Буква P на первом экране использует выбранный акцентный цвет."
     ],
     "en": [
-      "Reset works again. You can clear your progress, drafts and settings right on your phone.",
-      "Title letters appear one by one. The text stays in position while they fade in.",
-      "Lessons show one exercise at a time. Pick an answer, find a bug or write code. Check your solution, then move on to the next exercise."
+      "Improved animated letter positioning inside scaled input fields and dialogs.",
+      "Removed redundant sound switches, AI mode link and the onboarding guest notice.",
+      "Updated sign-in controls, resend-code link, account summary and settings spacing. The onboarding P follows the selected accent."
     ]
   },
   "description": "Local-first programming practice with real browser execution",
@@ -54,16 +54,17 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "es-module-lexer": "2.3.2",
     "fake-indexeddb": "^6.2.6",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
-    "vitest": "^5.0.5",
-    "es-module-lexer": "2.3.2"
+    "vitest": "^5.0.5"
   },
   "overrides": {
     "dompurify": "^3.4.17"
   },
   "dependencies": {
+    "@mlc-ai/web-llm": "^0.2.89",
     "@monaco-editor/react": "^4.7.0",
     "@tailwindcss/vite": "^4.3.3",
     "lucide-react": "^1.59.0",

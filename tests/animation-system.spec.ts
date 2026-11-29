@@ -38,7 +38,7 @@ for (const theme of ['dark', 'light'] as const) test(`${theme}: selectable globa
   await page.setViewportSize({ width: 1440, height: 1000 }); await seedSyntheticProfile(page);
   const before = await readRecords(page), evidence = [];
   await page.getByRole('button', { name: theme === 'dark' ? 'Тёмная' : 'Светлая', exact: true }).click();
-  await page.getByRole('button', { name: 'Фон: Орбиты', exact: true }).click();
+  await page.getByRole('button', { name: /^Орбиты / }).click();
   await selectDesignOption(page, 'Скорость анимаций', 'slow');
   for (const [id, title] of styles) {
     await page.getByRole('button', { name: 'Анимации: ' + title, exact: false }).click();

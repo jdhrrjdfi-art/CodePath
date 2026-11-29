@@ -28,7 +28,7 @@ function languageDetails(interest: LearningInterest) {
 }
 export function InterestPicker({ selected: storedSelection, onChange, variant = 'settings', groupId, concise = false }: { selected: LearningInterest[]; onChange: (interests: LearningInterest[]) => void; variant?: 'settings' | 'onboarding' | 'compact'; groupId?: string; concise?: boolean }) {
   const selected = chosenInterests(storedSelection);
-  const [filter, setFilter] = useState(groupId ?? 'groups'), [customTitle, setCustomTitle] = useState(''), [customKind, setCustomKind] = useState('language');
+  const [filter, setFilter] = useState(groupId ?? 'groups'), [customTitle, setCustomTitle] = useState('');
   const [limit, setLimit] = useState(4);
   const listId = useId();
   const surface = useRef<HTMLDivElement>(null);
@@ -52,9 +52,9 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
   function addCustom() {
     const title = customTitle.trim();
     if (!title || title.length > 150) { setCustomError(t("Укажи название до 150 символов.")); return; }
-    const existing = selected.find(interest => interest.kind === 'custom' && interest.subjectKind === customKind && interest.title.toLocaleLowerCase() === title.toLocaleLowerCase());
+    const existing = selected.find(interest => interest.kind === 'custom' && interest.subjectKind === 'language' && interest.title.toLocaleLowerCase() === title.toLocaleLowerCase());
     if (existing) { setCustomError(t("Это направление уже выбрано.")); return; }
-    onChange([...selected, { kind: 'custom', id: crypto.randomUUID(), subjectKind: customKind === 'language' ? 'language' : 'topic', title }]);
+    onChange([...selected, { kind: 'custom', id: crypto.randomUUID(), subjectKind: 'language', title }]);
     setCustomTitle(''); setCustomError('');
   }
   return <div ref={surface} className={'interest-picker choice-picker' + (variant === 'onboarding' ? ' interest-picker-tiles' : variant === 'compact' ? ' interest-picker-compact' : '')}>
@@ -73,7 +73,6 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
             {!concise && <><span className="interest-description">{languageDetails(option.interest)?.summary ?? option.summary}</span>
             <span className="interest-status">{option.interest.kind === 'language' && option.interest.languageId === 'python' ? t("Вводный модуль") : option.interest.kind === 'language' && !option.hasAvailableCourse ? t("ИИ-программа по запросу · практика ограничена") : option.displayStatus}</span></>}
           </span>
-          {variant === 'onboarding' && <span className="choice-card-check" aria-hidden="true" />}
         </label>;
       })}</div> : <p role="status">{t("В этой группе пока нет языков.")}</p>}
       {filter !== 'groups' && group.title === (activeGroup?.title ?? t("Языки программирования")) && languageOptions.length > 4 && <div className="language-list-actions">
@@ -84,9 +83,9 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
     </fieldset>)}
     <SupplementaryCourses groupId={activeGroup?.id} concise={concise} onboarding selected={selected} onChange={onChange} />
     <section className="custom-interest" aria-labelledby={'custom-interest-' + variant}>
-      <h2 id={'custom-interest-' + variant}>{t("Свой язык или тема")}</h2>
-      <div className="custom-interest-fields"><Select label={t("Тип интереса")} value={customKind} onChange={setCustomKind} options={[{ value: 'language', label: t("Язык") }, { value: 'topic', label: t("Тема") }]} />
-        <label>{t("Название")}<input value={customTitle} maxLength={150} onChange={event => { setCustomTitle(event.target.value); setCustomError(''); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addCustom(); } }} placeholder={t("Например, Zig или базы данных")} /></label>
+      <h2 id={'custom-interest-' + variant}>{t("Свой язык программирования")}</h2>
+      <div className="custom-interest-fields">
+        <label>{t("Название")}<input value={customTitle} maxLength={150} onChange={event => { setCustomTitle(event.target.value); setCustomError(''); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addCustom(); } }} placeholder={t("Например, Zig")} /></label>
         <Button variant="secondary" type="button" onClick={addCustom} disabled={!customTitle.trim()}><Plus size={16} />{t("Добавить")}</Button>
       </div>
       {customError && <p role="alert">{customError}</p>}

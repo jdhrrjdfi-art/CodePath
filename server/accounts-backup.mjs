@@ -10,7 +10,19 @@ const name='accounts-'+new Date().toISOString().replace(/[:.]/g,'-')+'.sqlite';
 const destination=path.join(directory,name);
 closeSync(openSync(destination,'wx',0o600));
 const database=new DatabaseSync(file,{readOnly:true});
-try{await backup(database,destination);chmodSync(destination,0o600);}finally{database.close();}
+try {
+  await backup(database,destination);
+  chmodSync(destination,0o600);
+  const copy=new DatabaseSync(destination,{readOnly:true});
+  try {
+    const result=copy.prepare('PRAGMA integrity_check').all();
+    if(result.length!==1||Object.values(result[0])[0]!=='ok')throw new Error('Account backup integrity check failed');
+    if(copy.prepare('PRAGMA foreign_key_check').all().length)throw new Error('Account backup foreign key check failed');
+  } finally {copy.close();}
+} catch(error) {
+  try {unlinkSync(destination);} catch {}
+  throw error;
+} finally {database.close();}
 // Retention applies only to this service's own regular backup files.
 const entries=readdirSync(directory).filter(entry=>/^accounts-\d{4}-\d{2}-\d{2}T[\d-]+Z\.sqlite$/.test(entry)).sort().reverse();
 for(const entry of entries.slice(7)){

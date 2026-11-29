@@ -432,13 +432,33 @@ export async function correctedMaterial(output, context, provider, signal, execu
     };
     if(problem.message.includes('sources.fields-or-url'))
       return regenerate('The lesson has an invalid or placeholder source URL. Return the complete lesson again with sources=[] unless you know an exact real HTTPS reference. Recheck every exercise answer and keep the five distinct kinds.');
-    const requiredKinds = ['single-choice','multiple-choice','find-error','repair-code','write-code'];
-    if (!Array.isArray(items) || items.length < 5 || items.length > 10 ||
-      items.some(item => !requiredKinds.includes(item?.kind)) ||
+    const theoretical = context.learningRequest?.subject?.kind !== 'language';
+    const requiredKinds = theoretical ? ['single-choice','multiple-choice'] : ['single-choice','multiple-choice','find-error','repair-code','write-code'];
+    const allowedKinds = theoretical ? ['single-choice','multiple-choice','find-error'] : requiredKinds;
+    if (theoretical && Array.isArray(items) && items.length >= 10 && items.length <= 15 && recoveryDepth === 0) {
+      const invalid = items.map((item,index)=>!allowedKinds.includes(item?.kind)?index:-1).filter(index=>index>=0);
+      const missing = requiredKinds.filter(kind => !items.some(item => item.kind === kind));
+      if (invalid.length || missing.length) {
+        const indices = [...new Set([...invalid,...missing.map((_,index)=>items.length-1-index)])];
+        for (const index of indices) {
+        const original = items[index];
+        const kind = missing.shift() ?? 'single-choice';
+        const response = await provider.respond({...context,activityDraft:{id:original.id,kind,previous:original,reason:'Replace only this exercise with a conceptual question grounded in the lesson theory. Preserve its ID; use no code writing.'},recentExercises:items.filter((_,i)=>i!==index).map(item=>({kind:item.kind,prompt:item.prompt}))},signal);
+        signal.throwIfAborted();
+        if (response?.activity?.id !== original.id || response.activity.kind !== kind || response.verification !== null) throw problem;
+        validateGeneratedActivity(response.activity,{kind:'model-review-v1'});
+        items[index]=response.activity;
+        }
+        const revised=output?.lesson?{...output,lesson:{...lesson,practice:{...lesson.practice,activitySet:{...lesson.practice.activitySet,items}}}}:{...lesson,practice:{...lesson.practice,activitySet:{...lesson.practice.activitySet,items}}};
+        return correctedMaterial(normalizeChecks(revised),context,provider,signal,execute,recoveryDepth+1);
+      }
+    }
+    if (!Array.isArray(items) || items.length < 5 || items.length > 15 ||
+      items.some(item => !allowedKinds.includes(item?.kind)) ||
       !requiredKinds.every(kind => items.some(item => item.kind === kind))) {
       if(Object.hasOwn(output??{},'compactLesson'))return regenerate('The compact lesson could not be read. Regenerate the theory and all exercises using the requested schema.');
       if(!Object.hasOwn(output??{},'lesson')&&!Object.hasOwn(output??{},'practice'))throw problem;
-      return regenerate('Return a complete lesson with 5–10 exercises, including all five required kinds.');
+      return regenerate(theoretical ? 'Return a theoretical lesson with 10–15 varied choice and analysis exercises, without code-writing tasks.' : 'Return a complete lesson with 10–15 exercises, including all five required kinds.');
     }
     const checksByActivity = lesson.practice.verification?.checks;
     const zig = isZig(context.learningRequest.subject);

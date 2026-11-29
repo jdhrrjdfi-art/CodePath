@@ -7,7 +7,7 @@ import {sameTutorPermission} from '../domain/ai-consent';
 import {tutorApi} from '../ai/client';
 import {tutorClientTimeoutMs} from '../ai/request-timeout';
 import {currentInterfaceLanguage,t} from '../i18n/locale';
-import {validateModelReview} from '../content/model-review.mjs';
+import {reviewSpecification,validateModelReview} from '../content/model-review.mjs';
 import {activityProgress} from '../learning/dynamic';
 import {Button,Loading} from './ui';
 import { checkServerPractice } from '../learning/server-practice';
@@ -16,7 +16,7 @@ import { useSurfaceMotion } from '../appearance/motion';
 import type { TutorFailure } from '../ai/error-help';
 import type { TutorExercise } from '../ai/contracts';
 const SourceEditor=lazy(()=>import('../editor/CodeEditor').then(m=>({default:m.SourceEditor})));
-export function ReviewedCodeActivity({activity,material,program,nodeId}:{activity:DynamicActivity;material:GeneratedMaterial;program:DynamicProgram;nodeId:string}) {
+export function ReviewedCodeActivity({activity,material,program,nodeId,onAdvance,hasNext}:{activity:DynamicActivity;material:GeneratedMaterial;program:DynamicProgram;nodeId:string;onAdvance:()=>void;hasNext:boolean}) {
   const {profile,dispatchDynamic,saveState,storageSessionIssue}=useLearning();
   const language=program.request.subject.title;
   const editorLanguage=({csharp:'csharp','c++':'cpp','c#':'csharp',js:'javascript',ts:'typescript'} as Record<string,string>)[program.request.subject.key]??program.request.subject.key;
@@ -27,6 +27,7 @@ export function ReviewedCodeActivity({activity,material,program,nodeId}:{activit
   const feedback=useRef<HTMLDivElement>(null);
   const active=useRef<AbortController|null>(null),latest=useRef(profile);latest.current=profile;
   const progress=activityProgress(program,nodeId,activity.id),last=progress.attempts.at(-1);
+  const passedCurrent=hasNext&&progress.attempts.some(attempt=>attempt.passed&&attempt.code===draft.source);
   useSurfaceMotion(feedback,progress.attempts.length,'result',Boolean(last));
   useEffect(()=>{active.current?.abort();setError('');setFailure(null);},[draft.source,profile.aiConsent,profile.settings.cloudSyncAccountId]);
   useEffect(()=>()=>active.current?.abort(),[]);
@@ -41,10 +42,18 @@ export function ReviewedCodeActivity({activity,material,program,nodeId}:{activit
       const status=await tutorApi.status(controller.signal);
       if(!status.available||!status.session)throw new Error(t('Наставник сейчас недоступен'));
       timer=setTimeout(()=>controller.abort(),tutorClientTimeoutMs(status.engine));
-      const response=await fetch('/api/tutor',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json','X-CodePath-Session':status.session},body:JSON.stringify({intent:'activity-review',consent:true,question:'Review the submitted solution for this exact task',languageId:'dynamic',completedLessonIds:[],interfaceLanguage:currentInterfaceLanguage(),review:{language,prompt:activity.prompt,code}})});
-      const body=await response.json();if(!response.ok)throw new Error(body.error??t('Не удалось получить ответ'));
-      if(body.source!=='external-model'||!['local','cloud'].includes(body.providerKind))throw new Error('Источник ответа не подтверждён');
-      const result=validateModelReview(body.review);
+      let reviewResult: unknown;
+      if(status.session==='browser-local'){
+        const instructions=reviewSpecification(currentInterfaceLanguage()).instructions;
+        const answer=await tutorApi.ask({question:instructions+' Верни только JSON с полями passed и feedback.',review:{language,prompt:activity.prompt,code}},status.session,controller.signal);
+        reviewResult=JSON.parse(answer.text.trim().replace(/^```(?:json)?\s*/iu,'').replace(/\s*```$/u,''));
+      }else{
+        const response=await fetch('/api/tutor',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json','X-CodePath-Session':status.session},body:JSON.stringify({intent:'activity-review',consent:true,question:'Review the submitted solution for this exact task',languageId:'dynamic',completedLessonIds:[],interfaceLanguage:currentInterfaceLanguage(),review:{language,prompt:activity.prompt,code}})});
+        const body=await response.json();if(!response.ok)throw new Error(body.error??t('Не удалось получить ответ'));
+        if(body.source!=='external-model'||!['local','cloud'].includes(body.providerKind))throw new Error('Источник ответа не подтверждён');
+        reviewResult=body.review;
+      }
+      const result=validateModelReview(reviewResult);
       await confirm();controller.signal.throwIfAborted();
       const check:FormulaCheck={passed:result.passed,rows:[],error:null,assessment:'model',feedback:result.feedback};
       await dispatchDynamic({kind:'activity-attempt',programId:program.id,nodeId,activityId:activity.id,code,check});
@@ -70,13 +79,11 @@ export function ReviewedCodeActivity({activity,material,program,nodeId}:{activit
   }
   const help:TutorExercise={lessonId:nodeId,exerciseId:activity.id,task:activity.prompt,code:draft.source,stdout:'',error:error||last?.check?.error||'',helpLevel:progress.hintLevel,solutionViewed:Boolean(progress.solutionViewedAt)};
   return <section className="dynamic-code panel reviewed-code-activity">
-    <p className="lesson-assessment">{t(verification?'Проверка тестами':'Оценка ИИ без запуска кода')}</p>
-    <div className="dynamic-editor monaco-container"><Suspense fallback={<Loading/>}>{draft.loaded&&<SourceEditor path={`review/${program.id}/${nodeId}/${activity.id}`} language={editorLanguage} value={draft.source} onChange={draft.update}/>}</Suspense></div>
-    <p role="status" className="lesson-save-status">{draft.status}</p>
-    <div className="action-group"><Button disabled={busy||(!verification&&(profile.aiSetup?.mode==='none'||!profile.aiConsent?.enabled))||!draft.loaded||!draft.source.trim()||draft.source.length>12000||saveState!=='saved'||Boolean(storageSessionIssue)||progress.attempts.length>=200} onClick={()=>void(verification?checkExecution():review())}>{busy?t(verification?'Выполняем реальные тесты…':'ИИ разбирает решение…'):t(verification?'Проверить запуском':'Проверить с ИИ')}</Button>{busy&&<Button variant="secondary" onClick={()=>active.current?.abort()}>{t('Остановить')}</Button>}</div>
-    <details className="lesson-check-details"><summary>{t('О проверке')}</summary><p>{t(verification?'Код отправляется изолированному исполнителю. Сеть отключена; результат сравнивается с тестами задания':'При проверке ИИ получит условие и этот код. Оценка модели может ошибаться и не заменяет запуск программы')}</p></details>
+    <div className="dynamic-editor monaco-container" style={{height:Math.min(420,Math.max(126,(draft.source.split('\n').length+1)*24+28))}}><Suspense fallback={<Loading/>}>{draft.loaded&&<SourceEditor compact path={`review/${program.id}/${nodeId}/${activity.id}`} language={editorLanguage} value={draft.source} onChange={draft.update}/>}</Suspense></div>
+    {draft.status!==t('Все изменения сохранены')&&<p role="status" className="lesson-save-status">{draft.status}</p>}
+    <div className="action-group"><Button disabled={busy||(!passedCurrent&&((!verification&&(profile.aiSetup?.mode==='none'||!profile.aiConsent?.enabled))||!draft.loaded||!draft.source.trim()||draft.source.length>12000||saveState!=='saved'||Boolean(storageSessionIssue)||progress.attempts.length>=200))} onClick={()=>{if(passedCurrent)onAdvance();else void(verification?checkExecution():review());}}>{busy?t(verification?'Выполняем реальные тесты…':'ИИ разбирает решение…'):t(passedCurrent?'Следующее задание':'Проверить')}</Button>{busy&&<Button variant="secondary" onClick={()=>active.current?.abort()}>{t('Остановить')}</Button>}</div>
     {error&&<p role="alert">{error}</p>}
-    {last?.code===draft.source&&last.check?.assessment==='model'&&<p role="status">{last.check.feedback}</p>}
+    {last?.code===draft.source&&last.check?.assessment==='model'&&<p role="status">{last.check.feedback} <span className="lesson-check-note">Оценка ИИ без запуска кода.</span></p>}
     {last?.code===draft.source&&last.check?.assessment==='execution'&&<div role="status" ref={feedback}>{last.check.error&&<pre>{last.check.error}</pre>}{last.check.rows.map((row,index)=><p key={index}>{t(row.passed?'Тест пройден':'Вывод не совпал с условием')} {index+1}</p>)}</div>}
     {program.providerKind!=='prepared'&&<TutorPanel languageId="dynamic" compact exercise={help} failure={failure} dynamicStudy={{subject:program.request.subject,nodeId,title:activity.title}} onHelp={solution=>dispatchDynamic({kind:solution?'activity-solution':'activity-hint',programId:program.id,nodeId,activityId:activity.id})}/>}
   </section>;

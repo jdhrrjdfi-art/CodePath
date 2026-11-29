@@ -3,6 +3,7 @@ import type { Curriculum, DynamicMaterial, LearningRequest } from '../domain/dyn
 import type { ModelLocation } from './contracts';
 
 export async function generateLearning(options: { intent: 'curriculum-plan' | 'curriculum-material'; request: LearningRequest; curriculum: Curriculum | null; nodeId: string | null; revisionNote: string; session: string; signal: AbortSignal }) {
+  if(options.session==='browser-local')throw new Error('Локальная модель пока поддерживает только вопросы наставнику');
   const response = await fetch('/api/tutor', {
     method: 'POST', signal: options.signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': options.session },
     body: JSON.stringify({ intent: options.intent, consent: true, question: 'Создай персональный учебный материал по подтверждённому запросу.', languageId: 'dynamic', completedLessonIds: [],

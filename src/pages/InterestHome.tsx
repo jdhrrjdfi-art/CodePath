@@ -10,9 +10,12 @@ import { describeInterest } from '../content/interests';
 import { useLearning } from '../state/learning-context';
 import { GuidedProgramList } from '../components/GuidedLearning';
 import { activeLearningProgram } from '../learning/ai-forecast';
+import {LearningPreferencesSettings} from '../components/LearningPreferencesSettings';
+import { useHomeGreeting } from '../components/HomeGreeting';
 
 export function InterestHome({interestsOverride}:{interestsOverride?:LearningInterest[]}={}) {
   const { profile } = useLearning();
+  const greeting = useHomeGreeting();
   const interests = chosenInterests(interestsOverride ?? profile.learningPreferences?.interests ?? []).map(describeInterest);
   const single = interests.length === 1;
   return <div className="interest-home">
@@ -21,9 +24,9 @@ export function InterestHome({interestsOverride}:{interestsOverride?:LearningInt
         <div className={'interest-hero-emblem' + (single ? '' : ' interest-hero-emblem-overview')} aria-hidden="true">
           {single ? <InterestIcon interest={interests[0].interest} /> : <Compass size={27} strokeWidth={1.75} />}
         </div>
-        <div className="interest-hero-copy"><h1><AnimatedTitle text={single ? interests[0].title : t("Твои курсы")} /></h1></div>
+        <div className="interest-hero-copy"><h1><AnimatedTitle text={greeting} /></h1><p>{single ? interests[0].title : t('Твои курсы')}</p></div>
       </div>
-      <a className="button button-secondary" href="#/settings">{t("Изменить выбор")}</a>
+      <LearningPreferencesSettings/>
     </header>
     <HomeAdvice/>
     <section className={'interest-home-grid' + (single ? ' single-interest' : '')} aria-label={t("Выбранные направления")}>

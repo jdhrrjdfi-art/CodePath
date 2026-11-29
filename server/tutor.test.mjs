@@ -15,6 +15,16 @@ async function start(provider, extra={}) {
 }
 const request={consent:true,intent:'recommend',languageId:'python',question:'Что дальше?',completedLessonIds:['python-first-program'],facts:[]};
 describe('real HTTP tutor contract with injected test-only provider',()=>{
+  it('accepts only a valid restored session and keeps it across server instances', async () => {
+    const session = 'e49f44c4-16ac-4f39-b40d-02b5cb446315';
+    const provider = { respond: async () => ({ text: 'Проверь вывод.', recommendations: [] }) };
+    const first = await start(provider, { initialSession: session });
+    const second = await start(provider, { initialSession: session });
+    expect(first.status.session).toBe(session);
+    expect(second.status.session).toBe(session);
+    expect((await second.send({ ...request, intent: 'help' })).status).toBe(200);
+    expect(() => createTutorServer({ initialSession: 'invalid' })).toThrow('Invalid tutor session');
+  });
   it('permits forecasts for a language without prepared skills but never invents recommendations',async()=>{
     const provider={respond:vi.fn(async()=>({day:'First example',week:'Practise',month:'Small project'}))};
     const api=await start(provider);

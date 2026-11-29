@@ -1,4 +1,5 @@
 import {revealNavigationTarget} from '../appearance/navigation-target';
+import {LearningPreferencesSettings} from '../components/LearningPreferencesSettings';
 import { dateLocale, t } from "../i18n/locale";
 import { useEffect, useRef, useState } from 'react';
 import { tutorApi, watchTutorStatus } from '../ai/client';
@@ -51,7 +52,7 @@ export function PersonalProgram({ languageId }: { languageId: string }) {
     return () => { statusRequest.current?.abort(); request.current?.abort(); };
   }, [languageId]);
   useEffect(() => { if (!profile.aiConsent?.enabled) request.current?.abort(); }, [profile.aiConsent?.enabled]);
-  if (!chosenLanguageIds(profile).includes(languageId)) return <div className="course-page"><h1>{t("Сначала выбери язык")}</h1><p>{t("Программа не добавляет языки за тебя. Старая история остаётся на месте.")}</p><a className="button button-primary" href="#/settings">{t("Изменить предпочтения")}</a></div>;
+  if (!chosenLanguageIds(profile).includes(languageId)) return <div className="course-page"><h1>{t("Сначала выбери язык")}</h1><p>{t("Программа не добавляет языки за тебя. Старая история остаётся на месте.")}</p><LearningPreferencesSettings label="Изменить предпочтения"/></div>;
 
   function startPreference(value: 'zero' | 'evidence') {
     updateLanguage(languageId, { program: { ...state, schemaVersion: 1, revisions: state?.revisions ?? [], decisions: state?.decisions ?? [], startingPoint: value } });

@@ -12,6 +12,7 @@ import './appearance/screen-studio.css';
 import './appearance/practice-studio.css';
 import './appearance/projects.css';
 import './appearance/lesson.css';
+import './appearance/statistics.css';
 import { initializePlatformEnvironment } from './platform/environment';
 
 initializePlatformEnvironment();

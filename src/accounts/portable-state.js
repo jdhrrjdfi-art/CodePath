@@ -20,12 +20,13 @@ export function portableSettings(input){
   if(input.editor)result.editor=keys(input.editor,['version','font','lineSpacing','tabSize','lineNumbers','minimap','activeLine','whitespace','ligatures','cursor','blink']);
   if(input.appearance){
     result.appearance=keys(input.appearance,['version','accent','motion','motionLevel','motionStyle','motionSpeed','background','typingStyle','typingSpeed']);
+    if(typeof input.appearance.snow==='boolean')result.appearance.snow=input.appearance.snow;
     result.appearance.typography=keys(input.appearance.typography,['font','headingFont','bodyWeight','headingWeight']);
     result.appearance.sounds=keys(input.appearance.sounds,['enabled','volume','preset','learning','interactions']);
   }
   return checkedJson(result);
 }
-export const profileStateKeys=['selectedCourseId','learningPreferences','onboardingDraft','languageLearning','dynamicLearning','exerciseVariants'];
+export const profileStateKeys=['selectedCourseId','learningPreferences','onboardingDraft','languageLearning','dynamicLearning','exerciseVariants','activeLearningSeconds'];
 const privateOutput='Вывод хранится на устройстве';
 const privateError='Ошибка выполнения; подробности остались на устройстве';
 export function portableState(profile){

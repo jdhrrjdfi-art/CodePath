@@ -41,6 +41,24 @@ async function savedProgram(page: Page, content?: ReturnType<typeof activityMate
  },{curriculum,learningRequest,content});
 }
 
+test('saved lesson advances once and restores its completed count after reload', async ({page}) => {
+  await seedSyntheticProfile(page);
+  await savedProgram(page,activityMaterial());
+  await page.goto('/#/studio/saved-adaptive/rectangle-area/practice');
+  await page.reload();
+  const activities=page.getByRole('region',{name:'Задания персональной темы'});
+  await expect(activities.getByRole('heading',{name:'Зачем return'})).toBeVisible();
+  await activities.getByRole('radio',{name:'Через return'}).check();
+  await activities.getByRole('button',{name:'Проверить',exact:true}).click();
+  await expect(activities.getByText('Верно',{exact:true})).toBeVisible();
+  await expect(activities.getByRole('button',{name:'Следующее задание'})).toBeVisible();
+  await activities.getByRole('button',{name:'Следующее задание'}).click();
+  await expect(activities.getByRole('heading',{name:'Две особенности'})).toBeVisible();
+  await page.reload();
+  await expect(activities.getByRole('heading',{name:'Две особенности'})).toBeVisible();
+  expect((await readStoredProfile(page)).dynamicLearning!.programs['saved-adaptive'].progress['rectangle-area'].activities!.entries['read-return'].attempts).toHaveLength(1);
+});
+
 test('saved six-form lesson, opt-in help and factual next-topic adaptation use real Python without replacing old progress', async ({ page, context }) => {
   test.setTimeout(180000);
   const contexts: any[] = [];

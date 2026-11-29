@@ -34,7 +34,7 @@ import { ApplicationBackground } from './components/ApplicationBackground';
 import { AccountProvider } from './accounts/account-context';
 
 function Application() {
-  const language = useInterfaceLanguage();
+  useInterfaceLanguage();
   const [hash, setHash] = useState(window.location.hash);
   const { ready, selectCourse, profile, storageSessionIssue, storageError } = useLearning();
   useEffect(() => {
@@ -55,7 +55,7 @@ function Application() {
       if (selected) selectCourse(selected);
     }
   }, [ready, storageSessionIssue, page, lesson, course, selectCourse]);
-  useEffect(() => { document.title = `${lesson?.title ?? course?.title ?? ({ home: t("Главная"), learn: t("Мой путь"), playground: t("Песочница"), progress: t("Прогресс"), settings: t("Настройки") }[page])} | ${displayName}`; }, [page, lesson, course, language]);
+  useEffect(() => { document.title = displayName; }, []);
   if (storageSessionIssue) return <div className="storage-session-screen"><h1>{t("Нужно обновить приложение")}</h1><p role="alert">{storageSessionIssue}</p><Button onClick={() => window.location.reload()}>{t("Обновить приложение")}</Button></div>;
   let content;
   if (!ready) content = <Loading />;
@@ -69,7 +69,7 @@ function Application() {
     }
     else if (route === 'prepared') content = <PreparedCourse courseId={segment} nodeId={courseId}/>;
     else if (route === 'screens') content = <ScreenStudio key={segment ?? 'library'} screenId={segment} />;
-    else if (route === 'studio') content = <DynamicLearning programId={segment} nodeId={courseId} />;
+    else if (route === 'studio') content = <DynamicLearning programId={segment} nodeId={courseId} mode={stepIndex} />;
     else if (route === 'program') content = courseId ? <ProgramPractice key={segment + ':' + courseId + ':' + stepIndex} reference={{languageId:segment ?? '', revisionId:courseId, stepIndex:/^\d+$/.test(stepIndex ?? '') ? Number(stepIndex) : -1}} mode={programMode} /> : <PersonalProgram key={segment} languageId={segment ?? ''} />;
     else if (route === 'skills') content = <SkillPath languageId={segment ?? ''} />;
     else if (!segment) content = <Course />;

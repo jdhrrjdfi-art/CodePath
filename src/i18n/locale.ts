@@ -44,5 +44,5 @@ export function t(text: string): string {
 }
 
 export function interfaceText(text: string): string {
-  return text.replace(/\s+[-—–]\s+|(?<=\p{L})[—–](?=\p{L})/gu, ', ').replace(/(?<!\.)\.(?=\s*$)/u, '');
+  return text.replace(/[—–]/gu, '-').replace(/\.+(?=\s*$)/u, '');
 }

@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {accountRequest} from './request';
-import {isAndroidSharedServer} from '../platform/environment';
+import {isAndroidPreview} from '../platform/environment';
 type GoogleApi={initialize:(options:{client_id:string;nonce:string;auto_select:boolean;callback:(value:{credential:string})=>void})=>void;renderButton:(target:HTMLElement,options:Record<string,unknown>)=>void;disableAutoSelect:()=>void};
 export const googleApi=()=> (window as unknown as {google?:{accounts?:{id?:GoogleApi}}}).google?.accounts?.id;
 let loading:Promise<GoogleApi>|undefined;
@@ -16,7 +16,7 @@ function load(){
   return loading;
 }
 export function useGoogleLogin({enabled,clientId,onLogin}:{enabled:boolean;clientId:string;onLogin:(credential:string,csrf:string)=>Promise<void>}){
-  const unsupported=isAndroidSharedServer();
+  const unsupported=isAndroidPreview();
   const [attempt,setAttempt]=useState(0),[ready,setReady]=useState(false),[error,setError]=useState('');
   const targets=useRef(new Map<HTMLElement, (()=>void)|undefined>()),renderer=useRef<((element:HTMLElement)=>void)|null>(null),login=useRef(onLogin);
   login.current=onLogin;
@@ -27,7 +27,7 @@ export function useGoogleLogin({enabled,clientId,onLogin}:{enabled:boolean;clien
   const retry=useCallback(()=>{setError('');setAttempt(value=>value+1);},[]);
   useEffect(()=>{
     if(!enabled)return;
-    if(unsupported){setReady(false);setError('В этой APK вход Google ещё не подключён. Для аккаунта Google используй веб-версию.');return;}
+    if(unsupported){setReady(false);setError('Google пока не подключён');return;}
     let active=true,popup=false;
     const abort=new AbortController();
     setReady(false);renderer.current=null;
@@ -42,7 +42,7 @@ export function useGoogleLogin({enabled,clientId,onLogin}:{enabled:boolean;clien
       }});
       renderer.current=target=>{
         target.replaceChildren();
-        api.renderButton(target,{type:'icon',theme:'outline',size:'large',shape:'circle',click_listener:()=>{
+        api.renderButton(target,{type:'icon',theme:document.documentElement.dataset.theme==='dark'?'filled_black':'outline',size:'large',shape:'circle',click_listener:()=>{
           if(!active||!targets.current.has(target))return;
           popup=true;
           targets.current.get(target)?.();

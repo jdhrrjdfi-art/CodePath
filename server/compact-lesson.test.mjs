@@ -24,6 +24,17 @@ it('preserves model content and correct semantic answers while hiding wire roles
  expect(error.answers.map(index=>error.options[index])).toEqual(['print("Б"']);
  expect(content.practice.verification.checks[1]).toEqual({activityId:'write-code',reference:'print("День")',incorrect:'print(2)\n',tests:[{stdin:'',stdout:'День\n'}]});
 });
+it('expands the new ten-step lesson in learning order without changing legacy five-step lessons',()=>{
+ const output=sample();
+ output.compactLesson.singleChoice2={...output.compactLesson.singleChoice,prompt:'Какой вызов покажет слово Река?',correct:'print("Река")',wrongA:'print("Лес")',wrongB:'input("Река")'};
+ output.compactLesson.singleChoice3={...output.compactLesson.singleChoice,prompt:'Какая строка будет второй?',correct:'День',wrongA:'Утро',wrongB:'Вечер'};
+ output.compactLesson.multipleChoice2={...output.compactLesson.multipleChoice,prompt:'Какие два вызова покажут числа?',correctA:'print(1)',correctB:'print(2)',wrong:'input(1)'};
+ output.compactLesson.multipleChoice3={...output.compactLesson.multipleChoice,prompt:'Какие два вызова покажут слова?',correctA:'print("А")',correctB:'print("Б")',wrong:'input("А")'};
+ output.compactLesson.findError2={...output.compactLesson.findError,prompt:'Какой другой фрагмент не выполнится?',validA:'print(1)',broken:'print(2',validB:'print(3)'};
+ const result=expandCompactLesson(output,context);
+ expect(result.lesson.practice.activitySet.items.map(item=>item.kind)).toEqual(['single-choice','single-choice','single-choice','multiple-choice','multiple-choice','multiple-choice','find-error','find-error','repair-code','write-code']);
+ expect(new Set(result.lesson.practice.activitySet.items.map(item=>item.id)).size).toBe(10);
+});
 it('retains independent validation instead of accepting duplicate roles or vacuous checks',async()=>{
  const duplicate=sample();duplicate.compactLesson.singleChoice.wrongA=duplicate.compactLesson.singleChoice.correct;
  expect(()=>checkedMaterial(duplicate,context)).toThrow(/duplicate/);
