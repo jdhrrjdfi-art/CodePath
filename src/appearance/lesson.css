@@ -16,7 +16,8 @@
 .dynamic-activities { position: relative; padding: 20px; margin-block: 16px; scroll-margin-top: 80px; }
 .dynamic-activities > header .eyebrow { margin: 0; font-size: var(--font-ui-small); letter-spacing: .03em; }
 .dynamic-activities > header h2 { font-size: clamp(1.2rem, 2vw, 1.5rem); line-height: 1.3; margin: 8px 0 12px; }
-.dynamic-activities > .progress-track { margin-block: 12px; }
+.dynamic-lesson-progress { display: grid; gap: 6px; margin-block: 0 16px; color: var(--muted); font-size: var(--font-ui-small); }
+.dynamic-lesson-progress .progress-track { margin: 0; }
 .dynamic-activities .dynamic-task { font-size: var(--font-ui-body); line-height: 1.5; white-space: normal; }
 .lesson-text { display: grid; gap: 8px; min-width: 0; width: 100%; }
 .lesson-prose { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -33,8 +34,7 @@
 .dynamic-activities .dynamic-question > .button { margin: 0; }
 .dynamic-activities .lesson-choice-note { margin: 0; font-size: var(--font-ui-small); color: var(--muted); }
 .dynamic-activities .lesson-reveal { min-height: 40px; font-size: var(--font-ui-small); padding: 8px; justify-self: center; }
-.dynamic-activities .dynamic-activity-navigation { gap: 6px; flex-wrap: nowrap; overflow-x: auto; margin-top: 14px; padding-top: 12px; }
-.dynamic-activities .dynamic-activity-navigation .button { flex: 0 0 44px; min-height: 44px; padding: 6px; margin: 0; font-size: var(--font-ui-small); }
+.dynamic-activities .dynamic-activity-controls { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 .dynamic-activities .reviewed-code-activity { padding: 0; border: 0; background: transparent; }
 .dynamic-activities .reviewed-code-activity .dynamic-editor { min-height: 160px; height: clamp(160px,28svh,300px); margin: 10px 0; }
 .dynamic-activities .lesson-assessment, .dynamic-activities .lesson-save-status { color: var(--muted); font-size: var(--font-ui-small); margin: 6px 0; }
@@ -54,3 +54,31 @@
   .dynamic-activities .dynamic-question fieldset label { padding: 8px; gap: 6px; }
   .dynamic-activities .lesson-text { gap: 6px; }
 }
+
+/* The same spacing and controls are used by generated and previously saved lessons. */
+.dynamic-page > .page-intro {margin:12px 0 16px;padding:0}
+.dynamic-page > .page-intro .eyebrow {margin-bottom:6px}
+.dynamic-theory-page,.dynamic-practice-page {gap:14px}
+.dynamic-practice-page .dynamic-return-theory {margin:0 0 2px;font-weight:700}
+.dynamic-theory-page .dynamic-theory > section {gap:12px;padding-block:16px}
+.dynamic-theory-page .dynamic-theory > section > :is(pre,figure) {margin-block:4px}
+.dynamic-activities {margin-block:0 16px}
+.dynamic-activities > header {display:grid;gap:10px}
+.dynamic-activities > header h2 {margin:0}
+.dynamic-activities .dynamic-question fieldset label {align-items:center;width:100%;background:var(--glass-control);border:1px solid var(--border);cursor:pointer}
+.dynamic-activities .dynamic-question fieldset label:has(input:checked) {border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--glass-control))}
+.dynamic-activities .dynamic-question fieldset input {appearance:none;display:grid;place-items:center;width:20px;height:20px;flex:none;margin:0;border:1.5px solid var(--muted);background:transparent}
+.dynamic-activities .dynamic-question fieldset input[type='radio'] {border-radius:50%}
+.dynamic-activities .dynamic-question fieldset input[type='checkbox'] {border-radius:6px}
+.dynamic-activities .dynamic-question fieldset input:checked {border-color:var(--accent);background:var(--accent)}
+.dynamic-activities .dynamic-question fieldset input[type='radio']:checked {box-shadow:inset 0 0 0 5px var(--glass-control)}
+.dynamic-activities .dynamic-question fieldset input[type='checkbox']:checked::after {content:'✓';font-size:14px;font-weight:700;line-height:1;color:var(--accent-text)}
+.dynamic-activities .dynamic-question fieldset label:has(input:focus-visible) {outline:2px solid var(--accent);outline-offset:2px}
+.dynamic-activities .dynamic-workbench .dynamic-editor,.dynamic-activities .reviewed-code-activity .dynamic-editor {min-height:0;max-height:420px;flex:none;margin:8px 0;border-radius:12px}
+.dynamic-activities .dynamic-workbench .dynamic-editor > section {height:100% !important}
+.dynamic-activities .practice-runbar .button,.dynamic-activities .reviewed-code-activity .action-group .button {min-height:38px;padding:7px 13px;border-radius:12px}
+.dynamic-activities .lesson-reveal {margin:6px 0;font-size:var(--font-ui-small)}
+.dynamic-activities .lesson-reveal summary {cursor:pointer;color:var(--accent);font-weight:600}
+.dynamic-activities .lesson-reveal p {margin:8px 0;color:var(--muted)}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){html[data-motion='on'] .dynamic-activities .dynamic-question fieldset label:hover{transform:translateY(-2px);border-color:var(--accent)}html[data-motion='on'] .dynamic-activities .dynamic-question fieldset label:active{transform:translateY(1px) scale(.995)}}
+@media (max-width:600px){.dynamic-page > .page-intro{margin:8px 0 12px}.dynamic-theory-page,.dynamic-practice-page{gap:12px}}

@@ -13,16 +13,16 @@ async function fixture() {
   await writeFile(path.join(dist, 'assets/python_stdlib-fixture.zip'), Buffer.from([80, 75]));
   return { root, dist, output: path.join(root, 'packaged') };
 }
-it('publishes CodePath Closed Beta while retaining installed-app and storage identities for updates', async () => {
+it('publishes CodePath Open Beta while retaining installed-app and storage identities for updates', async () => {
   const project = JSON.parse(await readFile('package.json', 'utf8'));
   const locked = JSON.parse(await readFile('package-lock.json', 'utf8'));
   const gradle = await readFile('android/app/build.gradle', 'utf8');
   const manifest = await readFile('android/app/src/main/AndroidManifest.xml', 'utf8');
   const database = await readFile('src/storage/database.ts', 'utf8');
   const settings = await readFile('src/pages/Settings.tsx', 'utf8');
-  expect(project).toMatchObject({ name: 'codepath', displayName: 'CodePath', releaseChannel: 'closed-beta', releaseLabel: 'Closed Beta' });
-  expect(project.androidVersionName.startsWith(project.version + '_Closed_Beta_Patch')).toBe(true);
-  expect(project.androidVersionName).toMatch(/_Patch[1-9]\d*$/);
+  expect(project).toMatchObject({ name: 'codepath', displayName: 'CodePath', releaseChannel: 'open-beta', releaseLabel: 'Open Beta' });
+  expect(project.androidVersionName).toBe(project.version + '_Open_Beta');
+  expect(project.androidVersionCode).toBeGreaterThan(30816);
   expect(Number.isInteger(project.androidVersionCode) && project.androidVersionCode > 0).toBe(true);
   expect(settings).toContain('<ProfileTransferControls />');
   expect(settings).not.toContain('!isAndroidPreview() && <ProfileTransferControls />');
@@ -33,7 +33,7 @@ it('publishes CodePath Closed Beta while retaining installed-app and storage ide
   expect(gradle).toContain("releaseMetadata.androidVersionCode");
   expect(gradle).toContain("releaseMetadata.androidVersionName");
   expect(manifest).toContain('android:label="CodePath"'); expect(manifest).not.toContain('CodePath AI');
-  expect(settings).toContain('<p>{androidVersionName}</p>');
+  expect(settings).toContain('android ? androidVersionName : version');
   expect(database).toContain("const databaseName = 'codepath-ai'");
   expect(androidOrigin).toBe('https://appassets.androidplatform.net');
   expect(androidApkName).toBe('codepath.apk');

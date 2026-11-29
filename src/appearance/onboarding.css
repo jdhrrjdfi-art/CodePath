@@ -114,3 +114,8 @@
 @media (prefers-reduced-motion: reduce) { .choice-picker .choice-card { transition: none; } }
 @media (max-width: 760px) { .setup-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .setup-steps li { flex-direction: column; align-items: center; gap: 10px; text-align: center; } .setup-steps strong { font-size: 14px; } .setup-steps small { display: none; } .setup-steps li:not(:last-child)::after { width: calc(100% - 52px); height: 1px; left: calc(50% + 26px); top: 22px; } }
 [data-motion="off"] .choice-picker .choice-card { transition: none; }
+
+.setup-main[data-step="groups"] { grid-template-columns: minmax(0, 1fr); max-width: 1050px; gap: 16px; }
+.setup-main[data-step="groups"] .setup-intro { position: static; text-align: center; }
+.setup-main[data-step="groups"] h1 { margin-inline: auto; max-width: none; }
+.setup-surface .language-group-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }

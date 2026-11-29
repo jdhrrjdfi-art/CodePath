@@ -76,6 +76,7 @@ export async function writeGenerationRegistry(value: GenerationRegistry) {
   try { registryUpdates?.postMessage('changed'); } catch {}
 }
 export async function generationRequest(method: 'POST' | 'GET' | 'DELETE', job: GenerationJob, owner: string, signal?: AbortSignal) {
+  if(job.session==='browser-local')throw new Error('Локальная модель пока поддерживает только вопросы наставнику');
   const response = await fetch('/api/tutor/jobs/' + job.serverId, { method, cache: 'no-store', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
     headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': job.session, 'X-CodePath-Job-Owner': owner },
     ...(method === 'POST' ? { body: JSON.stringify(generationEnvelope(job.input)) } : {}),

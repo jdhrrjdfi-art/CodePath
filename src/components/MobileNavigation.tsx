@@ -143,7 +143,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
         event.stopPropagation();
       }}>
       <span ref={indicator} className="mobile-nav-indicator" aria-hidden="true"/>
-      {tabs.map(({ id, label, mobileLabel, icon: Icon }) => <a key={id} href={pageHref(id)} aria-label={label} title={label} aria-current={page === id ? 'page' : undefined}>
+      {tabs.map(({ id, label, mobileLabel, icon: Icon }) => <a key={id} href={pageHref(id)} aria-label={mobileLabel === label ? label : mobileLabel + " - " + label} title={label} aria-current={page === id ? 'page' : undefined}>
         <Icon size={20} />
         <span aria-hidden="true">{Array.from(mobileLabel).map((letter, index) => <i key={index} style={{ '--nav-letter-index': index } as CSSProperties}>{letter === ' ' ? '\u00a0' : letter}</i>)}</span>
       </a>)}

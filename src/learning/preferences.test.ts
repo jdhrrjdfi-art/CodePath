@@ -108,7 +108,7 @@ describe('voluntary learning preferences', () => {
 
   it('validates custom minutes without interpreting the preference as a timer', () => {
     expect(dailyGoalLabel(null)).toBe('Без ежедневной цели');
-    expect(dailyGoalLabel({ kind: 'preset', id: 'ten-fifteen' })).toBe('10–15 минут');
+    expect(dailyGoalLabel({ kind: 'preset', id: 'ten-fifteen' })).toBe('10-15 минут');
     expect(dailyGoalLabel({ kind: 'custom', minutes: 17 })).toBe('17 минут');
     for (const minutes of [0, -1, 1.5, 1441, NaN, Infinity]) expect(() => updatePreferences(createProfile(), [], { kind: 'custom', minutes }, at)).toThrow();
   });

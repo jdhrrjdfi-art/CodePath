@@ -23,9 +23,10 @@ validateGraph(skills);
 const intents = new Set(['home-advice','help','recommend','map-goal','report','exercise-variant','program-plan','curriculum-plan','curriculum-material','curriculum-next','ui-screen','activity-review']);
 const boundedText = (value, limit) => typeof value === 'string' && value.length <= limit;
 export const tutorRequestTimeoutMs = engine => engine === 'embedded' ? 120000 : ['openrouter', 'cloudflare'].includes(engine) ? 60000 : 20000;
-export function createTutorServer({ provider = null, setupManager = null, accounts = null, accountSessions = accounts, runtimeCatalog = null, execution = null, additionalOrigins = [], origin = 'http://127.0.0.1:5173', timeoutMs, generationTimeoutMs = ['openrouter', 'cloudflare'].includes(provider?.engine) ? 180000 : provider?.engine === 'embedded' ? 120000 : 60000, hourlyLimit = 12, dailyLimit = 30, jobOptions = {}, configurationState = 'not-configured', providerKind = provider?.kind ?? null, providerEngine = provider?.engine ?? null } = {}) {
+export function createTutorServer({ provider = null, setupManager = null, accounts = null, accountSessions = accounts, runtimeCatalog = null, execution = null, additionalOrigins = [], origin = 'http://127.0.0.1:5173', timeoutMs, generationTimeoutMs = ['openrouter', 'cloudflare'].includes(provider?.engine) ? 180000 : provider?.engine === 'embedded' ? 120000 : 60000, hourlyLimit = Infinity, dailyLimit = Infinity, jobOptions = {}, configurationState = 'not-configured', providerKind = provider?.kind ?? null, providerEngine = provider?.engine ?? null, tuneServer = true, initialSession = null } = {}) {
   const allowedOrigin = value => [origin,...additionalOrigins].includes(value);
-  let session = randomUUID();
+  if (initialSession !== null && !jobIdentifier.test(initialSession)) throw new TypeError('Invalid tutor session');
+  let session = initialSession ?? randomUUID();
   const setupSession = randomUUID();
   const executions = executionRoutes({ queue: execution, catalog: () => execution ? execution.catalog() : executionLanguages.map(item => ({...item, available:false})), session: () => setupSession, allowedOrigin, accounts:accountSessions });
   const debuggers = debuggerRoutes({worker:execution,session:()=>setupSession,allowedOrigin,accounts:accountSessions});
@@ -255,8 +256,10 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
     } catch { send(400, { error: 'Не удалось прочитать запрос' }); }
   });
   server.on('close', () => { jobs.dispose(); provider?.dispose?.(); });
-  server.requestTimeout = 10000;
-  server.maxConnections = 32;
-  server.headersTimeout = 10000;
+  if (tuneServer) {
+    server.requestTimeout = 10000;
+    server.maxConnections = 32;
+    server.headersTimeout = 10000;
+  }
   return server;
 }

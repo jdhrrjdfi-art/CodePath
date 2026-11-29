@@ -14,8 +14,7 @@ test('owner can inspect accounts and upload a cropped profile photo',async({page
   });
   await page.goto('/#/progress');
   const profile=page.locator('.sidebar .profile-identity');
-  await expect(profile.locator('.profile-account-line')).toHaveText(['Аккаунт','e-mail']);
-  expect(await profile.locator('.profile-account-line').last().evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
+  await expect(profile.locator('.profile-account-line')).toHaveCount(0);
   await profile.click();
   const dialog=page.getByRole('dialog');await expect(dialog.getByRole('button',{name:'Изменить фотографию',exact:true})).toBeVisible();
   const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=80;canvas.height=40;const context=canvas.getContext('2d')!;context.fillStyle='#8eb6df';context.fillRect(0,0,80,40);return canvas.toDataURL('image/png').split(',')[1];});
@@ -68,7 +67,7 @@ test('Google sign-in asks for a username, hides the sign-in tile and syncs autom
   const dialog=page.getByRole('dialog');
   const input=dialog.getByRole('textbox',{name:'Имя пользователя'});
   await expect(dialog.locator('.username-field > span')).toHaveText('@');
-  await input.fill('@taken');await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
+  await input.fill('@taken');await input.press('Enter');
   await expect(dialog.getByRole('alert')).toHaveText('Этот ник уже занят');
   await input.fill('@SlowName');
   const beforeSlowSave=usernameRequests;
@@ -76,24 +75,25 @@ test('Google sign-in asks for a username, hides the sign-in tile and syncs autom
   await expect.poll(()=>usernameRequests).toBe(beforeSlowSave+1);
   await input.evaluate(element=>(element as HTMLInputElement).form?.requestSubmit());
   await expect.poll(()=>usernameRequests).toBe(beforeSlowSave+1);
-  await expect(dialog).toHaveCount(0);
-  await page.locator('.sidebar .profile-identity').click();
-  await expect(dialog.getByRole('heading',{name:'SlowName',exact:true})).toBeVisible();
+  await expect(page.locator('.sidebar .profile-identity')).toContainText('SlowName');
+  await expect(dialog.locator('.sheet-heading')).toHaveCount(0);
   await input.fill('@NetworkIssue');
   const usernameResponse=page.waitForResponse(response=>response.url().endsWith('/api/accounts/username'));
   await input.press('Enter');
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('button',{name:'Сохранить',exact:true})).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'Сохранить',exact:true})).toHaveCount(0);
   expect((await usernameResponse).status()).toBe(503);
   await expect(dialog).toBeVisible();
   await expect(input).toHaveValue('NetworkIssue');
   await expect(dialog.getByRole('alert')).toHaveText('Сервис аккаунтов временно недоступен, попробуй позже');
   await input.fill('@Student');await input.press('Enter');
+  await expect(page.locator('.sidebar .profile-identity')).toContainText('Student');
+  await dialog.getByRole('button',{name:'Закрыть: Student',exact:true}).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('.account-providers')).toHaveCount(0);
   await expect(page.locator('.sidebar .profile-identity')).toContainText('Student');
   await page.locator('.sidebar .profile-identity').click();
-  await expect(dialog.getByRole('heading',{name:'Student',exact:true})).toBeVisible();
+  await expect(dialog.locator('.sheet-heading')).toHaveCount(0);
   await expect(dialog.getByRole('button',{name:'Включить синхронизацию',exact:true})).toHaveCount(0);
   await expect.poll(()=>uploads).toBeGreaterThan(0);
   await expect(dialog.getByRole('heading',{name:'Твой прогресс',exact:true})).toHaveCount(0);
@@ -167,15 +167,13 @@ test('email sign-in accepts a code before asking for a nickname',async({page})=>
   await dialog.getByRole('textbox',{name:'Твоя почта'}).fill('student@example.com');
   await dialog.getByRole('button',{name:'Получить код',exact:true}).click();
   await dialog.getByRole('textbox',{name:'Код из письма'}).fill('000000');
-  await dialog.getByRole('button',{name:'Войти',exact:true}).click();
   await expect(dialog.getByRole('alert')).toHaveText('Неверный код');
   await dialog.getByRole('textbox',{name:'Код из письма'}).fill('123456');
-  await dialog.getByRole('button',{name:'Войти',exact:true}).click();
-  await expect(dialog.getByRole('heading',{name:'Выбери свой ник'})).toBeVisible();
+  await expect(dialog.getByRole('textbox',{name:'Имя пользователя'})).toBeVisible();
   await dialog.getByRole('textbox',{name:'Имя пользователя'}).fill('@EmailStudent');
-  await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();
-  await expect(page.locator('.sidebar .profile-identity')).toContainText('EmailStudent');
-  await expect(page.locator('.sidebar .profile-identity .profile-account-line')).toHaveText(['Аккаунт','e-mail']);
+  await dialog.getByRole('textbox',{name:'Имя пользователя'}).press('Enter');
+  await expect.poll(()=>user?.username).toBe('EmailStudent');
+  await expect(dialog.getByRole('textbox',{name:'Имя пользователя'})).toHaveValue('EmailStudent');
 });
 
 test('account sign-in recovers after the server becomes available',async({page})=>{
@@ -223,7 +221,8 @@ test('sign-in restores cloud settings automatically and logout returns to the se
   await page.getByRole('button',{name:'Sign out',exact:true}).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await expect(page.locator('html')).toHaveAttribute('lang','ru');
-  await expect(page.locator('.sidebar .profile-identity')).toContainText('Разработчик');
+  await expect.poll(()=>new URL(page.url()).hash).toBe('#/');
+  expect(await page.evaluate(async()=>{const {loadProfile}=await import('/src/storage/database.ts');return (await loadProfile())?.settings.cloudSyncAccountId;})).toBeUndefined();
 });
 
 
@@ -271,10 +270,10 @@ for(const width of [1440,390])test('Google frame activation respects shared moti
     const state=window as unknown as {googleActivations:number;googleEffects:Animation[]};
     return {activations:state.googleActivations, effects:state.googleEffects.map(effect=>effect.id)};
   });
-  await expect.poll(read).toEqual({activations:1,effects:['codepath-select']});
+  await expect.poll(read).toEqual({activations:1,effects:[]});
   await page.emulateMedia({reducedMotion:'reduce'});
   await expect(page.locator('html')).toHaveAttribute('data-motion','off');
   await expect.poll(()=>translation(google)).toBe('none');
   await button.click();
-  await expect.poll(read).toEqual({activations:2,effects:['codepath-select']});
+  await expect.poll(read).toEqual({activations:2,effects:[]});
 });

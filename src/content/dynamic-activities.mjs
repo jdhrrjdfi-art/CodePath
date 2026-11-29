@@ -21,7 +21,7 @@ const activityBranch = (kinds, properties) => ({ ...activityItemSchema, properti
 export const activitySetSchema = {
   type: 'object', additionalProperties: false, required: ['version', 'items'], properties: {
     version: { type: 'integer', enum: [1] },
-    items: { type: 'array', minItems: 5, maxItems: 10, items: { anyOf: [
+    items: { type: 'array', minItems: 10, maxItems: 15, items: { anyOf: [
       activityBranch(['single-choice','find-error'], { starter: { type: 'null' }, options: { ...activityItemSchema.properties.options, minItems: 2 }, answers: { ...activityItemSchema.properties.answers, minItems: 1, maxItems: 1 } }),
       activityBranch(['multiple-choice'], { starter: { type: 'null' }, options: { ...activityItemSchema.properties.options, minItems: 3 }, answers: { ...activityItemSchema.properties.answers, minItems: 2 } }),
       activityBranch(['write-code'], { starter: { type: 'null' }, options: { type: 'array', maxItems: 0, items: { type: 'string' } }, answers: { type: 'array', maxItems: 0, items: { type: 'integer' } } }),
@@ -67,7 +67,7 @@ export function validateGeneratedActivity(activity,practice,ids=new Set()){
 }
 export function validateActivitySet(value, practice) {
   if (!value || Object.keys(value).sort().join(',') !== 'items,version' || value.version !== 1 ||
-    !Array.isArray(value.items) || value.items.length < 5 || value.items.length > 10) throw new Error('Нужны 5–10 заданий поддерживаемой версии.');
+    !Array.isArray(value.items) || value.items.length < 5 || value.items.length > 15) throw new Error('Нужны 5–15 заданий поддерживаемой версии.');
   const ids = new Set();
   for (const activity of value.items) validateGeneratedActivity(activity,practice,ids);
   if (!value.items.some(item => item.kind === 'single-choice') || !value.items.some(item => item.kind === 'multiple-choice') ||

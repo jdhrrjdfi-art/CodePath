@@ -75,8 +75,10 @@ export async function checkPractice(code: string, spec: PythonPractice, options:
   return decodeOutput(spec, execution);
 }
 export async function preflightMaterial(content: DynamicMaterial, python: boolean, options: RuntimeOptions): Promise<GeneratedMaterial['validation']> {
-  if(content.practice.kind === 'model-review-v1' && content.practice.verification) return preflightServerMaterial(content,AbortSignal.any([options.signal,AbortSignal.timeout(240000)]));
-  if (!python || content.practice.kind === 'model-review-v1') return undefined;
+  if (!python) {
+    if (content.practice.kind === 'model-review-v1' && content.practice.verification) return preflightServerMaterial(content,AbortSignal.any([options.signal,AbortSignal.timeout(240000)]));
+    return undefined;
+  }
   const signal = AbortSignal.any([options.signal, AbortSignal.timeout(120000)]);
   const bounded = { ...options, signal };
   for (const section of content.sections) {
@@ -86,7 +88,8 @@ export async function preflightMaterial(content: DynamicMaterial, python: boolea
       if (result.status !== 'success') throw new Error('Python-пример модели не выполнился. Материал не опубликован; текущие занятия не изменены.');
     }
   }
-  if (content.practice.kind === 'unavailable') return undefined;
+  if (content.practice.kind === 'model-review-v1' && content.practice.verification) return preflightServerMaterial(content,AbortSignal.any([options.signal,AbortSignal.timeout(240000)]));
+  if (content.practice.kind === 'unavailable' || content.practice.kind === 'model-review-v1') return undefined;
   const spec = content.practice;
   const reference = await checkPractice(spec.reference, spec, bounded);
   if (!reference.passed) throw new Error(spec.kind === 'python-output-v1' ? 'Проверка эталонного вывода не завершилась. Материал не опубликован.' : 'Эталон модели не соответствует формуле. Материал не опубликован.');

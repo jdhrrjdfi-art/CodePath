@@ -110,7 +110,7 @@ function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcem
         {runtimes?.languages.find(item=>item.id==='python')?.debugger&&<LiveDebuggerPanel project={{language:'python',entry:'main.py',files:{'main.py':source},stdin}}/>}
         <PythonTracePanel source={source} options={{ stdin }} disabled={runtime.busy} />
         <details className="python-input"><summary>Диагностика Python</summary><Button variant="secondary" disabled={syntax.busy || runtime.busy} onClick={() => void syntax.check()}>Проверить синтаксис</Button><p role="status">{syntax.status}</p>{syntax.diagnostics.map(item => <p key={item.file}>{item.file}:{item.line}:{item.column} · {item.message}</p>)}</details>
-        <div className="editor-status" role="status"><span><span className={saveStatus === t("Не удалось сохранить") ? 'status-dot error-dot' : 'status-dot'} />{saveStatus}</span><span>Python · UTF-8</span></div>
+        <div className="editor-status" role="status"><span>{saveStatus !== t('Все изменения сохранены') && <><span className={saveStatus === t("Не удалось сохранить") ? 'status-dot error-dot' : 'status-dot'} />{saveStatus}</>}</span><span>Python · UTF-8</span></div>
       </section>
       <PythonResult nextLabel={nextLabel} runtime={runtime} source={source} exercise={exercise} help={help} onRun={() => execute()} onNext={next} onEdit={edit} onCheck={exercise ? () => execute(true) : undefined} reinforcement={Boolean(reinforcementOf || variantId)} guide={guide.target === 'preview' ? guide.content : null}
         mentor={failure ? <Button variant="secondary" className="mobile-panel-action" onClick={() => setMobileView('mentor')}><Sparkles size={16} />{t("Спросить ИИ")}</Button> : undefined} />

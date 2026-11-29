@@ -66,3 +66,6 @@
   html[data-motion="on"] :is(.ai-setup-option,.ai-setup-model):active:not(:disabled) { transform: scale(.97); }
   html[data-motion="on"] :is(.ai-setup-detail,.native-model-transfer) { animation: advice-arrive 300ms var(--ease-surface) both; }
 }
+.ai-connection-success { background:#1c5736; border-color:#4aaf6f; color:#e0f8e8; }
+.ai-connection-failed { background:#7c292b; border-color:#e17878; color:#fff; }
+.ai-connection-error { color:var(--error); }

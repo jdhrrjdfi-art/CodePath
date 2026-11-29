@@ -125,7 +125,7 @@ export function AndroidGithubProviderNotice() {
 
 export function AndroidUpdateSettings() {
   const locale = useInterfaceLanguage();
-  const { status, version, check, authorize, githubConfigured } = useContext(Updates);
+  const { status, version, check, install, authorize, githubConfigured } = useContext(Updates);
   if (!isAndroidPreview()) return null;
   const message = status === 'current' ? t('Установлена последняя версия')
     : status === 'checking' ? t('Проверяем обновления…')
@@ -139,6 +139,9 @@ export function AndroidUpdateSettings() {
     <button type="button" className="button button-secondary" disabled={['checking', 'downloading', 'verifying', 'authorizing', 'installer'].includes(status)} onClick={check}>
       <RotateCw size={17} aria-hidden="true" />{t('Проверить обновления')}
     </button>
+    {status === 'ready' && <button type="button" className="button button-primary" onClick={install}>
+      <RotateCw size={17} aria-hidden="true" />{t('Перезапустить')}
+    </button>}
     {githubConfigured && ['authorization','github-unavailable','github-retry','invite-required'].includes(status) &&
       <button type="button" className="button button-secondary" onClick={authorize}>{t('Подключить GitHub для обновлений')}</button>}
     {message && <p role="status">{message}</p>}

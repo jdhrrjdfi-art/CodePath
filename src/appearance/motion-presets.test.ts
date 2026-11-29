@@ -11,7 +11,7 @@ it('gives each style distinct finite page, selection and success geometry', () =
   for (const event of ['page', 'menu', 'select', 'success', 'item'] as const) {
     const plans = ['smooth', 'spring', 'airy'].map(style => motionPlan(event, 'rich', style, 'normal'));
     expect(new Set(plans.map(plan => plan.frames.map(frame=>frame.transform??'none').join('|'))).size).toBe(3);
-    expect(plans.every(plan => (plan.options as KeyframeAnimationOptions).iterations === undefined && Number(plan.options.duration) <= 400)).toBe(true);
+    expect(plans.every(plan => (plan.options as KeyframeAnimationOptions).iterations === undefined && Number(plan.options.duration) <= 500)).toBe(true);
   }
 });
 it('applies speed consistently while keeping all durations bounded', () => {

@@ -35,6 +35,7 @@ final class AndroidUpdates {
     private final SharedPreferences transferState;
     private boolean busy;
     private Release available;
+    private File readyApk;
 
     AndroidUpdates(MainActivity activity, WebView webView) {
         this.activity = activity;
@@ -70,6 +71,15 @@ final class AndroidUpdates {
                 return;
             }
             Release selected = available;
+            if (install && readyApk != null && readyApk.isFile()) {
+                try {
+                    openInstaller(readyApk);
+                    reply.postMessage("{\"status\":\"installer\"}");
+                } catch (Exception failure) {
+                    reply.postMessage("{\"status\":\"ready\"}");
+                }
+                return;
+            }
             if (install && selected != null && !PrivateUpdates.configured()) {
                 try { showTransfer(queue(selected), false, reply); }
                 catch (Exception failure) { reply.postMessage("{\"status\":\"error\"}"); }
@@ -100,7 +110,7 @@ final class AndroidUpdates {
                                         .put("progress", progress).toString());
                             } catch (Exception ignored) { }
                         }));
-                        status = "installer";
+                        status = "ready";
                     }
                 } catch (PrivateUpdates.AppNotReady failure) {
                     status = "github-unavailable";
@@ -118,9 +128,12 @@ final class AndroidUpdates {
                 activity.runOnUiThread(() -> {
                     busy = false;
                     if (activity.isFinishing() || activity.isDestroyed()) return;
-                    if (!"install".equals(command) || "authorization".equals(result) || "token-required".equals(result)) available = checked;
+                    if (!"install".equals(command) || "authorization".equals(result) || "token-required".equals(result)) {
+                        available = checked;
+                        readyApk = null;
+                    }
                     try {
-                        if (verified != null) openInstaller(verified);
+                        if (verified != null) readyApk = verified;
                         JSONObject data = new JSONObject().put("status", result).put("github", PrivateUpdates.usesGitHubApp());
                         if (checked != null) data.put("version", checked.name).put("notes", checked.notes);
                         reply.postMessage(data.toString());
@@ -359,8 +372,9 @@ final class AndroidUpdates {
     private void openInstaller(File apk) {
         Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".updates", apk);
         Intent install = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .putExtra(Intent.EXTRA_RETURN_RESULT, true)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        activity.startActivity(install);
+        activity.startActivityForResult(install, MainActivity.UPDATE_INSTALL_REQUEST);
     }
 
     private static HttpsURLConnection connect(URI uri) throws Exception {

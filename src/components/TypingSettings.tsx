@@ -14,8 +14,8 @@ export function TypingSettings() {
     <SectionTitle title={t("Появление букв")} />
     <p>{t("Короткая анимация каждого нового символа — в полях и редакторах кода. Скорость появления букв настраивается отдельно.")}</p>
     <div className="typing-style-options" role="group" aria-label={t("Анимация ввода текста")}>
-      {Object.entries(typingStyles).map(([id, style]) => <button type="button" className="typing-style-choice" key={id} aria-label={t("Буквы: ") + style.title} aria-pressed={value.typingStyle === id} onClick={() => choose(id as TypingStyle)}>
-        <span className="typing-style-letter" aria-hidden="true">Aa</span><span className="typing-style-title"><strong>{style.title}</strong>{value.typingStyle === id && <Check size={16} aria-hidden="true" />}</span><small>{style.description}</small>
+      {Object.entries(typingStyles).map(([id, style]) => <button type="button" className="typing-style-choice" key={id} aria-pressed={value.typingStyle === id} onClick={() => choose(id as TypingStyle)}>
+        <span className="typing-style-letter">Aa</span><span className="typing-style-title"><strong>{style.title}</strong>{value.typingStyle === id && <Check size={16} aria-hidden="true" />}</span><small>{style.description}</small>
       </button>)}
     </div>
     <Button variant="secondary" aria-pressed={value.typingStyle === 'none'} onClick={() => choose('none')}>{t("Без анимации букв")}</Button>

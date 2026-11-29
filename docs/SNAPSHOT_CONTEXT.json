@@ -1,35 +1,54 @@
 {
-  "stage": "CodePath closed beta and public documentation preparation",
+  "stage": "Open beta 0.9.0 candidate",
+  "status": "Local candidate for review; production deployment pending.",
   "implemented": [
-    "Ready-made Python, browser sandbox, local progress, and Android OTA.",
-    "Standalone Android can download compatible models and provide guided practice."
+    "Direction, languages and courses, then shared assistant settings. Selection can be reversed and restored.",
+    "Existing web account assistant configuration is reused in onboarding."
   ],
   "changes": [
-    "User README, current release status, Android and account documentation, and relocation of historical reports."
+    "Updated version and channel, Pages deployment metadata, supplementary course visibility, onboarding controls and source archival of the Workers and D1 schemas."
   ],
   "decisions": [
-    "Keep the source repository private during review. Keep installer delivery in a separate OTA channel."
+    "Use the recovered Patch16 tree against the remote Cloudflare beta preparation branch. Keep public production on its current build pending release validation."
   ],
   "working": [
-    "Guest learning, sandbox execution for supported languages, local data import/export, and local Android updates."
+    "TypeScript and Vite production build; targeted Chrome navigation, theme, Pro guest and settings checks; mobile draft persistence."
   ],
   "notWorking": [
-    "Production HTTPS account access for standalone Android and complete device certification."
+    "Full lesson generation and exercise validation suite is not green."
   ],
   "bugs": [
-    "Full tests have previously reported failures. This snapshot records the current results."
+    "Generation tests disagree with current lesson size and theory exercise contracts; diagnose before deploying."
   ],
   "limitations": [
-    "Model output needs topic and correctness review. A signed APK and synthetic browser test do not certify device behavior."
+    "No physical iPhone, APK update, provider-wide generation validation or production account changes."
   ],
   "validationNotes": [
-    "No personal profile, access credentials or private production database are included."
+    "Initial Vitest run: 928 passed and 24 failed. Subsequent focused checks passed for release metadata, supplementary curriculum and the account-link fixture with the budget migration."
   ],
   "nextSteps": [
-    "Review the current changes and resolve release-blocking checks before making the repository public.",
-    "Review historical Git objects separately or publish a clean distribution history."
+    "Resolve remaining generation contract failures, exercise the full browser suite, complete independent review before release."
   ],
   "handoff": [
-    "Read AGENTS.md, README.md and docs/PROJECT_STATE.md. Keep application, storage and signing identities stable."
+    "Use existing cpdth infrastructure. Preserve bindings, migrations, user history and credentials. See CHECKS.json for the current release checks."
+  ],
+  "changedFiles": [
+    "src/pages/Onboarding.tsx",
+    "src/components/InterestPicker.tsx",
+    "src/components/AiSettings.tsx",
+    "src/appearance/onboarding.css",
+    "src/content/supplementary-courses.ts",
+    "src/content/supplementary-courses.test.ts",
+    "package.json",
+    "package-lock.json",
+    "scripts/cloudflare/deploy-preview.mjs",
+    "scripts/snapshots/policy.mjs",
+    "scripts/snapshots/snapshot.test.mjs",
+    "scripts/git-audit.mjs",
+    "tests/settings-cleanup.spec.ts",
+    "tests/current-refresh.spec.ts",
+    "server/android-packaging.test.mjs",
+    "server/pages-identity-link.test.mjs",
+    "docs/SNAPSHOT_CONTEXT.json"
   ]
 }

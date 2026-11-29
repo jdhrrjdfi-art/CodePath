@@ -24,7 +24,11 @@ it('uses a distinct CP mark and neutral native accents without changing update i
   const ui = await readFile('src/components/ui.tsx', 'utf8');
   expect(style).toContain('<item name="android:colorAccent">#808080</item>');
   expect(style).not.toMatch(/C1EC87|121610/i);
-  expect(ui).toMatch(/M30 46V21h8[^"]+" stroke="#69baff"/);
+  expect(ui).toContain("stroke={accentPath ? 'var(--accent)' : '#69baff'}");
+  expect(ui).toContain("brand-accent-path");
   expect(foreground).toMatch(/android:strokeColor="#69BAFF"[^>]+android:pathData="M56,71 L56,43/);
+  const manifest = await readFile('android/app/src/main/AndroidManifest.xml', 'utf8');
+  expect(manifest.match(/<activity-alias /g)).toHaveLength(18);
+  expect(manifest).toContain('android:name=".LauncherSageDark"');
   expect(await readFile('android/app/build.gradle', 'utf8')).toContain("applicationId 'dev.codepath.ai.preview'");
 });

@@ -6,6 +6,7 @@ export const interfaceFonts = {
   comfortaa: { title: 'Comfortaa', stack: '"CodePath Comfortaa", sans-serif' },
   serif: { get title() { return t('С засечками'); }, stack: 'Georgia, "Noto Serif", serif' },
   mono: { get title() { return t('Моноширинный'); }, stack: '"JetBrains Mono", "Cascadia Mono", monospace' },
+  custom: { get title() { return t('Свой шрифт'); }, stack: '"CodePath Custom Font", "Segoe UI", sans-serif' },
 };
 export type InterfaceFont = keyof typeof interfaceFonts;
 export const headingWeights = [500, 600, 650, 700, 800, 900] as const;
@@ -20,7 +21,7 @@ export function typographyPreferences(input?: Partial<TypographyPreferences>): T
     font: input?.font && Object.hasOwn(interfaceFonts, input.font) ? input.font : 'system',
     headingFont: 'inherit',
     bodyWeight: 400,
-    headingWeight: 900,
+    headingWeight: input?.font === 'golos' ? 650 : 900,
   };
 }
 export function typographyTokens(input?: Partial<TypographyPreferences>) {

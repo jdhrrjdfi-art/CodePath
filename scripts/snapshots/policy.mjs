@@ -6,7 +6,7 @@ export const ROOT_FILES = [
   'vite.config.ts', 'vitest.config.ts', 'playwright.config.ts',
   'README.md', 'CONTRIBUTING.md', 'LICENSE', 'AGENTS.md', '.gitignore', '.gitattributes', '.env.example',
 ];
-export const SOURCE_DIRS = ['src', 'public', 'tests', 'scripts', 'docs', 'server', '.github', 'android'];
+export const SOURCE_DIRS = ['src', 'public', 'tests', 'scripts', 'docs', 'server', 'workers', '.github', 'android'];
 export const REQUIRED_SNAPSHOT_TOOLS = ['snapshot.mjs', 'policy.mjs', 'zip.mjs', 'checks.mjs', 'verify.mjs', 'snapshot.test.mjs'].map((name) => 'scripts/snapshots/' + name);
 const excludedDirectories = new Set([
   'node_modules', 'dist', 'build', 'coverage', '.git', '.cache', '.vite',
@@ -33,6 +33,9 @@ export function scanSecrets(data) {
   const assignments = /\b([\w-]*(?:api[_-]?key|access[_-]?token|token|password|passwd|client[_-]?secret|secret))["']?\s*[:=]\s*["']([^"'\r\n]{4,})["']/gi;
   for (const match of text.matchAll(assignments)) {
     const value = match[2];
+    // A ternary between the two OAuth token endpoints contains no assignment.
+    if (match[1] === 'access_token' && value === 'https://discord.com/api/oauth2/token' &&
+        text.slice(0, match.index).endsWith("'https://github.com/login/oauth/")) continue;
     if (match[1].toLowerCase() === 'token' && value.length < 20) continue;
     // These public Monaco lexer names describe CSS highlighting, not authentication.
     // Require the adjacent foreground property; other assignments remain blocked.
@@ -49,9 +52,13 @@ export function excludedReason(relative) {
   const name = parts.at(-1);
   if (/^\.env(?:\.|$)/i.test(name) && name !== '.env.example') return 'environment_file';
   if (['local.properties', 'keystore.properties', 'signing.properties'].includes(name.toLowerCase())) return 'environment_or_signing_file';
-  if (privateName.test(name) || ['.npmrc', '.pypirc', '.netrc', 'id_rsa', 'id_ed25519'].includes(name.toLowerCase())) return 'credential_file';
+  if ((privateName.test(name) && relative !== 'workers/migrations/0003_account_ai_credentials.sql') || ['.npmrc', '.pypirc', '.netrc', 'id_rsa', 'id_ed25519'].includes(name.toLowerCase())) return 'credential_file';
   if (excludedSuffix.test(name)) return 'generated_or_private_file';
   return null;
+}
+
+export function isWorkerMigration(relative) {
+  return /^workers\/migrations\/\d{4}_[a-z_]+\.sql$/.test(relative);
 }
 
 export function collectSources(projectRoot) {
@@ -72,7 +79,7 @@ export function collectSources(projectRoot) {
     }
     if (!info.isFile()) throw new Error('Unsupported source entry: ' + relative);
     const isBinary = binaryAssets.test(relative);
-    if (!ROOT_FILES.includes(relative) && !textExtensions.has(path.extname(relative).toLowerCase()) && !isBinary && path.basename(relative) !== '.gitignore') {
+    if (!ROOT_FILES.includes(relative) && relative !== 'public/_headers' && !isWorkerMigration(relative) && !textExtensions.has(path.extname(relative).toLowerCase()) && !isBinary && path.basename(relative) !== '.gitignore') {
       throw new Error('Unreviewed source file type; update the snapshot allow-list explicitly: ' + relative);
     }
     if (isBinary && !relative.startsWith('public/')) throw new Error('Binary assets are allowed only in public/: ' + relative);

@@ -26,6 +26,30 @@ export function dynamicReady(program: DynamicProgram, nodeId: string) {
   return Boolean(node && node.prerequisites.every(id => Boolean(program.progress[id]?.activities ? program.progress[id]?.activities?.completedAt : program.progress[id]?.quizPassedAt)));
 }
 export const activityProgress = (program: DynamicProgram, nodeId: string, activityId: string): ActivityProgress => dynamicProgress(program, nodeId).activities?.entries[activityId] ?? { hintLevel: 0, attempts: [] };
+// A stale cloud revision must never replace attempts made on this device.
+export function mergeDynamicLearning(local?: DynamicLearning, remote?: DynamicLearning): DynamicLearning | undefined {
+  if (!local) return remote;
+  if (!remote) return local;
+  const attempts = <T extends {id:string}>(a:T[],b:T[]) => [...new Map([...b,...a].map(item=>[item.id,item])).values()];
+  const programs = {...remote.programs,...local.programs};
+  for (const [id, other] of Object.entries(remote.programs)) {
+    const own=local.programs[id];
+    if (!own) continue;
+    const progress={...other.progress,...own.progress};
+    for (const [nodeId, older] of Object.entries(other.progress)) {
+      const newer=own.progress[nodeId];
+      if (!newer) continue;
+      const entries={...older.activities?.entries,...newer.activities?.entries};
+      for (const [activityId, oldEntry] of Object.entries(older.activities?.entries??{})) {
+        const ownEntry=newer.activities?.entries[activityId];
+        if (ownEntry) entries[activityId]={...oldEntry,...ownEntry,hintLevel:Math.max(oldEntry.hintLevel,ownEntry.hintLevel),solutionViewedAt:ownEntry.solutionViewedAt??oldEntry.solutionViewedAt,attempts:attempts(ownEntry.attempts,oldEntry.attempts)};
+      }
+      progress[nodeId]={...older,...newer,quizPassedAt:newer.quizPassedAt??older.quizPassedAt,solutionViewedAt:newer.solutionViewedAt??older.solutionViewedAt,hintLevel:Math.max(older.hintLevel,newer.hintLevel),attempts:attempts(newer.attempts,older.attempts),activities:older.activities||newer.activities?{version:1,currentId:newer.activities?.currentId??older.activities!.currentId,entries,completedAt:newer.activities?.completedAt??older.activities?.completedAt}:undefined};
+    }
+    programs[id]={...other,...own,materials:{...other.materials,...own.materials},progress};
+  }
+  return {version:1,materials:{...remote.materials,...local.materials},programs};
+}
 function validateCheck(code: string, check: FormulaCheck, spec: PythonPractice | {kind:'model-review-v1';language:string}) {
   if (typeof code !== 'string' || code.length > 12000 || !isPracticeCheck(check, spec)) throw new Error('Недопустимый результат проверки.');
 }

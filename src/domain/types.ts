@@ -13,7 +13,7 @@ import type { LessonPracticeProgress, ExerciseHelpState } from './practice';
 export type FileName = 'html' | 'css' | 'javascript';
 export type CodeFiles = Record<FileName, string>;
 export type Page = 'home' | 'learn' | 'playground' | 'progress' | 'settings';
-export type Theme = 'dark' | 'light';
+export type Theme = 'dark' | 'light' | 'system';
 export interface TestAction {
   kind: 'click' | 'input';
   selector: string;
@@ -61,6 +61,7 @@ export interface Attempt {
 }
 export interface Profile {
   version: 1;
+  activeLearningSeconds?: Record<string, number>;
   dynamicLearning?: DynamicLearning;
   exerciseVariants?: VariantCollection;
   languageLearning?: Record<string, LanguageLearning>;

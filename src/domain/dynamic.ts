@@ -33,9 +33,14 @@ export interface OutputPractice {
   hints: string[];
 }
 export type PythonPractice = FormulaPractice | OutputPractice;
+export type TheoryVisualization =
+  | { version: 1; kind: 'numeric-slider'; title: string; label: string; resultLabel: string; min: number; max: number; step: number; value: number; operation: 'add' | 'subtract' | 'multiply'; operand: number }
+  | { version: 1; kind: 'code-trace'; title: string; steps: { label: string; detail: string }[] }
+  | { version: 1; kind: 'array-explorer'; title: string; label: string; values: number[]; operation: 'sum' | 'max' }
+  | { version: 1; kind: 'condition-flow'; title: string; label: string; min: number; max: number; value: number; threshold: number; whenTrue: string; whenFalse: string };
 export interface DynamicMaterial {
   title: string;
-  sections: { id: string; title: string; body: string; example: string | null; explanation: string; stdin?: string }[];
+  sections: { id: string; title: string; body: string; example: string | null; explanation: string; stdin?: string; visualization?: TheoryVisualization }[];
   question: { prompt: string; options: string[]; answer: number; explanation: string };
   sources: { title: string; url: string }[];
   practice: { kind: 'unavailable'; reason: string } | {kind:'model-review-v1';language:string;verification?:RuntimeVerification} | PythonPractice;
@@ -58,7 +63,9 @@ export interface ActivityProgress {
 }
 export interface StudyFacts {
   version: 1;
-  topics: { nodeId: string; title: string; attempts: number; passed: number; independent: number; assisted: number; quizMistakes: number; helpUsed?: boolean; errors: string[] }[];
+  topics: { nodeId: string; title: string; attempts: number; passed: number; independent: number; assisted: number; quizMistakes: number; helpUsed?: boolean; errors: string[];
+    taskAttempts?: number; hintUses?: number; solutionViews?: number;
+    activityKinds?: { kind: DynamicActivity['kind']; attempts: number; passed: number; assistedAttempts: number }[] }[];
 }
 export interface FormulaCheck {
   assessment?: 'model' | 'execution';

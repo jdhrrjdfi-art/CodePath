@@ -1,7 +1,7 @@
 
-@font-face { font-family: "CodePath Manrope"; src: url("/fonts/Manrope-Variable.ttf") format("truetype"); font-weight: 200 800; font-style: normal; font-display: swap; }
-@font-face { font-family: "CodePath Golos Text"; src: url("/fonts/GolosText-Variable.ttf") format("truetype"); font-weight: 400 900; font-style: normal; font-display: swap; }
-@font-face { font-family: "CodePath Comfortaa"; src: url("/fonts/Comfortaa-Variable.ttf") format("truetype"); font-weight: 300 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "CodePath Manrope"; src: url("/fonts/Manrope-Variable.woff2") format("woff2"), url("/fonts/Manrope-Variable.ttf") format("truetype"); font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "CodePath Golos Text"; src: url("/fonts/GolosText-Variable.woff2") format("woff2"), url("/fonts/GolosText-Variable.ttf") format("truetype"); font-weight: 400 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "CodePath Comfortaa"; src: url("/fonts/Comfortaa-Variable.woff2") format("woff2"), url("/fonts/Comfortaa-Variable.ttf") format("truetype"); font-weight: 300 700; font-style: normal; font-display: swap; }
 :root { font-weight: var(--font-body-weight, 400); }
 .action-group { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block: 16px; }
 .action-group > .button, .action-group > .subtle-link { max-width: 100%; }
@@ -104,6 +104,9 @@ html[data-motion-level="minimal"] .button:active, html[data-motion="off"] .butto
 .preview-light { background: color-mix(in srgb, var(--accent) 7%, white); }
 .preview-light > i { background: color-mix(in srgb, var(--accent) 16%, white); }
 .preview-light b { background: color-mix(in srgb, var(--accent) 27%, white); }
+.preview-system { position:relative; overflow:hidden; background:linear-gradient(135deg,#1b2630 0 49.5%,#eef3f6 50.5% 100%); }
+.preview-system > i { background:linear-gradient(135deg,#354a54 0 49.5%,#d6e6ee 50.5% 100%); }
+.preview-system b { background:color-mix(in srgb,var(--accent) 48%,#aac4ce); }
 .iframe-container, .theory-example iframe { background: var(--panel); }
 .modal-backdrop { background: #0006; }
 .sheet::backdrop { background: #0009; }

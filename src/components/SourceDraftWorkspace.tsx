@@ -18,7 +18,9 @@ const SourceEditor=lazy(()=>import('../editor/CodeEditor').then(module=>({defaul
 export function SourceDraftWorkspace({languageId,title}:{languageId:string;title:string}){
   const {profile}=useLearning();
   const known=executionLanguages.find(item=>item.id===languageId);
-  const format=sourceFormats[languageId]??{language:known?.id??'plaintext',fileName:known?.entry??'main.txt',starter:known?executionExamples[known.id as keyof typeof executionExamples]:''};
+  const extraSyntax: Record<string,{language:string;extension:string}> = {zig:{language:'plaintext',extension:'zig'},scala:{language:'scala',extension:'scala'},clojure:{language:'clojure',extension:'clj'},perl:{language:'perl',extension:'pl'},sql:{language:'sql',extension:'sql'},groovy:{language:'plaintext',extension:'groovy'},fsharp:{language:'fsharp',extension:'fs'}};
+  const syntax=extraSyntax[languageId.replace(/^custom:/,'').toLowerCase()];
+  const format=sourceFormats[languageId]??{language:known?.id??syntax?.language??'plaintext',fileName:known?.entry??`main.${syntax?.extension??'txt'}`,starter:known?executionExamples[known.id as keyof typeof executionExamples]:''};
   const draft=useSourceDraft(languageId,'playground',known?executionExamples[known.id as keyof typeof executionExamples]:format.starter);
   const [catalog,setCatalog]=useState<RuntimeCatalog|null>(null),[stdin,setStdin]=useState('');
   const execution=useServerExecution(languageId+':'+draft.source+':'+stdin);
@@ -30,8 +32,8 @@ export function SourceDraftWorkspace({languageId,title}:{languageId:string;title
     <div className="workspace-heading"><h1>{title}</h1>{!isAndroidPreview()&&<button className="icon-button" aria-label={t('Скачать код')} onClick={()=>downloadJson('codepath-source.json',{language:languageId,source:draft.source})}><Download size={18}/></button>}</div>
     <section className="code-panel" aria-label={t('Редактор черновика')}><div className="editor-toolbar source-editor-toolbar"><span className="source-editor-filename" title={format.fileName}>{format.fileName}</span><EditorSettingsAccess/></div>
       <div className="monaco-container"><Suspense fallback={<Loading/>}><SourceEditor language={format.language} path={encodeURIComponent(languageId)+'/playground/'+format.fileName} value={draft.source} onChange={draft.update} onRun={run}/></Suspense></div>
-      <div className="editor-status" role="status">{draft.status}</div>
-      <div className="action-group"><Button disabled={!ready||execution.busy} onClick={run}>{t('Запустить')}</Button>{execution.busy&&<Button variant="secondary" onClick={execution.stop}>{t('Остановить')}</Button>}{!ready&&<span>{t('Исполнитель не подключён')}</span>}</div>
+      {draft.status !== t('Все изменения сохранены') && <div className="editor-status" role="status">{draft.status}</div>}
+      <div className="action-group"><Button disabled={!ready||execution.busy} onClick={run}>{t('Запустить')}</Button>{execution.busy&&<Button variant="secondary" onClick={execution.stop}>{t('Остановить')}</Button>}{!ready&&<span>{t('Для этого языка среда выполнения пока недоступна. Проверка ИИ не является запуском программы.')}</span>}</div>
       <details><summary>{t('Ввод программы')}</summary><textarea aria-label={t('Ввод программы')} maxLength={16000} value={stdin} onChange={event=>setStdin(event.target.value)}/></details>
       {execution.error&&<p role="alert">{execution.error}</p>}
       {execution.result&&<div role="log" aria-label={t('Вывод программы')}><pre>{execution.result.stdout}</pre>{execution.result.stderr&&<pre>{execution.result.stderr}</pre>}<p>{t(({success:'Программа выполнена',error:'Ошибка программы',canceled:'Выполнение остановлено',timeout:'Превышено время выполнения','output-limit':'Превышен лимит вывода',unavailable:'Исполнитель не подключён'})[execution.result.status])}</p></div>}

@@ -13,3 +13,8 @@ it('keeps private stdout and compiler source out of progress uploads without cha
  expect(validRuntimeCheck(uploaded,{checks:[{activityId:'write',tests:[{stdout:'2\n'}]}]})).toBe(true);
  expect(preservePrivateCode(profile,portable).dynamicLearning).toEqual(state);
 });
+
+it('round-trips both snow states through the portable account payload',()=>{
+ const profile=createProfile();
+ for(const snow of [true,false]){profile.settings.appearance={...profile.settings.appearance,snow} as typeof profile.settings.appearance;expect(portableState(portableState(profile)).settings.appearance?.snow).toBe(snow);}
+});
