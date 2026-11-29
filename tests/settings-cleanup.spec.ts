@@ -8,7 +8,7 @@ test('settings omit redundant sound controls and show the website version', asyn
   await expect(page.getByText('Нажатия и переключения', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Выбрать режим ИИ', { exact: true })).toHaveCount(0);
   const about = page.getByRole('region', { name: 'О сайте', exact: true });
-  await expect(about).toContainText('CodePath · 0.9.0');
+  await expect(about).toContainText('CodePath · 0.8.1');
   await expect(about).not.toContainText('Сайт в разработке');
   await expect(about).not.toContainText('Patch');
   await about.scrollIntoViewIfNeeded();

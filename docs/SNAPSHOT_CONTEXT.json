@@ -1,6 +1,6 @@
 {
-  "stage": "Open beta 0.9.0 candidate",
-  "status": "Local candidate for review; production deployment pending.",
+  "stage": "Closed beta 0.8.1 Patch17",
+  "status": "Closed beta 0.8.1, Patch17. Version 0.9.0 is reserved for opening the beta.",
   "implemented": [
     "Direction, languages and courses, then shared assistant settings. Selection can be reversed and restored.",
     "Existing web account assistant configuration is reused in onboarding."
@@ -24,7 +24,8 @@
     "No physical iPhone, APK update, provider-wide generation validation or production account changes."
   ],
   "validationNotes": [
-    "Initial Vitest run: 928 passed and 24 failed. Subsequent focused checks passed for release metadata, supplementary curriculum and the account-link fixture with the budget migration."
+    "Current version correction: seven Android packaging tests and the browser website-version test passed.",
+    "The preceding full release check failed in lesson-generation and browser tests. Those issues remain open."
   ],
   "nextSteps": [
     "Resolve remaining generation contract failures, exercise the full browser suite, complete independent review before release."

@@ -13,15 +13,15 @@ async function fixture() {
   await writeFile(path.join(dist, 'assets/python_stdlib-fixture.zip'), Buffer.from([80, 75]));
   return { root, dist, output: path.join(root, 'packaged') };
 }
-it('publishes CodePath Open Beta while retaining installed-app and storage identities for updates', async () => {
+it('publishes CodePath Closed Beta while retaining installed-app and storage identities for updates', async () => {
   const project = JSON.parse(await readFile('package.json', 'utf8'));
   const locked = JSON.parse(await readFile('package-lock.json', 'utf8'));
   const gradle = await readFile('android/app/build.gradle', 'utf8');
   const manifest = await readFile('android/app/src/main/AndroidManifest.xml', 'utf8');
   const database = await readFile('src/storage/database.ts', 'utf8');
   const settings = await readFile('src/pages/Settings.tsx', 'utf8');
-  expect(project).toMatchObject({ name: 'codepath', displayName: 'CodePath', releaseChannel: 'open-beta', releaseLabel: 'Open Beta' });
-  expect(project.androidVersionName).toBe(project.version + '_Open_Beta');
+  expect(project).toMatchObject({ name: 'codepath', displayName: 'CodePath', releaseChannel: 'closed-beta', releaseLabel: 'Closed Beta' });
+  expect(project.androidVersionName).toBe(project.version + '_Closed_Beta_Patch17');
   expect(project.androidVersionCode).toBeGreaterThan(30816);
   expect(Number.isInteger(project.androidVersionCode) && project.androidVersionCode > 0).toBe(true);
   expect(settings).toContain('<ProfileTransferControls />');

@@ -1,12 +1,12 @@
 {
   "name": "codepath",
   "displayName": "CodePath",
-  "releaseChannel": "open-beta",
-  "releaseLabel": "Open Beta",
+  "releaseChannel": "closed-beta",
+  "releaseLabel": "Closed Beta",
   "private": true,
-  "version": "0.9.0",
-  "androidVersionName": "0.9.0_Open_Beta",
-  "androidVersionCode": 30900,
+  "version": "0.8.1",
+  "androidVersionName": "0.8.1_Closed_Beta_Patch17",
+  "androidVersionCode": 30901,
   "androidReleaseNotes": {
     "ru": [
       "Уточнено положение анимированных букв в полях ввода и окнах при масштабировании.",
