@@ -4,9 +4,9 @@
   "releaseChannel": "closed-beta",
   "releaseLabel": "Closed Beta",
   "private": true,
-  "version": "0.8.1",
-  "androidVersionName": "0.8.1_Closed_Beta_Patch17",
-  "androidVersionCode": 30901,
+  "version": "0.8.5",
+  "androidVersionName": "0.8.5_Closed_Beta_Patch17",
+  "androidVersionCode": 30902,
   "androidReleaseNotes": {
     "ru": [
       "Уточнено положение анимированных букв в полях ввода и окнах при масштабировании.",

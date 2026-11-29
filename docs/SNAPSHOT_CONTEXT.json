@@ -1,6 +1,6 @@
 {
-  "stage": "Closed beta 0.8.1 Patch17",
-  "status": "Closed beta 0.8.1, Patch17. Version 0.9.0 is reserved for opening the beta.",
+  "stage": "Closed beta 0.8.5 Patch17",
+  "status": "Closed beta 0.8.5, Patch17. Version 0.9.0 is reserved for opening the beta.",
   "implemented": [
     "Direction, languages and courses, then shared assistant settings. Selection can be reversed and restored.",
     "Existing web account assistant configuration is reused in onboarding."
