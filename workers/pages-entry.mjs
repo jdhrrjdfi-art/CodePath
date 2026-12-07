@@ -48,6 +48,11 @@ export async function sendLoginCode(env, email, code, send = fetch, diagnostic =
       const reason = ['invalid_grant', 'invalid_client', 'unauthorized_client'].includes(result.error) ? result.error : 'other';
       diagnostic(`gmail_token_${reason}`);
       console.error(JSON.stringify({ event: 'login_email_provider_failure', provider: 'gmail_token', status: tokenResponse.status, reason }));
+      // Google rejected authorization before accepting a message, so an existing
+      // alternative transport can safely send this same code without duplicates.
+      if (['invalid_grant', 'invalid_client', 'unauthorized_client'].includes(reason) && (env.CODEPATH_SENDLIBERTY_API_KEY || env.CODEPATH_RESEND_API_KEY)) {
+        return sendLoginCode({ ...env, CODEPATH_GMAIL_REFRESH_TOKEN: '' }, email, code, send, diagnostic);
+      }
       return false;
     }
     const token = await tokenResponse.json();
@@ -63,6 +68,7 @@ export async function sendLoginCode(env, email, code, send = fetch, diagnostic =
     return result.ok;
   }
   const sendliberty = Boolean(env.CODEPATH_SENDLIBERTY_API_KEY);
+  diagnostic(sendliberty ? 'sendliberty_send_request' : 'resend_send_request');
   const response = await send(sendliberty ? 'https://sendliberty.com/api/send' : 'https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${sendliberty ? env.CODEPATH_SENDLIBERTY_API_KEY : env.CODEPATH_RESEND_API_KEY}`, 'Content-Type': 'application/json' },
@@ -70,6 +76,7 @@ export async function sendLoginCode(env, email, code, send = fetch, diagnostic =
     redirect: 'manual', signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
+    diagnostic(`${sendliberty ? 'sendliberty' : 'resend'}_api_${response.status}`);
     console.error(JSON.stringify({ event: 'login_email_provider_failure', provider: sendliberty ? 'sendliberty' : 'resend', status: response.status }));
   }
   return response.ok;

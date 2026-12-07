@@ -65,6 +65,7 @@ test('Google sign-in asks for a username, hides the sign-in tile and syncs autom
     await route.fulfill({status,json:data});
   });
   await page.goto('/#/progress');
+  await page.locator('.topbar .profile-identity').click();
   await page.getByRole('button',{name:'Google test sign-in'}).click();
   const dialog=page.getByRole('dialog');
   const input=dialog.getByRole('textbox',{name:'Имя пользователя'});
@@ -145,6 +146,7 @@ test('an expired sign-in creates a fresh challenge without closing the dialog or
     return route.fulfill({json:{ok:true}});
   });
   await page.goto('/#/progress');
+  await page.locator('.topbar .profile-identity').click();
   await page.getByRole('button',{name:'Google test sign-in'}).click();
   await expect(page.getByRole('alert')).toHaveText('Вход устарел - попробуй ещё раз');
   await expect(page.getByRole('button',{name:'Google test sign-in'})).toBeVisible();
@@ -172,6 +174,7 @@ test('email sign-in accepts a code before asking for a nickname',async({page})=>
     return route.fulfill({json:{ok:true}});
   });
   await page.goto('/#/progress');
+  await page.locator('.topbar .profile-identity').click();
   await page.getByRole('button',{name:'Войти по почте',exact:true}).click();
   const dialog=page.getByRole('dialog');
   await dialog.getByRole('textbox',{name:'Твоя почта'}).fill('student@example.com');
@@ -201,12 +204,13 @@ test('account sign-in recovers after the server becomes available',async({page})
     return route.fulfill({json:{ok:true}});
   });
   await page.goto('/#/progress');
-  await page.getByRole('button',{name:'Войти по почте',exact:true}).click();
+  await page.locator('.topbar .profile-identity').click();
   const dialog=page.getByRole('dialog');
   await expect(dialog.getByRole('alert')).toHaveText('Сервис аккаунтов временно недоступен');
   const requestsBeforeRetry=configRequests;
   available=true;
   await dialog.getByRole('button',{name:'Повторить подключение',exact:true}).click();
+  await dialog.getByRole('button',{name:'Войти по почте',exact:true}).click();
   await expect(dialog.getByLabel('Твоя почта')).toBeVisible();
   expect(configRequests).toBeGreaterThan(requestsBeforeRetry);
 });
@@ -227,7 +231,7 @@ test('sign-in restores cloud settings automatically and logout returns to the se
   await page.goto('/#/progress');
   await expect(page.locator('html')).toHaveAttribute('data-theme','light');
   await expect(page.locator('html')).toHaveAttribute('lang','en');
-  await page.locator('.sidebar .profile-identity').click();
+  await page.locator('.topbar .profile-identity').click();
   await expect(page.getByRole('button',{name:'Enable sync',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Sign out',exact:true}).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');

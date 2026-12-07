@@ -13,7 +13,7 @@ export function auditFile(relative, bytes, mode = '100644') {
   if (!ROOT_FILES.includes(normalized) && !SOURCE_DIRS.includes(normalized.split('/')[0])) return ['unreviewed_source_root'];
   const extension = path.extname(normalized).toLowerCase();
   const asset = /\.(?:png|jpe?g|webp|gif|ico|woff2?|ttf)$/i.test(normalized);
-  const text = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.css', '.html', '.svg', '.json', '.md', '.txt', '.yaml', '.yml', '.toml', '.ps1', '.bat', '.sh', '.gradle', '.properties', '.java', '.cs', '.xml', '.cpp', '.h'].includes(extension);
+  const text = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.css', '.html', '.svg', '.json', '.md', '.txt', '.yaml', '.yml', '.toml', '.ps1', '.bat', '.sh', '.py', '.gradle', '.properties', '.java', '.cs', '.xml', '.cpp', '.h'].includes(extension);
   if ((!ROOT_FILES.includes(normalized) && !text && !asset && !isWorkerMigration(normalized) && normalized !== 'public/_headers' && path.basename(normalized) !== '.gitignore') || (asset && !normalized.startsWith('public/'))) return ['unreviewed_file_type'];
   if (bytes.length > 10 * 1024 * 1024) return ['file_too_large'];
   return scanSecrets(bytes);

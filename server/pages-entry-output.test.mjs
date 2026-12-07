@@ -34,6 +34,37 @@ describe('login email delivery', () => {
   it('reports provider failures without treating them as delivery', async () => {
     expect(await sendLoginCode({ CODEPATH_SENDLIBERTY_API_KEY: 'CHANGEME', CODEPATH_EMAIL_FROM: 'sender@gmail.com' }, 'user@example.com', '123456', async () => new Response('', { status: 429 }))).toBe(false);
   });
+  it('uses the existing alternative after Gmail rejects its refresh authorization', async () => {
+    const calls = [], diagnostics = [];
+    const env = { CODEPATH_GMAIL_CLIENT_ID: 'client', CODEPATH_GMAIL_CLIENT_SECRET: 'CHANGEME', CODEPATH_GMAIL_REFRESH_TOKEN: 'CHANGEME', CODEPATH_SENDLIBERTY_API_KEY: 'CHANGEME', CODEPATH_EMAIL_FROM: 'sender@gmail.com' };
+    const ok = await sendLoginCode(env, 'user@example.com', '123456', async (url, options) => {
+      calls.push({ url, options });
+      return calls.length === 1 ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : Response.json({ success: true });
+    }, value => diagnostics.push(value));
+    expect(ok).toBe(true);
+    expect(calls.map(call => call.url)).toEqual(['https://oauth2.googleapis.com/token', 'https://sendliberty.com/api/send']);
+    expect(JSON.parse(calls[1].options.body).text).toContain('123456');
+    expect(diagnostics).toEqual(['gmail_token_request', 'gmail_token_invalid_grant', 'sendliberty_send_request']);
+    expect(env.CODEPATH_GMAIL_REFRESH_TOKEN).toBe('CHANGEME');
+  });
+  it('does not duplicate a send after Gmail accepts the token but the send fails', async () => {
+    const calls = [];
+    const env = { CODEPATH_GMAIL_CLIENT_ID: 'client', CODEPATH_GMAIL_CLIENT_SECRET: 'CHANGEME', CODEPATH_GMAIL_REFRESH_TOKEN: 'CHANGEME', CODEPATH_SENDLIBERTY_API_KEY: 'CHANGEME', CODEPATH_EMAIL_FROM: 'sender@gmail.com' };
+    expect(await sendLoginCode(env, 'user@example.com', '123456', async url => {
+      calls.push(url);
+      return calls.length === 1 ? Response.json({ access_token: 'CHANGEME' }) : new Response('', { status: 503 });
+    })).toBe(false);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toBe('https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+  });
+  it('keeps delivery failed when the alternative also rejects the request', async () => {
+    const env = { CODEPATH_GMAIL_CLIENT_ID: 'client', CODEPATH_GMAIL_CLIENT_SECRET: 'CHANGEME', CODEPATH_GMAIL_REFRESH_TOKEN: 'CHANGEME', CODEPATH_SENDLIBERTY_API_KEY: 'CHANGEME', CODEPATH_EMAIL_FROM: 'sender@gmail.com' };
+    let count = 0;
+    const diagnostics = [];
+    expect(await sendLoginCode(env, 'user@example.com', '123456', async () => ++count === 1 ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : new Response('', { status: 401 }), value => diagnostics.push(value))).toBe(false);
+    expect(count).toBe(2);
+    expect(diagnostics.at(-1)).toBe('sendliberty_api_401');
+  });
 });
 
 describe('parseWorkersAiOutput', () => {

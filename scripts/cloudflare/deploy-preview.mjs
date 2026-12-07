@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdir, readFile, readdir } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const release = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
@@ -14,6 +14,24 @@ const output = path.resolve('dist');
 const workerOutput = path.join(output, 'worker-build', '_worker.js');
 
 if (!accountId || !apiToken) throw new Error('Missing Pages API configuration');
+
+function git(args) {
+  const result = spawnSync('git', args, { encoding: 'utf8', windowsHide: true });
+  if (result.error || result.status !== 0) throw new Error('Cannot verify Git source before deployment');
+  return result.stdout.trim();
+}
+const commitHash = git(['rev-parse', '--verify', 'HEAD']);
+function verifySource() {
+  if (git(['rev-parse', '--verify', 'HEAD']) !== commitHash || git(['status', '--porcelain', '--untracked-files=no'])) {
+    throw new Error('Commit the reviewed source changes before deployment');
+  }
+}
+verifySource();
+// Build here so a stale dist cannot silently replace the current application.
+const npmCli = process.env.npm_execpath || path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
+const build = spawnSync(process.execPath, [npmCli, 'run', 'build'], { stdio: 'inherit', windowsHide: true });
+if (build.error || build.status !== 0) throw new Error('Production build failed; nothing was deployed');
+verifySource();
 
 await mkdir(path.dirname(workerOutput), { recursive: true });
 const rolldownCli = path.resolve('node_modules/rolldown/bin/cli.mjs');
@@ -76,6 +94,9 @@ const manifest = Object.fromEntries(files.map((file) => [
   createHash('md5').update(file.bytes).digest('hex'),
 ]));
 
+const project = await api(`/accounts/${accountId}/pages/projects/${projectName}`);
+if (production && project.production_branch !== branch) throw new Error('Production branch differs from the verified target');
+const previousDeploymentId = project.canonical_deployment?.id ?? null;
 const uploadToken = await api(`/accounts/${accountId}/pages/projects/${projectName}/upload-token`);
 const missing = await api('/pages/assets/check-missing', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -107,7 +128,9 @@ await api('/pages/assets/upsert-hashes', {
 });
 
 const form = new FormData();
+verifySource();
 form.set('branch', branch);
+form.set('commit_hash', commitHash);
 form.set('commit_dirty', 'false');
 form.set('commit_message', `CodePath ${release.version} ${release.releaseLabel} ${production ? 'production' : 'preview'}`);
 form.set('manifest', JSON.stringify(manifest));
@@ -123,6 +146,7 @@ for (const name of ['_headers', '_redirects', '_routes.json']) {
 const deployment = await api(`/accounts/${accountId}/pages/projects/${projectName}/deployments`, {
   method: 'POST', body: form,
 });
+await writeFile(path.join(output, 'deployment-receipt.json'), JSON.stringify({ project: projectName, commit: commitHash, deploymentId: deployment.id, previousDeploymentId }, null, 2) + '\n');
 
 console.log(JSON.stringify({
   project: projectName,
@@ -130,6 +154,8 @@ console.log(JSON.stringify({
   environment: deployment.environment,
   url: deployment.url,
   id: deployment.id,
+  commit: commitHash,
+  previousDeploymentId,
   files: files.length,
   status: deployment.latest_stage?.status,
 }));
