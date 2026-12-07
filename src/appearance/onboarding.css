@@ -96,12 +96,15 @@
   .setup-intro > p:not(.eyebrow) { font-size: 15px; }
   .setup-steps { margin: 24px 0 0; }
   .setup-surface { padding: 18px; }
+  .setup-main[data-step="ai"] { padding-inline: 20px; gap: 18px; }
+  .setup-main[data-step="ai"] .setup-surface { min-width: 0; margin-inline: 0; }
   .choice-picker .interest-options { grid-template-columns: minmax(0, 1fr); }
   .choice-picker .choice-card { min-height: 122px; padding: 16px; }
-  .setup-actions { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+  .setup-actions { position: sticky; bottom: 0; z-index: 5; padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px); }
   .setup-actions-inner { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; border-radius: 16px; }
   .setup-actions .onboarding-count { order: -1; grid-column: 1 / -1; font-size: var(--font-ui-small); text-align: center; margin: 0; }
   .setup-actions .button { font-size: var(--font-ui-small); padding: 10px; gap: 6px; width: 100%; }
+  .setup-actions .button { min-height: 44px; }
   .setup-actions .button-primary { min-width: 0; }
   .setup-actions-inner:not([data-step="groups"]) .button-primary { grid-column: 1 / -1; }
   .setup-intro .setup-kicker { font-size: 14px; letter-spacing: .6px; margin-bottom: 16px; }
@@ -119,3 +122,12 @@
 .setup-main[data-step="groups"] .setup-intro { position: static; text-align: center; }
 .setup-main[data-step="groups"] h1 { margin-inline: auto; max-width: none; }
 .setup-surface .language-group-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+.setup-stage-label { justify-content: flex-end; }
+.setup-main[data-step="groups"] .language-group-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 14px; }
+.setup-main .language-group-card, .choice-picker button.choice-card { text-align: start; color: var(--text); }
+.setup-main .language-group-card { padding: 20px; }
+.choice-picker button.choice-card[aria-pressed="true"], .supplementary-choice-card[aria-pressed="true"] {
+  background: var(--accent-soft); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+}
+.sheet.preferences-sheet { width: min(700px, calc(100vw - 24px)); max-height: 92dvh; }

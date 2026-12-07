@@ -9,7 +9,7 @@ interface Tab { id: Page; label: string; mobileLabel: string; icon: LucideIcon }
 interface Press { id: number; startX: number; startY: number; centers: number[]; dragging: boolean; offset: number; grab: number; lastX: number; lastTime: number; velocity: number }
 
 export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: Page }) {
-  const indicator = useRef<HTMLSpanElement>(null);
+  const indicator = useRef<HTMLDivElement>(null);
   const animation = useRef<Animation | null>(null);
   const press = useRef<Press | null>(null);
   const suppressClick = useRef(false);
@@ -47,7 +47,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
       frame(start + distance * .66, 1.06, .96, .40, 'cubic-bezier(.2,.55,.4,1)'),
       frame(overshoot, .985, 1.012, .78, 'ease-out'),
       frame(target, 1, 1, 1, 'linear'),
-    ], { id: 'codepath-dock-travel', duration: velocity ? 310 : 360 });
+    ], { id: 'codepath-dock-travel', duration: velocity ? 260 : 290 });
   }
 
   useLayoutEffect(() => {
@@ -90,7 +90,6 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const [first] = current.centers;
     const last = current.centers[current.centers.length - 1];
     const finger = event.clientX - current.grab;
-    const x = Math.max(first, Math.min(last, finger));
     const dock = event.currentTarget;
     const now = event.timeStamp;
     current.velocity = current.velocity * .25 + .75 * (event.clientX - current.lastX) / Math.max(8, now - current.lastTime);
@@ -99,7 +98,10 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const moving = motionEnabled();
     const pull = moving ? Math.max(-1, Math.min(1, current.velocity)) : 0;
     const inset = moving ? (indicator.current?.offsetWidth ?? 0) * (.04 + Math.abs(pull) * .17) / 2 : 0;
-    current.offset = Math.max(inset, Math.min(last - first - inset, x - first));
+    const raw = finger - first, upper = Math.max(inset, last - first - inset);
+    const bounded = Math.max(inset, Math.min(upper, raw));
+    const excess = raw - bounded;
+    current.offset = bounded + Math.sign(excess) * Math.min(18, Math.abs(excess) * .22);
     dock.style.setProperty('--dock-drag-x', current.offset + 'px');
     if (moving) {
       dock.style.setProperty('--dock-pull', String(Math.abs(pull)));
@@ -142,7 +144,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
         event.preventDefault();
         event.stopPropagation();
       }}>
-      <span ref={indicator} className="mobile-nav-indicator" aria-hidden="true"/>
+      <div ref={indicator} className="mobile-nav-indicator" aria-hidden="true"/>
       {tabs.map(({ id, label, mobileLabel, icon: Icon }) => <a key={id} href={pageHref(id)} aria-label={mobileLabel === label ? label : mobileLabel + " - " + label} title={label} aria-current={page === id ? 'page' : undefined}>
         <Icon size={20} />
         <span aria-hidden="true">{Array.from(mobileLabel).map((letter, index) => <i key={index} style={{ '--nav-letter-index': index } as CSSProperties}>{letter === ' ' ? '\u00a0' : letter}</i>)}</span>

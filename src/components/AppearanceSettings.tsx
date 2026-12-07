@@ -1,15 +1,16 @@
 import { t } from "../i18n/locale";
 import { isAndroidPreview } from '../platform/environment';
-import { Check, Monitor, Moon, Sun, Volume2 } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Check, Monitor, Moon, Palette, Sun, Volume2 } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {installCustomFont,restoreCustomFont} from '../appearance/custom-font';
-import { accentPalettes, appearanceSettings, resolvedTheme, type AccentColor, type SoundPreset } from '../appearance/settings';
+import { accentPalettes, appearanceSettings, appearanceTokens, resolvedTheme, type SoundPreset } from '../appearance/settings';
 import { interfaceFonts, type InterfaceFont, type TypographyPreferences } from '../appearance/typography';
 import { configureSound, playSound, prepareSound } from '../audio/interface-sounds';
 import type { InterfaceSound } from '../audio/interface-sounds';
 import { soundPresets } from '../audio/sound-presets';
 import { soundDuration } from '../audio/sound-design';
 import { useLearning } from '../state/learning-context';
+import { previewBackgroundAccent } from '../appearance/background-renderer';
 import { Button, SectionTitle } from './ui';
 import { Select } from './Select';
 import { BackgroundSettings } from './BackgroundSettings';
@@ -18,11 +19,18 @@ import { MotionSettings } from './MotionSettings';
 export function AppearanceSettings() {
   const { profile, updateSettings } = useLearning(), value = appearanceSettings(profile.settings.appearance);
   const [audioStatus, setAudioStatus] = useState('');
+  const [customThemeOpen, setCustomThemeOpen] = useState(false);
   const [customFontName,setCustomFontName]=useState(''),[fontStatus,setFontStatus]=useState(''),[fontLoading,setFontLoading]=useState(false);
   const fontInput=useRef<HTMLInputElement>(null);
   useEffect(()=>{let active=true;void restoreCustomFont().then(saved=>{if(active&&saved)setCustomFontName(saved.name);});return()=>{active=false;};},[]);
   const [previewKind, setPreviewKind] = useState<InterfaceSound>('tap');
   const update = (patch: Partial<typeof value>) => updateSettings({ appearance: { ...value, ...patch } });
+  const previewAccent=(hex:string)=>{
+    const palette=appearanceTokens(resolvedTheme(profile.settings.theme),value.accent,false,hex);
+    for(const [key,color] of Object.entries(palette))document.documentElement.style.setProperty(key,color);
+    const canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
+    if(canvas)previewBackgroundAccent(canvas,palette['--accent']);
+  };
   const typography = (patch: Partial<TypographyPreferences>) => update({ typography: { ...value.typography, ...patch } });
   const sound = (patch: Partial<typeof value.sounds>) => {
     const sounds = { ...value.sounds, ...patch }; configureSound(sounds); update({ sounds });
@@ -33,14 +41,16 @@ export function AppearanceSettings() {
   }
   return <>
     <section className="settings-section"><SectionTitle title={t("Цвета и тема")} />
-      <div className="theme-options">{(['dark', 'light', 'system'] as const).map(theme => <button key={theme} className="theme-option" data-palette-value={'theme:'+theme} aria-pressed={profile.settings.theme === theme} onClick={() => updateSettings({ theme, appearance: { ...value, holiday: false } })}>
+      <div className="theme-options">{(['dark', 'light', 'system'] as const).map(theme => <button key={theme} className="theme-option" data-palette-value={'theme:'+theme} aria-pressed={profile.settings.theme === theme && !customThemeOpen} onClick={() => { setCustomThemeOpen(false); updateSettings({ theme, appearance: { ...value, holiday: false } }); }}>
         <span className={'theme-preview preview-' + theme}><i /><span><b /><b /><b /></span></span>
         <span>{theme === 'dark' ? <Moon size={17} /> : theme === 'light' ? <Sun size={17} /> : <Monitor size={17} />} {theme === 'dark' ? t("Тёмная") : theme === 'light' ? t("Светлая") : t("Как в системе")}{profile.settings.theme === theme && <Check size={17} />}</span>
-      </button>)}
+      </button>)}<button type="button" className="theme-option custom-theme-option" aria-expanded={customThemeOpen} aria-pressed={customThemeOpen} onClick={() => setCustomThemeOpen(open => !open)}>
+        <span className="theme-preview preview-custom" style={{ '--custom-theme-accent': value.customAccent??accentPalettes[value.accent][resolvedTheme(profile.settings.theme)][0] } as CSSProperties}><i/><span><b/><b/><b/></span></span>
+        <span><Palette size={17}/>{t('Своя тема')}<span className="accent-swatch" aria-hidden="true" style={{ '--swatch': value.customAccent??accentPalettes[value.accent][resolvedTheme(profile.settings.theme)][0] } as CSSProperties}/></span>
+      </button>
       </div>
+      {customThemeOpen && <div className="custom-theme-palette" role="group" aria-label={t('Палитра своей темы')}><p>{t('Выбери основной цвет — панели, кнопки, графики и состояния интерфейса используют общую палитру.')}</p><ColorWheel color={value.customAccent??accentPalettes[value.accent][resolvedTheme(profile.settings.theme)][0]} onPreview={previewAccent} onChange={hex=>update({customAccent:hex,holiday:false})}/></div>}
       <div className="setting-row snow-setting-tile"><h3>{t('Падающий снег')}</h3><button className="toggle" role="switch" type="button" aria-label={t('Падающий снег')} aria-checked={value.snow === true} onClick={() => update({ snow: !value.snow })}><span /></button></div>
-      <h3>{t("Акцентный цвет")}</h3>
-      <div className="accent-options" role="group" aria-label={t("Акцентный цвет")}>{(Object.entries(accentPalettes) as [AccentColor, typeof accentPalettes.sage][]).map(([id, palette]) => <button key={id} className="accent-option" data-palette-value={'accent:'+id} aria-pressed={value.accent === id} onClick={() => update({ accent: id })}><span className="accent-swatch" aria-hidden="true" style={{ '--swatch': palette[resolvedTheme(profile.settings.theme)][0] } as CSSProperties} /><span>{palette.title}</span></button>)}</div>
     </section>
     <BackgroundSettings />
     <section className="settings-section"><SectionTitle title={t("Шрифты интерфейса")} />
@@ -62,4 +72,30 @@ export function AppearanceSettings() {
       <p role="status" className="settings-small-print">{audioStatus}</p>
     </section>}
   </>;
+}
+
+function colorFromHsv(h:number,s:number,v:number) {
+  const c=v*s, x=c*(1-Math.abs((h/60)%2-1)), m=v-c;
+  const [r,g,b]=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];
+  return '#'+[r,g,b].map(channel=>Math.round((channel+m)*255).toString(16).padStart(2,'0')).join('');
+}
+function hsvFromColor(hex:string) {
+  const [r,g,b]=hex.slice(1).match(/../g)!.map(value=>parseInt(value,16)/255), max=Math.max(r,g,b), min=Math.min(r,g,b), delta=max-min;
+  const h=delta===0?0:max===r?60*(((g-b)/delta)%6):max===g?60*((b-r)/delta+2):60*((r-g)/delta+4);
+  return {h:(h+360)%360,s:max===0?0:delta/max,v:max};
+}
+function ColorWheel({color,onPreview,onChange}:{color:string;onPreview:(hex:string)=>void;onChange:(hex:string)=>void}) {
+  const initial=hsvFromColor(color), [hue,setHue]=useState(initial.h), [saturation,setSaturation]=useState(initial.s), [brightness,setBrightness]=useState(initial.v);
+  const hsv=useRef({h:initial.h,s:initial.s,v:initial.v}), pending=useRef(hsv.current), frame=useRef(0), dragging=useRef(false), keyboard=useRef(false), committedColor=useRef(color), callbacks=useRef({onPreview,onChange});
+  useEffect(()=>{const next=hsvFromColor(color);committedColor.current=color;cancelAnimationFrame(frame.current);frame.current=0;hsv.current=next;pending.current=next;dragging.current=false;keyboard.current=false;setHue(next.h);setSaturation(next.s);setBrightness(next.v);},[color]);
+  useEffect(()=>{callbacks.current={onPreview,onChange};},[onPreview,onChange]);
+  useEffect(()=>()=>{cancelAnimationFrame(frame.current);if(dragging.current||keyboard.current)callbacks.current.onPreview(committedColor.current);},[]);
+  const publish=(next:{h:number;s:number;v:number})=>{hsv.current=next;pending.current=next;if(frame.current)return;frame.current=requestAnimationFrame(()=>{frame.current=0;const value=pending.current;setHue(value.h);setSaturation(value.s);setBrightness(value.v);onPreview(colorFromHsv(value.h,value.s,value.v));});};
+  const finish=()=>{if(!dragging.current&&!keyboard.current)return;dragging.current=false;keyboard.current=false;cancelAnimationFrame(frame.current);frame.current=0;const value=hsv.current,hex=colorFromHsv(value.h,value.s,value.v);setHue(value.h);setSaturation(value.s);setBrightness(value.v);onPreview(hex);onChange(hex);};
+  const pickHue=(event:ReactPointerEvent<HTMLDivElement>)=>{const rect=event.currentTarget.getBoundingClientRect(),angle=Math.atan2(event.clientY-(rect.top+rect.height/2),event.clientX-(rect.left+rect.width/2))*180/Math.PI;publish({...hsv.current,h:(angle+450)%360});};
+  const pickTone=(event:ReactPointerEvent<HTMLDivElement>)=>{const rect=event.currentTarget.getBoundingClientRect();publish({...hsv.current,s:Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),v:1-Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))});};
+  const handlePointer=(event:ReactPointerEvent<HTMLDivElement>,pick:(event:ReactPointerEvent<HTMLDivElement>)=>void)=>{if(event.type==='pointerdown'){dragging.current=true;event.currentTarget.setPointerCapture(event.pointerId);}if(event.buttons!==0||event.type==='pointerdown')pick(event);};
+  const keyAdjust=(event:ReactKeyboardEvent<HTMLDivElement>,kind:'hue'|'tone')=>{if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();event.stopPropagation();keyboard.current=true;const delta=event.key==='ArrowRight'||event.key==='ArrowUp'?1:-1;publish(kind==='hue'?{...hsv.current,h:(hsv.current.h+delta*3+360)%360}:{...hsv.current,s:Math.max(0,Math.min(1,hsv.current.s+(event.key==='ArrowLeft'||event.key==='ArrowRight'?delta*.02:0))),v:Math.max(0,Math.min(1,hsv.current.v+(event.key==='ArrowUp'||event.key==='ArrowDown'?delta*.02:0)))});};
+  const hex=colorFromHsv(hue,saturation,brightness), markerHue=`rotate(${hue}deg) translateY(-43px)`;
+  return <div className="accent-wheel-control"><div className="color-wheel" aria-label={t('Выбор цвета')}><div className="color-wheel-hue" role="slider" tabIndex={0} aria-label={t('Оттенок')} aria-valuemin={0} aria-valuemax={359} aria-valuenow={Math.round(hue)} onPointerDown={event=>handlePointer(event,pickHue)} onPointerMove={event=>handlePointer(event,pickHue)} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} onKeyDown={event=>keyAdjust(event,'hue')} onKeyUp={finish} onBlur={finish}><span className="color-wheel-hue-marker" style={{transform:markerHue}}/><div className="color-wheel-tone" role="slider" tabIndex={0} aria-label={t('Насыщенность и яркость')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(brightness*100)} aria-valuetext={`${Math.round(saturation*100)}% насыщенность, ${Math.round(brightness*100)}% яркость`} style={{'--wheel-hue':`hsl(${hue} 100% 50%)`,'--tone-x':`${saturation*100}%`,'--tone-y':`${(1-brightness)*100}%`} as CSSProperties} onPointerDown={event=>{event.stopPropagation();handlePointer(event,pickTone);}} onPointerMove={event=>{if(event.buttons){event.stopPropagation();handlePointer(event,pickTone);}}} onKeyDown={event=>keyAdjust(event,'tone')}/></div></div><label className="accent-wheel-current"><span style={{backgroundColor:hex}} aria-hidden="true"/><span>{t('Текущий цвет')}</span><code>{hex.toUpperCase()}</code></label></div>;
 }

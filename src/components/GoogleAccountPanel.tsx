@@ -18,7 +18,7 @@ export function GoogleAccountPanel({ profileAccess = false, onlySignedIn = false
   if(account.mode==='demo') return <DemoGoogleAccountPanel profileAccess={profileAccess}/>;
   const name=account.user?.username??t(account.user?'Выбери свой ник':'Гость');
   if(!profileAccess&&account.user)return null;
-  return profileAccess?<button type="button" className="profile-identity" onClick={account.open}>
+  return profileAccess?<button type="button" className="profile-identity" aria-haspopup="dialog" onClick={event=>account.openMenu(event.currentTarget)}>
     <AccountAvatar name={name} src={account.user?.avatar}/><span>{name}</span>
   </button>:<div className="google-account-panel"><AccountProviders/></div>;
 }
@@ -28,22 +28,23 @@ function DemoGoogleAccountPanel({ profileAccess = false }: { profileAccess?: boo
   const [open, setOpen] = useState(false);
   const [username, setUsername] = useState('');
   const [error, setError] = useState('');
+  const [anchor,setAnchor]=useState<HTMLElement|null>(null);
   const available = isLocalAccountDemo();
   const signedIn = available && profile.settings.demoAccount === true;
   const name = profile.settings.demoUsername || t('Демо-профиль');
   if (signedIn && !profileAccess) return null;
-  const editProfile = () => { setUsername(profile.settings.demoUsername ?? ''); setError(''); setOpen(true); };
+  const editProfile = (trigger?:HTMLElement) => { if(trigger)setAnchor(trigger);setUsername(profile.settings.demoUsername ?? ''); setError(''); setOpen(true); };
   return <>
-    {profileAccess ? <button type="button" className="profile-identity" onClick={editProfile}>
+    {profileAccess ? <button type="button" className="profile-identity" onClick={event=>editProfile(event.currentTarget)}>
       <span className="user-avatar">{signedIn ? name.slice(0, 1).toUpperCase() : t('Гость').slice(0,1)}</span>
       <span>{signedIn ? name : t('Гость')}</span>
     </button> : <div className="google-account-panel">
-    <button type="button" className="google-account-button" disabled={!available} onClick={editProfile}>
+    <button type="button" className="google-account-button" disabled={!available} onClick={()=>editProfile()}>
       <span className="google-account-logo"><GoogleLogo /></span>
       <span className="google-account-copy"><strong>{t('Войти через Google')}</strong><small>{available ? t('Демо - без подключения к Google') : t('Вход пока недоступен')}</small></span>
     </button>
   </div>}
-    <Sheet open={open} className="account-profile-sheet" title={signedIn ? name : t('Выбери свой ник')} onClose={() => setOpen(false)}>
+    <Sheet open={open} mode={profileAccess?'popover':'modal'} anchorElement={anchor} className={'account-profile-sheet'+(profileAccess?' account-profile-popover':'')} title={signedIn ? name : t('Выбери свой ник')} onClose={() => setOpen(false)}>
       <form data-private onSubmit={event => {
         event.preventDefault();
         const next = username.trim().replace(/^@+/, '');

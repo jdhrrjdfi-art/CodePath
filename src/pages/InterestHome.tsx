@@ -24,7 +24,7 @@ export function InterestHome({interestsOverride}:{interestsOverride?:LearningInt
         <div className={'interest-hero-emblem' + (single ? '' : ' interest-hero-emblem-overview')} aria-hidden="true">
           {single ? <InterestIcon interest={interests[0].interest} /> : <Compass size={27} strokeWidth={1.75} />}
         </div>
-        <div className="interest-hero-copy"><h1><AnimatedTitle text={greeting} /></h1><p>{single ? interests[0].title : t('Твои курсы')}</p></div>
+        <div className="interest-hero-copy"><h1><AnimatedTitle text={greeting} /></h1>{single&&<p>{interests[0].title}</p>}</div>
       </div>
       <LearningPreferencesSettings/>
     </header>

@@ -2,10 +2,10 @@ import {revealNavigationTarget} from '../appearance/navigation-target';
 import { t } from "../i18n/locale";
 import { useEffect } from 'react';
 import { AndroidUpdateSettings } from '../components/AndroidUpdateControls';
-import { InterfaceLanguageSettings } from '../components/InterfaceLanguageSettings';
 import { ShieldCheck } from 'lucide-react';
 import { AnimatedTitle } from '../components/AnimatedTitle';
 import { AppearanceSettings } from '../components/AppearanceSettings';
+import { HomeAdvice } from '../components/HomeAdvice';
 import { AiSettings } from '../components/AiSettings';
 import { ResetData } from '../components/ResetData';
 import { SectionTitle } from '../components/ui';
@@ -31,8 +31,8 @@ export function Settings(_: { initialSetup?: boolean }) {
   return <div className="settings-page animate-in">
     <div className="page-intro"><h1><AnimatedTitle text={t("Ваше пространство")} /></h1></div>
     <AiSettings />
+    <HomeAdvice settings />
     <AppearanceSettings />
-    <InterfaceLanguageSettings />
     <section className="settings-section">
       <SectionTitle title={t("Данные и приватность")} />
       <div className="privacy-note"><ShieldCheck size={23} /><p>{t("Без аккаунта данные хранятся на устройстве")}</p></div>
@@ -43,7 +43,7 @@ export function Settings(_: { initialSetup?: boolean }) {
     <section className="settings-section app-about" aria-label={aboutTitle}>
       <SectionTitle title={aboutTitle} />
       <p className="app-about-version">{displayName} · {android ? androidVersionName : version}</p>
-      {android && <AndroidUpdateSettings />}
     </section>
+    {android && <AndroidUpdateSettings />}
   </div>;
 }

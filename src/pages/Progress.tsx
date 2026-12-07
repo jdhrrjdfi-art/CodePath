@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { BarChart3, BookOpen, CheckCheck, Clock3, CodeXml, Flame, Gauge, GraduationCap, Target, TrendingUp } from 'lucide-react';
+import { BarChart3, BookOpen, CheckCheck, Clock3, Gauge, Target } from 'lucide-react';
 import { useLearning } from '../state/learning-context';
 import { useAccounts } from '../accounts/account-context';
 import { languages } from '../content/catalog';
@@ -17,17 +17,14 @@ export function Progress({knowledge=false}:{knowledge?:boolean}) {
   const chart=useRef<HTMLElement>(null);
   useSurfaceMotion(chart,period+metric,'progress');
   const stats=useMemo(()=>learningStatistics(profile,period),[profile,period]);
+  const answerBuckets=stats.timeline.filter(item=>item.attempts>0);
   const max=Math.max(1,...stats.timeline.map(item=>metric==='tasks'?item.tasks:item.minutes));
-  const points=stats.timeline.map((item,index)=>`${stats.timeline.length===1?50:5+index*90/(stats.timeline.length-1)},${90-(item.attempts?item.passed/item.attempts*80:0)}`).join(' ');
+  const points=answerBuckets.map((item,index)=>`${answerBuckets.length===1?50:8+index*84/(answerBuckets.length-1)},${90-item.passed/item.attempts*80}`).join(' ');
   const cards=[
     {icon:Clock3,label:'Активное обучение',value:stats.hasTime?`${stats.minutes} мин`:'—',hint:stats.hasTime?'Учитываются действия при открытой учебной странице':'Ранее время не измерялось'},
     {icon:BookOpen,label:'Уроков пройдено',value:String(stats.lessons)},
     {icon:CheckCheck,label:'Заданий выполнено',value:String(stats.tasks)},
     {icon:Target,label:'Верных ответов',value:stats.accuracy===null?'—':`${stats.accuracy}%`},
-    {icon:GraduationCap,label:'Средняя оценка',value:'—',hint:'Оценки за уроки пока не сохранялись'},
-    {icon:CodeXml,label:'Проверенных программ',value:String(stats.programs),hint:'Учитывается код, отправленный на проверку'},
-    {icon:Flame,label:'Текущая серия',value:`${stats.currentStreak} дн.`},
-    {icon:TrendingUp,label:'Самая длинная серия',value:`${stats.longestStreak} дн.`},
   ];
   return <div className="progress-page statistics-page">
     <header className="statistics-heading"><BarChart3 size={29} aria-hidden="true"/><h1>{knowledge?'Мои знания':'Твоя статистика'}</h1></header>
@@ -38,7 +35,7 @@ export function Progress({knowledge=false}:{knowledge?:boolean}) {
     <div className="statistics-cards">{cards.map(({icon:Icon,label,value,hint})=><div className="statistics-card panel" key={label} title={hint}><Icon size={19}/><strong>{value}</strong><span>{label}</span>{hint&&<small>{hint}</small>}</div>)}</div>
     <div className="statistics-details"><section className="statistics-section panel"><h2>Языки программирования</h2>{stats.languages.length?stats.languages.slice(0,6).map(([id,count])=><div className="statistics-topic" key={id}><span>{languages.find(item=>item.id===id)?.title??id}</span><strong>{count} действий</strong></div>):<p>Пока нет данных за выбранный период.</p>}</section>
     <section className="statistics-section panel"><h2>Темы</h2>{stats.topics.length?stats.topics.slice(0,6).map(topic=><div className="statistics-topic" key={topic.title}><div><span>{topic.title}</span><strong>{topic.percent}%</strong></div><div className="statistics-topic-track"><span style={{width:`${topic.percent}%`}}/></div><small>{topic.passed} из {topic.attempts} проверок</small></div>):<p>Результаты тем появятся после первых проверок.</p>}</section></div>
-    <section className="statistics-section panel"><h2>Динамика ответов</h2><p>Доля успешных проверок по сохранённым попыткам. Оценки за уроки раньше не записывались.</p>{stats.timeline.some(item=>item.attempts)?<div className="statistics-line"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Динамика правильных ответов"><polyline points={points} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>{stats.timeline.map((item,index)=>item.attempts?<circle key={index} cx={stats.timeline.length===1?50:5+index*90/(stats.timeline.length-1)} cy={90-item.passed/item.attempts*80} r="2" fill="var(--accent)"><title>{item.label}: {Math.round(item.passed/item.attempts*100)}% верно</title></circle>:null)}</svg></div>:<p>Данных для графика пока нет.</p>}</section>
+    <section className="statistics-section panel"><h2>Динамика ответов</h2><p>Доля успешных проверок по сохранённым попыткам. Оценки за уроки раньше не записывались.</p>{answerBuckets.length>=2?<div className="statistics-line"><div className="statistics-line-axis" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div><div className="statistics-line-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Доля верных ответов по датам: ${answerBuckets[0].label} — ${answerBuckets.at(-1)!.label}`}><line x1="8" x2="92" y1="10" y2="10" stroke="var(--border)" strokeDasharray="1 2"/><line x1="8" x2="92" y1="50" y2="50" stroke="var(--border)" strokeDasharray="1 2"/><line x1="8" x2="92" y1="90" y2="90" stroke="var(--border)" strokeDasharray="1 2"/><polyline points={points} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>{answerBuckets.map((item,index)=><circle key={index} cx={8+index*84/(answerBuckets.length-1)} cy={90-item.passed/item.attempts*80} r="2.6" fill="var(--accent)"><title>{item.label}: {Math.round(item.passed/item.attempts*100)}% верно ({item.passed} из {item.attempts})</title></circle>)}</svg><div className="statistics-line-dates" aria-hidden="true"><span>{answerBuckets[0].label}</span><span>{answerBuckets.at(-1)!.label}</span></div></div></div>:<p className="statistics-answers-empty">{answerBuckets.length===1?'Пока есть ответы только за одну дату. Для динамики нужны данные за несколько дат.':'За этот период пока нет проверенных ответов.'}</p>}</section>
     {isPro&&<section className="statistics-section statistics-pro panel"><h2><Gauge size={20}/>Расширенная аналитика Pro</h2><div className="statistics-pro-grid"><div><h3>Сильные темы</h3><p>{stats.strong.length?stats.strong.map(topic=>topic.title).join(', '):'Пока недостаточно проверок.'}</p></div><div><h3>Что повторить</h3><p>{stats.weak.length?stats.weak.map(topic=>topic.title).join(', '):'Слабые темы пока не выявлены.'}</p></div><div><h3>Ошибки по заданиям</h3>{Object.entries(stats.errors).length?Object.entries(stats.errors).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([kind,count])=><p key={kind}>{kindLabel[kind]??kind}: {count}</p>):<p>Ошибок в выбранном периоде нет.</p>}</div><div><h3>Рекомендация</h3><p>{stats.weak[0]?`Повтори тему «${stats.weak[0].title}» и затем попробуй новое задание без подсказки.`:'Продолжай занятия; рекомендация появится после нескольких проверок по одной теме.'}</p></div></div></section>}
   </div>;
 }

@@ -432,7 +432,7 @@ export async function correctedMaterial(output, context, provider, signal, execu
     };
     if(problem.message.includes('sources.fields-or-url'))
       return regenerate('The lesson has an invalid or placeholder source URL. Return the complete lesson again with sources=[] unless you know an exact real HTTPS reference. Recheck every exercise answer and keep the five distinct kinds.');
-    const theoretical = context.learningRequest?.subject?.kind !== 'language';
+    const theoretical = lesson?.practice?.kind === 'unavailable';
     const requiredKinds = theoretical ? ['single-choice','multiple-choice'] : ['single-choice','multiple-choice','find-error','repair-code','write-code'];
     const allowedKinds = theoretical ? ['single-choice','multiple-choice','find-error'] : requiredKinds;
     if (theoretical && Array.isArray(items) && items.length >= 10 && items.length <= 15 && recoveryDepth === 0) {

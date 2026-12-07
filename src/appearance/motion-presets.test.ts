@@ -4,7 +4,7 @@ import { appearanceSettings } from './settings';
 
 it('reads old/unknown v1 settings without losing independent appearance preferences', () => {
   const value = appearanceSettings({ background: 'orbits', accent: 'sky', motion: false });
-  expect(value).toMatchObject({ version: 1, motionStyle: 'smooth', motionSpeed: 'normal', background: 'orbits', accent: 'sky', motion: false });
+  expect(value).toMatchObject({ version: 1, motionStyle: 'smooth', motionSpeed: 'slow', background: 'orbits', accent: 'sky', motion: false });
   expect(motionStyle('__proto__')).toBe('smooth'); expect(motionSpeed(Infinity)).toBe('normal');
 });
 it('gives each style distinct finite page, selection and success geometry', () => {

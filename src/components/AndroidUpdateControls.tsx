@@ -7,6 +7,7 @@ import { androidReleaseNotes } from '../../package.json';
 
 type State = 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'verifying' | 'ready' | 'permission' | 'installer' | 'error' | 'unconfigured' | 'authorization' | 'authorizing' | 'token-required' | 'token-invalid' | 'github-unavailable' | 'github-retry' | 'invite-required';
 type Bridge = { postMessage: (command: string) => void; onmessage: ((event: MessageEvent<string>) => void) | null };
+function formatBytes(value: number) { if (!Number.isFinite(value) || value < 0) return null; const unit = value >= 1e9 ? 1e9 : value >= 1e6 ? 1e6 : 1e3; return `${(value / unit).toFixed(1)} ${unit === 1e9 ? 'GB' : unit === 1e6 ? 'MB' : 'KB'}`; }
 function ReleaseNotes({ notes, placement }: { notes: readonly string[]; placement: 'upcoming' | 'installed' }) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
@@ -34,15 +35,27 @@ export function AndroidUpdateProvider({ children }: { children: ReactNode }) {
   const [notes, setNotes] = useState<Partial<Record<'ru' | 'en', string[]>>>({});
   const [githubConfigured, setGithubConfigured] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [downloadInfo, setDownloadInfo] = useState<{ received: number; total: number; speed: number | null } | null>(null);
+  const downloadSample = useRef<{ at: number; received: number; speed: number | null } | null>(null);
   const [installFailed, setInstallFailed] = useState(false);
   const lastCheck = useRef(0);
   useEffect(() => {
     if (!bridge) return;
     bridge.onmessage = event => {
-      const result = JSON.parse(event.data) as { status: State; version?: string; github?: boolean; progress?: number; notes?: Partial<Record<'ru' | 'en', unknown>> };
+      const result = JSON.parse(event.data) as { status: State; version?: string; github?: boolean; progress?: number; downloadedBytes?: number; totalBytes?: number; notes?: Partial<Record<'ru' | 'en', unknown>> };
       if (result.github !== undefined) setGithubConfigured(result.github);
       else if (['authorization', 'github-unavailable', 'github-retry', 'invite-required'].includes(result.status)) setGithubConfigured(true);
       if (typeof result.progress === 'number') setProgress(Math.max(0, Math.min(100, result.progress)));
+      if (result.status === 'downloading' && Number.isFinite(result.downloadedBytes) && Number.isFinite(result.totalBytes) && result.totalBytes! > 0) {
+        const now = performance.now(), received = result.downloadedBytes!, previous = downloadSample.current;
+        let speed: number | null = null;
+        if (previous && received > previous.received && now - previous.at >= 1000) {
+          const measured = (received - previous.received) / ((now - previous.at) / 1000);
+          speed = previous.speed === null ? measured : previous.speed * .65 + measured * .35;
+        }
+        if (!previous || received > previous.received && now - previous.at >= 1000) downloadSample.current = { at: now, received, speed };
+        setDownloadInfo({ received, total: result.totalBytes!, speed: downloadSample.current?.speed ?? null });
+      } else if (result.status !== 'downloading') { downloadSample.current = null; setDownloadInfo(null); }
       if (result.version) {
         setVersion(result.version);
         const clean = (value: unknown) => Array.isArray(value) ? value.filter((line): line is string => typeof line === "string" && line.length > 0 && line.length <= 240).slice(0, 12) : [];
@@ -83,6 +96,8 @@ export function AndroidUpdateProvider({ children }: { children: ReactNode }) {
     bridge?.postMessage('install');
   }
   const receiving = status === 'downloading' || status === 'verifying';
+  const etaSeconds = downloadInfo?.speed ? Math.max(1, Math.ceil((downloadInfo.total - downloadInfo.received) / downloadInfo.speed)) : null;
+  const eta = etaSeconds === null ? t('Определяем время загрузки…') : new Intl.NumberFormat(undefined, { style: 'unit', unit: etaSeconds >= 60 ? 'minute' : 'second', unitDisplay: 'short' }).format(etaSeconds >= 60 ? Math.ceil(etaSeconds / 60) : etaSeconds);
   useEffect(() => {
     if (!bridge || !receiving) return;
     const poll = () => { if (!document.hidden) bridge.postMessage('transfer'); };
@@ -105,7 +120,7 @@ export function AndroidUpdateProvider({ children }: { children: ReactNode }) {
           <Download size={17} aria-hidden="true" />{t(status === 'ready' ? 'Перезапустить' : 'Обновить')}
         </button>}
       {status === 'available' && !!releaseNotes?.length && <ReleaseNotes placement="upcoming" notes={releaseNotes} />}
-      {receiving && <ProgressBar className="android-update-progress" label={t('Обновление CodePath')} value={progress} />}
+      {receiving && <><ProgressBar className="android-update-progress" label={t('Обновление CodePath')} value={progress} />{downloadInfo && <small className="android-update-transfer-details">{formatBytes(downloadInfo.received) ?? '—'} / {formatBytes(downloadInfo.total) ?? '—'}{downloadInfo.speed ? ` · ${(downloadInfo.speed / 1e6).toFixed(1)} MB/s · ${t('Осталось примерно')} ${eta}` : ` · ${t('Определяем время загрузки…')}`}</small>}</>}
       {status === 'permission' && <small role="status">{t('Разреши установку для CodePath и нажми «Обновить» снова')}</small>}
       {status === 'installer' && <small role="status">{t('Подтверди установку')}</small>}
       {status === 'error' && <small role="status">{t('Не удалось подготовить обновление')}</small>}

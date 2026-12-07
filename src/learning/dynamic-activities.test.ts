@@ -108,7 +108,7 @@ describe('versioned model-generated activity sets and factual adaptive memory', 
     expect(lesson.properties).not.toHaveProperty('question');
     expect(lesson.properties.practice.properties.kind.enum).toEqual(['model-review-v1']);
     expect(lesson.properties.practice.required).toContain('activitySet');
-    expect(spec.instructions).toContain('5–10'); expect(context).not.toHaveProperty('profile');
+    expect(spec.instructions).toContain('10–15'); expect(context).not.toHaveProperty('profile');
     expect(() => dynamicContext({ ...context, profile: {} })).toThrow();
   });
 });

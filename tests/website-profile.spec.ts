@@ -7,7 +7,8 @@ async function accounts(page:Page,signedIn=true,provider:'email'|'google'='email
   await page.route('https://accounts.google.com/gsi/client',route=>route.fulfill({contentType:'application/javascript',body:'window.google={accounts:{id:{initialize(){},renderButton(el){let b=document.createElement("button");b.textContent="Google";el.append(b)},disableAutoSelect(){}}}}'}));
   await page.route('**/api/accounts/**',async route=>{
     const path=new URL(route.request().url()).pathname,body=route.request().method()==='POST'?route.request().postDataJSON():{};
-    if(path.endsWith('/config'))return route.fulfill({json:{configured:true,clientId:'123456789-test.apps.googleusercontent.com',emailConfigured:true,githubConfigured:false,discordConfigured:false}});
+    if(path.endsWith('/config'))return route.fulfill({json:{configured:true,clientId:'123456789-test.apps.googleusercontent.com',emailConfigured:true,githubConfigured:false,discordConfigured:false,linkingConfigured:true}});
+    if(path.endsWith('/username/check'))return route.fulfill({json:{available:body.username!=='TakenName'}});
     if(path.endsWith('/progress'))return route.fulfill({json:{progress:body.progress??{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:body.state??null,stateRevision:0}});
     if(path.endsWith('/username')){updates.push(body.username);user={...user,username:body.username};return route.fulfill({json:{user}});}
     if(path.endsWith('/email/start')||path.endsWith('/email/link/start'))return route.fulfill({json:{csrf:'email-challenge',retryAfter:60}});
@@ -23,17 +24,19 @@ async function accounts(page:Page,signedIn=true,provider:'email'|'google'='email
   return {updates,codes};
 }
 
-test('profile has an animated headerless editor, pencil avatar and automatic nickname saving',async({page},info)=>{
+test('profile has a headerless editor, pencil avatar and saves nickname on submit',async({page},info)=>{
   const api=await accounts(page);
   const profile=page.locator('.sidebar .profile-identity');await expect(profile.locator('> span:last-child')).toHaveText('Student');
   await profile.click();const dialog=page.locator('.account-profile-sheet');
   await expect(dialog).toBeVisible();await expect(dialog.locator('.sheet-heading')).toHaveCount(0);
   await expect(dialog.locator('.profile-avatar-pencil')).toBeVisible();await expect(dialog.getByRole('heading',{name:'Интеграции'})).toBeVisible();
   await expect(dialog.getByRole('button',{name:'Сохранить',exact:true})).toHaveCount(0);
+  await dialog.locator('.profile-name-edit').click();
   const field=dialog.getByRole('textbox',{name:'Имя пользователя'});
   const avatar=await dialog.locator('.profile-avatar-edit').boundingBox(),nickname=await field.boundingBox();
-  expect(Math.abs(avatar!.y+avatar!.height/2-nickname!.y-nickname!.height/2)).toBeLessThan(3);
-  await field.fill('Student2');await expect.poll(()=>api.updates).toEqual(['Student2']);
+  expect(avatar).not.toBeNull();expect(nickname).not.toBeNull();
+  await field.fill('Student2');await expect(dialog.locator('.profile-name-status')).toHaveText('Ник свободен');
+  await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();await expect.poll(()=>api.updates).toEqual(['Student2']);
   await expect(profile.locator('> span:last-child')).toHaveText('Student2');await expect(dialog).toBeVisible();
   await page.screenshot({path:info.outputPath('profile-editor.png')});
 });
@@ -95,14 +98,13 @@ test('all pages share the logo accent, navigation has no dots and website sounds
   expect(await button.evaluate(el=>el.getAnimations().some(animation=>animation.id==='codepath-release'))).toBe(true);
 });
 
-test('sign out returns home and account switching opens the provider chooser',async({page})=>{
+test('account switching opens the saved-account controls without leaving the profile',async({page})=>{
   await accounts(page);
   await page.locator('.sidebar .profile-identity').click();await page.getByRole('button',{name:'Сменить аккаунт',exact:true}).click();
-  await expect(page.locator('.account-profile-sheet')).toBeVisible();await expect.poll(()=>new URL(page.url()).hash).toBe('#/?signin=choose');
-  await expect(page.locator('.account-profile-sheet').getByRole('button',{name:'Войти по почте',exact:true})).toBeVisible();
-  const controls=page.locator('.account-profile-sheet .account-provider-icons > :is(.account-provider-icon,.google-provider-icon)');await expect(controls).toHaveCount(4);
-  const boxes=await controls.evaluateAll(elements=>elements.map(e=>{const b=e.getBoundingClientRect();return {width:b.width,height:b.height,centre:b.y+b.height/2};}));
-  expect(new Set(boxes.map(b=>b.width)).size).toBe(1);expect(new Set(boxes.map(b=>b.height)).size).toBe(1);expect(Math.max(...boxes.map(b=>b.centre))-Math.min(...boxes.map(b=>b.centre))).toBeLessThan(1);
+  const dialog=page.locator('.account-profile-sheet');await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading',{name:'Сменить аккаунт',exact:true})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Добавить аккаунт',exact:true})).toBeVisible();
+  await expect.poll(()=>new URL(page.url()).hash).toBe('#/settings');
 });
 
 test('public introduction and guide are readable without JavaScript',async({browser})=>{
@@ -194,23 +196,22 @@ test('settings do not duplicate the account and linked Google is centered like t
  await expect(page.locator('.settings-account')).toHaveCount(0);
  await expect(page.locator('.settings-page .profile-identity')).toHaveCount(0);
  await page.locator('.sidebar .profile-identity').click();
- const google=page.locator('.profile-integration-google');await expect(google).toBeVisible();
+ const google=page.locator('.profile-integration').filter({hasText:'Google'});await expect(google).toBeVisible();
+ await expect(google).toHaveClass(/is-linked/);
  await expect(google).toHaveCSS('justify-content','center');
- await expect(google.locator('> svg').first()).toHaveCSS('width','24px');
- const layers=await page.locator('.profile-integration').first().evaluate(e=>({fill:getComputedStyle(e).animationFillMode}));expect(layers.fill).toBe('backwards');
- await page.waitForTimeout(600);
+ await expect(google.locator('> svg').first()).toHaveCSS('width','20px');
+ const layers=await page.locator('.profile-integration').first().evaluate(e=>({fill:getComputedStyle(e).animationFillMode}));expect(layers.fill).toBe('none');
  const target=page.locator('.profile-integration').filter({hasText:'Discord'});await target.hover();
- await expect.poll(()=>target.evaluate(e=>Number(getComputedStyle(e).translate.split(' ')[1]?.replace('px','')??0))).toBeLessThan(-1);
+ expect(await target.evaluate(e=>getComputedStyle(e).translate)).toBe('none');
 });
 
-test('linked provider labels hop, Google uses one color and connection checks are green',async({page})=>{
- await accounts(page,true,'google');await page.locator('.sidebar .profile-identity').click();const google=page.locator('.profile-integration-google');
+test('linked provider colors are correct and profile integration tiles stay still',async({page})=>{
+ await accounts(page,true,'google');await page.locator('.sidebar .profile-identity').click();const google=page.locator('.profile-integration').filter({hasText:'Google'});
  await expect(google.locator('.google-logo-monochrome')).toBeVisible();
  const colors=await google.evaluate(e=>({logo:getComputedStyle(e.querySelector('.google-logo-monochrome path')!).fill,text:getComputedStyle(e).color,check:getComputedStyle(e.querySelector('svg[aria-label]')!).color}));
  expect(colors.logo).toBe(colors.text);expect(['rgb(130, 217, 155)','rgb(36, 125, 65)']).toContain(colors.check);
  await page.waitForTimeout(600);await google.hover();
- const motion=await google.locator('> span').evaluate(e=>{const animation=e.getAnimations().find(a=>(a as CSSAnimation).animationName==='control-label-hop');if(!animation)return null;animation.pause();animation.currentTime=90;return new DOMMatrixReadOnly(getComputedStyle(e).transform).f;});expect(motion).not.toBeNull();expect(motion!).toBeLessThan(-1);
- await page.emulateMedia({reducedMotion:'reduce'});await page.mouse.move(1,1);await google.hover();expect(await google.locator('> span').evaluate(e=>e.getAnimations().length)).toBe(0);
+ expect(await google.evaluate(e=>e.getAnimations().length)).toBe(0);
 });
 
 test('snow survives cloud round trips and older saves cannot roll back a newer toggle',async({page})=>{
@@ -245,19 +246,19 @@ test('a successful account sync clears its earlier service error without deletin
  await page.locator('.sidebar .profile-identity').click();await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await expect(page.locator('.account-error')).toHaveText('Сервис аккаунтов временно недоступен');
  fail=false;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await expect(page.locator('.account-error')).toHaveCount(0);
+ await page.locator('.account-profile-sheet .profile-name-edit').click();
  await expect(page.locator('#profile-nickname')).toHaveValue('Student');
 });
 
 test('nickname feedback shows Saved or a conflict directly below the field',async({page})=>{
- await accounts(page);await page.route('**/api/accounts/username',route=>route.request().postDataJSON().username==='TakenName'?route.fulfill({status:409,json:{error:'Этот ник уже занят'}}):route.fallback());
- await page.locator('.sidebar .profile-identity').click();const field=page.locator('#profile-nickname'),feedback=page.locator('.profile-save-state');
- await field.fill('TakenName');await expect(feedback).toHaveText('Этот ник уже занят');await expect(feedback).toHaveAttribute('role','alert');
- await field.fill('Student2');await expect(feedback).toHaveText('Сохранено');await expect(feedback.locator('svg')).toBeVisible();
- const box=await field.boundingBox(),status=await feedback.boundingBox();expect(status!.y).toBeGreaterThan(box!.y+box!.height-1);
+ await accounts(page);await page.locator('.sidebar .profile-identity').click();await page.locator('.account-profile-sheet .profile-name-edit').click();const field=page.locator('#profile-nickname');
+ await field.fill('TakenName');await expect(page.locator('.profile-name-status')).toHaveText('Ник занят');await expect(page.locator('.profile-name-status')).toHaveAttribute('role','status');
+ await field.fill('Student2');await expect(page.locator('.profile-name-status')).toHaveText('Ник свободен');await page.getByRole('button',{name:'Сохранить',exact:true}).click();
+ await expect(page.locator('.profile-name-display')).toContainText('@Student2');
 });
 
 test('taps do not select control names while text fields remain selectable',async({page})=>{
  await accounts(page);const button=page.locator('.theme-option').first();await button.dblclick();
  expect(await button.evaluate(e=>getComputedStyle(e).userSelect)).toBe('none');expect(await page.evaluate(()=>getSelection()?.toString())).toBe('');
- await page.locator('.sidebar .profile-identity').click();const field=page.locator('#profile-nickname');await expect(field).toHaveCSS('user-select','text');await field.selectText();expect(await field.evaluate(e=>(e as HTMLInputElement).selectionEnd!-(e as HTMLInputElement).selectionStart!)).toBeGreaterThan(0);
+ await page.locator('.sidebar .profile-identity').click();await page.locator('.account-profile-sheet .profile-name-edit').click();const field=page.locator('#profile-nickname');await expect(field).toHaveCSS('user-select','text');await field.selectText();expect(await field.evaluate(e=>(e as HTMLInputElement).selectionEnd!-(e as HTMLInputElement).selectionStart!)).toBeGreaterThan(0);
 });

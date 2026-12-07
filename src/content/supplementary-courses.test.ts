@@ -7,8 +7,9 @@ describe('automatic supplements without changing learner interests', () => {
     expect(supplementaryForGroup().map(course => course.title)).toEqual(['Основы информатики', 'Математика для ИИ и данных']);
     for (const group of languageGroups) {
       const supplements = supplementaryForGroup(group.id);
-      expect(supplements).toHaveLength(group.id === 'ai' ? 2 : 3);
+      expect(supplements).toHaveLength(2);
       expect(supplements[0].title).toBe('Основы информатики');
+      expect(supplements[1].id).toBe(group.id);
       expect(supplements.some(course => course.available)).toBe(group.id === 'web');
       expect(supplements.some(course => course.course?.id === 'web-workshop')).toBe(group.id === 'web');
     }

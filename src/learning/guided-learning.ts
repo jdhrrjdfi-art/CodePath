@@ -25,7 +25,7 @@ export function guidedWork(program: DynamicProgram, state: DynamicLearning, incl
   const recentMaterials = next ? [] : Object.values(program.materials).slice(-2).flatMap(id => {
     const content = state.materials[id]?.content;
     if (!content) return [];
-    const activities = content.activitySet?.items.slice(0, 10) ?? [];
+    const activities = content.activitySet?.items.slice(0, 15) ?? [];
     return [{ title: content.title,
       examples: content.sections.flatMap(section => section.example ? [section.example.slice(0, 500)] : []).slice(0, 3),
       prompts: activities.map(item => item.prompt), activityKeys: activities.map(activityComparisonKey),

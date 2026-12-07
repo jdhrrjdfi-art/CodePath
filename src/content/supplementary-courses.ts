@@ -15,8 +15,8 @@ export const groupSupplements = [
 ] as const;
 
 export function supplementaryForGroup(groupId?: string) {
-  const group = groupSupplements.find(item => item.id === groupId);
-  return [commonSupplement, ...groupSupplements.filter(item => item.id === 'ai' || item === group)].map(item => {
+  const group = groupSupplements.find(item => item.id === groupId) ?? groupSupplements.find(item => item.id === 'ai')!;
+  return [commonSupplement, group].map(item => {
     const course = 'courseId' in item ? getCourse(item.courseId) : undefined;
     return { ...item, course, available: course?.status === 'available' };
   });

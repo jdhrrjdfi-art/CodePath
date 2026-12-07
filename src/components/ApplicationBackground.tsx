@@ -9,7 +9,7 @@ export function ApplicationBackground() {
   const [, refreshSystemTheme] = useState(0);
   useEffect(() => { if (profile.settings.theme !== 'system') return; const media = matchMedia('(prefers-color-scheme: dark)'); const refresh = () => refreshSystemTheme(value => value + 1); media.addEventListener('change', refresh); return () => media.removeEventListener('change', refresh); }, [profile.settings.theme]);
   const value = appearanceSettings(profile.settings.appearance), canvas = useRef<HTMLCanvasElement>(null);
-  const theme = resolvedTheme(profile.settings.theme), accent = appearanceTokens(theme, value.accent)['--accent'];
+    const theme = resolvedTheme(profile.settings.theme), accent = appearanceTokens(theme, value.accent, false, value.customAccent)['--accent'];
   const options=useRef<BackgroundOptions>({preset:value.background,accent,theme,motion:value.motion,level:value.motionLevel});
   Object.assign(options.current,{preset:value.background,accent,theme,motion:value.motion,level:value.motionLevel});
   useEffect(() => {

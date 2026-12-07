@@ -13,7 +13,7 @@ function paletteEnvironment(theme = 'light') {
   const motion = { finish: vi.fn() };
   const getAnimations = vi.fn(() => [...transitions, motion]);
   vi.stubGlobal('CSSTransition', Transition);
-  vi.stubGlobal('document', { documentElement: { dataset: { theme, accent: 'sage', holiday: 'false' }, style: { setProperty: vi.fn() }, getAnimations }, querySelector: () => null });
+  vi.stubGlobal('document', { documentElement: { dataset: { theme, accent: 'sage', customAccent: '', holiday: 'false' }, style: { setProperty: vi.fn() }, getAnimations }, querySelector: () => null });
   return { transitions, motion, getAnimations };
 }
 
@@ -81,6 +81,18 @@ describe('complete appearance palettes and compatible preferences', () => {
         expect(violet[token]).not.toBe(sage[token]);
       }
     }
+  });
+  it('derives the complete light and dark palette from a saved custom accent', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const custom = appearanceTokens(theme, 'sage', false, '#D12F8A');
+      const preset = appearanceTokens(theme, 'sage');
+      expect(custom['--accent']).toBe('#D12F8A');
+      expect(custom['--accent-text']).toMatch(/^#(?:ffffff|171717)$/);
+      for (const token of ['--bg','--sidebar','--panel','--surface','--panel-hover','--text','--muted','--quiet','--border','--editor','--hero','--hero-end'] as const) expect(custom[token]).not.toBe(preset[token]);
+      expect(contrast(custom['--accent'],custom['--accent-text'])).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(appearanceSettings({customAccent:'#D12F8A'}).customAccent).toBe('#D12F8A');
+    expect(appearanceSettings({customAccent:'red'}).customAccent).toBeUndefined();
   });
   it('uses subdued light surfaces while keeping readable text and visible borders', () => {
     for (const accent of Object.keys(accentPalettes) as (keyof typeof accentPalettes)[]) {

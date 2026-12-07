@@ -574,11 +574,21 @@ async function tutorJob(request,env,pathname){
   const headers=new Headers({'Content-Type':'application/json','X-CodePath-Job-Owner':owner,'X-CodePath-Server-Model':model});
   if(providerConfig)headers.set('X-CodePath-Provider-Config',providerConfig);
   const stub=env.TUTOR_JOBS.get(env.TUTOR_JOBS.idFromName(id));
-  const response=await stub.fetch(new Request('https://internal/api/tutor/jobs/'+id,{method:request.method,headers,...(payload?{body:JSON.stringify(payload)}:{})}));
-  if(request.method==='GET'&&response.ok){
-    const data=await response.clone().json().catch(()=>null);
-    if(data?.usage&&['generated','failed','cancelled'].includes(data.state))await settleBudget(env.DB,id,model,data.usage.input,data.usage.output);
+  let response;
+  try {
+    response=await stub.fetch(new Request('https://internal/api/tutor/jobs/'+id,{method:request.method,headers,...(payload?{body:JSON.stringify(payload)}:{})}));
+  } catch (error) {
+    if(request.method==='POST'&&!providerConfig)await settleBudget(env.DB,id,model,0,0);
+    throw error;
   }
+  if(['GET','DELETE'].includes(request.method)&&response.ok){
+    const data=await response.clone().json().catch(()=>null);
+    if(['generated','failed','cancelled'].includes(data?.state)){
+      const usage=data.state==='generated'?data.usage:null;
+      await settleBudget(env.DB,id,model,usage?.input??0,usage?.output??0);
+    }
+  }
+  if(request.method==='POST'&&!response.ok&&!providerConfig)await settleBudget(env.DB,id,model,0,0);
   return response;
 }
 
@@ -616,7 +626,8 @@ async function tutor(request, env) {
       messages: [{ role: 'system', content: instructions + '\nReturn only the requested DATA object, not the JSON schema itself. Never add schema metadata such as type, properties, required, additionalProperties or $defs to the answer. Do not wrap it in Markdown. Validation schema:\n' + JSON.stringify(schema) }, { role: 'user', content: JSON.stringify(providerContext(context)) }],
     });
   } catch { if(!saved)await settleBudget(env.DB,usageId,serverModel,0,0);throw fail(503, 'Workers AI сейчас недоступен'); }
-  if(!saved){const tokens=measuredTokens(modelResult,inputTokens,estimateTokens(modelResult));await settleBudget(env.DB,usageId,serverModel,tokens.input,tokens.output);}
+  const tokens=saved?null:measuredTokens(modelResult,inputTokens,estimateTokens(modelResult));
+  try {
   const maxOutput = ['activities-v1','activities-v2'].includes(context.lessonFormat) ? 24_000 : 16_000;
   let output;
   try {
@@ -638,7 +649,12 @@ async function tutor(request, env) {
     result.text = output.text;
     result.recommendations = output.recommendations;
   }
+  if(tokens)await settleBudget(env.DB,usageId,serverModel,tokens.input,tokens.output);
   return json(200, result);
+  } catch(error) {
+    if(!saved)await settleBudget(env.DB,usageId,serverModel,0,0);
+    throw error;
+  }
 }
 
 export default {

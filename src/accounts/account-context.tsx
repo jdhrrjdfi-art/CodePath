@@ -26,7 +26,7 @@ import { recentEmail, rememberEmail } from './recent-email';
 export interface ProjectSyncReply {revision:number;library:ProjectLibrary;conflict?:boolean;history:{revision:number;updatedAt:number}[]}
 
 export type AccountUser = { id: string; username: string | null; admin: boolean;provider?:'google'|'email'|'github'|'discord';linkedProviders?:string[];avatar?:string|null; tier?:'free'|'pro'; betaAccess?:boolean };
-type AccountState = { mode:'loading'|'real'|'demo'|'error'; user:AccountUser|null; open:()=>void;openEmail:()=>void;emailConfigured:boolean;googleConfigured:boolean;githubConfigured:boolean;discordConfigured:boolean;linkingConfigured:boolean;startLink:(provider:'github'|'discord')=>Promise<void>;openDirectory:()=>void;google:ReturnType<typeof useGoogleLogin>;resetSession:()=>Promise<void>;projects:(body:Record<string,unknown>,signal?:AbortSignal)=>Promise<ProjectSyncReply> };
+type AccountState = { mode:'loading'|'real'|'demo'|'error'; user:AccountUser|null; open:()=>void;openMenu:(anchor:HTMLElement)=>void;openEmail:()=>void;emailConfigured:boolean;googleConfigured:boolean;githubConfigured:boolean;discordConfigured:boolean;linkingConfigured:boolean;startLink:(provider:'github'|'discord')=>Promise<void>;openDirectory:()=>void;google:ReturnType<typeof useGoogleLogin>;resetSession:()=>Promise<void>;projects:(body:Record<string,unknown>,signal?:AbortSignal)=>Promise<ProjectSyncReply> };
 const Context = createContext<AccountState | null>(null);
 export function useAccounts() { const value=useContext(Context); if(!value) throw new Error('AccountProvider is required'); return value; }
 export function AccountProvider({children}:{children:ReactNode}) {
@@ -47,14 +47,15 @@ export function AccountProvider({children}:{children:ReactNode}) {
   const [bootstrapRetry,setBootstrapRetry]=useState(0);
   const userRef=useRef(user);userRef.current=user;
   const csrfRef=useRef(csrf);csrfRef.current=csrf;
-  const [open,setOpen]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [open,setOpen]=useState(false),[menuMode,setMenuMode]=useState(false),[menuAnchor,setMenuAnchor]=useState<HTMLElement|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [switching,setSwitching]=useState(false),[savedAccounts,setSavedAccounts]=useState<{slot:number|null;user:AccountUser}[]>([]);
   const [directoryOpen,setDirectoryOpen]=useState(false);
   const inFlight=useRef(false);
   const syncError=useRef<string|null>(null);
   const bootstrapping=useRef(false),lastState=useRef<string|null>(null);
-  const show=useCallback(()=>{setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
-  const showEmail=useCallback(()=>{setError('');setMethod('email');setEmailCsrf('');setCode('');setEmail(rememberedEmail);setEditEmail(!rememberedEmail);setOpen(true);},[rememberedEmail]);
+  const show=useCallback(()=>{setMenuMode(false);setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
+  const showMenu=useCallback((anchor:HTMLElement)=>{setMenuAnchor(anchor);setMenuMode(Boolean(userRef.current));setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
+  const showEmail=useCallback(()=>{setMenuMode(false);setError('');setMethod('email');setEmailCsrf('');setCode('');setEmail(rememberedEmail);setEditEmail(!rememberedEmail);setOpen(true);},[rememberedEmail]);
   useEffect(()=>{if(!open||method!=='email'||!emailCsrf)return;const timer=window.setInterval(()=>setClock(Date.now()),1000);return()=>window.clearInterval(timer);},[open,method,emailCsrf]);
   useEffect(()=>{
     setMode('loading');
@@ -228,7 +229,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
   const openSwitcher=async()=>{
     if(!user||busy)return;
     setBusy(true);setError('');
-    try{const result=await request<{accounts:{slot:number|null;user:AccountUser}[]}>('saved/list',{},csrf,user.id);setSavedAccounts(result.accounts);setSwitching(true);}
+    try{const result=await request<{accounts?:{slot:number|null;user:AccountUser}[]}>('saved/list',{},csrf,user.id);setSavedAccounts(Array.isArray(result.accounts)?result.accounts:[]);setSwitching(true);}
     catch(reason){setError(reason instanceof Error?reason.message:'Не удалось загрузить аккаунты');}
     finally{setBusy(false);}
   };
@@ -245,8 +246,8 @@ export function AccountProvider({children}:{children:ReactNode}) {
     try{await sync();await request('saved/switch',{slot},csrf,user.id);window.location.reload();}
     catch(reason){setError(reason instanceof Error?reason.message:'Не удалось переключить аккаунт');setBusy(false);}
   };
-  return <Context.Provider value={{mode,user,emailConfigured,googleConfigured:Boolean(clientId),githubConfigured,discordConfigured,linkingConfigured,startLink,resetSession,open:show,openEmail:showEmail,openDirectory:()=>{setOpen(false);setDirectoryOpen(true);},google,projects}}>{children}
-    <Sheet open={open} className="account-profile-sheet" headerless={Boolean(user)&&method!=='email'} iconClose title={user?(method==='email'?t('Привязать почту'):(user.username??t('Выбери свой ник'))):t(method==='email'?'Войти по почте':'Войти через')} onClose={()=>setOpen(false)}>
+  return <Context.Provider value={{mode,user,emailConfigured,googleConfigured:Boolean(clientId),githubConfigured,discordConfigured,linkingConfigured,startLink,resetSession,open:show,openMenu:showMenu,openEmail:showEmail,openDirectory:()=>{setOpen(false);setDirectoryOpen(true);},google,projects}}>{children}
+    <Sheet open={open} mode={menuMode&&method==='options'?'popover':'modal'} anchorElement={menuAnchor} className={'account-profile-sheet'+(menuMode&&method==='options'?' account-profile-popover':'')} headerless={Boolean(user)&&method!=='email'} iconClose title={user?(method==='email'?t('Привязать почту'):(user.username??t('Выбери свой ник'))):t(method==='email'?'Войти по почте':'Войти через')} onClose={()=>setOpen(false)}>
       {mode==='error'&&<><p role="alert">{t('Сервис аккаунтов временно недоступен')}</p><Button type="button" variant="secondary" onClick={()=>setBootstrapRetry(value=>value+1)}>{t('Повторить подключение')}</Button></>}
       {mode==='loading'&&open&&<p role="status">{t('Подключаем аккаунт')}</p>}
       {!user&&mode==='real'&&method==='options'&&<AccountProviders/>}
@@ -277,8 +278,8 @@ export function AccountProvider({children}:{children:ReactNode}) {
       {user&&method!=='email'&&!switching&&<ProfileIdentityEditor key={user.id} user={user} csrf={csrf} onChange={next=>{if(userRef.current?.id===next.id)setUser(next);}} onError={setError}/>}
       {user?.username&&method!=='email'&&!switching&&<AccountIntegrations/>}
       {error&&<p className="account-error" role="alert">{t(error)}</p>}
-      {user&&method==='email'&&<button type="button" className="account-inline-action" disabled={busy} onClick={()=>{setMethod('options');setError('');}}>{t('Назад')}</button>}
-      {user?.username&&method!=='email'&&!switching&&<section className="account-profile-progress"><Button variant="secondary" disabled={busy} onClick={()=>void openSwitcher()}>{t('Сменить аккаунт')}</Button><button type="button" className="account-inline-action" disabled={busy} onClick={()=>void signOut()}>{t('Выйти из аккаунта')}</button></section>}
+      {method==='email'&&<button type="button" className="account-inline-action" disabled={busy} onClick={()=>{if(emailCsrf){setEmailCsrf('');setCode('');setEditEmail(true);}else setMethod('options');setError('');}}>{t('Назад')}</button>}
+      {user?.username&&method!=='email'&&!switching&&<section className="account-profile-progress">{user.admin&&<Button variant="secondary" onClick={()=>{setOpen(false);setDirectoryOpen(true);}}>{t('Аккаунты')}</Button>}<Button className="account-switcher-trigger" variant="secondary" disabled={busy} onClick={()=>void openSwitcher()}>{t('Сменить аккаунт')}</Button><button type="button" className="account-inline-action" disabled={busy} onClick={()=>void signOut()}>{t('Выйти из аккаунта')}</button></section>}
     </Sheet>
     {user?.admin&&<AccountDirectory open={directoryOpen} onClose={()=>setDirectoryOpen(false)} csrf={csrf} accountId={user.id}/>}
   </Context.Provider>;

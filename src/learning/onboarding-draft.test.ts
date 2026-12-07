@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import 'fake-indexeddb/auto';
-import { completeOnboarding, restoreOnboardingDraft, skipOnboarding, updatePreferences } from './preferences';
+import { completeOnboarding, restoreOnboardingDraft, updatePreferences } from './preferences';
 import { createProfile, loadProfile, saveProfile } from '../storage/database';
 import { describeInterest } from '../content/interests';
 import { selectedPlaygrounds } from './playground';
@@ -26,14 +26,6 @@ it('round-trips unfinished selection separately without claiming courses or know
   expect(restoreOnboardingDraft(stored?.onboardingDraft)).toEqual(draft);
   expect(stored?.learningPreferences?.interests).toEqual([]);
   expect(stored?.completed).toEqual({ 'hello-web': 'old' });
-});
-it('discards only the setup draft on completion or explicit skip', () => {
-  const profile = { ...createProfile(), completed: { 'hello-web': 'old' }, onboardingDraft: draft };
-  for (const next of [completeOnboarding(profile, draft.interests, { kind: 'custom', minutes: 17 }, 'now'), skipOnboarding(profile, 'now')]) {
-    expect(next.onboardingDraft).toBeUndefined(); expect(next.completed).toBe(profile.completed); expect(next.attempts).toBe(profile.attempts);
-    expect(next.selectedCourseId).toBe(next.learningPreferences?.onboarding?.status==='completed'?'python-basics':null);
-  }
-  expect(skipOnboarding(profile, 'now').learningPreferences?.interests).toEqual([]);
 });
 it('validates optional setup state without rejecting an otherwise valid old profile', () => {
   expect(restoreOnboardingDraft(undefined)).toBeUndefined();

@@ -97,7 +97,7 @@ function syncControls(current:Layers,themeChanged:boolean){
       const copy=surface.body.querySelector<HTMLElement>('[data-palette-value="'+original.dataset.paletteValue+'"]');if(!copy)return;
       copy.setAttribute('aria-pressed',original.getAttribute('aria-pressed')??'false');
       if(copy.classList.contains('theme-option')){
-        const label=copy.lastElementChild!;Array.from(label.querySelectorAll(':scope > svg')).slice(1).forEach(check=>check.remove());
+        const label=copy.lastElementChild;if(!label)return;Array.from(label.querySelectorAll(':scope > svg')).slice(1).forEach(check=>check.remove());
         const check=original.lastElementChild?.querySelectorAll(':scope > svg')[1];if(check)label.append(check.cloneNode(true));
       }
       if(original.getAttribute('aria-pressed')!=='true'||copy.classList.contains('theme-option')!==themeChanged)return;

@@ -23,7 +23,7 @@ import { getLessonFlow } from '../content/lesson-flows';
 import { applyLearningEvent } from '../learning/lesson-flow';
 import type { LessonLearningEvent } from '../domain/lesson-flow';
 import type { DailyGoal, LearningInterest, OnboardingDraft } from '../domain/preferences';
-import { alignSelectedLanguage, completeOnboarding, skipOnboarding, updatePreferences, withLegacyPreferences } from '../learning/preferences';
+import { alignSelectedLanguage, completeOnboarding, updatePreferences, withLegacyPreferences } from '../learning/preferences';
 
 import type { VariantSpec, ExerciseVariant, VariantPublication } from '../domain/variants';
 import { createVariant, chooseVariant, variantHelp, checkVariant as recordVariant } from '../learning/variants';
@@ -59,7 +59,6 @@ interface LearningState {
   savePreferences: (interests: LearningInterest[], dailyGoal: DailyGoal | null) => void;
   saveAiSetup: (choice: NonNullable<Profile['aiSetup']>, automaticErrors?: boolean) => void | Promise<void>;
   finishOnboarding: (interests: LearningInterest[], dailyGoal: DailyGoal | null) => void;
-  deferOnboarding: () => void;
   saveOnboardingDraft: (draft: OnboardingDraft) => void;
   recordAttempt: (lessonId: string, results: TestResult[]) => void;
   updateLessonLearning: (lessonId: string, event: LessonLearningEvent) => void;
@@ -180,7 +179,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const updateSettings = useCallback((settings: Partial<Profile['settings']>) => {
     const before=current.current.settings,next={...before,...settings};
     const commit=()=>update((previous) => ({ ...previous, settings: { ...previous.settings, ...settings } }));
-    if(before.theme!==next.theme||appearanceSettings(before.appearance).accent!==appearanceSettings(next.appearance).accent){
+    if(before.theme!==next.theme||appearanceSettings(before.appearance).accent!==appearanceSettings(next.appearance).accent||appearanceSettings(before.appearance).customAccent!==appearanceSettings(next.appearance).customAccent){
       transitionPalette(commit,()=>applyAppearance(next.theme,next.appearance,matchMedia('(prefers-reduced-motion: reduce)').matches));
     }else commit();
   }, [update]);
@@ -267,10 +266,6 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     update(previous => ({ ...previous, onboardingDraft: draft }));
   }, [update]);
 
-  const deferOnboarding = useCallback(() => {
-    update((previous) => skipOnboarding(previous, new Date().toISOString()));
-  }, [update]);
-
   const finishOnboarding = useCallback((interests: LearningInterest[], dailyGoal: DailyGoal | null) => {
     update((previous) => completeOnboarding(previous, interests, dailyGoal, new Date().toISOString()));
   }, [update]);
@@ -296,7 +291,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     return () => { media.removeEventListener('change', apply); colorScheme.removeEventListener('change', apply); };
   }, [ready, profile.settings.theme, profile.settings.appearance]);
 
-  return <LearningContext.Provider value={{ mergeCloudProgress, dispatchDynamic, proposeProgram, decideProgram: decideLearningProgram, addVariant, selectVariant, selectProgramVariant, requestVariantHelp, checkVariant, profile, updateLanguage, setAiConsent, setAutomaticErrorHelp, ready, storageError, storageSessionIssue, saveState, notifyStorageError, updateSettings, recordActiveLearning, selectCourse, recordAttempt, updateLessonLearning, savePreferences, finishOnboarding, deferOnboarding, saveOnboardingDraft, checkExercise, selectExercise, requestExerciseHelp, reinforceExercise, saveAiSetup }}>{children}</LearningContext.Provider>;
+  return <LearningContext.Provider value={{ mergeCloudProgress, dispatchDynamic, proposeProgram, decideProgram: decideLearningProgram, addVariant, selectVariant, selectProgramVariant, requestVariantHelp, checkVariant, profile, updateLanguage, setAiConsent, setAutomaticErrorHelp, ready, storageError, storageSessionIssue, saveState, notifyStorageError, updateSettings, recordActiveLearning, selectCourse, recordAttempt, updateLessonLearning, savePreferences, finishOnboarding, saveOnboardingDraft, checkExercise, selectExercise, requestExerciseHelp, reinforceExercise, saveAiSetup }}>{children}</LearningContext.Provider>;
 }
 
 export function useLearning() {

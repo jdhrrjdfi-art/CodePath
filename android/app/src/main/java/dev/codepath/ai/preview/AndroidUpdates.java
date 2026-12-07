@@ -193,9 +193,10 @@ final class AndroidUpdates {
                 else reply.postMessage(new JSONObject().put("status", "ready").put("version", transfer.release.name).put("notes", transfer.release.notes).put("progress", 100).toString());
             } else {
                 long bytes = Math.max(0, cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)));
+                long total = Math.max(0, cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)));
                 int percent = (int) (Math.min(bytes, transfer.release.bytes) * 100 / transfer.release.bytes);
                 reply.postMessage(new JSONObject().put("status", "downloading").put("version", transfer.release.name).put("notes", transfer.release.notes)
-                    .put("progress", Math.min(99, percent)).toString());
+                    .put("progress", Math.min(99, percent)).put("downloadedBytes", bytes).put("totalBytes", total > 0 ? total : transfer.release.bytes).toString());
             }
         } catch (Exception failure) { reply.postMessage("{\"status\":\"error\"}"); }
     }

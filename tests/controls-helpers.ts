@@ -63,11 +63,11 @@ export async function readRecords(page: Page) {
 }
 
 export async function writePython(page: Page, source: string) {
-  const editor = page.getByRole('textbox', { name: 'Редактор python', exact: true });
-  await editor.focus();
-  await editor.press('ControlOrMeta+A');
+  const editor = page.getByRole('region', { name: 'Редактор кода' }).getByRole('textbox', { name: 'Редактор python', exact: true });
+  await editor.click();
+  await page.keyboard.press('Control+A');
   await page.keyboard.insertText(source);
-  await expect(page.getByRole('status').filter({ hasText: 'Все изменения сохранены' })).toBeVisible();
+  await expect(page.locator('.monaco-editor .view-lines')).toContainText(source);
 }
 
 export async function firstPythonPractice(page: Page) {

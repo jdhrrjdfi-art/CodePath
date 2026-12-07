@@ -27,6 +27,7 @@ export interface OnboardingDraft {
   groupId?: string;
   interests: LearningInterest[];
   goal: DailyGoalDraft;
+  level?: 'beginner' | 'familiar' | 'experienced';
 }
 
 export type DailyGoal =
@@ -37,5 +38,6 @@ export interface LearningPreferences {
   version: 1;
   interests: LearningInterest[];
   dailyGoal: DailyGoal | null;
+  experience?: 'beginner' | 'familiar' | 'experienced';
   onboarding: { status: 'completed' | 'skipped' | 'legacy'; at: string } | null;
 }

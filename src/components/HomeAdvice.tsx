@@ -27,11 +27,13 @@ const openedAt = Date.now();
 type Request = { candidates: { id: string; title: string }[]; facts: Facts[] };
 const title = (value: string) => value.replace(/\s+/g, ' ').trim().slice(0, 150);
 
-function learningContext(profile: Profile) {
+function learningContext(profile: Profile, settings: boolean) {
   const candidates = new Map<string, Candidate>();
   const facts: Facts[] = [];
+  const interests = chosenInterests(profile.learningPreferences?.interests ?? []);
+  const selectedTitles = new Set(interests.map(item => describeInterest(item).title.toLocaleLowerCase()));
   for (const program of Object.values(profile.dynamicLearning?.programs ?? {}).slice(-12)) {
-    if (!program.accepted) continue;
+    if (!program.accepted || !selectedTitles.has(program.request.subject.title.toLocaleLowerCase())) continue;
     const topics = studyFacts(program).topics;
     for (const { title: topic, attempts, passed, independent, assisted, quizMistakes } of topics) {
       if (attempts || quizMistakes) facts.push({ title: title(program.request.subject.title + ': ' + topic),
@@ -79,6 +81,12 @@ function learningContext(profile: Profile) {
     candidates.set(id, { id, title: title(selected.title), language: selected.languageIds[0] ?? 'custom-language',
       subjectKind: selected.languageIds.length ? 'language' : 'topic', courseId: selected.id });
   }
+  if (settings && facts.some(fact => fact.quizMistakes || fact.attempts > fact.passed)) {
+    candidates.set('feature:progress', { id: 'feature:progress', title: t('Разобрать ошибки в прогрессе'), href: '#/progress' });
+  }
+  if (settings && facts.some(fact => fact.independent > 0)) {
+    candidates.set('feature:playground', { id: 'feature:playground', title: t('Попробовать свой пример в песочнице'), href: '#/playground' });
+  }
   return { candidates: Array.from(candidates.values()).slice(-30), facts: facts.slice(-24) };
 }
 
@@ -117,13 +125,13 @@ function deviceAdvice(request: Request, signal: AbortSignal): Promise<Advice[]> 
   });
 }
 
-export function HomeAdvice() {
+export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   const { profile } = useLearning(), generation = useGeneration();
   const [cached, setCached] = useState<{ signature: string; advice: Advice[] }>();
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const running = useRef<AbortController | null>(null);
-  const { candidates, facts } = learningContext(profile);
+  const { candidates, facts } = learningContext(profile, settings);
   const request = { candidates: candidates.map(({ id, title }) => ({ id, title })), facts };
   const locale = currentInterfaceLanguage(), setup = profile.aiSetup;
   const offline = isAndroidPreview() && !isAndroidSharedServer();
@@ -133,7 +141,7 @@ export function HomeAdvice() {
   const completedNodes = Object.values(profile.dynamicLearning?.programs ?? {}).flatMap(program =>
     Object.entries(program.progress).filter(([, progress]) => Boolean(progress.activities?.completedAt))
       .map(([node]) => program.id + ':' + node)).sort();
-  const signature = JSON.stringify({ version: 3,
+  const signature = JSON.stringify({ version: 4, settings, facts,
     interests: chosenInterests(profile.learningPreferences?.interests ?? []).map(interestKey).sort(),
     completed: Object.entries(profile.completed).sort(([a], [b]) => a.localeCompare(b)),
     completedNodes, nativeLesson: profile.settings.nativeLessonCompletedAt, locale,
@@ -219,9 +227,10 @@ export function HomeAdvice() {
     const candidate = candidates.find(candidate => candidate.id === item.id);
     return candidate ? [{ ...item, candidate }] : [];
   });
-  if (!enabled || !candidates.length) return null;
-  return <section className="home-advice" aria-label={t('Рекомендуем')}>
-    <header className="home-advice-header"><h2>{t('Рекомендуем')}</h2>
+  const heading = settings ? t('Рекомендации ИИ') : t('Рекомендуем');
+  if (!enabled || !candidates.length) return settings ? <section className="settings-section"><h2>{heading}</h2><p>{enabled ? t('Выбери курс, чтобы получить рекомендации.') : t('Подключи помощника для персональных рекомендаций.')}</p></section> : null;
+  return <section className="home-advice" aria-label={heading}>
+    <header className="home-advice-header"><h2>{heading}</h2>
       <button type="button" className="icon-button advice-refresh" disabled={busy || block} aria-busy={busy}
         aria-label={t(visible.length ? 'Обновить рекомендации' : 'Подобрать с ИИ')} onClick={() => void recommend()}>
         <RefreshCw size={20} aria-hidden="true"/>
@@ -231,7 +240,7 @@ export function HomeAdvice() {
     {error && <p role="status">{t(error)}</p>}
     <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-motion-item key={id}>
       <h3>{candidate.title}</h3><p>{reason}</p>
-      {candidate.href ? <a className="button button-secondary" href={candidate.href}>{t('Продолжить обучение')}</a>
+      {candidate.href ? <a className="button button-secondary" href={candidate.href}>{t('Попробовать')}</a>
         : <ContinueLearning language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}
     </article>)}</div>
   </section>;

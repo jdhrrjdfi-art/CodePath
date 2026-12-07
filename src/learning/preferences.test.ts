@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createProfile, loadDraft, loadProfile, saveDraft, saveProfile } from '../storage/database';
 import { describeInterest, getInterestCourses, getInterestOptions } from '../content/interests';
 import { getSelectedCourse } from '../content/catalog';
-import { createLearningPreferences, dailyGoalLabel, interestKey, needsOnboarding, restoreOnboardingDraft, skipOnboarding, updatePreferences, withLegacyPreferences } from './preferences';
+import { createLearningPreferences, dailyGoalLabel, interestKey, needsOnboarding, restoreOnboardingDraft, updatePreferences, withLegacyPreferences } from './preferences';
 import type { Profile } from '../domain/types';
 import type { LearningInterest } from '../domain/preferences';
 import 'fake-indexeddb/auto';
@@ -55,16 +55,6 @@ describe('voluntary learning preferences', () => {
     expect(profile.attempts).toBe(original.attempts);
     expect(original.learningPreferences?.interests).toEqual([]);
     expect(needsOnboarding(profile)).toBe(false);
-  });
-
-  it('skip leaves an empty, unassigned profile and does not infer interests from practice', () => {
-    const original = { ...createProfile(), completed: { 'hello-web': at } };
-    const skipped = skipOnboarding(original, at);
-    expect(skipped.learningPreferences?.interests).toEqual([]);
-    expect(skipped.learningPreferences?.onboarding?.status).toBe('skipped');
-    expect(skipped.selectedCourseId).toBeNull();
-    expect(skipped.completed).toEqual(original.completed);
-    expect(needsOnboarding(skipped)).toBe(false);
   });
 
   it('adapts legacy profiles additively without inventing choices or forcing onboarding', () => {

@@ -96,8 +96,13 @@ export function paletteRadius(circle:PaletteCircle,now=performance.now()){
   const progress=Math.min(1,Math.max(0,(now-circle.start)/circle.duration));
   return circle.radius*(1-Math.pow(1-progress,3));
 }
-interface RunningBackground {options:BackgroundOptions;repaint?:()=>void;waves?:PaletteWaves}
+interface RunningBackground {options:BackgroundOptions;repaint?:()=>void;canAnimate?:()=>boolean;waves?:PaletteWaves}
 const running=new WeakMap<HTMLCanvasElement,RunningBackground>();
+export function previewBackgroundAccent(canvas:HTMLCanvasElement,accent:string){
+  const renderer=running.get(canvas);if(!renderer)return;
+  renderer.options.accent=accent;
+  if(!renderer.canAnimate?.())renderer.repaint?.();
+}
 export function beginBackgroundWaves(canvas:HTMLCanvasElement,model:PaletteWaves){
   const renderer=running.get(canvas);if(!renderer)return ()=>{};renderer.waves=model;
   return ()=>{if(renderer.waves===model){renderer.waves=undefined;renderer.repaint?.();}};
@@ -118,6 +123,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
   // Compact devices use the lower frame rate and pixel budget from
   // backgroundQuality, so the wallpaper can move without full-screen redraws.
   const canAnimate = () => options.preset !== 'none' && options.motion && options.level !== 'minimal' && document.documentElement?.dataset.motion !== 'off' && document.documentElement?.dataset.motionLevel !== 'minimal' && !media.matches && !document.hidden;
+  renderer.canAnimate=canAnimate;
   const paint = () => {
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const started = performance.now();
@@ -177,7 +183,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
   };
   const observer = new ResizeObserver(resize); observer.observe(canvas);
   const appearanceObserver = document.documentElement ? new MutationObserver(synchronize) : undefined;
-  appearanceObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level', 'data-platform','data-accent','data-theme','data-background'] });
+  appearanceObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level', 'data-platform','data-accent','data-custom-accent','data-theme','data-background'] });
   media.addEventListener('change', synchronize); document.addEventListener('visibilitychange', synchronize);
   resize();
   return () => {

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { openFirstPractice } from './learning-helpers';
 import { configureWebCourse, readStoredProfile } from './onboarding-helpers';
+import { readRecords } from './controls-helpers';
 import { lessons } from '../src/content/web-course';
 import { buildDocument } from '../src/runtime/document';
 import { solutions } from './solutions';
@@ -21,7 +22,7 @@ test('learner edits Monaco, runs code, checks it and returns after reload', asyn
   await openFirstPractice(page);
   await expect(page.getByRole('heading', { name: 'Ваша первая веб-страница', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Проверить', exact: true }).click();
-  await expect(page.getByText('Ещё немного, и получится')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Ещё немного.*и получится/ })).toBeVisible();
   await replaceCode(page, 'html', solutions[0].html);
   await page.getByRole('button', { name: /^Запустить/ }).click();
   await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Привет, я разработчик' })).toBeVisible();
@@ -90,7 +91,8 @@ test('draft reset, gradual hints and file export are real actions', async ({ pag
   await page.getByRole('button', { name: 'Нужна подсказка?' }).click();
   await expect(page.getByText('У элемента есть открывающий и закрывающий теги: <h1>Текст</h1>')).toBeVisible();
   await replaceCode(page, 'html', solutions[0].html);
-  await expect(page.getByText('Все изменения сохранены', { exact: true })).toBeVisible();
+  await expect.poll(async () => Object.values((await readRecords(page)).drafts)
+    .some((draft: any) => JSON.stringify(draft).includes('Привет, я разработчик'))).toBe(true);
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Скачать код', exact: true }).click();
   expect((await downloaded).suggestedFilename()).toBe('codepath-hello-web.json');

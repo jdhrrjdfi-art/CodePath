@@ -73,6 +73,7 @@ export function MaterialStudy({ material, program, nodeId, mode }: { material: G
     const theoryHref = '#/studio/' + program.id + '/' + nodeId;
     if (mode === 'practice') return <div className="lesson-content dynamic-practice-page" style={{'--lesson-code-font':editorOptions(profile.settings).fontFamily} as CSSProperties}>
       <a className="button button-secondary dynamic-return-theory" href={theoryHref}><BookOpen size={17} />{t('Вернуться к теории')}</a>
+      {content.practice.kind === 'unavailable' && <p className="dynamic-availability"><strong>{t('Только теория и самопроверка')}</strong> {content.practice.reason}{t(' Запустить код для этой темы нельзя, а ответы на вопросы не подтверждают выполнение программы.')}</p>}
       <DynamicActivities material={material} program={program} nodeId={nodeId} />
     </div>;
     return <div className="lesson-content dynamic-theory-page" style={{'--lesson-code-font':editorOptions(profile.settings).fontFamily} as CSSProperties}>
@@ -88,6 +89,7 @@ export function MaterialStudy({ material, program, nodeId, mode }: { material: G
         </section>)}
       </article>
       {content.practice.kind === 'unavailable' && !content.activitySet && <p className="dynamic-availability"><strong>{t('Практика пока недоступна.')}</strong> {content.practice.reason}{t(' Для этой темы не будет фиктивной проверки кода.')}</p>}
+      {content.practice.kind === 'unavailable' && content.activitySet && <p className="dynamic-availability"><strong>{t('Только теория и самопроверка')}</strong> {content.practice.reason}{t(' Запустить код для этой темы нельзя, а ответы на вопросы не подтверждают выполнение программы.')}</p>}
       <a className="button button-primary dynamic-theory-next" href={theoryHref + '/practice'}>{t('Перейти к заданиям')}</a>
     </div>;
   }

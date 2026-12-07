@@ -1,6 +1,6 @@
 import { t } from "./i18n/locale";
 import { ArrowLeft } from 'lucide-react';
-import './dynamic.css';
+import './styles/dynamic-learning.css';
 import { useInterfaceLanguage } from './i18n/locale';
 import { DynamicLearning } from './pages/DynamicLearning';
 import { PreparedCourse } from './pages/PreparedCourse';
@@ -12,6 +12,7 @@ import { SkillPath } from './pages/SkillPath';
 import { Knowledge } from './pages/Knowledge';
 import { useEffect, useState } from 'react';
 import { Shell } from './components/Shell';
+import { GoogleAccountPanel } from './components/GoogleAccountPanel';
 import { AndroidUpdateProvider } from './components/AndroidUpdateControls';
 import { Loading, Button } from './components/ui';
 import { Playground } from './pages/Playground';
@@ -56,7 +57,7 @@ function Application() {
     }
   }, [ready, storageSessionIssue, page, lesson, course, selectCourse]);
   useEffect(() => { document.title = displayName; }, []);
-  if (storageSessionIssue) return <div className="storage-session-screen"><h1>{t("Нужно обновить приложение")}</h1><p role="alert">{storageSessionIssue}</p><Button onClick={() => window.location.reload()}>{t("Обновить приложение")}</Button></div>;
+  if (storageSessionIssue) return <div className="storage-session-screen"><h1>{t("Хранилище временно недоступно")}</h1><p role="alert">{storageSessionIssue}</p><Button onClick={() => window.location.reload()}>{t("Обновить приложение")}</Button></div>;
   let content;
   if (!ready) content = <Loading />;
   else if (page === 'home') content = onboarding ? <Onboarding key={/[?&](?:preview|step)=ai(?:&|$)/.test(hash) ? 'ai-setup' : 'setup'} /> : <Home />;
@@ -79,7 +80,7 @@ function Application() {
   } else if (page === 'playground') content = <Playground selection={segment} />;
   else if (page === 'progress') content = route === 'knowledge' ? <Knowledge /> : <Progress />;
   else content = <Settings initialSetup={onboardingSettings} />;
-  if (ready && onboardingSettings) return <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" aria-label={t('Назад')} title={t('Назад')}><ArrowLeft size={22} aria-hidden="true" /></a></header>{storageError && <div className="setup-storage-error" role="alert">{storageError}</div>}<main className="setup-settings-layout" id="main">{content}</main></div>;
+  if (ready && onboardingSettings) return <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" aria-label={t('Назад')} title={t('Назад')}><ArrowLeft size={22} aria-hidden="true" /></a><GoogleAccountPanel profileAccess /></header>{storageError && <div className="setup-storage-error" role="alert">{storageError}</div>}<main className="setup-settings-layout" id="main">{content}</main></div>;
   return <>
     <GuidedLearningDriver programId={route === 'studio' ? segment : undefined} />
     {!ready ? <div className="app-loading">{content}</div> : onboarding ? content : <Shell page={page} routeKey={hash}>{content}</Shell>}

@@ -63,6 +63,12 @@ export function SourceEditor({ path, language, value, onChange, onRun, readOnly 
   useEffect(() => { const media = window.matchMedia('(prefers-reduced-motion: reduce)'); const changed = () => setReducedMotion(media.matches); media.addEventListener('change', changed); return () => media.removeEventListener('change', changed); }, []);
   useEffect(() => { const media = window.matchMedia('(prefers-color-scheme: dark)'); const changed = () => setSystemDark(media.matches); media.addEventListener('change', changed); return () => media.removeEventListener('change', changed); }, []);
   const appearance = appearanceSettings(profile.settings.appearance), options = editorOptions(profile.settings);
+  const effectiveTheme = profile.settings.theme === 'system' ? (systemDark ? 'dark' : 'light') : profile.settings.theme;
+  const themeName = 'codepath-' + effectiveTheme + '-' + appearance.accent + (appearance.customAccent ? '-' + appearance.customAccent.slice(1) : '');
+  useEffect(() => {
+    monaco.editor.defineTheme(themeName, editorTheme(effectiveTheme, appearance.accent, appearance.customAccent));
+    monaco.editor.setTheme(themeName);
+  }, [themeName, effectiveTheme, appearance.accent, appearance.customAccent]);
   const compactHeight = Math.min(420, Math.max(126, (value.split('\n').length + 1) * Math.round(options.fontSize * 1.55) + 28));
   useEffect(() => {
     let active = true;
@@ -91,7 +97,7 @@ export function SourceEditor({ path, language, value, onChange, onRun, readOnly 
     path={path}
     language={language}
     value={value}
-    theme={'codepath-' + (profile.settings.theme === 'system' ? (systemDark ? 'dark' : 'light') : profile.settings.theme) + '-' + appearance.accent}
+    theme={themeName}
     loading={<Loading text={t("Загружаем редактор…")} />}
     onChange={(nextValue) => {
       // Monaco can switch models before React replaces the previous callback.

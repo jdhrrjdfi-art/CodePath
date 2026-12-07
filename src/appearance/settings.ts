@@ -13,6 +13,7 @@ export interface SoundPreferences { enabled: boolean; volume: number; preset?: S
 export interface AppearanceSettings {
   version: 1;
   accent: AccentColor;
+  customAccent?: string;
   holiday?: boolean;
   snow?: boolean;
   motion: boolean;
@@ -49,12 +50,13 @@ export function appearanceSettings(input?: Partial<AppearanceSettings>): Appeara
   return {
     version: 1,
     accent: input?.accent && Object.hasOwn(accentPalettes, input.accent) ? input.accent : 'sage',
+    ...(typeof input?.customAccent === 'string' && /^#[0-9a-f]{6}$/i.test(input.customAccent) ? { customAccent: input.customAccent } : {}),
     holiday: input?.holiday === true,
     snow: input?.snow === true,
     motion: typeof input?.motion === 'boolean' ? input.motion : true,
     motionLevel: 'rich',
     motionStyle: motionStyle(input?.motionStyle),
-    motionSpeed: motionSpeed(input?.motionSpeed),
+    motionSpeed: 'slow',
     background: backgroundPreset(input?.background),
     typingStyle: typingStyle(input?.typingStyle),
     typingSpeed: motionSpeed(input?.typingSpeed ?? input?.motionSpeed),
@@ -72,13 +74,27 @@ function tint(hue: number, saturation: number, lightness: number) {
   };
   return '#' + channel(0) + channel(8) + channel(4);
 }
-export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, holiday = false) {
+function customColor(hex?: string) {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return undefined;
+  const [r, g, b] = hex.slice(1).match(/../g)!.map(part => parseInt(part, 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+  let hue = 0;
+  if (delta) hue = max === r ? 60 * (((g - b) / delta) % 6) : max === g ? 60 * ((b - r) / delta + 2) : 60 * ((r - g) / delta + 4);
+  const saturation = max === 0 ? 0 : delta / max;
+  const linear = (channel: number) => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+  const luminance = .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
+  return { hex, hue: (hue + 360) % 360, saturation: saturation * 100, text: (1.05 / (luminance + .05)) >= ((luminance + .05) / .05) ? '#ffffff' : '#171717' };
+}
+export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, holiday = false, customAccent?: string) {
   const palette = accentPalettes[accent], [color, text, hero, end] = palette[theme], dark = theme === 'dark';
-  const shade = (saturation: number, lightness: number) => tint(palette.hue, accent === 'white' ? 0 : saturation, lightness);
+  const custom = customColor(customAccent), hue = custom?.hue ?? palette.hue;
+  const shade = (saturation: number, lightness: number) => tint(hue, custom ? Math.min(saturation, custom.saturation) : accent === 'white' ? 0 : saturation, lightness);
+  const primary = custom?.hex ?? color;
+  const primaryText = custom?.text ?? text;
   return {
-    '--accent': color, '--accent-text': text, '--accent-soft': color + '14',
-    '--hero': holiday ? dark ? '#253650' : '#e1eefc' : hero,
-    '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : end, '--accent-selection': color + '55',
+    '--accent': primary, '--accent-text': primaryText, '--accent-soft': `color-mix(in srgb, ${primary} 12%, transparent)`,
+    '--hero': holiday ? dark ? '#253650' : '#e1eefc' : custom ? shade(dark ? 24 : 38, dark ? 25 : 92) : hero,
+    '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : custom ? shade(dark ? 20 : 32, dark ? 20 : 96) : end, '--accent-selection': `color-mix(in srgb, ${primary} 34%, transparent)`,
     '--bg': shade(dark ? 14 : 8, dark ? 8 : 89),
     '--sidebar': shade(dark ? 16 : 7, dark ? 6.5 : 87),
     '--panel': dark ? shade(13, 11) : shade(7, 83),
@@ -100,8 +116,9 @@ export function applyAppearance(preference: 'dark' | 'light' | 'system', input: 
   const theme = resolvedTheme(preference);
   const value = appearanceSettings(input), root = document.documentElement;
   if(value.typography.font==='custom')void restoreCustomFont();
-  const paletteChanged = root.dataset.theme !== theme || root.dataset.accent !== value.accent || root.dataset.holiday !== "false";
+  const paletteChanged = root.dataset.theme !== theme || root.dataset.accent !== value.accent || root.dataset.customAccent !== (value.customAccent ?? '') || root.dataset.holiday !== "false";
   root.dataset.theme = theme; root.dataset.accent = value.accent;
+  root.dataset.customAccent = value.customAccent ?? '';
   root.dataset.background = value.background;
   root.dataset.holiday = "false";
   root.dataset.typingStyle = value.typingStyle;
@@ -110,7 +127,7 @@ export function applyAppearance(preference: 'dark' | 'light' | 'system', input: 
   root.dataset.motionLevel = !value.motion || reducedMotion ? 'off' : value.motionLevel;
   root.dataset.motionStyle = value.motionStyle; root.dataset.motionSpeed = value.motionSpeed;
   root.dataset.interfaceFont = value.typography.font;
-  const palette = appearanceTokens(theme, value.accent);
+  const palette = appearanceTokens(theme, value.accent, false, value.customAccent);
   for (const [key, color] of Object.entries({ ...palette, ...typographyTokens(value.typography) })) root.style.setProperty(key, color);
   const timing = motionTiming(value.motionLevel, value.motionStyle, value.motionSpeed);
   root.style.setProperty('--enter-duration', timing.duration + 'ms');
