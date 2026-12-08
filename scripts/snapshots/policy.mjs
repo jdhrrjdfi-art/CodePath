@@ -4,7 +4,7 @@ import path from 'node:path';
 export const ROOT_FILES = [
   'package.json', 'package-lock.json', 'index.html', 'tsconfig.json',
   'vite.config.ts', 'vitest.config.ts', 'playwright.config.ts',
-  'README.md', 'CONTRIBUTING.md', 'LICENSE', 'AGENTS.md', '.gitignore', '.gitattributes', '.env.example',
+  'README.md', 'CONTRIBUTING.md', 'LICENSE', 'AGENTS.md', 'BUGS.md', '.gitignore', '.gitattributes', '.env.example',
 ];
 export const SOURCE_DIRS = ['src', 'public', 'tests', 'scripts', 'docs', 'server', 'workers', '.github', 'android', '.agents', '.specify'];
 export const REQUIRED_SNAPSHOT_TOOLS = ['snapshot.mjs', 'policy.mjs', 'zip.mjs', 'checks.mjs', 'verify.mjs', 'snapshot.test.mjs'].map((name) => 'scripts/snapshots/' + name);
