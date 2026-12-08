@@ -79,6 +79,35 @@ test('waves do not require native capture; reduced motion and unrelated controls
  await page.emulateMedia({reducedMotion:'no-preference'});await page.locator('.theme-option').filter({hasText:'Светлая'}).click();await expect(surfaces(page)).toHaveCount(2);await page.locator('.sidebar .profile-settings').click();await expect(surfaces(page)).toHaveCount(0);
 });
 
+test('palette animation continues while the page scrolls with the mouse wheel',async({page})=>{
+ await scene(page);
+ await page.locator('.theme-option').filter({hasText:'Светлая'}).click();await expect(surfaces(page)).toHaveCount(2);
+ await page.mouse.wheel(0,240);await expect(surfaces(page)).toHaveCount(2);
+ await page.waitForTimeout(1400);await expect(surfaces(page)).toHaveCount(0);await expect(page.locator('.app-shell')).not.toHaveCSS('opacity','0');
+});
+
+test('background frame pacing stays responsive during page scrolling',async({page})=>{
+ await scene(page);
+ await page.evaluate(()=>{
+  const canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas')!,context=canvas.getContext('2d')!;
+  const timestamps:number[]=[];const clear=context.clearRect.bind(context);
+  context.clearRect=(...args:Parameters<typeof context.clearRect>)=>{timestamps.push(performance.now());clear(...args);};
+  (window as any).__backgroundFrameTimes=timestamps;
+ });
+ await page.waitForTimeout(250);
+ for(let index=0;index<8;index++){await page.mouse.wheel(0,160);await page.waitForTimeout(70);}
+ await page.waitForTimeout(250);
+ const result=await page.evaluate(()=>{
+  const stamps=(window as any).__backgroundFrameTimes as number[];
+  const gaps=stamps.slice(1).map((stamp,index)=>stamp-stamps[index]).sort((a,b)=>a-b);
+  return {frames:stamps.length,p95:gaps[Math.floor(gaps.length*.95)]??Infinity,max:gaps.at(-1)??Infinity};
+ });
+ console.log('background scroll pacing',JSON.stringify(result));
+ expect(result.frames).toBeGreaterThan(20);
+ expect(result.p95).toBeLessThan(80);
+ expect(result.max).toBeLessThan(180);
+});
+
 test('empty space between palette buttons does not discard unfinished fronts',async({page})=>{
  await page.clock.install();await scene(page);await page.clock.pauseAt(await page.evaluate(()=>Date.now()+100));
  await page.locator('.accent-options').scrollIntoViewIfNeeded();

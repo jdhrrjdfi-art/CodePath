@@ -51,8 +51,9 @@ function cloneTemplate(template:HTMLElement){
   const originals=template.querySelectorAll('canvas');copy.querySelectorAll('canvas').forEach((canvas,index)=>{const source=originals[index];if(source?.width&&source.height)canvas.getContext('2d')?.drawImage(source,0,0);});return copy;
 }
 function paint():PalettePaint{
-  const root=document.documentElement,canvas=document.querySelector<HTMLElement>('.app-backdrop')!;
-  return {key:root.dataset.theme+':'+root.dataset.accent,options:{theme:root.dataset.theme==='light'?'light':'dark',accent:root.style.getPropertyValue('--accent').trim()||getComputedStyle(root).getPropertyValue('--accent').trim(),preset:canvas.dataset.background as PalettePaint['options']['preset'],motion:true,level:root.dataset.motionLevel??'rich'}};
+  const root=document.documentElement,canvas=document.querySelector<HTMLElement>('.app-backdrop')!,style=getComputedStyle(root);
+  const accent=root.style.getPropertyValue('--accent-original').trim()||style.getPropertyValue('--accent-original').trim()||root.style.getPropertyValue('--accent').trim()||style.getPropertyValue('--accent').trim();
+  return {key:root.dataset.theme+':'+root.dataset.accent+':'+accent,options:{theme:root.dataset.theme==='light'?'light':'dark',accent,preset:canvas.dataset.background as PalettePaint['options']['preset'],motion:true,level:root.dataset.motionLevel??'rich'}};
 }
 const svgNamespace='http://www.w3.org/2000/svg';let maskId=0;
 function paletteMask(current:Layers,key:string){
@@ -114,7 +115,7 @@ function clear(current:Layers){
   current.content.style.opacity=current.opacity;for(const surfaces of current.surfaces.values())surfaces.forEach(surface=>{surface.host.remove();});for(const definition of current.masks.values())definition.svg.remove();current.uiGroup.remove();current.backgroundGroup.remove();delete document.documentElement.dataset.paletteTransition;
 }
 function stop(){if(layers)clear(layers);}
-window.addEventListener('hashchange',stop);window.addEventListener('resize',stop);window.addEventListener('wheel',stop,{passive:true});window.addEventListener('touchmove',stop,{passive:true});
+window.addEventListener('hashchange',stop);window.addEventListener('resize',stop);
 window.addEventListener('blur',stop);
 document.addEventListener('pointerdown',event=>{
   if(!layers||!(event.target instanceof Element)||event.target.closest('[data-palette-control],.theme-option,.accent-option'))return;

@@ -5,11 +5,75 @@ export interface BackgroundOptions { preset: BackgroundPreset; accent: string; t
 const channels = (hex: string) => hex.slice(1).match(/../g)!.map(value => parseInt(value, 16));
 const color = (rgb: number[], alpha: number) => `rgba(${rgb.join(',')},${alpha})`;
 
+type Hsl = { h: number; s: number; l: number };
+type BackgroundPalette = { base: number[]; cool: number[]; warm: number[]; glow: number[]; muted: number[] };
+const backgroundPaletteCache = new Map<string, BackgroundPalette>();
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+function toHsl(hex: string): Hsl {
+  const [r, g, b] = channels(hex).map(channel => channel / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+  let h = 0;
+  const l = (max + min) / 2;
+  let s = 0;
+  if (delta) {
+    s = delta / (1 - Math.abs(2 * l - 1));
+    if (max === r) h = ((g - b) / delta) % 6;
+    else if (max === g) h = (b - r) / delta + 2;
+    else h = (r - g) / delta + 4;
+    h = ((h * 60) + 360) % 360;
+  }
+  return { h, s, l };
+}
+function fromHsl({ h, s, l }: Hsl): number[] {
+  const chroma = (1 - Math.abs(2 * l - 1)) * s;
+  const section = h / 60, x = chroma * (1 - Math.abs(section % 2 - 1));
+  const [r, g, b] = section < 1 ? [chroma, x, 0] : section < 2 ? [x, chroma, 0] : section < 3 ? [0, chroma, x] : section < 4 ? [0, x, chroma] : section < 5 ? [x, 0, chroma] : [chroma, 0, x];
+  const m = l - chroma / 2;
+  return [r, g, b].map(channel => Math.round((channel + m) * 255));
+}
+
+/**
+ * Derive a small, deterministic set of related background colors from the
+ * user's actual accent. Hues stay close to the source while saturation and
+ * lightness are bounded for atmosphere layers, including black/white inputs.
+ */
+export function dynamicBackgroundPalette(accent: string, theme: 'light' | 'dark'): BackgroundPalette {
+  const normalized = accent.trim().toLowerCase();
+  const key = `${normalized}:${theme}`;
+  const cached = backgroundPaletteCache.get(key);
+  if (cached) return cached;
+
+  const source = toHsl(normalized);
+  const neutral = source.s < .08;
+  const hue = neutral ? 218 : source.h;
+  const saturation = neutral ? .12 : clamp(source.s * .68, .16, .58);
+  const dark = theme === 'dark';
+  const sourceLightness = neutral && source.l < .03 ? .08 : neutral && source.l > .97 ? .94 : source.l;
+  const lightness = dark
+    ? clamp(22 + sourceLightness * 25, 22, 48)
+    : clamp(47 + sourceLightness * 25, 47, 72);
+  const shade = (hueShift: number, satScale: number, lightShift: number): number[] => fromHsl({
+    h: (hue + hueShift + 360) % 360,
+    s: clamp(saturation * satScale, neutral ? .08 : .12, .62),
+    l: clamp(lightness + lightShift, dark ? 18 : 42, dark ? 54 : 78) / 100,
+  });
+  const palette = {
+    base: shade(0, 1, 0),
+    cool: shade(-16, .88, dark ? -5 : -4),
+    warm: shade(18, .82, dark ? 5 : 4),
+    glow: shade(34, .68, dark ? 10 : 8),
+    muted: shade(-30, .55, dark ? -9 : -7),
+  };
+  backgroundPaletteCache.set(key, palette);
+  if (backgroundPaletteCache.size > 48) backgroundPaletteCache.delete(backgroundPaletteCache.keys().next().value!);
+  return palette;
+}
+
 export function drawBackground(context: CanvasRenderingContext2D, width: number, height: number, time: number, options: BackgroundOptions, particles: BackgroundParticle[], compact = width < 760) {
   context.clearRect(0, 0, width, height);
   if (options.preset === 'none') return;
-  const rgb = channels(options.accent), alternate = [rgb[2], rgb[1], rgb[0]], dark = options.theme === 'dark';
-  const prism = rgb.map((channel, index) => Math.round(channel * .68 + [122, 163, 255][index] * .32));
+  const palette = dynamicBackgroundPalette(options.accent, options.theme);
+  const rgb = palette.base, alternate = palette.cool, prism = palette.glow, dark = options.theme === 'dark';
   const strength = dark ? 1 : .62;
 
   if (options.preset === 'flow') {
@@ -37,9 +101,9 @@ export function drawBackground(context: CanvasRenderingContext2D, width: number,
     context.save(); context.translate(width * .5, height * .5); context.rotate(-.35); context.translate(-width * .5, -height * .5);
     for (let index = 0; index < (compact ? 2 : 5); index++) {
       const phase = time * .27 + index * .9, x = width * (.06 + index * .2) + Math.sin(phase) * width * .09;
-      const wave = Math.cos(phase + 1) * width * .19, thickness = width * .17;
+      const wave = Math.cos(phase + 1) * width * .19, thickness = width * .12;
       const gradient = context.createLinearGradient(x - thickness, 0, x + thickness, 0);
-      gradient.addColorStop(0, color(rgb, 0)); gradient.addColorStop(.37, color(index % 2 ? alternate : rgb, .12 * strength)); gradient.addColorStop(.59, color(prism, .23 * strength)); gradient.addColorStop(1, color(alternate, 0));
+      gradient.addColorStop(0, color(rgb, 0)); gradient.addColorStop(.37, color(index % 2 ? alternate : rgb, .07 * strength)); gradient.addColorStop(.59, color(prism, .13 * strength)); gradient.addColorStop(1, color(alternate, 0));
       context.beginPath(); context.moveTo(x, -height * .3);
       context.bezierCurveTo(x + wave, height * .2, x - wave, height * .65, x + wave * .4, height * 1.3);
       context.lineTo(x + wave * .4 + thickness, height * 1.3);
@@ -80,7 +144,8 @@ export function drawBackground(context: CanvasRenderingContext2D, width: number,
   points.forEach(({ x, y, particle }, index) => {
     const edge = Math.min(1, x / 40, (width - x) / 40, y / 40, (height - y) / 40);
     const alpha = (.42 + Math.sin(time * .7 + particle.phase) * .16) * strength * Math.max(0, edge);
-    context.fillStyle = color(index % 3 ? rgb : alternate, alpha);
+    const particleColor = index % 5 === 0 ? palette.warm : index % 3 === 0 ? palette.muted : index % 3 === 1 ? rgb : alternate;
+    context.fillStyle = color(particleColor, alpha);
     context.beginPath(); context.arc(x, y, particle.radius, 0, Math.PI * 2); context.fill();
     if (index % 5 === 0) {
       context.beginPath(); context.arc(x, y, particle.radius * 3.5, 0, Math.PI * 2); context.fillStyle = color(rgb, alpha * .1); context.fill();

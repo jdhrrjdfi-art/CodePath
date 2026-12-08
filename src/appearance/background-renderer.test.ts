@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { drawBackground, startBackground, beginBackgroundWaves, type BackgroundOptions } from './background-renderer';
+import { drawBackground, dynamicBackgroundPalette, startBackground, beginBackgroundWaves, type BackgroundOptions } from './background-renderer';
 import type {PaletteWaves} from './palette-waves';
 import { backgroundParticles, backgroundQuality } from './backgrounds';
 
@@ -30,6 +30,18 @@ function environment() {
     resized: () => resize(), listeners: () => mediaListeners.size + visibilityListeners.size };
 }
 const options: BackgroundOptions = { preset: 'flow', accent: '#c1ec87', theme: 'dark', motion: true, level: 'rich' };
+
+it('derives stable, related background shades from neutral, primary, and intermediate accents', () => {
+  for (const accent of ['#000000', '#ffffff', '#0000ef', '#00a652', '#e32636', '#f9ff00', '#6b43c6', '#37aeb8']) {
+    const dark = dynamicBackgroundPalette(accent, 'dark');
+    const light = dynamicBackgroundPalette(accent, 'light');
+    expect(dynamicBackgroundPalette(accent, 'dark')).toBe(dark);
+    expect(new Set(Object.values(dark).map(rgb => rgb.join(','))).size).toBeGreaterThanOrEqual(4);
+    expect(Object.values(dark).flat().every(channel => channel >= 0 && channel <= 255)).toBe(true);
+    expect(Object.values(light).flat().every(channel => channel >= 0 && channel <= 255)).toBe(true);
+    expect(dark.base.join(',')).not.toBe(light.base.join(','));
+  }
+});
 
 it('keeps the animated background lightweight on compact touch screens', () => {
   const phone = backgroundQuality(390, 844, 3, 'rich');
@@ -124,6 +136,15 @@ it('keeps animated flow ribbons narrow and subtle while preserving their motion 
   ribbonWidths.forEach(width => expect(width).toBeCloseTo(72, 4));
   expect(current.context.bezierCurveTo).toHaveBeenCalledTimes(9);
   expect(current.context.fill).toHaveBeenCalledTimes(32);
+});
+
+it('keeps aurora ribbons narrow and soft enough to avoid hard stacked bands', () => {
+  const current = environment();
+  drawBackground(current.context as unknown as CanvasRenderingContext2D, 1280, 800, 3, { ...options, preset: 'aurora' }, backgroundParticles(24));
+  const stops = current.context.createLinearGradient.mock.results.flatMap(result => result.value.addColorStop.mock.calls);
+  const peakOpacity = Math.max(...stops.map(([, value]) => Number((value as string).match(/,([0-9.]+)\)$/)?.[1] ?? 0)));
+  expect(peakOpacity).toBeCloseTo(.13, 3);
+  expect(current.context.bezierCurveTo).toHaveBeenCalledTimes(10);
 });
 
 it('also observes the shared appearance switch when changed through applyAppearance without remounting React', () => {

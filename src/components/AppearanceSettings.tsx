@@ -29,7 +29,7 @@ export function AppearanceSettings() {
     const palette=appearanceTokens(resolvedTheme(profile.settings.theme),value.accent,false,hex);
     for(const [key,color] of Object.entries(palette))document.documentElement.style.setProperty(key,color);
     const canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
-    if(canvas)previewBackgroundAccent(canvas,palette['--accent']);
+    if(canvas)previewBackgroundAccent(canvas,palette['--accent-original']);
   };
   const typography = (patch: Partial<TypographyPreferences>) => update({ typography: { ...value.typography, ...patch } });
   const sound = (patch: Partial<typeof value.sounds>) => {

@@ -1,5 +1,5 @@
 {
-  "stage": "CP-031 HSV palette motion and GitHub synchronization, 2026-12-08",
+  "stage": "CP-032 adaptive dynamic background palette, 2026-12-08",
   "implemented": [
     "Preserved the user-selected custom HEX in --accent-original and derive contrast-safe action, hover, active, and focus colors independently for dark and light surfaces.",
     "Added adaptive handling for black, white, and low-saturation custom colors; reduced derived accent saturation on large surfaces.",
@@ -8,7 +8,11 @@
     "Kept the HSV palette mounted and its disclosure state independent from dark, light, and system theme selection; added open/close and marker-settle motion using existing motion tokens and reduced-motion rules.",
     "Added a persistent CodePath Motion Design rule to AGENTS.md.",
     "Removed the red initial hue from HSV markers; click/tap movement animates with shared motion tokens, while pointer drags switch to transition-free tracking after a 3px threshold.",
-    "Styled the wheel and brightness handles as translucent glass controls and bound marker hue directly to current HSV."
+    "Styled the wheel and brightness handles as translucent glass controls and bound marker hue directly to current HSV.",
+    "Replaced the background renderer's fixed blue blend and channel-swapped colors with five related colors derived from the original accent HEX using bounded hue, saturation, and lightness adjustments.",
+    "Use the raw accent for the app wallpaper and palette-transition rendering; transition keys now include custom HEX so distinct user colors animate independently.",
+    "Reduced aurora ribbon width and opacity while preserving the moving ribbons, particles, glows, and selected background presets.",
+    "Keep palette transitions alive while scrolling and add a browser check measuring background canvas frame pacing during wheel input."
   ],
   "changes": [
     "AGENTS.md",
@@ -22,9 +26,12 @@
     "src/styles/global.css",
     "tests/appearance-visual.spec.ts",
     "tests/cp016-025.spec.ts",
-    "src/appearance/backgrounds.css",
+    "src/appearance/background-renderer.ts",
+    "src/appearance/background-renderer.test.ts",
+    "src/appearance/palette-transition.ts",
+    "src/components/ApplicationBackground.tsx",
     "src/components/AppearanceSettings.tsx",
-    "docs/ANIMATIONS.md",
+    "tests/palette-waves.spec.ts",
     "BUGS.md"
   ],
   "decisions": [
@@ -32,7 +39,9 @@
     "Preserved the selected HEX as stored; only derivative tokens used for text, controls, focus, and surfaces are contrast-adjusted.",
     "Kept the color marker synchronous with its existing animation-frame preview and avoided saving preferences during pointer movement.",
     "The base theme picker no longer controls whether the custom palette is mounted or open.",
-    "Kept the existing HSV state and RAF input path. Only pointer press/drag state and CSS presentation changed; no preference writes were added during movement."
+    "Kept the existing HSV state and RAF input path. Only pointer press/drag state and CSS presentation changed; no preference writes were added during movement.",
+    "Background shades are deterministic derivatives of the original custom HEX rather than a preset color list; the HSL palette is cached with a bounded 48-entry cache.",
+    "Keep the existing low-alpha canvas layers and smooth gradient stops; theme and custom accent transitions continue through the existing palette-wave mechanism."
   ],
   "working": [
     "npm run typecheck passed.",
@@ -40,7 +49,12 @@
     "Targeted Playwright palette persistence/theme-switch scenario passed; touch input and 390x844 viewport scenario passed.",
     "Appearance visual Playwright matrix passed 5/5 scenarios and captured 25 screenshots across dark, light, system-light, system-dark, and custom-accent modes on home, settings, progress, playground, and editor.",
     "Production build passed with the existing large-bundle-size warning.",
-    "git diff --check passed."
+    "git diff --check passed.",
+    "CP-032 TypeScript passed.",
+    "CP-032 background and palette-wave Vitest: 14/14 passed, including black, white, blue, green, red, yellow, and intermediate custom colors.",
+    "CP-032 targeted Playwright: 2/2 passed for scroll-continuous palette transitions and background canvas frame pacing during scroll.",
+    "CP-032 browser frame measurement during scrolling: 73 canvas frames, p95 gap 19.7 ms, maximum gap 21.5 ms.",
+    "CP-032 fresh Production build passed; Vite retained its existing large-bundle warning."
   ],
   "notWorking": [
     "No CP-030 issues remain known from the targeted local checks."
@@ -51,9 +65,9 @@
     "Changing the base theme closed and unmounted the custom palette, interrupting its continuity and HSV state."
   ],
   "limitations": [
-    "Full Vitest, full E2E, Playwright outside the two targeted custom palette scenarios and five-case appearance matrix, and snapshot tests were not run.",
+    "Full Vitest, full E2E, and snapshot tests were not run; checks were limited to CP-032 affected behavior.",
     "Browser tests used synthetic local profiles; no real user account, OAuth, AI provider, or cloud integration was exercised.",
-    "Production was not published, as explicitly requested."
+    "Production build, snapshot creation, GitHub synchronization, and Cloudflare Production deployment are pending this CP-032 release."
   ],
   "validationNotes": [
     "npm run typecheck: passed.",
@@ -62,11 +76,15 @@
     "Playwright custom color wheel touch/phone viewport: 1/1 passed.",
     "Playwright appearance visual matrix: 5/5 passed, 25 screenshots.",
     "npm run build: passed; Vite reported its existing large chunk warning.",
-    "git diff --check: passed."
+    "git diff --check: passed.",
+    "CP-032 npm run typecheck: passed.",
+    "CP-032 node node_modules/vitest/vitest.mjs run src/appearance/background-renderer.test.ts src/appearance/palette-waves.test.ts: 14/14 passed.",
+    "CP-032 npx playwright test tests/palette-waves.spec.ts -g scroll transition or frame pacing: 2/2 passed; frame measurement during scroll: 73 frames, p95 19.7 ms, max 21.5 ms.",
+    "CP-032 npm run build: passed; Vite reported the existing large bundle warning."
   ],
   "nextSteps": [
-    "Review generated dark, light, and custom-accent screenshots in test-results/appearance-visual-*.",
-    "Keep the changes local; do not publish Production without a separate request."
+    "Run git diff --check, stage only CP-032 files, and audit the index.",
+    "Create a CP-032 snapshot with accurate check statuses, commit the stage, push beta/open-0.9, and publish the verified commit to existing Pages Production cpdth."
   ],
   "handoff": [
     "Continue only in the main beta/open-0.9 checkout and preserve the pre-existing untracked .vitest/ directory.",
