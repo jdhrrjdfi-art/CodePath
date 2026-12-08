@@ -10,6 +10,7 @@ describe('learning statistics', () => {
     profile.activeLearningSeconds = {'2026-11-29':180};
     const active = learningStatistics(profile, 'week', Date.parse('2026-11-29T12:00:00Z'));
     expect(active).toMatchObject({minutes:3,hasTime:true,lessons:0,tasks:0,accuracy:null});
+    expect(learningStatistics(profile, 'week', Date.parse('2026-11-29T12:00:00Z'), 'en').timeline[0]?.label).toBe('Sun');
     expect(learningStatistics(profile, 'week', Date.parse('2026-12-15T12:00:00Z')).minutes).toBe(0);
   });
 });

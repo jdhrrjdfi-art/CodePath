@@ -10,6 +10,15 @@ import { providerSpecification } from '../../server/provider-contract.mjs';
 import { codeCompletions } from '../editor/completions';
 
 afterEach(() => setInterfaceLanguage('ru'));
+it('translates account, AI, Pro, editor and statistics labels in English', () => {
+  setInterfaceLanguage('en');
+  expect(t('Ник занят')).toBe('Username is taken');
+  expect(t('Модель работает в браузере')).toBe('The model runs in your browser');
+  expect(t('Подписка активна')).toBe('Subscription active');
+  expect(t('Проверить синтаксис')).toBe('Check syntax');
+  expect(t('Динамика ответов')).toBe('Answer trends');
+  expect(t('За этот период пока нет проверенных ответов.')).toBe('No reviewed answers for this period yet');
+});
 it('translates legacy interface fragments consistently while retaining surrounding whitespace',()=>{
  setInterfaceLanguage('en');expect(t(' выполнено')).toBe(' completed');expect(t('Ответ курса: ')).toBe('Course answer: ');
  setInterfaceLanguage('ru');expect(t(' выполнено')).toBe(' выполнено');
