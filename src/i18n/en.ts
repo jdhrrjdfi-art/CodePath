@@ -2,8 +2,6 @@ import { practiceEnglish } from './practice-en';
 import { screenEnglish } from './screen-en';
 import { projectsEnglish } from './projects-en';
 const translations: Readonly<Record<string, string>> = {
-  'Языки для ИИ': 'Languages for AI',
-  'ИИ использует языки из выбранных предпочтений. Выключенный язык убирается из активного списка.': 'AI uses the languages selected in your preferences. Turning a language off removes it from the active list.',
   'Выбрать произвольный цвет': 'Choose a custom color',
   'Произвольный цвет': 'Custom color',
   'Пример заголовка': 'Heading example',
@@ -2735,6 +2733,24 @@ const translations: Readonly<Record<string, string>> = {
   "Добавить свой шрифт": "Add a custom font",
   "Объяснение": "Explanation",
   "Теория занятия": "Lesson theory",
+  "Курсы и прогресс из твоих предпочтений": "Courses and progress from your preferences",
+  "Твои направления и языки": "Your subjects and languages",
+  "Активное направление": "Active subject",
+  "Изучаю": "In progress",
+  "Можно выбрать": "Ready to choose",
+  "Нужна подготовка": "Preparation needed",
+  "Доступные курсы": "Available courses",
+  "Других готовых курсов пока нет.": "There are no other ready courses yet.",
+  "Сохранённые интересы": "Saved interests",
+  "Практический курс пока не доступен": "A hands-on course is not available yet",
+  "Активный курс пока не выбран.": "No active course is selected yet.",
+  "Модули": "Modules",
+  "Уроки": "Lessons",
+  "Текущий урок": "Current lesson",
+  "Предстоит": "Up next",
+  "Изучать": "Start learning",
+  "Все уроки": "All lessons",
+  "Повторить курс": "Review course",
 };
 
 // Lookup trims interface labels; normalize legacy fragments the same way.

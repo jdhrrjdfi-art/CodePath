@@ -6,6 +6,8 @@ import { createLearningPreferences, dailyGoalLabel, interestKey, needsOnboarding
 import type { Profile } from '../domain/types';
 import type { LearningInterest } from '../domain/preferences';
 import 'fake-indexeddb/auto';
+import { lastActiveCourseLesson, myPathModel } from './my-path';
+import { getCourse } from '../content/catalog';
 it('retains an explicitly selected compatible web workshop while still aligning a changed language',()=>{
   const profile=createProfile();
   profile.selectedCourseId='web-workshop';
@@ -94,6 +96,38 @@ describe('voluntary learning preferences', () => {
     expect(cleared.learningPreferences?.interests).toEqual([]);
     expect(cleared.selectedCourseId).toBeNull();
     expect(cleared.completed).toEqual({ 'hello-web': at });
+  });
+
+  it('keeps deselected language history and exposes only one copy of each course in My Path', () => {
+    const original={...createProfile(),completed:{'python-first-program':at,'hello-web':at}};
+    const selected=updatePreferences(original,[{kind:'language',languageId:'python'},{kind:'language',languageId:'javascript'},{kind:'language',languageId:'julia'},{kind:'course',courseId:'web-workshop'}],null,at);
+    const path=myPathModel(selected);
+    expect(path.interests.filter(item=>item.kind==='language').map(item=>item.kind==='language'?item.languageId:'')).toEqual(['python','javascript','julia']);
+    expect(path.activeCourse?.id).toBe('python-basics');
+    expect(path.alternatives.map(course=>course.id)).toEqual(['web-workshop']);
+    expect(path.preparation.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(true);
+    const removed=updatePreferences(selected,[{kind:'language',languageId:'python'},{kind:'language',languageId:'javascript'},{kind:'course',courseId:'web-workshop'}],null,at);
+    expect(myPathModel(removed).interests.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(false);
+    expect(removed.completed).toEqual(original.completed);
+    const returned=updatePreferences(removed,[...removed.learningPreferences!.interests,{kind:'language',languageId:'julia'}],null,at);
+    expect(myPathModel(returned).preparation.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(true);
+    expect(returned.completed).toEqual(original.completed);
+  });
+
+  it('aligns an explicitly selected course with any chosen language it teaches', () => {
+    const profile=updatePreferences(createProfile(),[{kind:'language',languageId:'python'},{kind:'language',languageId:'javascript'}],null,at);
+    const switched=updatePreferences({...profile,selectedCourseId:'web-workshop'},profile.learningPreferences!.interests,null,at);
+    expect(switched.selectedCourseId).toBe('web-workshop');
+    expect(switched.settings.forecastLanguage).toBe('javascript');
+    expect(switched.completed).toBe(profile.completed);
+  });
+
+  it('continues the most recently active unfinished lesson in the selected course',()=>{
+    const profile=createProfile();
+    profile.completed['hello-web']=at;
+    profile.lessonLearning={'safe-notes':{contentVersion:1,completedStepIds:['intro'],currentStepId:'try-it',phase:'theory',practiceOpenedAt:'2026-10-26T12:00:00Z'}};
+    profile.attempts=[{lessonId:'safe-notes',courseId:'web-workshop',at:'2026-10-27T12:00:00Z',passed:false,failedTests:[]}];
+    expect(lastActiveCourseLesson(profile,getCourse('web-workshop')!)?.id).toBe('safe-notes');
   });
 
   it('validates custom minutes without interpreting the preference as a timer', () => {

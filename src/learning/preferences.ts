@@ -5,12 +5,20 @@ import {courses,getCourse} from '../content/catalog';
 
 export function alignSelectedLanguage(profile:Profile):Profile {
   const ids=profile.learningPreferences?.interests.filter(interest=>interest.kind==='language').map(interest=>interest.languageId)??[];
-  if(!ids.length)return profile;
+  const selectedCourseInterest=profile.learningPreferences?.interests.some(interest=>interest.kind==='course'&&interest.courseId===profile.selectedCourseId)??false;
   const current=getCourse(profile.selectedCourseId??'');
-  const languageId=ids.includes(profile.settings.forecastLanguage??'')?profile.settings.forecastLanguage:ids[0];
-  const candidates=courses.filter(course=>course.languageIds.length===1&&ids.includes(course.languageIds[0]));
-  const course=languageId!==undefined&&current?.languageIds.includes(languageId)?current:candidates.find(course=>course.languageIds[0]===languageId);
-  const courseId=course?.id??null;
+  const currentLanguage=current?.languageIds.find(id=>ids.includes(id));
+  const currentMatches=current&&(
+    currentLanguage!==undefined||selectedCourseInterest||
+    profile.learningPreferences?.interests.some(interest=>interest.kind==='direction'&&interest.directionId===current.directionId)
+  );
+  const languageId=currentMatches&&currentLanguage
+    ? (ids.includes(profile.settings.forecastLanguage??'')&&current.languageIds.includes(profile.settings.forecastLanguage!)?profile.settings.forecastLanguage:currentLanguage)
+    : ids.includes(profile.settings.forecastLanguage??'')?profile.settings.forecastLanguage:ids[0];
+  if(!ids.length&&!selectedCourseInterest)return profile;
+  const candidates=courses.filter(course=>course.status==='available'&&course.languageIds.some(id=>ids.includes(id)));
+  const course=currentMatches?current:candidates.find(course=>course.languageIds.includes(languageId??''))??candidates[0];
+  const courseId=course?.id??(ids.length?null:profile.selectedCourseId??null);
   if(profile.selectedCourseId===courseId&&profile.settings.forecastLanguage===languageId)return profile;
   return {...profile,selectedCourseId:courseId,settings:{...profile.settings,forecastLanguage:languageId}};
 }

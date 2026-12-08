@@ -108,7 +108,3 @@
 @media (prefers-reduced-motion: reduce) {
   .ai-setup-local-progress progress::-webkit-progress-value { transition: none; }
 }
-.ai-language-preferences {display:grid;gap:8px;margin-top:14px;padding:13px;border:1px solid var(--border);border-radius:16px;background:var(--glass-control)}
-.ai-language-preferences h3 {margin:0 0 2px;font-size:15px}
-.ai-language-preferences>p {margin:0;color:var(--muted);font-size:13px;line-height:1.45}
-.ai-language-preferences>label {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;padding-block:4px;border-top:1px solid color-mix(in srgb,var(--border) 70%,transparent)}

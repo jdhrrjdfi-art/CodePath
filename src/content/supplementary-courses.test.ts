@@ -27,4 +27,9 @@ describe('automatic supplements without changing learner interests', () => {
     expect(chosenInterests(stored)).not.toBe(stored);
     expect(stored).toHaveLength(4);
   });
+  it('removes duplicate interests when deriving screen state without mutating storage', () => {
+    const stored=[{kind:'language' as const,languageId:'julia'},{kind:'language' as const,languageId:'julia'},{kind:'course' as const,courseId:'web-workshop'}];
+    expect(chosenInterests(stored)).toEqual([stored[0],stored[2]]);
+    expect(stored).toHaveLength(3);
+  });
 });

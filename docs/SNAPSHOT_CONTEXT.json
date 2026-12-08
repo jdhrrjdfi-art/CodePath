@@ -1,67 +1,74 @@
 {
-  "stage": "CP-033 Smooth Color Transitions",
+  "stage": "CP-034 My Path, Preferences & Language Sync",
   "implemented": [
-    "CP-032 adaptive palette remains: five deterministic derived shades still come from the original HSV/HEX accent.",
-    "Registered theme and background color custom properties so CSS interpolates color values instead of switching discretely.",
-    "Background renderer now interpolates all five derived shades in OKLab and retargets from the currently displayed frame without queuing rapid selections.",
-    "Theme blend strength and backdrop gradient mix values transition with the same appearance timing.",
-    "Reduced motion, motion-off and minimal mode keep immediate application.",
-    "No OAuth, account, Cloudflare binding, secret, infrastructure, or user-data changes."
+    "Canonical selected languages remain profile.learningPreferences.interests; My Path, Home and preference editing derive their active language view from this saved source.",
+    "My Path now separates the active course, available catalog alternatives, selected languages requiring preparation, and selected courses marked in development.",
+    "My Path displays course/module/lesson counts, progress and lesson states; modules expand, lesson links open their specific lesson, and Continue points to the latest active unfinished lesson.",
+    "Switching course retains per-language progress; removing a language from preferences hides it from active views without deleting its stored learning history.",
+    "Removed the duplicate AI language toggles and the Settings breadcrumb; existing AI provider settings and global preference editing remain.",
+    "Preference tab active styling now matches its aria-pressed state; relevant interactions are covered with mouse and touch scenarios."
   ],
   "changes": [
     "BUGS.md",
-    "docs/ANIMATIONS.md",
+    "docs/PROJECT_MAP.md",
     "docs/SNAPSHOT_CONTEXT.json",
-    "src/appearance/appearance.css",
-    "src/appearance/background-renderer.ts",
-    "src/appearance/background-renderer.test.ts",
-    "src/appearance/backgrounds.css",
-    "src/appearance/palette-transition.ts",
-    "src/appearance/settings.ts",
-    "src/components/ApplicationBackground.tsx",
-    "src/state/learning-context.tsx",
-    "tests/appearance-color-transition.spec.ts"
+    "src/components/AiSettings.tsx",
+    "src/components/Shell.tsx",
+    "src/components/ai-setup.css",
+    "src/content/supplementary-courses.test.ts",
+    "src/content/supplementary-courses.ts",
+    "src/i18n/en.ts",
+    "src/learning/my-path.ts",
+    "src/learning/preferences.test.ts",
+    "src/learning/preferences.ts",
+    "src/pages/Course.tsx",
+    "src/styles/global.css",
+    "tests/cp016-025.spec.ts",
+    "tests/cp034.spec.ts"
   ],
   "decisions": [
-    "Keep the CP-032 palette generator and source custom HEX unchanged.",
-    "Use typed CSS color properties and renderer-side OKLab interpolation rather than preset colors or queued transitions.",
-    "When a new accent arrives mid-transition, use the visible current state as the new start point.",
-    "Reuse existing motion duration and reduced-motion behavior; do not change background preset selection, particles, or effects."
+    "Use the existing profile preferences and course catalog as the only sources of selected languages and available courses; no parallel preferences storage was introduced.",
+    "Preserve progress in the existing profile fields when preferences are changed or a course is switched.",
+    "Represent catalog courses in My Path through active, available, preparation-needed, and in-development branches, avoiding random recommendation cards.",
+    "Reuse the existing motion tokens and reduced-motion support; do not change authentication, AI provider behavior, Pro, limits, user accounts or infrastructure."
   ],
   "working": [
-    "npm run typecheck: passed.",
-    "Targeted background/settings Vitest: 27/27 passed.",
-    "Targeted Playwright tests/appearance-color-transition.spec.ts: 3/3 passed, including intermediate frames, quick retarget, Dark/Light/System, reload persistence, and reduced motion.",
-    "Fresh npm run build: passed; existing large-chunk warning remains.",
-    "git diff --check: passed."
+    "Targeted TypeScript check passed.",
+    "Targeted Vitest for preference/course derivation passed: 17/17.",
+    "Targeted Playwright CP-034 scenarios passed: 3/3, including preference editing, Julia/JavaScript selection, touch input, reload persistence, course navigation, English/Russian switching and removed settings elements.",
+    "Fresh npm run build passed; TypeScript project build passed as the build prerequisite. Existing large-chunk size warning remains.",
+    "git diff --check passed."
   ],
   "notWorking": [
-    "No CP-033 failure remains in targeted checks."
+    "No CP-034 issue remains in the targeted checks run so far."
   ],
   "bugs": [
-    "CP-033 root cause: generated theme colors were applied as discrete values; background canvas used the target palette on the next paint, and unregistered CSS custom properties could not interpolate."
+    "Root cause of language mismatch: My Path rendered the broad language catalog rather than deriving active items from saved interests; the AI panel also exposed a second UI for changing the same preference source.",
+    "The active preference tab looked unselected because the shared stylesheet targeted aria-expanded while preference controls expose aria-pressed.",
+    "Course alignment did not preserve an explicitly selected course covering a chosen language when the forecast language referred elsewhere."
   ],
   "limitations": [
-    "Full Vitest and full E2E were not run; verification is scoped to appearance and background color transitions.",
-    "Cloudflare and GitHub release verification are pending."
+    "Full Vitest and full E2E were not run; checks are scoped to CP-034 behavior.",
+    "Git commit, GitHub push and Cloudflare release are pending.",
+    "The untracked .vitest/ directory is pre-existing local data and must not be read, staged or modified."
   ],
   "validationNotes": [
+    "node node_modules/vitest/vitest.mjs run src/learning/preferences.test.ts src/content/supplementary-courses.test.ts --reporter=default: passed, 17/17.",
+    "node node_modules/@playwright/test/cli.js test tests/cp034.spec.ts: passed, 3/3, including touch input and Russian/English checks.",
     "npm run typecheck: passed.",
-    "npx vitest run src/appearance/background-renderer.test.ts src/appearance/settings.test.ts: passed, 27/27.",
-    "npx playwright test tests/appearance-color-transition.spec.ts --workers=1: passed, 3/3 with checks of actual intermediate CSS/canvas frames, quick successive changes, theme transitions, reload persistence, and reduced motion.",
-    "npm run build: passed; Vite reports its existing large chunk warning.",
-    "git diff --check: passed."
+    "npm run build: passed; existing large-chunk size warning remains.",
+    "git diff --check: passed.",
+    "No full E2E or full Vitest was run."
   ],
   "nextSteps": [
-    "Create the required CP-033 snapshot and verify its archive.",
-    "Review exact diff, stage only CP-033 files, run node scripts/git-audit.mjs --staged, and commit CP-033.",
-    "Push beta/open-0.9 normally and verify remote SHA.",
-    "Publish exact commit to existing Cloudflare Pages project cpdth and verify deployment status, production alias, commit SHA, and HTTPS."
+    "Create and verify a CP-034 snapshot outside the working tree with actual checks recorded; do not invoke the full snapshot check runner.",
+    "Review the exact diff, stage only reviewed CP-034 files, run node scripts/git-audit.mjs --staged, and commit one CP-034 changeset.",
+    "Push beta/open-0.9 without force, confirm the remote SHA, publish the exact commit to existing Cloudflare Pages cpdth, and verify deployment status and Production alias."
   ],
   "handoff": [
-    "Remain in the primary beta/open-0.9 checkout.",
-    "Do not read, stage, or modify .vitest/.",
-    "Do not change OAuth, secrets, Cloudflare bindings, accounts, infrastructure, or unrelated features.",
-    "Do not claim full Vitest or full E2E verification."
+    "Continue in the primary beta/open-0.9 checkout at C:\\Users\\Лёша\\Documents\\Codex\\CodePath-recovered-20261127.",
+    "Preserve .vitest/ and all unrelated local data; never stage it.",
+    "Do not alter OAuth, account/session data, AI providers, Pro limits, Cloudflare bindings, secrets, D1 or Durable Objects.",
+    "Do not claim deployment success until Cloudflare confirms the deployment and Production alias."
   ]
 }

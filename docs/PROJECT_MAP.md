@@ -103,6 +103,7 @@ CodePath — local-first платформа для изучения програ
 | --- | --- |
 | Запуск и общая композиция | `src/main.tsx`, `src/App.tsx` |
 | Экраны и навигация | `src/pages/`, `src/components/` |
+| «Мой путь» и единое отображение выбранных языков/курсов | `src/pages/Course.tsx`, модель представления `src/learning/my-path.ts`, источник предпочтений и прогресс `src/learning/preferences.ts` |
 | Глобальные стили и динамические учебные экраны | `src/styles/global.css`, `src/styles/dynamic-learning.css` |
 | Учебный профиль и прогресс | `src/state/`, `src/learning/`, `src/domain/` |
 | Курсы и учебный контент | `src/content/` |
