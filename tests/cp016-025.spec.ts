@@ -69,12 +69,17 @@ test('settings use compact theme cards, a persistent custom color wheel and hide
   expect(paletteWheelHandle).not.toBeNull();
   await expect(page.locator('input[type="color"]')).toHaveCount(0);
   const ring=page.getByRole('slider',{name:'Выбор цвета'}); await ring.scrollIntoViewIfNeeded();
+  expect(await page.locator('.color-wheel-marker').evaluate(element=>getComputedStyle(element).transitionProperty)).toContain('left');
+  expect(await page.locator('.color-brightness>span').evaluate(element=>getComputedStyle(element).transitionProperty)).toContain('top');
+  expect(await page.locator('.color-brightness>span').evaluate(element=>getComputedStyle(element).backgroundColor)).not.toBe('rgb(255, 0, 0)');
   const startingAccent=await page.locator('html').evaluate(element=>getComputedStyle(element).getPropertyValue('--accent').trim());
   const ringBox=await ring.boundingBox();
   expect(ringBox).not.toBeNull();
   await page.mouse.move(ringBox!.x+ringBox!.width/2,ringBox!.y+6);
   await page.mouse.down();
   await page.mouse.move(ringBox!.x+ringBox!.width-6,ringBox!.y+ringBox!.height/2,{steps:8});
+  expect(await page.locator('.color-wheel').getAttribute('data-dragging')).toBe('true');
+  expect(await page.locator('.color-wheel-marker').evaluate(element=>getComputedStyle(element).transitionDuration)).toBe('0s');
   await expect.poll(()=>page.locator('html').evaluate(element=>getComputedStyle(element).getPropertyValue('--accent').trim())).not.toBe(startingAccent);
   await page.mouse.up();
   const tone=page.getByRole('slider',{name:'Яркость'}); await tone.scrollIntoViewIfNeeded();

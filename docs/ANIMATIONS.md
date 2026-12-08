@@ -113,3 +113,7 @@ Scroll offsets remain aligned during a burst. Route changes, wheel/touch scroll,
 The light palette now uses lower-luminance grey surfaces and charcoal text, while text contrast remains checked for all accents. Liquid Glass uses translucent grey material, restrained highlights and a single panel blur; nested controls do not stack blur filters. All four sign-in controls share geometry and fit inside the sidebar.
 
 Acceptance now includes real light/dark alternation, actual pixels behind and ahead of overlapping fronts at 1280/2560, continuous visible background, source canvas/snow identity, native capture count zero, 24 real inputs, accent palette reuse and cleanup. Controlled-clock pixel checks establish spatial correctness; real-clock flood measurements are reported separately. Full historical suite and real Safari hardware remain outside this stage's verification.
+
+# CP-031 · отклик бегунков HSV · 8 декабря 2026
+
+Цветовой маркер и регулятор яркости используют общие `--enter-duration`/`--ease-surface`. Tap получает короткое перемещение координат; при движении указателя дальше 3 px переключаемся в drag без transition, сохраняя точное следование. Бегунки используют полупрозрачный материал с бликом и цветом из текущего HSV. `--wheel-hue` больше не стартует с красного. Системное уменьшение движения и пользовательский motion-off продолжают отключать переходы существующими правилами.

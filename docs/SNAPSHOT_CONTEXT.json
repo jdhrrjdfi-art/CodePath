@@ -1,12 +1,14 @@
 {
-  "stage": "CP-030 motion design, adaptive accent, and light theme polish, 2026-12-08",
+  "stage": "CP-031 HSV palette motion and GitHub synchronization, 2026-12-08",
   "implemented": [
     "Preserved the user-selected custom HEX in --accent-original and derive contrast-safe action, hover, active, and focus colors independently for dark and light surfaces.",
     "Added adaptive handling for black, white, and low-saturation custom colors; reduced derived accent saturation on large surfaces.",
     "Updated the light palette to a cool background, clear white panels, graphite text, and stronger surface borders.",
     "Removed the obsolete custom accent explanation in Russian and English.",
     "Kept the HSV palette mounted and its disclosure state independent from dark, light, and system theme selection; added open/close and marker-settle motion using existing motion tokens and reduced-motion rules.",
-    "Added a persistent CodePath Motion Design rule to AGENTS.md."
+    "Added a persistent CodePath Motion Design rule to AGENTS.md.",
+    "Removed the red initial hue from HSV markers; click/tap movement animates with shared motion tokens, while pointer drags switch to transition-free tracking after a 3px threshold.",
+    "Styled the wheel and brightness handles as translucent glass controls and bound marker hue directly to current HSV."
   ],
   "changes": [
     "AGENTS.md",
@@ -19,13 +21,18 @@
     "src/i18n/en.ts",
     "src/styles/global.css",
     "tests/appearance-visual.spec.ts",
-    "tests/cp016-025.spec.ts"
+    "tests/cp016-025.spec.ts",
+    "src/appearance/backgrounds.css",
+    "src/components/AppearanceSettings.tsx",
+    "docs/ANIMATIONS.md",
+    "BUGS.md"
   ],
   "decisions": [
     "Kept the existing appearance token system and HSV component; no parallel color architecture or new dependency was introduced.",
     "Preserved the selected HEX as stored; only derivative tokens used for text, controls, focus, and surfaces are contrast-adjusted.",
     "Kept the color marker synchronous with its existing animation-frame preview and avoided saving preferences during pointer movement.",
-    "The base theme picker no longer controls whether the custom palette is mounted or open."
+    "The base theme picker no longer controls whether the custom palette is mounted or open.",
+    "Kept the existing HSV state and RAF input path. Only pointer press/drag state and CSS presentation changed; no preference writes were added during movement."
   ],
   "working": [
     "npm run typecheck passed.",
