@@ -87,16 +87,18 @@ export function AccountProvider({children}:{children:ReactNode}) {
     if(resetPending()||!currentUser||!currentLearning.ready||currentLearning.storageSessionIssue||inFlight.current)return;
     if(currentLearning.profile.settings.cloudSyncAccountId!==currentUser.id)return;
     inFlight.current=true;
+    let retryConflict=false;
     try{
       const progress=accountProgress(currentLearning.profile),state=portableState(currentLearning.profile),signature=JSON.stringify(state);
-      const result=await request<{progress:AccountProgress;state?:PortableState|null;stateRevision?:number}>('progress',{action:'merge',progress,...(signature!==lastState.current?{state,baseStateRevision:currentLearning.profile.settings.cloudStateRevision??0}:{})},csrfRef.current,currentUser.id);
+      const result=await request<{progress:AccountProgress;state?:PortableState|null;stateRevision?:number;conflict?:boolean}>('progress',{action:'merge',progress,...(signature!==lastState.current?{state,baseStateRevision:currentLearning.profile.settings.cloudStateRevision??0}:{})},csrfRef.current,currentUser.id);
       if(resetPending()||userRef.current?.id!==currentUser.id||learningRef.current.storageSessionIssue)return;
       const editedWhileSaving=JSON.stringify(portableState(learningRef.current.profile))!==signature;
-      await learningRef.current.mergeCloudProgress(result.progress,editedWhileSaving?null:result.state,result.stateRevision);
+      await learningRef.current.mergeCloudProgress(result.progress,editedWhileSaving||result.conflict?null:result.state,result.stateRevision);
       lastState.current=result.state?JSON.stringify(result.state):signature;
+      retryConflict=result.conflict===true&&!editedWhileSaving;
       if(syncError.current){const resolved=syncError.current;setError(current=>current===resolved?'':current);syncError.current=null;}
     }catch(reason){const message=reason instanceof Error?reason.message:'Синхронизация не выполнена';syncError.current=message;setError(message);}
-    finally{inFlight.current=false;}
+    finally{inFlight.current=false;if(retryConflict)window.setTimeout(()=>void sync(),1200);}
   },[]);
   useEffect(()=>{
     if(resetPending()||mode!=='real'||!learning.ready||learning.storageSessionIssue||bootstrapping.current)return;

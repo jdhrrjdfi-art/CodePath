@@ -2751,6 +2751,21 @@ const translations: Readonly<Record<string, string>> = {
   "Изучать": "Start learning",
   "Все уроки": "All lessons",
   "Повторить курс": "Review course",
+  "Каталог курсов": "Course catalog",
+  "Подготовка прервалась. Повтори вручную.": "Preparation was interrupted. Retry manually.",
+  "Задача прервалась. Повтори вручную.": "The task was interrupted. Retry manually.",
+  "Истекло время ожидания модели. Частичный материал не опубликован. Повтори запрос вручную.": "The model timed out. Partial material was not published. Retry manually.",
+  "Модель не ответила или материал не прошёл проверку структуры и практики. Прежняя работа сохранена.": "The model did not respond or the material failed validation. Your previous work is saved.",
+  "ИИ ответил, но материал нарушил формат, доступность задания или проверяемый контракт. Такой урок не опубликован. Прежняя работа сохранена; повтор возможен только по твоей кнопке.": "The AI responded, but the lesson failed format or practice checks. It was not published. Your previous work is saved; retry only when you choose to.",
+  "Не удалось сохранить результат. Повтори запрос вручную.": "Could not save the result. Retry manually.",
+  "Срок хранения задачи истёк": "The task expired",
+  "Задача не найдена": "The task was not found",
+  "Сервер задач недоступен. Повторный AI-запрос не запущен.": "The task server is unavailable. No new AI request was started.",
+  "Задача не найдена: сервер перезапущен, срок хранения истёк или нет доступа. Повторный AI-запрос возможен только по твоей кнопке.": "The task was not found: the server restarted, the task expired, or access was lost. A new AI request starts only when you choose to retry.",
+  "Квота провайдера сейчас недоступна. Подготовленные уроки и сохранённые материалы работают; платного переключения и автоматического повтора нет.": "The provider quota is unavailable. Prepared lessons and saved material still work; there is no paid fallback or automatic retry.",
+  "Исполнитель сейчас недоступен, поэтому проверить урок не удалось. Материал не опубликован, прежняя работа сохранена": "The code runner is unavailable, so the lesson could not be checked. The material was not published and your previous work is saved",
+  "Обработка прервалась после перезапуска. Повтори запрос вручную.": "Processing stopped after a restart. Retry manually.",
+  "Не удалось обработать задачу": "Could not process the task",
 };
 
 // Lookup trims interface labels; normalize legacy fragments the same way.

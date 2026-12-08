@@ -88,7 +88,7 @@ function ProgramRequest({ previous, initial, available, busy, onGenerate }: { pr
   const [goal, setGoal] = useState(previous?.request.goal ?? initial?.goal ?? '');
   const level:LearningRequest['level']=previous?.request.level ?? 'beginner';
   const style:LearningRequest['style']=previous?.request.style ?? 'examples';
-  const locale:LearningRequest['locale']=previous?.request.locale ?? interfaceLanguage(profile.settings.interfaceLanguage);
+  const locale:LearningRequest['locale']=interfaceLanguage(profile.settings.interfaceLanguage);
   const [note, setNote] = useState('');
   const progress=profile.aiSetup?.mode!=='none';
   const guided=true;

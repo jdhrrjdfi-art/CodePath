@@ -1,68 +1,69 @@
 {
-  "stage": "CP-034 My Path, Preferences & Language Sync",
+  "stage": "CP-035 My Path, Preferences & Generation",
   "implemented": [
-    "Canonical selected languages remain profile.learningPreferences.interests; My Path, Home and preference editing derive their active language view from this saved source.",
-    "My Path now separates the active course, available catalog alternatives, selected languages requiring preparation, and selected courses marked in development.",
-    "My Path displays course/module/lesson counts, progress and lesson states; modules expand, lesson links open their specific lesson, and Continue points to the latest active unfinished lesson.",
-    "Switching course retains per-language progress; removing a language from preferences hides it from active views without deleting its stored learning history.",
-    "Removed the duplicate AI language toggles and the Settings breadcrumb; existing AI provider settings and global preference editing remain.",
-    "Preference tab active styling now matches its aria-pressed state; relevant interactions are covered with mouse and touch scenarios."
+    "Settings header actions remain right aligned and the header stays sticky while scrolling.",
+    "My Path no longer promotes a stale unselected course; selected languages and preparation needs precede unrelated catalog courses.",
+    "Cloud state revision conflicts do not overwrite newly edited local preferences, so a deleted Julia language can sync to the server at the next revision.",
+    "Preference and course card states fill their tile surfaces; custom-accent sidebar labels and icons use white on dark tile material.",
+    "Generation displays an indeterminate phase indicator instead of fabricated 26% and exposes the actual server failure for manual retry.",
+    "New dynamic program requests use the current interface locale; missing path and generation error translations were added.",
+    "Source draft status is translated at display time, so changing RU/EN updates open lesson controls without reloading."
   ],
   "changes": [
     "BUGS.md",
-    "docs/PROJECT_MAP.md",
     "docs/SNAPSHOT_CONTEXT.json",
-    "src/components/AiSettings.tsx",
-    "src/components/Shell.tsx",
-    "src/components/ai-setup.css",
-    "src/content/supplementary-courses.test.ts",
-    "src/content/supplementary-courses.ts",
+    "src/accounts/account-context.tsx",
+    "src/appearance/backgrounds.css",
+    "src/components/GenerationProgress.tsx",
+    "src/components/LessonProgressRing.tsx",
+    "src/components/LessonProgressRing.test.ts",
+    "src/editor/useSourceDraft.ts",
     "src/i18n/en.ts",
     "src/learning/my-path.ts",
     "src/learning/preferences.test.ts",
-    "src/learning/preferences.ts",
     "src/pages/Course.tsx",
+    "src/pages/DynamicLearning.tsx",
     "src/styles/global.css",
-    "tests/cp016-025.spec.ts",
-    "tests/cp034.spec.ts"
+    "tests/cp035.spec.ts"
   ],
   "decisions": [
-    "Use the existing profile preferences and course catalog as the only sources of selected languages and available courses; no parallel preferences storage was introduced.",
-    "Preserve progress in the existing profile fields when preferences are changed or a course is switched.",
-    "Represent catalog courses in My Path through active, available, preparation-needed, and in-development branches, avoiding random recommendation cards.",
-    "Reuse the existing motion tokens and reduced-motion support; do not change authentication, AI provider behavior, Pro, limits, user accounts or infrastructure."
+    "Keep the existing profile preferences and course catalog as the only sources of selected languages and available courses.",
+    "On cloud revision conflict, preserve local edits and retry once the current server revision is known; do not erase progress.",
+    "Do not present fixed generation phase numbers as measured progress or make paid retry requests automatically.",
+    "Keep existing motion tokens and reduced-motion support; do not change authentication, AI provider behavior, Pro, limits or infrastructure."
   ],
   "working": [
-    "Targeted TypeScript check passed.",
-    "Targeted Vitest for preference/course derivation passed: 17/17.",
-    "Targeted Playwright CP-034 scenarios passed: 3/3, including preference editing, Julia/JavaScript selection, touch input, reload persistence, course navigation, English/Russian switching and removed settings elements.",
-    "Fresh npm run build passed; TypeScript project build passed as the build prerequisite. Existing large-chunk size warning remains.",
-    "git diff --check passed."
+    "TypeScript passed; targeted Vitest preference, locale, ring and server generation checks passed: 41/41.",
+    "Targeted Playwright CP-034 passed: 3/3; CP-035 scenarios passed individually, including cloud conflict, stale course, RU/EN and sidebar color.",
+    "Synthetic polling reconnection Playwright passed without a paid model request.",
+    "Production build passed with the existing large-chunk warning; git diff --check passed."
   ],
   "notWorking": [
-    "No CP-034 issue remains in the targeted checks run so far."
+    "No known failure remains in targeted local checks. A specific Production model request was not reproduced without a paid call."
   ],
   "bugs": [
-    "Root cause of language mismatch: My Path rendered the broad language catalog rather than deriving active items from saved interests; the AI panel also exposed a second UI for changing the same preference source.",
-    "The active preference tab looked unselected because the shared stylesheet targeted aria-expanded while preference controls expose aria-pressed.",
-    "Course alignment did not preserve an explicitly selected course covering a chosen language when the forecast language referred elsewhere."
+    "Settings has no breadcrumb, so space-between placed its only topbar child on the left; desktop topbar lacked sticky positioning.",
+    "My Path trusted a saved selectedCourseId even when it no longer matched current preferences.",
+    "Cloud revision conflict applied stale server preferences, then did not retry when the returned revision equalled the local revision.",
+    "Generation used a hard-coded 26% for the entire model phase and hid the server failure reason for material jobs.",
+    "Source draft save status was stored in Russian and rendered without translation on EN pages."
   ],
   "limitations": [
-    "Full Vitest and full E2E were not run; checks are scoped to CP-034 behavior.",
+    "Generation was tested with synthetic responses only; no paid model request was made. The cause of any particular live model failure requires a server job status or log.",
+    "Full Vitest and full E2E were not run; checks are scoped to CP-035 behavior.",
     "Git commit, GitHub push and Cloudflare release are pending.",
-    "The untracked .vitest/ directory is pre-existing local data and must not be read, staged or modified."
+    "The untracked .vitest/ directory is existing local data and must not be staged or removed."
   ],
   "validationNotes": [
-    "node node_modules/vitest/vitest.mjs run src/learning/preferences.test.ts src/content/supplementary-courses.test.ts --reporter=default: passed, 17/17.",
-    "node node_modules/@playwright/test/cli.js test tests/cp034.spec.ts: passed, 3/3, including touch input and Russian/English checks.",
-    "npm run typecheck: passed.",
-    "npm run build: passed; existing large-chunk size warning remains.",
-    "git diff --check: passed.",
-    "No full E2E or full Vitest was run."
+    "npx tsc --noEmit: passed.",
+    "Direct Vitest: preferences 15/15, locale 10/10, lesson progress ring 2/2, server generation jobs 14/14.",
+    "Playwright: CP-034 3/3, CP-035 initial two scenarios 2/2; EN route, cloud conflict and sidebar color scenarios passed after focused fixes; synthetic job reconnect passed.",
+    "npm run build: passed; existing large-chunk warning remains.",
+    "git diff --check: passed. No full E2E or full Vitest was run."
   ],
   "nextSteps": [
-    "Create and verify a CP-034 snapshot outside the working tree with actual checks recorded; do not invoke the full snapshot check runner.",
-    "Review the exact diff, stage only reviewed CP-034 files, run node scripts/git-audit.mjs --staged, and commit one CP-034 changeset.",
+    "Create and verify a CP-035 snapshot outside the working tree with actual checks recorded.",
+    "Review the exact diff, stage only reviewed CP-035 files, run node scripts/git-audit.mjs --staged, and commit one CP-035 changeset.",
     "Push beta/open-0.9 without force, confirm the remote SHA, publish the exact commit to existing Cloudflare Pages cpdth, and verify deployment status and Production alias."
   ],
   "handoff": [

@@ -30,12 +30,12 @@ export function myPathModel(profile: Profile) {
   const selectedCourseIds = new Set(interests.flatMap(interest => getInterestCourses(interest).map(course => course.id)));
   const available = courses.filter(hasLessons);
   const savedCourse = getCourse(profile.selectedCourseId ?? '');
-  const activeCourse = savedCourse && hasLessons(savedCourse)
+  const activeCourse = savedCourse && hasLessons(savedCourse) && selectedCourseIds.has(savedCourse.id)
     ? savedCourse
     : available.find(course => selectedCourseIds.has(course.id) && course.languageIds.includes(profile.settings.forecastLanguage ?? ''))
       ?? available.find(course => selectedCourseIds.has(course.id));
   const plannedCourseIds = new Set(interests.flatMap(interest => getInterestCourses(interest).filter(course => course.status === 'planned').map(course => course.id)));
-  if (savedCourse?.status === 'planned') plannedCourseIds.add(savedCourse.id);
+  if (savedCourse?.status === 'planned' && selectedCourseIds.has(savedCourse.id)) plannedCourseIds.add(savedCourse.id);
   const planned = courses.filter(course => plannedCourseIds.has(course.id));
   const preparation = interests.filter(interest => {
     const matching = getInterestCourses(interest);
@@ -44,7 +44,7 @@ export function myPathModel(profile: Profile) {
   return {
     interests,
     activeCourse,
-    alternatives: available.filter(course => course.id !== activeCourse?.id),
+    alternatives: available.filter(course => course.id !== activeCourse?.id).sort((a,b) => Number(selectedCourseIds.has(b.id)) - Number(selectedCourseIds.has(a.id))),
     planned,
     preparation,
     activeCourseIsSelected: activeCourse ? selectedCourseIds.has(activeCourse.id) : false,

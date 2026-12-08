@@ -19,7 +19,9 @@ function PathCourseCard({ course, profile, active, onActivate }: { course: Cours
   const progress = courseProgress(profile, course.id);
   const current = lastActiveCourseLesson(profile, course);
   const continueHref = current ? '#/learn/' + current.id : '#/learn/courses/' + course.id;
-  return <article className={'path-course-card' + (active ? ' is-active' : '')}>
+  return <article className={'path-course-card' + (active ? ' is-active' : '')} onClick={event => {
+    if (!(event.target as Element).closest('button,a,summary,details')) onActivate(course);
+  }}>
     <button type="button" className="path-course-select" aria-pressed={active} aria-label={course.title + (active ? ' · ' + t('Изучаю') : ' · ' + t('Можно выбрать'))} onClick={() => onActivate(course)}>
       <header className="path-course-heading"><div><p className="eyebrow">{active ? t('Изучаю') : t('Можно выбрать')}</p><h3>{course.title}</h3><p>{course.description}</p></div><span className="path-course-status" aria-hidden="true">{active ? <Check size={17}/> : <BookOpen size={17}/>}</span></header>
       <div className="path-course-counts"><span>{modules.length} · {t('Модули')}</span><span>{progress.lessons.length} · {t('Уроки')}</span><span>{progress.completed.length} · {t('Пройдено')}</span></div>
@@ -98,15 +100,15 @@ export function Course() {
       {path.activeCourse ? <div className="path-course-grid"><PathCourseCard course={path.activeCourse} profile={profile} active onActivate={activate}/></div> : <p className="path-empty-state">{t('Активный курс пока не выбран.')}</p>}
     </section>
 
-    <section className="path-branch" aria-labelledby="path-alternatives-heading">
-      <div className="path-branch-heading"><div><p className="eyebrow">{t('Доступные курсы')}</p><h2 id="path-alternatives-heading">{t('Можно выбрать')}</h2></div></div>
-      {path.alternatives.length ? <div className="path-course-grid">{path.alternatives.map(course => <PathCourseCard key={course.id} course={course} profile={profile} active={false} onActivate={activate}/>)}</div> : <p className="path-empty-state">{t('Других готовых курсов пока нет.')}</p>}
-    </section>
-
     {path.preparation.length > 0 && <section className="path-branch" aria-labelledby="path-preparation-heading">
       <div className="path-branch-heading"><div><p className="eyebrow">{t('Сохранённые интересы')}</p><h2 id="path-preparation-heading">{t('Нужна подготовка')}</h2></div></div>
       <div className="path-interest-grid">{path.preparation.map(interest => {const item=describeInterest(interest);return <article className="path-interest-card" key={interestKey(interest)}><h3>{item.title}</h3><p>{item.description}</p><span>{t('Практический курс пока не доступен')}</span></article>;})}</div>
     </section>}
+
+    <section className="path-branch" aria-labelledby="path-alternatives-heading">
+      <div className="path-branch-heading"><div><p className="eyebrow">{t('Доступные курсы')}</p><h2 id="path-alternatives-heading">{t('Можно выбрать')}</h2></div></div>
+      {path.alternatives.length ? <div className="path-course-grid">{path.alternatives.map(course => <PathCourseCard key={course.id} course={course} profile={profile} active={false} onActivate={activate}/>)}</div> : <p className="path-empty-state">{t('Других готовых курсов пока нет.')}</p>}
+    </section>
 
     {path.planned.length > 0 && <section className="path-branch" aria-labelledby="path-planned-heading">
       <div className="path-branch-heading"><div><p className="eyebrow">{t('Каталог курсов')}</p><h2 id="path-planned-heading">{t('В разработке')}</h2></div></div>

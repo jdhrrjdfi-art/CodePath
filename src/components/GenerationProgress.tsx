@@ -31,9 +31,9 @@ export function GenerationProgress({ target }: { target: GenerationTarget }) {
     {error&&!job?.error&&<p role="alert">{target.kind==='material'?t('Не удалось подготовить занятие. Попробуй ещё раз'):error}</p>}
     {job&&<>
       {generationPending(job)&&<div className="lesson-progress-loading">
-        {target.kind !== "plan" && ["waiting-model", "generating", "validating", "saving"].includes(job.phase) && <LessonProgressRing progress={job.phase === "saving" ? 94 : job.phase === "validating" ? 78 : job.phase === "generating" ? 26 : 5} />}
+        {target.kind !== "plan" && ["waiting-model", "generating", "validating", "saving"].includes(job.phase) && <LessonProgressRing />}
         <p role="status">{t(job.phase==='validating'?(target.kind==='plan'?'Проверяем программу':'Проверяем занятие'):generationLabels[job.phase])}</p></div>}
-      {job.error&&<p role={job.phase==='cancelled'?'status':'alert'}>{target.kind==='material'&&job.phase!=='cancelled'?t('Не удалось подготовить занятие. Попробуй ещё раз'):t(message)+': '+t(job.error)}</p>}
+      {job.error&&<p role={job.phase==='cancelled'?'status':'alert'}>{t(message)+': '+t(job.error)}</p>}
       {job.phase==='failed'&&<Button variant="secondary" disabled={retrying||!profile.aiConsent?.enabled} onClick={()=>void retry()}>{retrying?t('Повторяем'):t('Повторить')}</Button>}
       {generationPending(job)&&job.phase!=='cancelling'&&<Button variant="ghost" onClick={()=>void cancel(job.id)}>{t('Остановить')}</Button>}
       {job.phase==='disconnected'&&<Button variant="secondary" onClick={()=>void reconnect(job.id)}>{t('Восстановить связь')}</Button>}

@@ -186,11 +186,11 @@ small { font-size: var(--font-ui-small); }
 .user-avatar, .topbar-avatar { display: grid; place-items: center; background: #6b795b; color: #f0f4e6; width: 33px; height: 33px; border-radius: 50%; font-size: var(--font-ui-small); font-weight: 500; }
 .sidebar-version { display: flex; justify-content: space-between; color: var(--quiet); font-size: var(--font-ui-small); padding: 17px 9px 0; border-top: 1px solid var(--border); }
 .app-main { margin-left: 284px; }
-.topbar { height: 72px; padding: 0 44px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(16px); }
+.topbar { height: 72px; padding: 0 44px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(16px); }
 @media(max-width:760px), (orientation:landscape) and (max-height:500px){.app-shell .topbar{position:sticky;top:0;z-index:60;padding-top:0;height:56px;background:color-mix(in srgb,var(--panel) 46%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}}
 .breadcrumb { display: flex; gap: 13px; align-items: center; font-size: var(--font-ui-small); color: var(--muted); }
 .breadcrumb > svg, .desktop-crumb { color: var(--quiet); }
-.topbar-actions { display: flex; align-items: center; gap: 23px; }
+.topbar-actions { display: flex; align-items: center; gap: 23px; margin-left: auto; }
 .local-status { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: var(--font-ui-small); }
 .local-status i, .status-dot, .footer-dot { width: 5px; height: 5px; background: var(--accent); border-radius: 50%; display: inline-block; flex-shrink: 0; }
 .topbar-avatar { width: 29px; height: 29px; font-size: var(--font-ui-small); }
@@ -1491,9 +1491,11 @@ html[data-motion='off'] :is(.app-shell,.setup-screen) details > summary::before{
 .path-course-card, .path-interest-card { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 18px; background: var(--glass-tile, var(--panel)); color: var(--text); transition: transform var(--enter-duration) var(--ease-surface), border-color var(--enter-duration) var(--ease-surface), background-color var(--enter-duration) var(--ease-surface), box-shadow var(--enter-duration) var(--ease-surface); }
 .path-course-select { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .path-course-select:hover { background: transparent; }
-.path-course-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 12px; }
-.path-course-card:has(.path-course-select:hover), .path-course-card:has(.path-course-select:focus-visible) { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--shadow); }
-.path-course-card.is-active { border-color: color-mix(in srgb, var(--accent) 64%, var(--border)); }
+.path-course-select:focus-visible { outline: none; }
+.path-course-card:hover, .path-course-card:has(.path-course-select:focus-visible) { transform: translateY(-2px); border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 25%, var(--glass-tile, var(--panel))); box-shadow: var(--shadow); }
+.path-course-card:active { transform: scale(.99); background: color-mix(in srgb, var(--accent-soft) 45%, var(--glass-tile, var(--panel))); }
+.path-course-card:has(.path-course-select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.path-course-card.is-active { border-color: color-mix(in srgb, var(--accent) 64%, var(--border)); background: color-mix(in srgb, var(--accent-soft) 16%, var(--glass-tile, var(--panel))); }
 .path-course-heading { display: flex; justify-content: space-between; gap: 12px; }
 .path-course-heading h3, .path-interest-card h3 { margin: 3px 0 8px; font-size: 20px; line-height: 1.35; }
 .path-course-heading p:not(.eyebrow), .path-interest-card p { color: var(--muted); line-height: 1.65; }

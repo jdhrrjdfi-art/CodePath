@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadDraft, loadSourceDraft, saveSourceDraft } from '../storage/database';
 import { useLearning } from '../state/learning-context';
+import { t } from '../i18n/locale';
 
 export function useSourceDraft(languageId: string, id: string, starter: string) {
   const { notifyStorageError } = useLearning();
@@ -37,5 +38,5 @@ export function useSourceDraft(languageId: string, id: string, starter: string) 
     }).catch(() => { if (current === revision.current) setStatus('Не удалось сохранить'); notifyStorageError(); });
     return true;
   }
-  return { source, loaded, status, update };
+  return { source, loaded, status: t(status), update };
 }

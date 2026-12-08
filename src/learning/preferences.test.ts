@@ -114,6 +114,15 @@ describe('voluntary learning preferences', () => {
     expect(returned.completed).toEqual(original.completed);
   });
 
+  it('does not promote an old course outside current preferences', () => {
+    const profile=updatePreferences(createProfile(),[{kind:'language',languageId:'python'},{kind:'language',languageId:'julia'}],null,at);
+    const path=myPathModel({...profile,selectedCourseId:'web-workshop'});
+    expect(path.activeCourse?.id).toBe('python-basics');
+    expect(path.interests.filter(item=>item.kind==='language').map(item=>item.kind==='language'?item.languageId:'')).toEqual(['python','julia']);
+    expect(path.preparation.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(true);
+    expect(path.alternatives.some(course=>course.id==='web-workshop')).toBe(true);
+  });
+
   it('aligns an explicitly selected course with any chosen language it teaches', () => {
     const profile=updatePreferences(createProfile(),[{kind:'language',languageId:'python'},{kind:'language',languageId:'javascript'}],null,at);
     const switched=updatePreferences({...profile,selectedCourseId:'web-workshop'},profile.learningPreferences!.interests,null,at);
