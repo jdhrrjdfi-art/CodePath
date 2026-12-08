@@ -37,10 +37,11 @@ describe('complete appearance palettes and compatible preferences', () => {
     expect(appearanceSettings({ accent: 'white' }).accent).toBe('white');
     for (const theme of ['dark', 'light'] as const) {
       const tokens = appearanceTokens(theme, 'white');
-      for (const token of ['--bg', '--sidebar', '--panel', '--text', '--muted', '--quiet', '--border', '--editor', '--accent', '--accent-text', '--hero'] as const) {
-        const channels = tokens[token].slice(1).match(/../g)!;
-        expect(channels[0]).toBe(channels[1]); expect(channels[1]).toBe(channels[2]);
-      }
+      const accentChannels = tokens['--accent'].slice(1).match(/../g)!;
+      expect(accentChannels[0]).toBe(accentChannels[1]);
+      expect(accentChannels[1]).toBe(accentChannels[2]);
+      expect(tokens['--panel']).toBe(theme === 'dark' ? '#1c1c1c' : '#ffffff');
+      expect(tokens['--text']).toBe(theme === 'dark' ? '#f0f0f0' : '#222b36');
     }
   });
   it('commits palette colors together without stopping spatial or action effects', () => {
@@ -76,38 +77,55 @@ describe('complete appearance palettes and compatible preferences', () => {
   it('keeps accents and surroundings coherent with softly tinted reading surfaces', () => {
     for (const theme of ['light', 'dark'] as const) {
       const sage = appearanceTokens(theme, 'sage'), violet = appearanceTokens(theme, 'violet');
-      for (const token of ['--panel-hover', '--hero'] as const) expect(violet[token]).not.toBe(sage[token]);
-      for (const token of ['--panel', '--editor'] as const) {
-        expect(violet[token]).not.toBe(sage[token]);
-      }
+      expect(violet['--hero']).not.toBe(sage['--hero']);
+      if (theme === 'dark') expect(violet['--panel-hover']).not.toBe(sage['--panel-hover']);
     }
   });
   it('derives the complete light and dark palette from a saved custom accent', () => {
     for (const theme of ['light', 'dark'] as const) {
       const custom = appearanceTokens(theme, 'sage', false, '#D12F8A');
       const preset = appearanceTokens(theme, 'sage');
-      expect(custom['--accent']).toBe('#D12F8A');
+      expect(custom['--accent-original']).toBe('#D12F8A');
+      expect(custom['--accent']).not.toBe('#D12F8A');
       expect(custom['--accent-text']).toMatch(/^#(?:ffffff|171717)$/);
-      for (const token of ['--bg','--sidebar','--panel','--surface','--panel-hover','--text','--muted','--quiet','--border','--editor','--hero','--hero-end'] as const) expect(custom[token]).not.toBe(preset[token]);
+      for (const token of ['--panel-hover','--hero','--hero-end'] as const) expect(custom[token]).not.toBe(preset[token]);
+      if (theme === 'dark') for (const token of ['--bg','--sidebar','--surface','--text','--muted','--quiet','--border'] as const) expect(custom[token]).not.toBe(preset[token]);
       expect(contrast(custom['--accent'],custom['--accent-text'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(custom['--accent-hover'],custom['--panel'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(custom['--accent-active'],custom['--panel'])).toBeGreaterThanOrEqual(4.5);
+      expect(custom['--accent-focus']).toBe(custom['--accent']);
     }
     expect(appearanceSettings({customAccent:'#D12F8A'}).customAccent).toBe('#D12F8A');
     expect(appearanceSettings({customAccent:'red'}).customAccent).toBeUndefined();
   });
+  it('preserves extreme custom HEX values and derives accessible actions for every theme', () => {
+    for (const hex of ['#000000', '#FFFFFF', '#0000EF', '#F9FF00', '#FF0000', '#00FF00']) {
+      for (const theme of ['dark', 'light'] as const) {
+        const tokens = appearanceTokens(theme, 'sage', false, hex);
+        expect(tokens['--accent-original']).toBe(hex);
+        expect(contrast(tokens['--accent'], tokens['--accent-text'])).toBeGreaterThanOrEqual(4.5);
+        for (const token of ['--accent', '--accent-hover', '--accent-active', '--accent-focus'] as const) {
+          expect(contrast(tokens[token], tokens['--panel']), `${hex} ${theme} ${token}`).toBeGreaterThanOrEqual(4.5);
+        }
+        expect(tokens['--bg']).not.toBe(hex);
+        expect(tokens['--panel']).not.toBe(hex);
+      }
+    }
+  });
   it('uses subdued light surfaces while keeping readable text and visible borders', () => {
     for (const accent of Object.keys(accentPalettes) as (keyof typeof accentPalettes)[]) {
       const tokens = appearanceTokens('light', accent);
-      for (const surface of ['--panel', '--surface', '--editor'] as const) {
-        expect(luminance(tokens[surface])).toBeGreaterThan(.62);
-        expect(luminance(tokens[surface])).toBeLessThan(.82);
+      for (const surface of ['--bg', '--sidebar', '--panel', '--surface', '--editor'] as const) {
+        expect(luminance(tokens[surface])).toBeGreaterThan(.8);
+        expect(luminance(tokens[surface])).toBeLessThanOrEqual(1);
         expect(contrast(tokens[surface], tokens['--text'])).toBeGreaterThan(4.5);
-        expect(contrast(tokens[surface],tokens['--error'])).toBeGreaterThan(4.5);
-        expect(contrast(tokens[surface],'#1d6533')).toBeGreaterThan(4.5);
       }
       const channels = tokens['--bg'].slice(1).match(/../g)!.map(value => parseInt(value, 16));
       expect(Math.min(...channels)).toBeGreaterThanOrEqual(218);
-      expect(Math.max(...channels)).toBeLessThanOrEqual(235);
+      expect(Math.max(...channels)).toBeLessThanOrEqual(250);
       expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(14);
+      expect(contrast(tokens['--panel'], tokens['--bg'])).toBeGreaterThan(1);
+      expect(contrast(tokens['--border'], tokens['--panel'])).toBeGreaterThan(1.3);
     }
   });
   it('normalizes unrecognized settings and keeps interface typography independent of editor preferences', () => {

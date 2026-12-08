@@ -41,15 +41,21 @@ export function AppearanceSettings() {
   }
   return <>
     <section className="settings-section"><SectionTitle title={t("Цвета и тема")} />
-      <div className="theme-options">{(['dark', 'light', 'system'] as const).map(theme => <button key={theme} className="theme-option" data-palette-value={'theme:'+theme} aria-pressed={profile.settings.theme === theme && !customThemeOpen} onClick={() => { setCustomThemeOpen(false); updateSettings({ theme }); }}>
+      <div className="theme-options">{(['dark', 'light', 'system'] as const).map(theme => <button key={theme} className="theme-option" data-palette-value={'theme:'+theme} aria-pressed={profile.settings.theme === theme} onClick={() => updateSettings({ theme })}>
         <span className={'theme-preview preview-' + theme}><i /><span><b /><b /><b /></span></span>
         <span>{theme === 'dark' ? <Moon size={17} /> : theme === 'light' ? <Sun size={17} /> : <Monitor size={17} />} {theme === 'dark' ? t("Тёмная") : theme === 'light' ? t("Светлая") : t("Как в системе")}{profile.settings.theme === theme && <Check size={17} />}</span>
-      </button>)}<button type="button" className="theme-option custom-theme-option" aria-expanded={customThemeOpen} aria-pressed={customThemeOpen} onClick={() => setCustomThemeOpen(open => !open)}>
+      </button>)}<button type="button" className="theme-option custom-theme-option" aria-expanded={customThemeOpen} onClick={() => setCustomThemeOpen(open => !open)}>
         <span className="theme-preview preview-custom" style={{ '--custom-theme-accent': value.customAccent??accentPalettes[value.accent][resolvedTheme(profile.settings.theme)][0] } as CSSProperties}><i/><span><b/><b/><b/></span></span>
         <span><Palette size={17}/>{t('Своя тема')}<span className="accent-swatch" aria-hidden="true" style={{ '--swatch': value.customAccent??accentPalettes[value.accent][resolvedTheme(profile.settings.theme)][0] } as CSSProperties}/></span>
       </button>
       </div>
-      {customThemeOpen && <div className="custom-theme-palette" role="group" aria-label={t('Палитра своей темы')}><p>{t('Выбери основной цвет — панели, кнопки, графики и состояния интерфейса используют общую палитру.')}</p><ColorWheel color={value.customAccent??accentPalettes[value.accent][resolvedTheme(profile.settings.theme)][0]} onPreview={previewAccent} onChange={hex=>update({customAccent:hex,holiday:false})}/></div>}
+      <div className="custom-theme-palette-disclosure" data-open={customThemeOpen} aria-hidden={!customThemeOpen}>
+        <div className="custom-theme-palette-disclosure-inner" inert={!customThemeOpen}>
+          <div className="custom-theme-palette" role="group" aria-label={t('Палитра своей темы')}>
+            <ColorWheel color={value.customAccent??accentPalettes[value.accent][resolvedTheme(profile.settings.theme)][0]} onPreview={previewAccent} onChange={hex=>update({customAccent:hex,holiday:false})}/>
+          </div>
+        </div>
+      </div>
       <div className="setting-row snow-setting-tile"><h3>{t('Падающий снег')}</h3><button className="toggle" role="switch" type="button" aria-label={t('Падающий снег')} aria-checked={value.snow === true} onClick={() => update({ snow: !value.snow })}><span /></button></div>
     </section>
     <BackgroundSettings />
@@ -87,7 +93,7 @@ function hsvFromColor(hex:string) {
 function ColorWheel({color,onPreview,onChange}:{color:string;onPreview:(hex:string)=>void;onChange:(hex:string)=>void}) {
   type HSV={h:number;s:number;v:number};
   const hsv=useRef<HSV>(hsvFromColor(color)),committed=useRef(color),callbacks=useRef({onPreview,onChange});
-  const wheel=useRef<HTMLDivElement>(null),brightness=useRef<HTMLDivElement>(null),marker=useRef<HTMLSpanElement>(null),brightnessMarker=useRef<HTMLSpanElement>(null),swatch=useRef<HTMLSpanElement>(null),hexLabel=useRef<HTMLElement>(null);
+  const control=useRef<HTMLDivElement>(null),wheel=useRef<HTMLDivElement>(null),brightness=useRef<HTMLDivElement>(null),marker=useRef<HTMLSpanElement>(null),brightnessMarker=useRef<HTMLSpanElement>(null),swatch=useRef<HTMLSpanElement>(null),hexLabel=useRef<HTMLElement>(null);
   const frame=useRef(0),pointer=useRef<number|null>(null),keyboard=useRef(false),[copied,setCopied]=useState(false);
   useEffect(()=>{callbacks.current={onPreview,onChange};},[onPreview,onChange]);
   const paint=(value:HSV,preview:boolean)=>{
@@ -101,14 +107,21 @@ function ColorWheel({color,onPreview,onChange}:{color:string;onPreview:(hex:stri
   };
   useEffect(()=>{paint(hsv.current,false);},[]);
   const queue=(value:HSV)=>{hsv.current=value;if(frame.current)return;frame.current=requestAnimationFrame(()=>{frame.current=0;paint(hsv.current,true);});};
-  const finish=()=>{if(pointer.current===null&&!keyboard.current)return;pointer.current=null;keyboard.current=false;cancelAnimationFrame(frame.current);frame.current=0;const hex=colorFromHsv(hsv.current.h,hsv.current.s,hsv.current.v);committed.current=hex;paint(hsv.current,true);callbacks.current.onChange(hex);};
-  const cancel=()=>{if(pointer.current===null&&!keyboard.current)return;pointer.current=null;keyboard.current=false;cancelAnimationFrame(frame.current);frame.current=0;hsv.current=hsvFromColor(committed.current);paint(hsv.current,true);};
+  const settleMarker=()=>{const root=document.documentElement;if(root.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches||!marker.current?.animate)return;const duration=parseFloat(getComputedStyle(root).getPropertyValue('--enter-duration'))||180,easing=getComputedStyle(root).getPropertyValue('--ease-surface').trim()||'cubic-bezier(.2,.8,.2,1)';for(const animation of marker.current.getAnimations())animation.cancel();marker.current.animate([{scale:1},{scale:1.2,offset:.56},{scale:1}],{duration:Math.min(420,Math.max(140,duration)),easing});};
+  const finish=()=>{if(pointer.current===null&&!keyboard.current)return;pointer.current=null;keyboard.current=false;control.current?.removeAttribute('data-dragging');wheel.current?.removeAttribute('data-dragging');brightness.current?.removeAttribute('data-dragging');cancelAnimationFrame(frame.current);frame.current=0;const hex=colorFromHsv(hsv.current.h,hsv.current.s,hsv.current.v);committed.current=hex;paint(hsv.current,true);callbacks.current.onChange(hex);settleMarker();};
+  const cancel=()=>{if(pointer.current===null&&!keyboard.current)return;pointer.current=null;keyboard.current=false;control.current?.removeAttribute('data-dragging');wheel.current?.removeAttribute('data-dragging');brightness.current?.removeAttribute('data-dragging');cancelAnimationFrame(frame.current);frame.current=0;hsv.current=hsvFromColor(committed.current);paint(hsv.current,true);};
   const pickHue=(event:ReactPointerEvent<HTMLDivElement>)=>{const rect=event.currentTarget.getBoundingClientRect(),dx=event.clientX-(rect.left+rect.width/2),dy=event.clientY-(rect.top+rect.height/2),radius=Math.min(rect.width,rect.height)/2,distance=Math.hypot(dx,dy),h=(Math.atan2(dy,dx)*180/Math.PI+450)%360,s=Math.min(1,distance/radius);queue({...hsv.current,h,s});};
   const pickBrightness=(event:ReactPointerEvent<HTMLDivElement>)=>{const rect=event.currentTarget.getBoundingClientRect(),position=Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height));queue({...hsv.current,v:1-position});};
-  const begin=(event:ReactPointerEvent<HTMLDivElement>,pick:(event:ReactPointerEvent<HTMLDivElement>)=>void)=>{event.preventDefault();pointer.current=event.pointerId;event.currentTarget.setPointerCapture(event.pointerId);pick(event);};
+  const begin=(event:ReactPointerEvent<HTMLDivElement>,pick:(event:ReactPointerEvent<HTMLDivElement>)=>void)=>{event.preventDefault();pointer.current=event.pointerId;control.current?.setAttribute('data-dragging','true');event.currentTarget.setAttribute('data-dragging','true');event.currentTarget.setPointerCapture(event.pointerId);pick(event);};
   const move=(event:ReactPointerEvent<HTMLDivElement>,pick:(event:ReactPointerEvent<HTMLDivElement>)=>void)=>{if(pointer.current===event.pointerId)pick(event);};
   const keyAdjust=(event:ReactKeyboardEvent<HTMLDivElement>,kind:'hue'|'brightness')=>{if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();event.stopPropagation();keyboard.current=true;const value=hsv.current,delta=event.key==='ArrowRight'||event.key==='ArrowUp'?1:-1;queue(kind==='hue'?{...value,h:(value.h+delta*3+360)%360}:{...value,v:Math.max(0,Math.min(1,value.v+delta*.02))});};
   const copy=async()=>{try{await navigator.clipboard.writeText(colorFromHsv(hsv.current.h,hsv.current.s,hsv.current.v).toUpperCase());setCopied(true);window.setTimeout(()=>setCopied(false),2000);}catch{/* Clipboard access may be unavailable in insecure contexts. */}};
   useEffect(()=>()=>{cancelAnimationFrame(frame.current);if(pointer.current!==null||keyboard.current)callbacks.current.onPreview(committed.current);},[]);
-  return <div className="accent-wheel-control"><div className="color-wheel-row"><div ref={wheel} className="color-wheel" role="slider" tabIndex={0} aria-label={t('Выбор цвета')} aria-valuemin={0} aria-valuemax={359} aria-valuenow={Math.round(hsv.current.h)} onPointerDown={event=>begin(event,pickHue)} onPointerMove={event=>move(event,pickHue)} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={()=>{if(pointer.current!==null)finish();}} onKeyDown={event=>keyAdjust(event,'hue')} onKeyUp={finish} onBlur={finish}><span ref={marker} className="color-wheel-marker"/></div><div ref={brightness} className="color-brightness" role="slider" tabIndex={0} aria-label={t('Яркость')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hsv.current.v*100)} onPointerDown={event=>begin(event,pickBrightness)} onPointerMove={event=>move(event,pickBrightness)} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={()=>{if(pointer.current!==null)finish();}} onKeyDown={event=>keyAdjust(event,'brightness')} onKeyUp={finish} onBlur={finish}><span ref={brightnessMarker}/></div></div><div className="accent-wheel-current"><span ref={swatch} style={{backgroundColor:color}} aria-hidden="true"/><span>{t('Текущий цвет')}</span><code ref={hexLabel}>{color.toUpperCase()}</code><button type="button" onClick={()=>void copy()}>{copied?t('Скопировано ✓'):t('Скопировать')}</button></div></div>;
+  return <div ref={control} className="accent-wheel-control">
+    <div className="color-wheel-row">
+      <div ref={wheel} className="color-wheel" role="slider" tabIndex={0} aria-label={t('Выбор цвета')} aria-valuemin={0} aria-valuemax={359} aria-valuenow={Math.round(hsv.current.h)} onPointerDown={event=>begin(event,pickHue)} onPointerMove={event=>move(event,pickHue)} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={()=>{if(pointer.current!==null)finish();}} onKeyDown={event=>keyAdjust(event,'hue')} onKeyUp={finish} onBlur={finish}><span ref={marker} className="color-wheel-marker"/></div>
+      <div ref={brightness} className="color-brightness" role="slider" tabIndex={0} aria-label={t('Яркость')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hsv.current.v*100)} onPointerDown={event=>begin(event,pickBrightness)} onPointerMove={event=>move(event,pickBrightness)} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={()=>{if(pointer.current!==null)finish();}} onKeyDown={event=>keyAdjust(event,'brightness')} onKeyUp={finish} onBlur={finish}><span ref={brightnessMarker}/></div>
+    </div>
+    <div className="accent-wheel-current"><span ref={swatch} style={{backgroundColor:color}} aria-hidden="true"/><span>{t('Текущий цвет')}</span><code ref={hexLabel}>{color.toUpperCase()}</code><button type="button" onClick={()=>void copy()}>{copied?t('Скопировано ✓'):t('Скопировать')}</button></div>
+  </div>;
 }

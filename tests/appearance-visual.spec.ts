@@ -55,7 +55,7 @@ async function capture(page: Page, testInfo: TestInfo, theme: string, view: stri
   if (state.theme === 'light') {
     expect(luminance(state.foreground)).toBeLessThan(.25);
     expect(luminance(state.panel)).toBeGreaterThan(.6);
-    expect(luminance(state.background) - luminance(state.panel)).toBeGreaterThan(.015);
+    expect(Math.abs(luminance(state.background) - luminance(state.panel))).toBeGreaterThan(.015);
     expect(luminance(state.panel) - luminance(state.border)).toBeGreaterThan(.05);
   }
   await page.screenshot({ path: testInfo.outputPath(`${theme}-${view}.png`), fullPage: true, animations: 'disabled' });

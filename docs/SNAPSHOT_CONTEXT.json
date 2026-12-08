@@ -1,61 +1,69 @@
 {
-  "stage": "CP-029 visual theme and background repair, 2026-12-08",
+  "stage": "CP-030 motion design, adaptive accent, and light theme polish, 2026-12-08",
   "implemented": [
-    "Reduced the flow background ribbons opacity and width while preserving the selected skin animation and particles.",
-    "Kept winter snow particles within the shared backdrop layer so background effects render behind page content.",
-    "Raised light-theme surface opacity, text inheritance, and border contrast using existing appearance tokens across cards, controls, sheets, and account panels.",
-    "Adjusted the light border token to improve separation while retaining custom accent derivation."
+    "Preserved the user-selected custom HEX in --accent-original and derive contrast-safe action, hover, active, and focus colors independently for dark and light surfaces.",
+    "Added adaptive handling for black, white, and low-saturation custom colors; reduced derived accent saturation on large surfaces.",
+    "Updated the light palette to a cool background, clear white panels, graphite text, and stronger surface borders.",
+    "Removed the obsolete custom accent explanation in Russian and English.",
+    "Kept the HSV palette mounted and its disclosure state independent from dark, light, and system theme selection; added open/close and marker-settle motion using existing motion tokens and reduced-motion rules.",
+    "Added a persistent CodePath Motion Design rule to AGENTS.md."
   ],
   "changes": [
-    "src/appearance/background-renderer.ts",
-    "src/appearance/background-renderer.test.ts",
-    "src/appearance/backgrounds.css",
-    "src/appearance/settings.ts",
-    "src/components/ApplicationBackground.tsx",
-    "tests/appearance-visual.spec.ts",
+    "AGENTS.md",
     "BUGS.md",
-    "docs/SNAPSHOT_CONTEXT.json"
+    "docs/SNAPSHOT_CONTEXT.json",
+    "src/appearance/backgrounds.css",
+    "src/appearance/settings.test.ts",
+    "src/appearance/settings.ts",
+    "src/components/AppearanceSettings.tsx",
+    "src/i18n/en.ts",
+    "src/styles/global.css",
+    "tests/appearance-visual.spec.ts",
+    "tests/cp016-025.spec.ts"
   ],
   "decisions": [
-    "Kept the existing background renderer, appearance tokens, theme choices, and skin selection; no parallel theme system was added.",
-    "Reduced only the large flow ribbons; retained particles and animation behavior.",
-    "Snow remains enabled/disabled by its existing preference and is rendered inside the backdrop stacking layer.",
-    "Only existing light-theme surfaces and border/text tokens were adjusted."
+    "Kept the existing appearance token system and HSV component; no parallel color architecture or new dependency was introduced.",
+    "Preserved the selected HEX as stored; only derivative tokens used for text, controls, focus, and surfaces are contrast-adjusted.",
+    "Kept the color marker synchronous with its existing animation-frame preview and avoided saving preferences during pointer movement.",
+    "The base theme picker no longer controls whether the custom palette is mounted or open."
   ],
   "working": [
-    "Targeted Playwright appearance matrix passed 5/5 scenarios and saved 25 screenshots across dark, light, system-light, system-dark, and custom-accent modes on home, settings, progress, playground, and editor.",
-    "TypeScript typecheck passed.",
-    "Targeted Vitest appearance/background suites passed 22/22 tests.",
-    "Production build passed; Vite reports its existing large-bundle warning."
+    "npm run typecheck passed.",
+    "Targeted appearance Vitest: 12/12 passed, including black, white, blue, yellow, red, and green accent contrast in both themes.",
+    "Targeted Playwright palette persistence/theme-switch scenario passed; touch input and 390x844 viewport scenario passed.",
+    "Appearance visual Playwright matrix passed 5/5 scenarios and captured 25 screenshots across dark, light, system-light, system-dark, and custom-accent modes on home, settings, progress, playground, and editor.",
+    "Production build passed with the existing large-bundle-size warning.",
+    "git diff --check passed."
   ],
   "notWorking": [
-    "New visual fixes are not yet on Cloudflare Production because every saved token alias returns HTTP 401; the existing production deployment remains unchanged and successful."
+    "No CP-030 issues remain known from the targeted local checks."
   ],
   "bugs": [
-    "Flow background ribbons previously used excessive width and opacity, creating conspicuous diagonal bands over page surfaces.",
-    "Winter snow used a body portal and very high z-index, allowing particles to layer above application content.",
-    "Light-theme materials were too transparent and used pale borders, reducing separation and making component text inherit poor contrast in some surfaces."
+    "Custom accent raw colors could be too saturated or low-contrast when reused directly as interactive UI colors.",
+    "The light theme had insufficient separation between the background and controls/panels.",
+    "Changing the base theme closed and unmounted the custom palette, interrupting its continuity and HSV state."
   ],
   "limitations": [
-    "Full E2E was not run.",
-    "Visual checks use a synthetic local profile; no real user profile or OAuth/AI integration was exercised.",
-    "The configured Pages API tokens return HTTP 401; the Cloudflare MCP connection can read the project but the existing deploy script cannot use that auth. Production publication is blocked until the existing token is restored."
+    "Full Vitest, full E2E, Playwright outside the two targeted custom palette scenarios and five-case appearance matrix, and snapshot tests were not run.",
+    "Browser tests used synthetic local profiles; no real user account, OAuth, AI provider, or cloud integration was exercised.",
+    "Production was not published, as explicitly requested."
   ],
   "validationNotes": [
-    "npm run typecheck passed.",
-    "Targeted Vitest: 22/22 appearance/background tests passed.",
-    "Targeted Playwright: 5/5 appearance scenarios passed and captured 25 screenshots across all five requested views, dark/light/system/custom appearance.",
-    "npm run build passed with the existing large-bundle warning.",
-    "git diff --cached --check and node scripts/git-audit.mjs --staged passed before the initial commit.",
-    "Cloudflare token verification returned HTTP 401 for all three saved token aliases. The existing Production deployment 53d9f555-682f-4f0e-8b41-ae34f35a3a43 is still success on the previous commit; no deployment was attempted."
+    "npm run typecheck: passed.",
+    "node node_modules/vitest/vitest.mjs run src/appearance/settings.test.ts: 12/12 passed.",
+    "Playwright custom palette mouse/persistence/theme switching: 1/1 passed.",
+    "Playwright custom color wheel touch/phone viewport: 1/1 passed.",
+    "Playwright appearance visual matrix: 5/5 passed, 25 screenshots.",
+    "npm run build: passed; Vite reported its existing large chunk warning.",
+    "git diff --check: passed."
   ],
   "nextSteps": [
-    "Restore or replace the existing local Cloudflare Pages API token through the owner-managed credential process; do not paste it into chat.",
-    "After token verification succeeds, run the existing deploy-preview.mjs --production for cpdth, then verify the new deployment and HTTPS."
+    "Review generated dark, light, and custom-accent screenshots in test-results/appearance-visual-*.",
+    "Keep the changes local; do not publish Production without a separate request."
   ],
   "handoff": [
-    "Use only the beta/open-0.9 main checkout; preserve the existing untracked .vitest/ directory.",
-    "Do not change Cloudflare bindings, secrets, databases, OAuth, or unrelated appearance settings.",
-    "Do not claim full E2E or real OAuth/AI verification."
+    "Continue only in the main beta/open-0.9 checkout and preserve the pre-existing untracked .vitest/ directory.",
+    "Do not change OAuth, secrets, cloud bindings, accounts, or unrelated app behavior.",
+    "Do not claim full E2E or real integration verification."
   ]
 }

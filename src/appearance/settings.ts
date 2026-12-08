@@ -81,32 +81,62 @@ function customColor(hex?: string) {
   let hue = 0;
   if (delta) hue = max === r ? 60 * (((g - b) / delta) % 6) : max === g ? 60 * ((b - r) / delta + 2) : 60 * ((r - g) / delta + 4);
   const saturation = max === 0 ? 0 : delta / max;
+  const lightness = (max + min) / 2;
+  return { hex, hue: (hue + 360) % 360, saturation: saturation * 100, lightness: lightness * 100 };
+}
+function relativeLuminance(hex: string) {
+  const [r, g, b] = hex.slice(1).match(/../g)!.map(part => parseInt(part, 16) / 255);
   const linear = (channel: number) => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
-  const luminance = .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
-  return { hex, hue: (hue + 360) % 360, saturation: saturation * 100, text: (1.05 / (luminance + .05)) >= ((luminance + .05) / .05) ? '#ffffff' : '#171717' };
+  return .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
+}
+function contrastRatio(first: string, second: string) {
+  const values = [relativeLuminance(first), relativeLuminance(second)].sort((left, right) => right - left);
+  return (values[0] + .05) / (values[1] + .05);
+}
+function customAccentVariant(custom: NonNullable<ReturnType<typeof customColor>>, surface: string, preferredLightness: number) {
+  const saturation = custom.saturation < 5 ? 0 : Math.min(custom.saturation, 76);
+  let best: { hex: string; lightness: number; distance: number } | undefined;
+  for (let lightness = 0; lightness <= 100; lightness += 1) {
+    const hex = tint(custom.hue, saturation, lightness);
+    if (contrastRatio(hex, surface) < 4.5) continue;
+    const distance = Math.abs(lightness - preferredLightness);
+    if (!best || distance < best.distance) best = { hex, lightness, distance };
+  }
+  const hex = best?.hex ?? (contrastRatio('#000000', surface) > contrastRatio('#ffffff', surface) ? '#000000' : '#ffffff');
+  const text = contrastRatio(hex, '#ffffff') >= contrastRatio(hex, '#171717') ? '#ffffff' : '#171717';
+  return { hex, text, lightness: best?.lightness ?? (hex === '#000000' ? 0 : 100) };
 }
 export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, holiday = false, customAccent?: string) {
   const palette = accentPalettes[accent], [color, text, hero, end] = palette[theme], dark = theme === 'dark';
   const custom = customColor(customAccent), hue = custom?.hue ?? palette.hue;
   const shade = (saturation: number, lightness: number) => tint(hue, custom ? Math.min(saturation, custom.saturation) : accent === 'white' ? 0 : saturation, lightness);
-  const primary = custom?.hex ?? color;
-  const primaryText = custom?.text ?? text;
+  const panel = dark ? shade(13, 11) : '#ffffff';
+  const customPrimary = custom ? customAccentVariant(custom, panel, custom.lightness) : undefined;
+  const primary = customPrimary?.hex ?? color;
+  const primaryText = customPrimary?.text ?? text;
+  const customHover = custom ? customAccentVariant(custom, panel, customPrimary!.lightness + (dark ? 7 : -6)).hex : primary;
+  const customActive = custom ? customAccentVariant(custom, panel, customPrimary!.lightness + (dark ? 13 : -12)).hex : primary;
   return {
-    '--accent': primary, '--accent-text': primaryText, '--accent-soft': `color-mix(in srgb, ${primary} 12%, transparent)`,
+    '--accent': primary, '--accent-original': custom?.hex ?? color, '--accent-text': primaryText,
+    '--accent-hover': customHover, '--accent-active': customActive, '--accent-focus': primary,
+    '--accent-border': 'color-mix(in srgb, ' + primary + ' 54%, ' + (dark ? shade(13, 22) : '#b9c5d1') + ')',
+    '--accent-surface': 'color-mix(in srgb, ' + primary + ' ' + (dark ? 17 : 8) + '%, ' + panel + ')',
+    '--accent-soft': 'color-mix(in srgb, ' + primary + ' 12%, transparent)',
     '--hero': holiday ? dark ? '#253650' : '#e1eefc' : custom ? shade(dark ? 24 : 38, dark ? 25 : 92) : hero,
-    '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : custom ? shade(dark ? 20 : 32, dark ? 20 : 96) : end, '--accent-selection': `color-mix(in srgb, ${primary} 34%, transparent)`,
-    '--bg': shade(dark ? 14 : 8, dark ? 8 : 89),
-    '--sidebar': shade(dark ? 16 : 7, dark ? 6.5 : 87),
-    '--panel': dark ? shade(13, 11) : shade(7, 83),
-    '--surface': dark ? shade(13, 11) : shade(7, 86),
-    '--panel-hover': shade(dark ? 17 : 7, dark ? 15 : 81),
-    '--text': shade(dark ? 12 : 4, dark ? 94 : 18),
-    '--muted': shade(dark ? 10 : 4, dark ? 69 : 30),
-    '--quiet': shade(dark ? 10 : 4, dark ? 65 : 33),
+    '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : custom ? shade(dark ? 20 : 32, dark ? 20 : 96) : end,
+    '--accent-selection': 'color-mix(in srgb, ' + primary + ' 34%, transparent)',
+    '--bg': dark ? shade(14, 8) : '#f2f5f9',
+    '--sidebar': dark ? shade(16, 6.5) : '#e9eff5',
+    '--panel': panel,
+    '--surface': dark ? shade(13, 11) : '#f9fbfd',
+    '--panel-hover': dark ? shade(17, 15) : custom ? shade(7, 94) : '#edf2f7',
+    '--text': dark ? shade(12, 94) : '#222b36',
+    '--muted': dark ? shade(10, 69) : '#4d5a68',
+    '--quiet': dark ? shade(10, 65) : '#5f6d7b',
     '--error':dark?'#f0a598':'#96392d',
-    '--border': shade(dark ? 13 : 16, dark ? 22 : 64),
-    '--editor': dark ? shade(14, 8.5) : shade(6, 90),
-    '--shadow': dark ? '0 12px 45px #00000024' : '0 12px 38px #25395612',
+    '--border': dark ? shade(13, 22) : '#b9c5d1',
+    '--editor': dark ? shade(14, 8.5) : '#fbfcfe',
+    '--shadow': dark ? '0 12px 45px #00000024' : '0 12px 38px #26384a14',
   };
 }
 export function resolvedTheme(theme: 'dark' | 'light' | 'system'): 'dark' | 'light' {

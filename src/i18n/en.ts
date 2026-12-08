@@ -2546,7 +2546,6 @@ const translations: Readonly<Record<string, string>> = {
   "Сброс данных на устройстве не удаляет облачную копию аккаунта": "Resetting data on this device does not delete your account's cloud copy",
   "Своя тема": "Custom theme",
   "Палитра своей темы": "Custom theme palette",
-  "Выбери основной цвет — панели, кнопки, графики и состояния интерфейса используют общую палитру.": "Choose a main color — panels, buttons, charts and interface states use one shared palette.",
   "Твой текущий уровень": "Your current level",
   "Уже знаком с основами": "I know the basics",
   "Есть опыт, хочу расти": "I have experience and want to grow",

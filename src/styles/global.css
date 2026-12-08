@@ -31,7 +31,13 @@
   --quiet: #899587;
   --border: #2b342c;
   --accent: #c1ec87;
+  --accent-original: #c1ec87;
   --accent-text: #1b2a16;
+  --accent-hover: #c1ec87;
+  --accent-active: #c1ec87;
+  --accent-focus: #c1ec87;
+  --accent-border: #91ae71;
+  --accent-surface: #202f22;
   --accent-soft: #c1ec8710;
   --hero: #202f22;
   --hero-end: #19241c;
@@ -55,7 +61,13 @@
   --quiet: #5e6956;
   --border: #dce1d5;
   --accent: #267044;
+  --accent-original: #267044;
   --accent-text: #ffffff;
+  --accent-hover: #1f603b;
+  --accent-active: #1b5634;
+  --accent-focus: #267044;
+  --accent-border: #668b72;
+  --accent-surface: #edf4ef;
   --accent-soft: #41652c0c;
   --hero: #e9f3ec;
   --hero-end: #f7faf8;
@@ -75,7 +87,7 @@ button, h1, h2, h3, p { margin: 0; }
 button { border: 0; background: none; }
 button:disabled { cursor: default; opacity: .5; }
 button, a { transition: background .18s, color .18s, border-color .18s, transform .18s; }
-button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 4px; }
 ::selection { background: #a4d26b55; }
 svg { flex-shrink: 0; }
 small { font-size: var(--font-ui-small); }
@@ -193,7 +205,8 @@ small { font-size: var(--font-ui-small); }
 .button { display: inline-flex; justify-content: center; align-items: center; gap: 12px; padding: 12px 20px; min-height: 43px; font-size: var(--font-ui-small); font-weight: 600; border-radius: 7px; border: 1px solid transparent; white-space: nowrap; }
 .button:hover:not(:disabled) { transform: translateY(-1px); }
 .button-primary { color: var(--accent-text); background: var(--accent); box-shadow: 0 2px 3px #00000008; }
-.button-primary:hover:not(:disabled) { filter: brightness(1.06); }
+.button-primary:hover:not(:disabled) { background: var(--accent-hover); filter: none; }
+.button-primary:active:not(:disabled) { background: var(--accent-active); }
 .editor-playground-link { margin-top: 18px; }
 .learning-forecast { margin: 24px 0; }
 .learning-forecast.settings-section { padding: clamp(22px, 3vw, 36px); border: 0; border-radius: 24px; min-width: 0; }
