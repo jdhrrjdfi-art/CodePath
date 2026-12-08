@@ -117,7 +117,7 @@ test('settings use compact theme cards, a persistent custom color wheel and hide
   await expect(page.locator('html')).toHaveCSS('--accent-original',customAccent);
   await page.getByRole('button',{name:/Своя тема/}).click();
   await expect(page.locator('.accent-wheel-current code')).toHaveText(customAccent.toUpperCase());
-  await expect(page.getByRole('heading', { name: 'Рекомендации ИИ', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Рекомендации ИИ', exact: true })).toHaveCount(0);
 });
 
 test('Julia and supplementary courses persist and appear on home', async ({ page }) => {

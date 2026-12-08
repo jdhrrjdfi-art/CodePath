@@ -12,6 +12,7 @@ import { pageHref } from '../learning/navigation';
 import {useAccounts} from '../accounts/account-context';
 import { ProPromotion } from './ProPromotion';
 import { GoogleAccountPanel } from './GoogleAccountPanel';
+import { formatBudgetCountdown, remainingBudgetSeconds, shouldSyncBudgetAtZero } from '../ai/budget-countdown';
 
 export const navigation = [
   { id: 'home', get label() { return t("Главная"); }, get mobileLabel() { return t("Главная"); }, icon: House },
@@ -25,8 +26,10 @@ export function Shell({ page, routeKey, children }: { page: Page; routeKey: stri
   const account=useAccounts();
   const [hourly,setHourly]=useState<{used:number;limit:number;resetAt:number|null}|null>(null);
   const [budgetApplies,setBudgetApplies]=useState<boolean|null>(null);
-  const [now,setNow]=useState(performance.now());
+  const [clockNow,setClockNow]=useState(()=>Date.now());
   const [serverClock,setServerClock]=useState<{at:number;received:number}|null>(null);
+  const statusRefresh=useRef<()=>void>(()=>{});
+  const zeroSyncedReset=useRef<number|null>(null);
   useEffect(()=>{
     if(page!=='learn'&&page!=='playground')return;
     let lastActivity=0;
@@ -36,9 +39,11 @@ export function Shell({ page, routeKey, children }: { page: Page; routeKey: stri
     return()=>{window.clearInterval(timer);for(const name of ['pointerdown','keydown','wheel'])window.removeEventListener(name,mark);};
   },[page,recordActiveLearning]);
   const ownModel=profile.aiSetup?.mode==='local'||profile.aiSetup?.mode==='external'||(profile.aiSetup?.mode==='api'&&profile.aiSetup.api?.provider!=='cloudflare')||budgetApplies===false;
-  useEffect(()=>{const controller=new AbortController();const refresh=()=>{if(document.visibilityState==='hidden')return;fetch('/api/tutor/status',{signal:controller.signal,cache:'no-store'}).then(response=>response.ok?response.json():null).then(value=>{if(!controller.signal.aborted){setHourly(value?.hourly&&Number.isFinite(value.hourly.used)&&Number.isFinite(value.hourly.limit)?value.hourly:null);setBudgetApplies(typeof value?.budgetApplies==='boolean'?value.budgetApplies:null);if(Number.isFinite(value?.serverNow))setServerClock({at:value.serverNow,received:performance.now()});}}).catch(()=>{});};refresh();window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);const timer=window.setInterval(()=>{setNow(performance.now());refresh();},60000);return()=>{controller.abort();window.clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};},[account.user?.id,routeKey]);
+  useEffect(()=>{const controller=new AbortController();const refresh=()=>{if(document.visibilityState==='hidden')return;fetch('/api/tutor/status',{signal:controller.signal,cache:'no-store'}).then(response=>response.ok?response.json():null).then(value=>{if(!controller.signal.aborted){const nextHourly=value?.hourly&&Number.isFinite(value.hourly.used)&&Number.isFinite(value.hourly.limit)?value.hourly:null;setHourly(nextHourly);setBudgetApplies(typeof value?.budgetApplies==='boolean'?value.budgetApplies:null);if(Number.isFinite(value?.serverNow)){setServerClock({at:value.serverNow,received:Date.now()});if(nextHourly?.resetAt!==zeroSyncedReset.current)zeroSyncedReset.current=null;}}}).catch(()=>{});};statusRefresh.current=refresh;refresh();const tick=()=>setClockNow(Date.now());const onResume=()=>{if(document.visibilityState==='visible'){tick();refresh();}};const secondTimer=window.setInterval(tick,1000);const syncTimer=window.setInterval(refresh,60000);window.addEventListener('focus',onResume);document.addEventListener('visibilitychange',onResume);return()=>{controller.abort();statusRefresh.current=()=>{};window.clearInterval(secondTimer);window.clearInterval(syncTimer);window.removeEventListener('focus',onResume);document.removeEventListener('visibilitychange',onResume);};},[account.user?.id,routeKey]);
   const remaining=hourly?Math.max(0,Math.min(100,Math.round((hourly.limit-hourly.used)/hourly.limit*100))):null;
-  const resetMinutes=hourly?.resetAt&&serverClock?Math.max(0,Math.ceil((hourly.resetAt-serverClock.at-(now-serverClock.received))/60000)):null;
+  const resetSeconds=hourly?.resetAt&&serverClock?remainingBudgetSeconds(hourly.resetAt,{serverNow:serverClock.at,clientNow:serverClock.received},clockNow):null;
+  const resetCountdown=resetSeconds===null?null:formatBudgetCountdown(resetSeconds);
+  useEffect(()=>{if(shouldSyncBudgetAtZero(hourly?.resetAt,resetSeconds,zeroSyncedReset.current)){zeroSyncedReset.current=hourly!.resetAt!;statusRefresh.current();}},[hourly?.resetAt,resetSeconds]);
   const noModel=!profile.aiSetup||profile.aiSetup.mode==='none';
   const main = useRef<HTMLElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -51,7 +56,7 @@ export function Shell({ page, routeKey, children }: { page: Page; routeKey: stri
       <p className="nav-caption">{t("ПРОСТРАНСТВО")}</p>
       <nav ref={nav} className="animated-navigation" aria-label={t("Основная навигация")}><span className="navigation-indicator" aria-hidden="true"/>{navigation.map(({ id, label, icon: Icon }) => <a key={id} href={pageHref(id)} className={`nav-item ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined}><Icon size={19} /><span>{label}</span></a>)}</nav>
       <ProPromotion/>
-      <div className="sidebar-hour-limit" aria-label={t('Лимит ИИ')}><div className="sidebar-limit-heading"><span><Gauge size={15}/>{t('Лимит ИИ')}</span><strong>{noModel?'—':ownModel?'':remaining===null?'—':`${remaining}%`}</strong></div>{!noModel&&(ownModel?<p>{t('Лимит CodePath не расходуется')}</p>:remaining!==null?<><div className="sidebar-limit-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={remaining} aria-label={t('Остаток часового бюджета')}><span style={{width:`${remaining}%`}}/></div><div className="sidebar-limit-reset"><span>{t('До обновления')}</span><span>{resetMinutes===null?'—':`${resetMinutes} ${t('мин')}`}</span></div></>:<p>{t('Данные о лимите загружаются')}</p>)}</div>
+      <div className="sidebar-hour-limit" aria-label={t('Лимит ИИ')}><div className="sidebar-limit-heading"><span><Gauge size={15}/>{t('Лимит ИИ')}</span><strong>{noModel?'—':ownModel?'':remaining===null?'—':`${remaining}%`}</strong></div>{!noModel&&(ownModel?<p>{t('Лимит CodePath не расходуется')}</p>:remaining!==null?<><div className="sidebar-limit-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={remaining} aria-label={t('Остаток часового бюджета')}><span style={{width:`${remaining}%`}}/></div><div className="sidebar-limit-reset"><span>{t('До обновления')}</span><span>{resetCountdown??'—'}</span></div></>:<p>{t('Данные о лимите загружаются')}</p>)}</div>
     </aside>
     <div className="app-main">
       <header className="topbar"><div className="breadcrumb"><a className="mobile-brand brand-home-link" href="#/" aria-label={displayName + t(" — главная")} onClick={() => { if (page === "home") window.scrollTo({ top: 0, behavior: document.documentElement.dataset.motion === "on" ? "smooth" : "instant" }); }}><Logo compact accentPath /></a><span className="desktop-crumb">{t("Пространство")}</span><ChevronRight size={14} /><span>{navigation.find((item) => item.id === page)?.label ?? (page === 'settings' ? t("Настройки") : '')}</span></div><div className="topbar-actions"><div className="topbar-account-profile"><GoogleAccountPanel profileAccess /></div><LanguageSwitch /><button data-palette-control className="icon-button" onClick={() => updateSettings({ theme: profile.settings.theme === 'dark' ? 'light' : 'dark' })} aria-label={profile.settings.theme === 'dark' ? t("Включить светлую тему") : t("Включить тёмную тему")}>{profile.settings.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><a className="icon-button topbar-settings" href="#/settings" aria-label={t("Настройки")} title={t("Настройки")} aria-current={page === 'settings' ? 'page' : undefined}><Settings size={19} /></a></div></header>

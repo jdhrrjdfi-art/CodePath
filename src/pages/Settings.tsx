@@ -5,7 +5,6 @@ import { AndroidUpdateSettings } from '../components/AndroidUpdateControls';
 import { ShieldCheck } from 'lucide-react';
 import { AnimatedTitle } from '../components/AnimatedTitle';
 import { AppearanceSettings } from '../components/AppearanceSettings';
-import { HomeAdvice } from '../components/HomeAdvice';
 import { AiSettings } from '../components/AiSettings';
 import { ResetData } from '../components/ResetData';
 import { SectionTitle } from '../components/ui';
@@ -31,7 +30,6 @@ export function Settings(_: { initialSetup?: boolean }) {
   return <div className="settings-page animate-in">
     <div className="page-intro"><h1><AnimatedTitle text={t("Ваше пространство")} /></h1></div>
     <AiSettings />
-    <HomeAdvice settings />
     <AppearanceSettings />
     <section className="settings-section">
       <SectionTitle title={t("Данные и приватность")} />
