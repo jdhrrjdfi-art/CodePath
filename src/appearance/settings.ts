@@ -104,7 +104,7 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
     '--muted': shade(dark ? 10 : 4, dark ? 69 : 30),
     '--quiet': shade(dark ? 10 : 4, dark ? 65 : 33),
     '--error':dark?'#f0a598':'#96392d',
-    '--border': shade(dark ? 13 : 15, dark ? 22 : 71),
+    '--border': shade(dark ? 13 : 16, dark ? 22 : 64),
     '--editor': dark ? shade(14, 8.5) : shade(6, 90),
     '--shadow': dark ? '0 12px 45px #00000024' : '0 12px 38px #25395612',
   };

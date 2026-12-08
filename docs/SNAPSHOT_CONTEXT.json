@@ -1,52 +1,61 @@
 {
-  "stage": "CP-028 custom HSV color picker repair, 2026-12-08",
+  "stage": "CP-029 visual theme and background repair, 2026-12-08",
   "implemented": [
-    "Reworked Color Wheel around a single HSV ref, requestAnimationFrame preview, pointer capture, and commit on gesture completion.",
-    "Removed prop-driven HSV resynchronization while the picker is mounted; reopening initializes from the persisted custom accent.",
-    "Theme changes and cloud profile restoration preserve customAccent independently of light/dark theme."
+    "Reduced the flow background ribbons opacity and width while preserving the selected skin animation and particles.",
+    "Kept winter snow particles within the shared backdrop layer so background effects render behind page content.",
+    "Raised light-theme surface opacity, text inheritance, and border contrast using existing appearance tokens across cards, controls, sheets, and account panels.",
+    "Adjusted the light border token to improve separation while retaining custom accent derivation."
   ],
   "changes": [
-    "src/components/AppearanceSettings.tsx",
-    "src/state/learning-context.tsx",
-    "tests/cp016-025.spec.ts",
+    "src/appearance/background-renderer.ts",
+    "src/appearance/background-renderer.test.ts",
+    "src/appearance/backgrounds.css",
+    "src/appearance/settings.ts",
+    "src/components/ApplicationBackground.tsx",
+    "tests/appearance-visual.spec.ts",
     "BUGS.md",
     "docs/SNAPSHOT_CONTEXT.json"
   ],
   "decisions": [
-    "The selected HEX is saved only when pointer or keyboard interaction finishes; preview remains transient.",
-    "The existing appearance token system still derives theme-specific shades from the selected custom accent.",
-    "No unrelated settings, backgrounds, authentication, or integrations were changed."
+    "Kept the existing background renderer, appearance tokens, theme choices, and skin selection; no parallel theme system was added.",
+    "Reduced only the large flow ribbons; retained particles and animation behavior.",
+    "Snow remains enabled/disabled by its existing preference and is rendered inside the backdrop stacking layer.",
+    "Only existing light-theme surfaces and border/text tokens were adjusted."
   ],
   "working": [
-    "Targeted desktop and touch browser scenarios pass, covering drag preview, brightness, theme switching, close/reopen, and reload persistence.",
-    "TypeScript typecheck and git diff --check pass."
+    "Targeted Playwright appearance matrix passed 5/5 scenarios and saved 25 screenshots across dark, light, system-light, system-dark, and custom-accent modes on home, settings, progress, playground, and editor.",
+    "TypeScript typecheck passed.",
+    "Targeted Vitest appearance/background suites passed 22/22 tests.",
+    "Production build passed; Vite reports its existing large-bundle warning."
   ],
   "notWorking": [
-    "No known CP-028 failure remains in the covered interaction sequence."
+    "New visual fixes are not yet on Cloudflare Production because every saved token alias returns HTTP 401; the existing production deployment remains unchanged and successful."
   ],
   "bugs": [
-    "Theme selection could replace custom appearance using a stale full appearance object; cloud restore could replace appearance wholesale. Missing customAccent fell back to the theme-specific preset, producing #BEC7FF in dark mode or #494B9B in light mode.",
-    "Color Wheel previously reapplied a changing color prop to temporary HSV state, allowing stale values to replace an in-progress selection."
+    "Flow background ribbons previously used excessive width and opacity, creating conspicuous diagonal bands over page surfaces.",
+    "Winter snow used a body portal and very high z-index, allowing particles to layer above application content.",
+    "Light-theme materials were too transparent and used pale borders, reducing separation and making component text inherit poor contrast in some surfaces."
   ],
   "limitations": [
-    "Full E2E was not run, as requested.",
-    "Real signed-in cloud profile restoration was not exercised with a production user; merge behavior was reviewed in code and synthetic browser scenarios cover theme and local persistence.",
-    "OAuth and AI integrations were outside this task and not tested."
+    "Full E2E was not run.",
+    "Visual checks use a synthetic local profile; no real user profile or OAuth/AI integration was exercised.",
+    "The configured Pages API tokens return HTTP 401; the Cloudflare MCP connection can read the project but the existing deploy script cannot use that auth. Production publication is blocked until the existing token is restored."
   ],
   "validationNotes": [
     "npm run typecheck passed.",
-    "Two targeted Playwright scenarios passed: mouse picker persistence/theme sequence and touch input/mobile layout.",
-    "git diff --check passed.",
-    "Fresh production build and deployment are performed only after the reviewed CP-028 commit; full E2E, Vitest, and snapshot suite were not run."
+    "Targeted Vitest: 22/22 appearance/background tests passed.",
+    "Targeted Playwright: 5/5 appearance scenarios passed and captured 25 screenshots across all five requested views, dark/light/system/custom appearance.",
+    "npm run build passed with the existing large-bundle warning.",
+    "git diff --cached --check and node scripts/git-audit.mjs --staged passed before the initial commit.",
+    "Cloudflare token verification returned HTTP 401 for all three saved token aliases. The existing Production deployment 53d9f555-682f-4f0e-8b41-ae34f35a3a43 is still success on the previous commit; no deployment was attempted."
   ],
   "nextSteps": [
-    "Review the staged diff and run node scripts/git-audit.mjs --staged.",
-    "Create one CP-028 commit, run the existing production deploy script for cpdth, and verify deployment status and HTTPS URL.",
-    "Create a snapshot with checks truthfully marked not_run where they were intentionally excluded; independently verify the archive."
+    "Restore or replace the existing local Cloudflare Pages API token through the owner-managed credential process; do not paste it into chat.",
+    "After token verification succeeds, run the existing deploy-preview.mjs --production for cpdth, then verify the new deployment and HTTPS."
   ],
   "handoff": [
-    "Use the existing beta/open-0.9 checkout only; preserve .vitest/ untracked local data.",
-    "Do not alter Cloudflare bindings, secrets, databases, OAuth, or unrelated appearance settings.",
+    "Use only the beta/open-0.9 main checkout; preserve the existing untracked .vitest/ directory.",
+    "Do not change Cloudflare bindings, secrets, databases, OAuth, or unrelated appearance settings.",
     "Do not claim full E2E or real OAuth/AI verification."
   ]
 }

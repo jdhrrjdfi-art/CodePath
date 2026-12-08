@@ -1,4 +1,3 @@
-import {createPortal} from 'react-dom';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { appearanceSettings, appearanceTokens, resolvedTheme } from '../appearance/settings';
 import { startBackground, type BackgroundOptions } from '../appearance/background-renderer';
@@ -18,13 +17,13 @@ export function ApplicationBackground() {
   if (!ready) return null;
   return <div className="app-backdrop" data-background={value.background} aria-hidden="true">
     <canvas ref={canvas} className="app-backdrop-canvas" />
-    {value.snow && createPortal(<div className="winter-snow" aria-hidden="true">{Array.from({ length: 22 }, (_, index) => (
+    {value.snow && <div className="winter-snow" aria-hidden="true">{Array.from({ length: 22 }, (_, index) => (
       <i key={index} style={{
         '--flake-x': ((index * 43 + 7) % 100) + '%',
         '--flake-size': (2 + index % 4) + 'px',
         '--flake-time': (11 + index % 11) + 's',
         '--flake-delay': -((index * 7) % 21) + 's',
       } as CSSProperties} />
-    ))}</div>,document.body)}
+    ))}</div>}
   </div>;
 }

@@ -114,6 +114,18 @@ it('draws fewer large decorative shapes on compact screens while keeping the sam
   expect(wideAurora.context.bezierCurveTo).toHaveBeenCalledTimes(10);
 });
 
+it('keeps animated flow ribbons narrow and subtle while preserving their motion geometry', () => {
+  const current = environment();
+  drawBackground(current.context as unknown as CanvasRenderingContext2D, 1280, 800, 3, { ...options, theme: 'light' }, backgroundParticles(24));
+  const stops = current.context.createLinearGradient.mock.results.flatMap(result => result.value.addColorStop.mock.calls);
+  const peakOpacity = Math.max(...stops.map(([, value]) => Number((value as string).match(/,([0-9.]+)\)$/)?.[1] ?? 0)));
+  expect(peakOpacity).toBeCloseTo(.0744, 3);
+  const ribbonWidths = current.context.lineTo.mock.calls.slice(0, 3).map(([_, bottom], index) => Number(bottom) - Number(current.context.bezierCurveTo.mock.calls[index * 3][5]));
+  ribbonWidths.forEach(width => expect(width).toBeCloseTo(72, 4));
+  expect(current.context.bezierCurveTo).toHaveBeenCalledTimes(9);
+  expect(current.context.fill).toHaveBeenCalledTimes(32);
+});
+
 it('also observes the shared appearance switch when changed through applyAppearance without remounting React', () => {
   const current = environment();
   const root = { dataset: { motion: 'on', motionLevel: 'rich' } };
