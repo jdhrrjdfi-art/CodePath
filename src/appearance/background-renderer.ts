@@ -1,12 +1,13 @@
 import { backgroundParticles, backgroundQuality, particlePosition, type BackgroundParticle, type BackgroundPreset } from './backgrounds';
 import {activePaints,type PaletteWaves} from './palette-waves';
 
-export interface BackgroundOptions { preset: BackgroundPreset; accent: string; theme: 'light' | 'dark'; motion: boolean; level: string }
+export interface BackgroundOptions { preset: BackgroundPreset; accent: string; theme: 'light' | 'dark'; motion: boolean; level: string; transitionDuration?: number }
 const channels = (hex: string) => hex.slice(1).match(/../g)!.map(value => parseInt(value, 16));
 const color = (rgb: number[], alpha: number) => `rgba(${rgb.join(',')},${alpha})`;
 
 type Hsl = { h: number; s: number; l: number };
 type BackgroundPalette = { base: number[]; cool: number[]; warm: number[]; glow: number[]; muted: number[] };
+const paletteColors = ['base', 'cool', 'warm', 'glow', 'muted'] as const;
 const backgroundPaletteCache = new Map<string, BackgroundPalette>();
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 function toHsl(hex: string): Hsl {
@@ -30,6 +31,34 @@ function fromHsl({ h, s, l }: Hsl): number[] {
   const [r, g, b] = section < 1 ? [chroma, x, 0] : section < 2 ? [x, chroma, 0] : section < 3 ? [0, chroma, x] : section < 4 ? [0, x, chroma] : section < 5 ? [x, 0, chroma] : [chroma, 0, x];
   const m = l - chroma / 2;
   return [r, g, b].map(channel => Math.round((channel + m) * 255));
+}
+type Oklab = readonly [number, number, number];
+const linearChannel = (value: number) => { const c = value / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; };
+function rgbToOklab(rgb: number[]): Oklab {
+  const [r, g, b] = rgb.map(linearChannel);
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b);
+  const m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b);
+  const s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s];
+}
+function oklabToRgb([L, a, b]: Oklab): number[] {
+  const l = (L + .3963377774 * a + .2158037573 * b) ** 3;
+  const m = (L - .1055613458 * a - .0638541728 * b) ** 3;
+  const s = (L - .0894841775 * a - 1.291485548 * b) ** 3;
+  const encode = (value: number) => {
+    const c = value <= .0031308 ? value * 12.92 : 1.055 * Math.pow(Math.max(0, value), 1 / 2.4) - .055;
+    return Math.round(clamp(c * 255, 0, 255));
+  };
+  return [encode(4.0767416621 * l - 3.3077115913 * m + .2309699292 * s), encode(-1.2684380046 * l + 2.6097574011 * m - .3413193965 * s), encode(-.0041960863 * l - .7034186147 * m + 1.707614701 * s)];
+}
+export function interpolateBackgroundPalette(from: BackgroundPalette, to: BackgroundPalette, progress: number): BackgroundPalette {
+  const amount = clamp(progress, 0, 1);
+  if (amount === 0) return from;
+  if (amount === 1) return to;
+  return Object.fromEntries(paletteColors.map(name => {
+    const start = rgbToOklab(from[name]), end = rgbToOklab(to[name]);
+    return [name, oklabToRgb([start[0] + (end[0] - start[0]) * amount, start[1] + (end[1] - start[1]) * amount, start[2] + (end[2] - start[2]) * amount])];
+  })) as BackgroundPalette;
 }
 
 /**
@@ -69,12 +98,12 @@ export function dynamicBackgroundPalette(accent: string, theme: 'light' | 'dark'
   return palette;
 }
 
-export function drawBackground(context: CanvasRenderingContext2D, width: number, height: number, time: number, options: BackgroundOptions, particles: BackgroundParticle[], compact = width < 760) {
+export function drawBackground(context: CanvasRenderingContext2D, width: number, height: number, time: number, options: BackgroundOptions, particles: BackgroundParticle[], compact = width < 760, paletteOverride?: BackgroundPalette, lightThemeMix = options.theme === 'light' ? 1 : 0) {
   context.clearRect(0, 0, width, height);
   if (options.preset === 'none') return;
-  const palette = dynamicBackgroundPalette(options.accent, options.theme);
-  const rgb = palette.base, alternate = palette.cool, prism = palette.glow, dark = options.theme === 'dark';
-  const strength = dark ? 1 : .62;
+  const palette = paletteOverride ?? dynamicBackgroundPalette(options.accent, options.theme);
+  const rgb = palette.base, alternate = palette.cool, prism = palette.glow;
+  const strength = 1 - .38 * clamp(lightThemeMix, 0, 1);
 
   if (options.preset === 'flow') {
     const bands = compact ? 2 : 3;
@@ -189,9 +218,30 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
   // backgroundQuality, so the wallpaper can move without full-screen redraws.
   const canAnimate = () => options.preset !== 'none' && options.motion && options.level !== 'minimal' && document.documentElement?.dataset.motion !== 'off' && document.documentElement?.dataset.motionLevel !== 'minimal' && !media.matches && !document.hidden;
   renderer.canAnimate=canAnimate;
-  const paint = () => {
+  let paletteSignature=`${options.accent}:${options.theme}`;
+  let paletteFrom=dynamicBackgroundPalette(options.accent,options.theme),paletteTo=paletteFrom;
+  let themeFrom=options.theme==='light'?1:0,themeTo=themeFrom,transitionStart=0,transitionDuration=0;
+  const paletteAt=(now:number)=>{
+    if(!transitionDuration)return {palette:paletteTo,themeMix:themeTo,progress:1};
+    const raw=clamp((now-transitionStart)/transitionDuration,0,1),eased=raw*raw*(3-2*raw);
+    if(raw>=1){paletteFrom=paletteTo;themeFrom=themeTo;transitionDuration=0;return {palette:paletteTo,themeMix:themeTo,progress:1};}
+    return {palette:interpolateBackgroundPalette(paletteFrom,paletteTo,eased),themeMix:themeFrom+(themeTo-themeFrom)*eased,progress:raw};
+  };
+  const resolvePalette=(now:number)=>{
+    const current=paletteAt(now),nextSignature=`${options.accent}:${options.theme}`;
+    if(nextSignature!==paletteSignature){
+      const target=dynamicBackgroundPalette(options.accent,options.theme);
+      paletteSignature=nextSignature;paletteFrom=current.palette;paletteTo=target;themeFrom=current.themeMix;themeTo=options.theme==='light'?1:0;
+      transitionStart=now;transitionDuration=canAnimate()?Math.max(1,options.transitionDuration??520):0;
+      if(!transitionDuration){paletteFrom=paletteTo;themeFrom=themeTo;}
+      return {palette:paletteFrom,themeMix:themeFrom,progress:transitionDuration?0:1};
+    }
+    return current;
+  };
+  const paint = (now = performance.now()) => {
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const started = performance.now();
+    const appearance=resolvePalette(now);
     if(renderer.waves?.waves.length){
       const model=renderer.waves,paints=activePaints(model),keys=new Set(paints.map(paint=>paint.key));
       for(const [key,buffers]of waveBuffers)if(!keys.has(key)){recycleBuffers(buffers);waveBuffers.delete(key);}
@@ -209,7 +259,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
       context.globalCompositeOperation='source-over';paintCost=paintCost*.85+(performance.now()-started)*.15;return;
     }
     for(const buffers of waveBuffers.values())recycleBuffers(buffers);waveBuffers.clear();
-    drawBackground(context,width,height,time,options,particles,compact);
+    drawBackground(context,width,height,time,options,particles,compact,appearance.palette,appearance.themeMix);
     paintCost = paintCost * .85 + (performance.now() - started) * .15;
   };
   renderer.repaint=()=>{if(!disposed)paint();};
@@ -224,7 +274,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     const interval = 1000 / (modelBusy || paintCost > 5.5 ? 30 : quality.fps);
     if (!last || now - last + .48 >= interval) {
       if (last) time += Math.min(.1, (now - last) / 1000);
-      last = now; paint();
+      last = now; paint(now);
     }
     // RAF itself is the clock. A timeout followed by RAF added an extra
     // display interval on Android and made the nominal 20fps loop stutter.

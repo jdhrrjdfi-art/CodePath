@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { appearanceSettings, appearanceTokens, resolvedTheme } from '../appearance/settings';
+import { appearanceColorDuration, appearanceSettings, appearanceTokens, resolvedTheme } from '../appearance/settings';
 import { startBackground, type BackgroundOptions } from '../appearance/background-renderer';
 import { useLearning } from '../state/learning-context';
 
@@ -9,8 +9,9 @@ export function ApplicationBackground() {
   useEffect(() => { if (profile.settings.theme !== 'system') return; const media = matchMedia('(prefers-color-scheme: dark)'); const refresh = () => refreshSystemTheme(value => value + 1); media.addEventListener('change', refresh); return () => media.removeEventListener('change', refresh); }, [profile.settings.theme]);
   const value = appearanceSettings(profile.settings.appearance), canvas = useRef<HTMLCanvasElement>(null);
     const theme = resolvedTheme(profile.settings.theme), accent = appearanceTokens(theme, value.accent, false, value.customAccent)['--accent-original'];
-  const options=useRef<BackgroundOptions>({preset:value.background,accent,theme,motion:value.motion,level:value.motionLevel});
-  Object.assign(options.current,{preset:value.background,accent,theme,motion:value.motion,level:value.motionLevel});
+  const transitionDuration=appearanceColorDuration(value,matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const options=useRef<BackgroundOptions>({preset:value.background,accent,theme,motion:value.motion,level:value.motionLevel,transitionDuration});
+  Object.assign(options.current,{preset:value.background,accent,theme,motion:value.motion,level:value.motionLevel,transitionDuration});
   useEffect(() => {
     if (ready && canvas.current) return startBackground(canvas.current, options.current);
   }, [ready]);

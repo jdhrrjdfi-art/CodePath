@@ -1,15 +1,15 @@
+@property --backdrop-accent-mix { syntax: "<percentage>"; inherits: true; initial-value: 15%; }
+@property --backdrop-hero-mix { syntax: "<percentage>"; inherits: true; initial-value: 58%; }
+
+:root { --backdrop-accent-mix: 15%; --backdrop-hero-mix: 58%; }
+:root[data-theme="light"] { --backdrop-accent-mix: 8%; --backdrop-hero-mix: 18%; }
+
 #root { min-height: 100dvh; isolation: isolate; }
 .app-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--bg); contain: strict; }
 .app-backdrop:not([data-background="none"]) {
   background:
-    radial-gradient(ellipse at 16% 20%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 59%),
-    radial-gradient(ellipse at 93% 96%, color-mix(in srgb, var(--hero-end) 58%, transparent), transparent 65%),
-    var(--bg);
-}
-:root[data-theme="light"] .app-backdrop:not([data-background="none"]) {
-  background:
-    radial-gradient(ellipse at 12% 14%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 54%),
-    radial-gradient(ellipse at 93% 90%, color-mix(in srgb, var(--hero-end) 18%, transparent), transparent 66%),
+    radial-gradient(ellipse at 16% 20%, color-mix(in srgb, var(--accent) var(--backdrop-accent-mix), transparent), transparent 59%),
+    radial-gradient(ellipse at 93% 96%, color-mix(in srgb, var(--hero-end) var(--backdrop-hero-mix), transparent), transparent 65%),
     var(--bg);
 }
 .app-backdrop-canvas { display: block; width: 100%; height: 100%; pointer-events: none; }

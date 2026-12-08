@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { drawBackground, dynamicBackgroundPalette, startBackground, beginBackgroundWaves, type BackgroundOptions } from './background-renderer';
+import { drawBackground, dynamicBackgroundPalette, interpolateBackgroundPalette, startBackground, beginBackgroundWaves, type BackgroundOptions } from './background-renderer';
 import type {PaletteWaves} from './palette-waves';
 import { backgroundParticles, backgroundQuality } from './backgrounds';
 
@@ -22,7 +22,7 @@ function environment() {
   vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { resize = callback; } observe() {} disconnect = disconnect; });
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.set(++nextId, callback); return nextId; });
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
-  return { canvas: canvas as unknown as HTMLCanvasElement, context, frames, timers, media, document, disconnect,
+  return { canvas: canvas as unknown as HTMLCanvasElement, context, gradient, frames, timers, media, document, disconnect,
     wake: () => { const pending = [...timers.values()]; timers.clear(); pending.forEach(callback => callback()); },
     flush: (time: number) => { const pending = [...frames.values()]; frames.clear(); pending.forEach(callback => callback(time)); },
     reduced: (value: boolean) => { media.matches = value; mediaListeners.forEach(callback => callback()); },
@@ -41,6 +41,34 @@ it('derives stable, related background shades from neutral, primary, and interme
     expect(Object.values(light).flat().every(channel => channel >= 0 && channel <= 255)).toBe(true);
     expect(dark.base.join(',')).not.toBe(light.base.join(','));
   }
+});
+
+it('interpolates all five derived shades smoothly across neutral and saturated accents', () => {
+  const pairs = [['#0000ef','#000000'],['#00a652','#000000'],['#000000','#ffffff'],['#e32636','#00a652'],['#f9ff00','#0000ef']] as const;
+  for (const [fromAccent,toAccent] of pairs) {
+    const from=dynamicBackgroundPalette(fromAccent,'dark'),to=dynamicBackgroundPalette(toAccent,'dark');
+    const first=interpolateBackgroundPalette(from,to,0),middle=interpolateBackgroundPalette(from,to,.5),last=interpolateBackgroundPalette(from,to,1);
+    expect(first).toBe(from);expect(last).toBe(to);
+    for (const shade of ['base','cool','warm','glow','muted'] as const) {
+      expect(middle[shade]).not.toEqual(from[shade]);
+      expect(middle[shade]).not.toEqual(to[shade]);
+      expect(middle[shade].every(channel=>Number.isFinite(channel)&&channel>=0&&channel<=255)).toBe(true);
+    }
+  }
+});
+
+it('retargets an in-flight canvas palette from its current frame and blends theme strength', () => {
+  const current=environment(),live={...options,accent:'#0000ef',transitionDuration:520};
+  const stop=startBackground(current.canvas,live),frameColor=()=>String(current.gradient.addColorStop.mock.calls.find(([position])=>position===0)?.[1]??'');
+  const start=performance.now();current.flush(start);const blue=frameColor();
+  live.accent='#000000';current.flush(start+17);current.gradient.addColorStop.mockClear();current.flush(start+277);const halfway=frameColor();
+  expect(halfway).not.toBe(blue);
+  live.accent='#00a652';live.theme='light';current.flush(start+294);current.gradient.addColorStop.mockClear();current.flush(start+554);const retargeted=frameColor();
+  expect(retargeted).not.toBe(halfway);
+  current.gradient.addColorStop.mockClear();current.flush(start+900);const settled=frameColor();
+  expect(settled).not.toBe(retargeted);
+  expect(settled).toContain(',0)');
+  stop();
 });
 
 it('keeps the animated background lightweight on compact touch screens', () => {

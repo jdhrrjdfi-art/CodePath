@@ -142,6 +142,10 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
 export function resolvedTheme(theme: 'dark' | 'light' | 'system'): 'dark' | 'light' {
   return theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme;
 }
+export function appearanceColorDuration(input: AppearanceSettings, reducedMotion: boolean) {
+  const value = appearanceSettings(input), timing = motionTiming(value.motionLevel, value.motionStyle, value.motionSpeed);
+  return value.motion && !reducedMotion && !timing.minimal ? Math.min(640, Math.max(280, timing.duration * 1.4)) : 0;
+}
 export function applyAppearance(preference: 'dark' | 'light' | 'system', input: AppearanceSettings | undefined, reducedMotion: boolean) {
   const theme = resolvedTheme(preference);
   const value = appearanceSettings(input), root = document.documentElement;
@@ -160,10 +164,13 @@ export function applyAppearance(preference: 'dark' | 'light' | 'system', input: 
   const palette = appearanceTokens(theme, value.accent, false, value.customAccent);
   for (const [key, color] of Object.entries({ ...palette, ...typographyTokens(value.typography) })) root.style.setProperty(key, color);
   const timing = motionTiming(value.motionLevel, value.motionStyle, value.motionSpeed);
+  const colorDuration = appearanceColorDuration(value, reducedMotion);
+  root.style.setProperty('--appearance-color-duration', colorDuration + 'ms');
   root.style.setProperty('--enter-duration', timing.duration + 'ms');
   root.style.setProperty('--surface-duration', timing.duration + 'ms');
   root.style.setProperty('--ease-surface', timing.easing);
   root.style.setProperty('--surface-distance', timing.minimal ? '0px' : timing.rich ? '6px' : '4px');
+  root.dataset.appearanceReady = 'true';
   const canvas = palette['--bg'];
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvas);
   if (paletteChanged || !root.dataset.canvasReady) {

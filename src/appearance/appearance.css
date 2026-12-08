@@ -1,4 +1,47 @@
 
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #f04a24; }
+@property --accent-original { syntax: "<color>"; inherits: true; initial-value: #f04a24; }
+@property --accent-text { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --accent-hover { syntax: "<color>"; inherits: true; initial-value: #f04a24; }
+@property --accent-active { syntax: "<color>"; inherits: true; initial-value: #f04a24; }
+@property --accent-focus { syntax: "<color>"; inherits: true; initial-value: #f04a24; }
+@property --accent-border { syntax: "<color>"; inherits: true; initial-value: #8c5550; }
+@property --accent-surface { syntax: "<color>"; inherits: true; initial-value: #35201b; }
+@property --accent-soft { syntax: "<color>"; inherits: true; initial-value: #f04a2430; }
+@property --accent-selection { syntax: "<color>"; inherits: true; initial-value: #f04a2457; }
+@property --hero { syntax: "<color>"; inherits: true; initial-value: #25202b; }
+@property --hero-end { syntax: "<color>"; inherits: true; initial-value: #31232a; }
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #14110f; }
+@property --sidebar { syntax: "<color>"; inherits: true; initial-value: #100d0c; }
+@property --panel { syntax: "<color>"; inherits: true; initial-value: #181412; }
+@property --surface { syntax: "<color>"; inherits: true; initial-value: #181412; }
+@property --panel-hover { syntax: "<color>"; inherits: true; initial-value: #211b18; }
+@property --text { syntax: "<color>"; inherits: true; initial-value: #f3ece8; }
+@property --muted { syntax: "<color>"; inherits: true; initial-value: #b7aaa2; }
+@property --quiet { syntax: "<color>"; inherits: true; initial-value: #a99a91; }
+@property --error { syntax: "<color>"; inherits: true; initial-value: #f0a598; }
+@property --border { syntax: "<color>"; inherits: true; initial-value: #493d37; }
+@property --editor { syntax: "<color>"; inherits: true; initial-value: #14110f; }
+@property --shell-island { syntax: "<color>"; inherits: true; initial-value: #181412; }
+@property --glass-control { syntax: "<color>"; inherits: true; initial-value: #181412; }
+@property --glass-menu { syntax: "<color>"; inherits: true; initial-value: #181412; }
+@property --glass-tile { syntax: "<color>"; inherits: true; initial-value: #181412; }
+@property --glass-tile-hover { syntax: "<color>"; inherits: true; initial-value: #211b18; }
+@property --scroll-thumb { syntax: "<color>"; inherits: true; initial-value: #6a605a; }
+@property --scroll-thumb-hover { syntax: "<color>"; inherits: true; initial-value: #8c7d73; }
+@property --scroll-track { syntax: "<color>"; inherits: true; initial-value: #181412; }
+
+:root[data-appearance-ready="true"][data-motion="on"] {
+  transition-property: --accent, --accent-original, --accent-text, --accent-hover, --accent-active,
+    --accent-focus, --accent-border, --accent-surface, --accent-soft, --accent-selection,
+    --hero, --hero-end, --bg, --sidebar, --panel, --surface, --panel-hover, --text, --muted,
+    --quiet, --error, --border, --editor, --shell-island, --glass-control, --glass-menu,
+    --glass-tile, --glass-tile-hover, --scroll-thumb, --scroll-thumb-hover, --scroll-track,
+    --backdrop-accent-mix, --backdrop-hero-mix;
+  transition-duration: var(--appearance-color-duration, 520ms);
+  transition-timing-function: cubic-bezier(.22, .61, .36, 1);
+}
+
 @font-face { font-family: "CodePath Manrope"; src: url("/fonts/Manrope-Variable.woff2") format("woff2"), url("/fonts/Manrope-Variable.ttf") format("truetype"); font-weight: 200 800; font-style: normal; font-display: swap; }
 @font-face { font-family: "CodePath Golos Text"; src: url("/fonts/GolosText-Variable.woff2") format("woff2"), url("/fonts/GolosText-Variable.ttf") format("truetype"); font-weight: 400 900; font-style: normal; font-display: swap; }
 @font-face { font-family: "CodePath Comfortaa"; src: url("/fonts/Comfortaa-Variable.woff2") format("woff2"), url("/fonts/Comfortaa-Variable.ttf") format("truetype"); font-weight: 300 700; font-style: normal; font-display: swap; }

@@ -159,3 +159,9 @@ export function transitionPalette(commit:()=>void,apply:()=>void){
   const wave:PaletteWave={paint:target,x,y,radius:Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)),start:performance.now(),duration:Math.round(1200*motionSpeedMultiplier(root.dataset.motionSpeed))};current.model.waves.push(wave);refreshMasks(current);
   cancelAnimationFrame(current.frame);update(current,performance.now());
 }
+
+export function applyPaletteSmoothly(commit:()=>void,apply:()=>void){
+  stop();
+  flushSync(commit);
+  apply();
+}
