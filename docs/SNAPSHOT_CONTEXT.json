@@ -1,47 +1,52 @@
 {
-  "stage": "CodePath stability and email authorization recovery, 2026-12-07",
+  "stage": "CP-028 custom HSV color picker repair, 2026-12-08",
   "implemented": [
-    "Checkpoint 8bb9974 preserves accumulated application changes; primary checkout and branch unchanged.",
-    "Fallback to existing email transport only when Google explicitly rejects refresh authorization before any message send.",
-    "AGENTS stability rules and Git-linked fresh production builds."
+    "Reworked Color Wheel around a single HSV ref, requestAnimationFrame preview, pointer capture, and commit on gesture completion.",
+    "Removed prop-driven HSV resynchronization while the picker is mounted; reopening initializes from the persisted custom accent.",
+    "Theme changes and cloud profile restoration preserve customAccent independently of light/dark theme."
   ],
   "changes": [
-    "workers/pages-entry.mjs; server/pages-entry-output.test.mjs; scripts/cloudflare/deploy-preview.mjs; AGENTS.md; docs/PROJECT_MAP.md; docs/ACCOUNTS.md; docs/SNAPSHOT_CONTEXT.json; tests/accounts.spec.ts",
-    "Existing .agents/.specify project tooling preserved in Git after secret scanning; text source allow-list extended only for those existing roots and their Python helper."
+    "src/components/AppearanceSettings.tsx",
+    "src/state/learning-context.tsx",
+    "tests/cp016-025.spec.ts",
+    "BUGS.md",
+    "docs/SNAPSHOT_CONTEXT.json"
   ],
   "decisions": [
-    "No new identity stack, OAuth app, infrastructure resource, secret replacement or user-data reset.",
-    "Previous Production e20e20da-f015-43ae-8d54-0e2831dc7144 retained for code rollback."
+    "The selected HEX is saved only when pointer or keyboard interaction finishes; preview remains transient.",
+    "The existing appearance token system still derives theme-specific shades from the selected custom accent.",
+    "No unrelated settings, backgrounds, authentication, or integrations were changed."
   ],
   "working": [
-    "Production config and anonymous session endpoints return 200; email modal opens in isolated Chrome.",
-    "44 focused tests passed, including email fallback, no duplicate sending and identity validation.",
-    "4/4 focused browser scenarios passed: expired Google challenge, email code and incorrect-code handling, service recovery, cloud profile restoration/logout."
+    "Targeted desktop and touch browser scenarios pass, covering drag preview, brightness, theme switching, close/reopen, and reload persistence.",
+    "TypeScript typecheck and git diff --check pass."
   ],
   "notWorking": [
-    "Before patch, live email start returned 503; Pages logs show Gmail token HTTP 400 invalid_grant.",
-    "Real provider fallback and complete sign-in still require production confirmation."
+    "No known CP-028 failure remains in the covered interaction sequence."
   ],
   "bugs": [
-    "Existing Gmail refresh authorization rejected by Google; no message accepted in observed failed request."
+    "Theme selection could replace custom appearance using a stale full appearance object; cloud restore could replace appearance wholesale. Missing customAccent fell back to the theme-specific preset, producing #BEC7FF in dark mode or #494B9B in light mode.",
+    "Color Wheel previously reapplied a changing color prop to temporary HSV state, allowing stale values to replace an in-progress selection."
   ],
   "limitations": [
-    "No access to a real user session or login code; full external OAuth completion is not claimed.",
-    "Intermittent system DNS ENOTFOUND; direct address resolution used only for diagnostic requests.",
-    "Generated .vitest output excluded; .env, secrets, user storage and build artifacts remain outside Git."
+    "Full E2E was not run, as requested.",
+    "Real signed-in cloud profile restoration was not exercised with a production user; merge behavior was reviewed in code and synthetic browser scenarios cover theme and local persistence.",
+    "OAuth and AI integrations were outside this task and not tested."
   ],
   "validationNotes": [
-    "44/44 targeted Vitest passed; 4/4 targeted Playwright passed in 32.4 seconds.",
-    "Initial browser run used obsolete direct sign-in locators; updated only those entry points to the current topbar account menu.",
-    "Worker/deployment script syntax and Git diff whitespace checks passed. Fresh Production build will run inside the deployment script; full suites deliberately not repeated.",
-    "15/15 snapshot-policy tests passed after adding the existing local project tooling to the reviewed source roots."
+    "npm run typecheck passed.",
+    "Two targeted Playwright scenarios passed: mouse picker persistence/theme sequence and touch input/mobile layout.",
+    "git diff --check passed.",
+    "Fresh production build and deployment are performed only after the reviewed CP-028 commit; full E2E, Vitest, and snapshot suite were not run."
   ],
   "nextSteps": [
-    "Complete focused browser tests, create source snapshot without re-running heavy checks, commit reviewed task, fresh build and publish to existing cpdth Production.",
-    "Verify deployed commit and real mail transport; report any required Google consent action precisely."
+    "Review the staged diff and run node scripts/git-audit.mjs --staged.",
+    "Create one CP-028 commit, run the existing production deploy script for cpdth, and verify deployment status and HTTPS URL.",
+    "Create a snapshot with checks truthfully marked not_run where they were intentionally excluded; independently verify the archive."
   ],
   "handoff": [
-    "Use only C:/Users/Лёша/Documents/Codex/CodePath-recovered-20261127 on beta/open-0.9.",
-    "Do not restore historical source copies; preserve Production rollback ID and all DB/DO/AI bindings."
+    "Use the existing beta/open-0.9 checkout only; preserve .vitest/ untracked local data.",
+    "Do not alter Cloudflare bindings, secrets, databases, OAuth, or unrelated appearance settings.",
+    "Do not claim full E2E or real OAuth/AI verification."
   ]
 }

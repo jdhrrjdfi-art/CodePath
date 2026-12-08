@@ -177,8 +177,17 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const setAutomaticErrorHelp = useCallback((enabled: boolean) => update(previous => withAutomaticErrorHelp(previous, enabled, new Date().toISOString()), 'automatic'), [update]);
 
   const updateSettings = useCallback((settings: Partial<Profile['settings']>) => {
-    const before=current.current.settings,next={...before,...settings};
-    const commit=()=>update((previous) => ({ ...previous, settings: { ...previous.settings, ...settings } }));
+    const merge=(previous:Profile['settings'])=>{
+      const themeChanged=settings.theme!==undefined&&settings.theme!==previous.theme;
+      const appearance=settings.appearance?{
+        ...previous.appearance,
+        ...settings.appearance,
+        customAccent:themeChanged?previous.appearance?.customAccent??settings.appearance.customAccent:settings.appearance.customAccent??previous.appearance?.customAccent,
+      }:previous.appearance;
+      return {...previous,...settings,...(settings.appearance?{appearance}:{})};
+    };
+    const before=current.current.settings,next=merge(before);
+    const commit=()=>update(previous => ({ ...previous, settings: merge(previous.settings) }));
     if(before.theme!==next.theme||appearanceSettings(before.appearance).accent!==appearanceSettings(next.appearance).accent||appearanceSettings(before.appearance).customAccent!==appearanceSettings(next.appearance).customAccent){
       transitionPalette(commit,()=>applyAppearance(next.theme,next.appearance,matchMedia('(prefers-reduced-motion: reduce)').matches));
     }else commit();
@@ -188,7 +197,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     if(state){
       Object.assign(merged,preservePrivateCode(previous,state));
       merged.dynamicLearning=mergeDynamicLearning(previous.dynamicLearning,merged.dynamicLearning);
-      merged.settings={...state.settings,forecastAi:previous.settings.forecastAi,cloudSyncAccountId:previous.settings.cloudSyncAccountId,cloudStateRevision:stateRevision??previous.settings.cloudStateRevision};
+      const cloudAppearance=appearanceSettings(state.settings.appearance),customAccent=cloudAppearance.customAccent??previous.settings.appearance?.customAccent;
+      merged.settings={...state.settings,appearance:{...cloudAppearance,...(customAccent?{customAccent}:{})},forecastAi:previous.settings.forecastAi,cloudSyncAccountId:previous.settings.cloudSyncAccountId,cloudStateRevision:stateRevision??previous.settings.cloudStateRevision};
     }else if(stateRevision!==undefined)merged.settings={...previous.settings,cloudStateRevision:stateRevision};
     return JSON.stringify(previous)===JSON.stringify(merged)?previous:merged;
   }), [update]);
