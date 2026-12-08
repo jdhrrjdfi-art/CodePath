@@ -2723,6 +2723,15 @@ const translations: Readonly<Record<string, string>> = {
   "Поиск лишней строки": "Find an extra line",
   "Проверка кода": "Code check",
   "Другие задания": "Other exercises",
+  "Включён": "On",
+  "Выключен": "Off",
+  "Включены": "On",
+  "Выключены": "Off",
+  "Проверяем файл…": "Checking file…",
+  "Загружаем шрифт…": "Loading font…",
+  "Добавить свой шрифт": "Add a custom font",
+  "Объяснение": "Explanation",
+  "Теория занятия": "Lesson theory",
 };
 
 // Lookup trims interface labels; normalize legacy fragments the same way.

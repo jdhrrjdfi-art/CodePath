@@ -17,6 +17,7 @@ it('translates account, AI, Pro, editor and statistics labels in English', () =>
   expect(t('Подписка активна')).toBe('Subscription active');
   expect(t('Проверить синтаксис')).toBe('Check syntax');
   expect(t('Динамика ответов')).toBe('Answer trends');
+  expect(t('Добавить свой шрифт')).toBe('Add a custom font');
   expect(t('За этот период пока нет проверенных ответов.')).toBe('No reviewed answers for this period yet');
 });
 it('translates legacy interface fragments consistently while retaining surrounding whitespace',()=>{
