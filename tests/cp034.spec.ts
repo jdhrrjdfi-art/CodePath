@@ -44,9 +44,16 @@ test('one saved preference set drives Home, My Path and language-specific course
 
   await page.goto('/#/learn');
   for(const language of ['Python','JavaScript','Julia']) await expect(page.locator('.path-interest-chip').filter({hasText:language})).toHaveCount(1);
-  await expect(page.getByRole('heading',{name:'Нужна подготовка',exact:true})).toBeVisible();
-  await expect(page.locator('.path-interest-card').filter({hasText:'Julia'})).toBeVisible();
-  await page.getByRole('button',{name:'Веб-практикум · Можно выбрать'}).click();
+  const pathLanguageOrder=await page.locator('.path-interest-chip').evaluateAll(nodes=>nodes.map(node=>['Python','Julia','JavaScript'].find(name=>node.textContent?.trim().startsWith(name))).filter((name):name is string=>Boolean(name)));
+  expect(pathLanguageOrder).toEqual(['Python','Julia','JavaScript']);
+  await expect(page.getByRole('heading',{name:'Нужна подготовка',exact:true})).toHaveCount(0);
+  // Julia remains selected, but it has no published lesson course yet.
+  // Keep it in the selected-interest list without inventing a course card.
+  await expect(page.locator('.path-interest-chip').filter({hasText:'Julia'})).toHaveCount(1);
+  await expect(page.locator('.path-interest-card').filter({hasText:'Julia'})).toHaveCount(0);
+  const webCourse=page.locator('.path-course-card').filter({hasText:'Веб-практикум'}).first();
+  await webCourse.click({position:{x:5,y:5}});
+  await expect(webCourse.locator('.path-course-select')).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('button',{name:'Веб-практикум · Изучаю'})).toBeVisible();
   await expect(page.locator('.path-interest-chip').filter({hasText:'JavaScript'})).toContainText('Изучаю');
   await page.reload();
@@ -99,10 +106,16 @@ test('preference cards and save work with touch input; removal never clears less
   } finally { await context.close(); }
 });
 
-test('My Path and settings switch between English and Russian without reloading', async ({ page }) => {
+test('My Path and settings switch between English and Russian without reloading', async ({ page },info) => {
   await seedSyntheticProfile(page);
   await page.goto('/#/learn');
   await expect(page.getByRole('heading',{name:'Мой путь',exact:true})).toBeVisible();
+  await page.screenshot({path:info.outputPath('my-path-light.png')});
+  await page.getByRole('button',{name:'Включить тёмную тему',exact:true}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await page.screenshot({path:info.outputPath('my-path-dark.png')});
+  await page.getByRole('button',{name:'Включить светлую тему',exact:true}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
   await page.getByRole('button',{name:'EN - English',exact:true}).click();
   await expect(page.getByRole('heading',{name:'My path',exact:true})).toBeVisible();
   await expect(page.getByRole('heading',{name:'In progress',exact:true})).toBeVisible();
@@ -111,6 +124,21 @@ test('My Path and settings switch between English and Russian without reloading'
   await expect(page.getByRole('heading',{name:'AI settings',exact:true})).toBeVisible();
   await expect(page.locator('.breadcrumb')).toHaveCount(0);
   await expect(page.locator('.ai-language-preferences')).toHaveCount(0);
+  const topbar=page.locator('.topbar');
+  await page.evaluate(()=>window.scrollTo(0,900));
+  await expect.poll(()=>topbar.evaluate(element=>Math.round(element.getBoundingClientRect().top))).toBe(0);
+  await page.screenshot({path:info.outputPath('settings-light-en.png')});
+  await page.locator('button[data-palette-control]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await page.screenshot({path:info.outputPath('settings-dark-en.png')});
+  const pro=page.locator('.sidebar .pro-sidebar-trigger');
+  const geometry=await pro.evaluate(element=>{const rect=element.getBoundingClientRect(),style=getComputedStyle(element);return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,border:style.borderTopWidth,radius:style.borderRadius};});
+  for(const accent of ['#000000','#0000EF','#F9FF00','#16A34A']){
+    await page.evaluate(value=>document.documentElement.style.setProperty('--accent',value),accent);
+    await page.waitForTimeout(240);
+    expect(await pro.evaluate(element=>{const rect=element.getBoundingClientRect(),style=getComputedStyle(element);return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,border:style.borderTopWidth,radius:style.borderRadius};})).toEqual(geometry);
+  }
+  await page.evaluate(()=>document.documentElement.style.removeProperty('--accent'));
   await page.getByRole('button',{name:'RU - Русский',exact:true}).click();
   await page.goto('/#/learn');
   await expect(page.getByRole('heading',{name:'Мой путь',exact:true})).toBeVisible();

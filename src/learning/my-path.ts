@@ -37,14 +37,16 @@ export function myPathModel(profile: Profile) {
   const plannedCourseIds = new Set(interests.flatMap(interest => getInterestCourses(interest).filter(course => course.status === 'planned').map(course => course.id)));
   if (savedCourse?.status === 'planned' && selectedCourseIds.has(savedCourse.id)) plannedCourseIds.add(savedCourse.id);
   const planned = courses.filter(course => plannedCourseIds.has(course.id));
-  const preparation = interests.filter(interest => {
-    const matching = getInterestCourses(interest);
-    return matching.length === 0 || !matching.some(hasLessons) && !matching.some(course => course.status === 'planned');
-  });
+  // Do not turn a selected interest without a published course into a fake
+  // preparation card. Such interests remain visible in the selected list.
+  const preparation: LearningInterest[] = [];
+  const selectedAvailableCourseIds = new Set(interests.flatMap(interest =>
+    getInterestCourses(interest).filter(hasLessons).map(course => course.id),
+  ));
   return {
     interests,
     activeCourse,
-    alternatives: available.filter(course => course.id !== activeCourse?.id).sort((a,b) => Number(selectedCourseIds.has(b.id)) - Number(selectedCourseIds.has(a.id))),
+    alternatives: available.filter(course => selectedAvailableCourseIds.has(course.id) && course.id !== activeCourse?.id),
     planned,
     preparation,
     activeCourseIsSelected: activeCourse ? selectedCourseIds.has(activeCourse.id) : false,

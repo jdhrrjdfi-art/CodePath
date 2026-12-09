@@ -9,7 +9,7 @@ import { pageFromRoute } from '../learning/navigation';
 import {accountRequest as request} from './request';
 import {useGoogleLogin,googleApi} from './google-login';
 import {AccountProviders} from './providers';
-import {portableState,preservePrivateCode,type PortableState} from './portable-state.js';
+import {mergePortableStates,portableState,preservePrivateCode,reconcileLegacyPortableState,type PortableState,type PortableStateConflict} from './portable-state.js';
 import {mergeDynamicLearning} from '../learning/dynamic';
 import {createProfile,loadScopedProfile,replaceLocalProfile} from '../storage/database';
 import {importedProfile} from '../storage/profile-transfer';
@@ -51,6 +51,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
   const [switching,setSwitching]=useState(false),[savedAccounts,setSavedAccounts]=useState<{slot:number|null;user:AccountUser}[]>([]);
   const [directoryOpen,setDirectoryOpen]=useState(false);
   const inFlight=useRef(false);
+  const queuedSync=useRef(false);
   const syncError=useRef<string|null>(null);
   const bootstrapping=useRef(false),lastState=useRef<string|null>(null);
   const show=useCallback(()=>{setMenuMode(false);setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
@@ -84,21 +85,38 @@ export function AccountProvider({children}:{children:ReactNode}) {
   const sync=useCallback(async()=>{
     const currentUser=userRef.current;
     const currentLearning=learningRef.current;
-    if(resetPending()||!currentUser||!currentLearning.ready||currentLearning.storageSessionIssue||inFlight.current)return;
+    if(resetPending()||!currentUser||!currentLearning.ready||currentLearning.storageSessionIssue)return;
+    if(inFlight.current){queuedSync.current=true;return;}
     if(currentLearning.profile.settings.cloudSyncAccountId!==currentUser.id)return;
     inFlight.current=true;
-    let retryConflict=false;
+    let retryConflict=false,sentMutationVersion=-1;
     try{
-      const progress=accountProgress(currentLearning.profile),state=portableState(currentLearning.profile),signature=JSON.stringify(state);
+      const progress=accountProgress(currentLearning.profile),state=portableState(currentLearning.profile),signature=JSON.stringify(state);sentMutationVersion=currentLearning.profile.settings.localMutationVersion??0;
       const result=await request<{progress:AccountProgress;state?:PortableState|null;stateRevision?:number;conflict?:boolean}>('progress',{action:'merge',progress,...(signature!==lastState.current?{state,baseStateRevision:currentLearning.profile.settings.cloudStateRevision??0}:{})},csrfRef.current,currentUser.id);
       if(resetPending()||userRef.current?.id!==currentUser.id||learningRef.current.storageSessionIssue)return;
       const editedWhileSaving=JSON.stringify(portableState(learningRef.current.profile))!==signature;
-      await learningRef.current.mergeCloudProgress(result.progress,editedWhileSaving||result.conflict?null:result.state,result.stateRevision);
-      lastState.current=result.state?JSON.stringify(result.state):signature;
-      retryConflict=result.conflict===true&&!editedWhileSaving;
+      let stateToApply=editedWhileSaving||result.conflict?null:result.state;
+      let conflicts:PortableStateConflict[]=[];
+      if(result.conflict&&result.state){
+        const latest=portableState(learningRef.current.profile);
+        let base:PortableState|undefined;
+        try{base=typeof currentLearning.profile.settings.lastSyncedSnapshot==='string'?JSON.parse(currentLearning.profile.settings.lastSyncedSnapshot) as PortableState:undefined;}catch{}
+        const cloudMerge=mergePortableStates(base,state,result.state);
+        const liveMerge=editedWhileSaving?mergePortableStates(state,latest,cloudMerge.state):cloudMerge;
+        stateToApply=liveMerge.state;conflicts=[...cloudMerge.conflicts,...liveMerge.conflicts];
+      }
+      await learningRef.current.mergeCloudProgress(result.progress,stateToApply,result.stateRevision,conflicts);
+      lastState.current=result.state===undefined?(result.conflict?null:signature):result.state===null?null:JSON.stringify(result.state);
+      if(!result.conflict) await learningRef.current.acknowledgeCloudSnapshot(sentMutationVersion,signature,result.stateRevision??currentLearning.profile.settings.cloudStateRevision??0);
+      retryConflict=result.conflict===true&&(result.stateRevision??currentLearning.profile.settings.cloudStateRevision??0)!==(currentLearning.profile.settings.cloudStateRevision??0);
       if(syncError.current){const resolved=syncError.current;setError(current=>current===resolved?'':current);syncError.current=null;}
     }catch(reason){const message=reason instanceof Error?reason.message:'Синхронизация не выполнена';syncError.current=message;setError(message);}
-    finally{inFlight.current=false;if(retryConflict)window.setTimeout(()=>void sync(),1200);}
+    finally{
+      const latestSettings=learningRef.current.profile.settings;
+      const newerUnsynced=(latestSettings.localMutationVersion??0)>sentMutationVersion&&(latestSettings.localMutationVersion??0)>(latestSettings.lastSyncedMutationVersion??0);
+      const retry=retryConflict||queuedSync.current||newerUnsynced;queuedSync.current=false;inFlight.current=false;
+      if(retry)window.setTimeout(()=>void sync(),1200);
+    }
   },[]);
   useEffect(()=>{
     if(resetPending()||mode!=='real'||!learning.ready||learning.storageSessionIssue||bootstrapping.current)return;
@@ -112,12 +130,33 @@ export function AccountProvider({children}:{children:ReactNode}) {
       const cached=await loadScopedProfile('account:'+user.id);
       const base=cached??(response.state?createProfile():bound?await loadScopedProfile('guest')??createProfile():learningRef.current.profile);
       let next=mergeAccountProgressWithLocal(base,response.progress);
-      if(response.state&&(!cached||(cached.settings.cloudStateRevision??0)!==(response.stateRevision??0))){
+      const localState=portableState(base),localVersion=base.settings.localMutationVersion,lastSyncedVersion=base.settings.lastSyncedMutationVersion;
+      const hasSyncMetadata=Number.isSafeInteger(localVersion)&&Number.isSafeInteger(lastSyncedVersion);
+      const hasPendingLocalChanges=(localVersion??0)>(lastSyncedVersion??0);
+      let conflicts:ReturnType<typeof mergePortableStates>['conflicts']=[];
+      let migratedLocalVersion=localVersion??0,migratedSyncedVersion=lastSyncedVersion??0,migratedSnapshot=base.settings.lastSyncedSnapshot;
+      if(response.state&&cached&&!hasSyncMetadata&&!hasPendingLocalChanges){
+        if(JSON.stringify(localState)===JSON.stringify(response.state)){
+          const restored=preservePrivateCode(base,response.state);
+          next={...next,...restored,dynamicLearning:mergeDynamicLearning(base.dynamicLearning,restored.dynamicLearning)};
+          migratedSnapshot=JSON.stringify(response.state);migratedLocalVersion=migratedSyncedVersion=0;
+        }else{
+          const migrated=reconcileLegacyPortableState(localState,response.state,base.settings.cloudStateRevision??0,response.stateRevision??0);conflicts=migrated.conflicts;
+          const restored=preservePrivateCode(base,migrated.state);
+          next={...next,...restored,dynamicLearning:mergeDynamicLearning(migrated.state.dynamicLearning,restored.dynamicLearning)};
+          migratedSnapshot=JSON.stringify(response.state);migratedLocalVersion=migrated.pending?Math.max(1,localVersion??0):0;migratedSyncedVersion=0;
+        }
+      }else if(response.state&&!hasPendingLocalChanges){
         const restored=preservePrivateCode(base,response.state);
         next={...next,...restored,dynamicLearning:mergeDynamicLearning(base.dynamicLearning,restored.dynamicLearning),settings:response.state.settings};
+        migratedSnapshot=JSON.stringify(response.state);migratedSyncedVersion=migratedLocalVersion;
+      } else if(response.state&&hasPendingLocalChanges){
+        let snapshot:PortableState|undefined;try{snapshot=typeof migratedSnapshot==='string'?JSON.parse(migratedSnapshot) as PortableState:undefined;}catch{}
+        const reconciled=mergePortableStates(snapshot,localState,response.state);conflicts=reconciled.conflicts;
+        next={...next,...preservePrivateCode(base,reconciled.state),dynamicLearning:mergeDynamicLearning(reconciled.state.dynamicLearning,base.dynamicLearning)};
       }
       next=importedProfile(next);
-      next.settings={...next.settings,forecastAi:cached?.settings.forecastAi,cloudSyncAccountId:user.id,cloudStateRevision:response.stateRevision??0};
+      next.settings={...next.settings,forecastAi:cached?.settings.forecastAi,cloudSyncAccountId:user.id,cloudStateRevision:response.stateRevision??0,localMutationVersion:migratedLocalVersion,lastSyncedMutationVersion:migratedSyncedVersion,lastSyncedSnapshot:migratedSnapshot,syncConflicts:conflicts.length?[...(base.settings.syncConflicts??[]),...conflicts.map(conflict=>({...conflict,detectedAt:new Date().toISOString()}))].slice(-25):base.settings.syncConflicts};
       if(cached?.aiConsent)next.aiConsent=cached.aiConsent;
       await replaceLocalProfile(next);
     })().catch(reason=>{bootstrapping.current=false;setError(reason.message);});

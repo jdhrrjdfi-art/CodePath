@@ -41,6 +41,35 @@ export function portableState(profile){
   }
   return checkedJson(clean(state));
 }
+const isRecord=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+const canonical=value=>Array.isArray(value)?value.map(canonical):isRecord(value)?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
+const same=(left,right)=>JSON.stringify(canonical(left))===JSON.stringify(canonical(right));
+export function mergePortableStates(base,local,cloud){
+  const conflicts=[];
+  function merge(path,b,l,c,hasBase,hasLocal,hasCloud){
+    if(hasLocal===hasCloud&&(!hasLocal||same(l,c)))return {present:hasLocal,value:l};
+    if(hasBase===hasLocal&&(!hasBase||same(l,b))&&hasCloud)return {present:true,value:c};
+    if(hasBase===hasCloud&&(!hasBase||same(c,b))&&hasLocal)return {present:true,value:l};
+    if(isRecord(l)||isRecord(c)||isRecord(b)){
+      const result={};
+      const keys=new Set([...Object.keys(isRecord(b)?b:{}),...Object.keys(isRecord(l)?l:{}),...Object.keys(isRecord(c)?c:{})]);
+      for(const key of keys){
+        const item=merge(path?path+'.'+key:key,b?.[key],l?.[key],c?.[key],isRecord(b)&&Object.hasOwn(b,key),isRecord(l)&&Object.hasOwn(l,key),isRecord(c)&&Object.hasOwn(c,key));
+        if(item.present)result[key]=item.value;
+      }
+      return {present:true,value:result};
+    }
+    conflicts.push({path,base:b,local:l,cloud:c,basePresent:hasBase,localPresent:hasLocal,cloudPresent:hasCloud});
+    return {present:hasLocal,value:l};
+  }
+  const merged=merge('',base,local,cloud,base!==undefined,local!==undefined,cloud!==undefined).value;
+  return {state:checkedJson(merged),conflicts};
+}
+export function reconcileLegacyPortableState(local,cloud,localRevision,cloudRevision){
+  const comparison=mergePortableStates(undefined,local,cloud);
+  const sameSnapshot=same(local,cloud),localNewer=Number.isSafeInteger(localRevision)&&Number.isSafeInteger(cloudRevision)&&localRevision>cloudRevision;
+  return {state:localNewer?local:cloud,conflicts:comparison.conflicts,pending:!sameSnapshot&&localNewer};
+}
 export function preservePrivateCode(local,remote){
   if(Array.isArray(remote))return remote.map((value,index)=>{
     const previous=Array.isArray(local)?record(value)&&(value.id||value.at)?local.find(item=>record(item)&&(value.id?item.id===value.id:item.at===value.at)):local[index]:undefined;

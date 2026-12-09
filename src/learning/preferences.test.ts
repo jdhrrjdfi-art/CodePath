@@ -105,12 +105,13 @@ describe('voluntary learning preferences', () => {
     expect(path.interests.filter(item=>item.kind==='language').map(item=>item.kind==='language'?item.languageId:'')).toEqual(['python','javascript','julia']);
     expect(path.activeCourse?.id).toBe('python-basics');
     expect(path.alternatives.map(course=>course.id)).toEqual(['web-workshop']);
-    expect(path.preparation.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(true);
+    expect(path.preparation).toEqual([]);
     const removed=updatePreferences(selected,[{kind:'language',languageId:'python'},{kind:'language',languageId:'javascript'},{kind:'course',courseId:'web-workshop'}],null,at);
     expect(myPathModel(removed).interests.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(false);
     expect(removed.completed).toEqual(original.completed);
     const returned=updatePreferences(removed,[...removed.learningPreferences!.interests,{kind:'language',languageId:'julia'}],null,at);
-    expect(myPathModel(returned).preparation.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(true);
+    expect(myPathModel(returned).interests.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(true);
+    expect(myPathModel(returned).preparation).toEqual([]);
     expect(returned.completed).toEqual(original.completed);
   });
 
@@ -119,8 +120,9 @@ describe('voluntary learning preferences', () => {
     const path=myPathModel({...profile,selectedCourseId:'web-workshop'});
     expect(path.activeCourse?.id).toBe('python-basics');
     expect(path.interests.filter(item=>item.kind==='language').map(item=>item.kind==='language'?item.languageId:'')).toEqual(['python','julia']);
-    expect(path.preparation.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(true);
-    expect(path.alternatives.some(course=>course.id==='web-workshop')).toBe(true);
+    expect(path.preparation).toEqual([]);
+    expect(path.alternatives.some(course=>course.id==='web-workshop')).toBe(false);
+    expect(getCourse('web-workshop')?.status).toBe('available');
   });
 
   it('aligns an explicitly selected course with any chosen language it teaches', () => {

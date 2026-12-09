@@ -1,7 +1,7 @@
 import { alignAiLearning, selectedAiLearning } from '../learning/learning-mode';
 import { t } from "../i18n/locale";
 import { mergeAccountProgressWithLocal, type AccountProgress } from '../accounts/progress.js';
-import {preservePrivateCode,type PortableState} from '../accounts/portable-state.js';
+import {preservePrivateCode,type PortableState,type PortableStateConflict} from '../accounts/portable-state.js';
 import type { DynamicAction } from '../domain/dynamic';
 import { setInterfaceLanguage } from '../i18n/locale';
 import { applyDynamic, mergeDynamicLearning } from '../learning/dynamic';
@@ -35,7 +35,8 @@ import { installInteractionFeedback } from '../appearance/interaction-feedback';
 import { configureSound, playSound } from '../audio/interface-sounds';
 
 interface LearningState {
-  mergeCloudProgress: (progress: AccountProgress,state?:PortableState|null,stateRevision?:number) => void | Promise<void>;
+  acknowledgeCloudSnapshot: (version:number,snapshot:string,cloudRevision:number) => void | Promise<void>;
+  mergeCloudProgress: (progress: AccountProgress,state?:PortableState|null,stateRevision?:number,conflicts?:PortableStateConflict[]) => void | Promise<void>;
   dispatchDynamic: (action: DynamicAction) => void | Promise<void>;
   proposeProgram: (languageId: string, proposal: ProgramProposal, kind: ModelLocation, snapshot: ProgramSnapshot) => void;
   decideProgram: (languageId: string, revisionId: string, accept: boolean) => void;
@@ -140,12 +141,13 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     return () => { disposed = true; unsubscribe(); window.removeEventListener('focus', syncConsent); document.removeEventListener('visibilitychange', visible); };
   }, [ready, notifyStorageError]);
 
-  const update = useCallback((transform: (previous: Profile) => Profile, consentChange?: ConsentChange) => {
+  const update = useCallback((transform: (previous: Profile) => Profile, consentChange?: ConsentChange, trackMutation = true) => {
     if ((!canWriteProfile.current && !memoryOnlyProfile.current) || !storageWritable()) { notifyStorageError(); return; }
     if (consentChange) consentRevision.current++;
     const permissionRevision = consentRevision.current;
     const revision = ++saveRevision.current;
-    const next = alignAiLearning(transform(current.current));
+    const transformed = alignAiLearning(transform(current.current));
+    const next = trackMutation ? { ...transformed, settings: { ...transformed.settings, localMutationVersion: (current.current.settings.localMutationVersion ?? 0) + 1 } } : transformed;
     current.current = next;
     setProfile(next);
     if (memoryOnlyProfile.current) { setSaveState('error'); return; }
@@ -158,6 +160,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       if (saveRevision.current === revision) setSaveState('saved');
     }).catch(notifyStorageError);
   }, [notifyStorageError]);
+
+  const acknowledgeCloudSnapshot = useCallback((version:number,snapshot:string,cloudRevision:number) => update(previous => ({...previous,settings:{...previous.settings,cloudStateRevision:cloudRevision,lastSyncedMutationVersion:Math.max(previous.settings.lastSyncedMutationVersion??0,version),lastSyncedSnapshot:snapshot}}),undefined,false),[update]);
 
   useEffect(()=>{
     if(ready&&!storageSessionIssue&&alignSelectedLanguage(profile)!==profile)update(previous=>alignSelectedLanguage(previous));
@@ -192,16 +196,16 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       applyPaletteSmoothly(commit,()=>applyAppearance(next.theme,next.appearance,matchMedia('(prefers-reduced-motion: reduce)').matches));
     }else commit();
   }, [update]);
-  const mergeCloudProgress = useCallback((progress: AccountProgress,state?:PortableState|null,stateRevision?:number) => update(previous => {
+  const mergeCloudProgress = useCallback((progress: AccountProgress,state?:PortableState|null,stateRevision?:number,conflicts:PortableStateConflict[] = []) => update(previous => {
     const merged=mergeAccountProgressWithLocal(previous,progress);
     if(state){
       Object.assign(merged,preservePrivateCode(previous,state));
       merged.dynamicLearning=mergeDynamicLearning(previous.dynamicLearning,merged.dynamicLearning);
       const cloudAppearance=appearanceSettings(state.settings.appearance),customAccent=cloudAppearance.customAccent??previous.settings.appearance?.customAccent;
-      merged.settings={...state.settings,appearance:{...cloudAppearance,...(customAccent?{customAccent}:{})},forecastAi:previous.settings.forecastAi,cloudSyncAccountId:previous.settings.cloudSyncAccountId,cloudStateRevision:stateRevision??previous.settings.cloudStateRevision};
+      merged.settings={...state.settings,appearance:{...cloudAppearance,...(customAccent?{customAccent}:{})},forecastAi:previous.settings.forecastAi,cloudSyncAccountId:previous.settings.cloudSyncAccountId,cloudStateRevision:stateRevision??previous.settings.cloudStateRevision,localMutationVersion:previous.settings.localMutationVersion,lastSyncedMutationVersion:previous.settings.lastSyncedMutationVersion,lastSyncedSnapshot:previous.settings.lastSyncedSnapshot,syncConflicts:conflicts.length?[...(previous.settings.syncConflicts??[]),...conflicts.map(conflict=>({...conflict,detectedAt:new Date().toISOString()}))].slice(-25):previous.settings.syncConflicts};
     }else if(stateRevision!==undefined)merged.settings={...previous.settings,cloudStateRevision:stateRevision};
     return JSON.stringify(previous)===JSON.stringify(merged)?previous:merged;
-  }), [update]);
+  },undefined,false), [update]);
 
   const addVariant = useCallback((lessonId: string, parentId: string, spec: VariantSpec, origin: ExerciseVariant['origin'], purpose: ExerciseVariant['purpose'], publication?: VariantPublication) => {
     const lesson = getPythonLesson(lessonId);
@@ -301,7 +305,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     return () => { media.removeEventListener('change', apply); colorScheme.removeEventListener('change', apply); };
   }, [ready, profile.settings.theme, profile.settings.appearance]);
 
-  return <LearningContext.Provider value={{ mergeCloudProgress, dispatchDynamic, proposeProgram, decideProgram: decideLearningProgram, addVariant, selectVariant, selectProgramVariant, requestVariantHelp, checkVariant, profile, updateLanguage, setAiConsent, setAutomaticErrorHelp, ready, storageError, storageSessionIssue, saveState, notifyStorageError, updateSettings, recordActiveLearning, selectCourse, recordAttempt, updateLessonLearning, savePreferences, finishOnboarding, saveOnboardingDraft, checkExercise, selectExercise, requestExerciseHelp, reinforceExercise, saveAiSetup }}>{children}</LearningContext.Provider>;
+  return <LearningContext.Provider value={{ acknowledgeCloudSnapshot, mergeCloudProgress, dispatchDynamic, proposeProgram, decideProgram: decideLearningProgram, addVariant, selectVariant, selectProgramVariant, requestVariantHelp, checkVariant, profile, updateLanguage, setAiConsent, setAutomaticErrorHelp, ready, storageError, storageSessionIssue, saveState, notifyStorageError, updateSettings, recordActiveLearning, selectCourse, recordAttempt, updateLessonLearning, savePreferences, finishOnboarding, saveOnboardingDraft, checkExercise, selectExercise, requestExerciseHelp, reinforceExercise, saveAiSetup }}>{children}</LearningContext.Provider>;
 }
 
 export function useLearning() {
