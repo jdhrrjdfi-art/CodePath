@@ -4,6 +4,7 @@
     "Home guided-program cards are derived from currently selected profile interests; removed languages disappear from active cards while their programs and progress stay stored.",
     "AI recommendation context now includes only lessons belonging to active selected interests and ignores stale selectedCourseId values.",
     "Preference language picker lists selected languages first in their stored order, then other available languages.",
+    "A newly selected language is inserted at the beginning of the selected-language group; existing selected entries retain their relative stored order.",
     "Recommendation cache read/write failures no longer leave the loading state stuck or hide a successful result; failed generation shows a clear retryable error.",
     "Custom accent HSL saturation is computed correctly from the original HEX; the original HEX remains unchanged and derived shades preserve hue.",
     "Pro border uses one stable concrete accent HEX token in normal and hover states, eliminating the white fallback and geometry changes.",
@@ -23,11 +24,12 @@
     "src/learning/ai-forecast.ts",
     "src/styles/global.css",
     "tests/cp036-sync.spec.ts",
+    "tests/cp034.spec.ts",
     "tests/cp037.spec.ts"
   ],
   "decisions": [
     "Keep saved learning preferences as the single source of active selected languages; do not delete retained programs or progress when removing an interest.",
-    "Preserve selection order from the profile and sort only the unselected languages with the existing availability/title behavior.",
+    "Insert a newly selected language first, preserve the relative order of existing selected entries, and sort unselected languages with the existing availability/title behavior.",
     "Retain the custom-language editor because it has functioning input and add behavior.",
     "Derive custom color shades using a consistent HSL conversion and preserve the original selected HEX separately.",
     "Keep existing animation system and theme behavior; stabilize only color tokens and background placement."
@@ -35,7 +37,7 @@
   "working": [
     "TypeScript build check passed.",
     "Relevant Vitest passed: 36 tests across appearance, AI forecast and preference modules.",
-    "Targeted Playwright passed: CP-034 and CP-037, 6/6; isolated CP-036 synchronization and legacy migration, 2/2.",
+    "Targeted Playwright passed after enforcing newest-language-first ordering: CP-034 and CP-037, 6/6; isolated CP-036 synchronization and legacy migration, 2/2.",
     "Fresh Vite production build passed; existing large bundle size warning remains.",
     "Visual screenshots before/after accent interaction are saved outside Git under test-results/cp037-*."
   ],

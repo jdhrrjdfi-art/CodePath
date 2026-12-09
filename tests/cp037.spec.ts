@@ -65,7 +65,7 @@ test('CP-037 removes stale Julia recommendations and restores its retained progr
   await page.goto('/#/');
   await editLanguage(page,'Julia',true);
   saved=(await readRecords(page)).profile.local as Profile;
-  expect(saved.learningPreferences?.interests.filter(item=>item.kind==='language').map(item=>item.kind==='language'?item.languageId:'')).toEqual(['python','javascript','julia']);
+  expect(saved.learningPreferences?.interests.filter(item=>item.kind==='language').map(item=>item.kind==='language'?item.languageId:'')).toEqual(['julia','python','javascript']);
   expect(saved.completed['julia-sample-lesson']).toBe('2026-10-20T00:00:00Z');
   expect(saved.languageLearning?.julia?.goal.description).toBe('Kept synthetic Julia progress');
   await expect(page.locator('.interest-home-card').filter({hasText:'Julia'})).toHaveCount(1);
@@ -73,7 +73,7 @@ test('CP-037 removes stale Julia recommendations and restores its retained progr
   const reopened=page.getByRole('dialog',{name:'Изменить предпочтения',exact:true});
   await reopened.locator('.preferences-step').filter({hasText:'Языки'}).click();
   const activeOrder=await reopened.locator('.interest-option[aria-pressed="true"] strong').allTextContents();
-  expect(activeOrder.slice(0,3)).toEqual(['Python','JavaScript','Julia']);
+  expect(activeOrder.slice(0,3)).toEqual(['Julia','Python','JavaScript']);
 });
 
 test('CP-037 custom accent keeps hue, the sidebar has no fixed dark stripe, and Pro border has no white fallback',async({page},info)=>{

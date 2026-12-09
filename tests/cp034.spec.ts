@@ -45,7 +45,7 @@ test('one saved preference set drives Home, My Path and language-specific course
   await page.goto('/#/learn');
   for(const language of ['Python','JavaScript','Julia']) await expect(page.locator('.path-interest-chip').filter({hasText:language})).toHaveCount(1);
   const pathLanguageOrder=await page.locator('.path-interest-chip').evaluateAll(nodes=>nodes.map(node=>['Python','Julia','JavaScript'].find(name=>node.textContent?.trim().startsWith(name))).filter((name):name is string=>Boolean(name)));
-  expect(pathLanguageOrder).toEqual(['Python','Julia','JavaScript']);
+  expect(pathLanguageOrder).toEqual(['JavaScript','Julia','Python']);
   await expect(page.getByRole('heading',{name:'Нужна подготовка',exact:true})).toHaveCount(0);
   // Julia remains selected, but it has no published lesson course yet.
   // Keep it in the selected-interest list without inventing a course card.

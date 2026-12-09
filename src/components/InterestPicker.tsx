@@ -84,7 +84,7 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
       {group.options.length ? <div className="interest-options" id={group.title === (activeGroup?.title ?? t("Языки программирования")) ? listId : undefined}>{group.options.map(option => {
         const checked = selected.some(interest => interestKey(interest) === option.key);
         return <button type="button" key={option.key} data-motion-item className={'interest-option choice-card' + (checked ? ' chosen' : '')} data-interest={option.key}
-          aria-pressed={checked} aria-label={option.title} onClick={() => onChange(checked ? selected.filter(item => interestKey(item) !== option.key) : [...selected, option.interest])}>
+          aria-pressed={checked} aria-label={option.title} onClick={() => onChange(checked ? selected.filter(item => interestKey(item) !== option.key) : [option.interest, ...selected])}>
           <span className="choice-card-icon" aria-hidden="true"><InterestIcon interest={option.interest} /></span>
           <span className="choice-card-copy"><span className="interest-option-heading"><strong>{option.title}</strong></span>
             {!concise && <><span className="interest-description">{languageDetails(option.interest)?.summary ?? option.summary}</span>
