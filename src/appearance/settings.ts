@@ -74,14 +74,18 @@ function tint(hue: number, saturation: number, lightness: number) {
   };
   return '#' + channel(0) + channel(8) + channel(4);
 }
+function mixHex(first: string, second: string, firstWeight: number) {
+  const channels = [first, second].map(hex => hex.slice(1).match(/../g)!.map(part => parseInt(part, 16)));
+  return '#' + channels[0].map((channel, index) => Math.round(channel * firstWeight + channels[1][index] * (1 - firstWeight)).toString(16).padStart(2, '0')).join('');
+}
 function customColor(hex?: string) {
   if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return undefined;
   const [r, g, b] = hex.slice(1).match(/../g)!.map(part => parseInt(part, 16) / 255);
   const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
   let hue = 0;
   if (delta) hue = max === r ? 60 * (((g - b) / delta) % 6) : max === g ? 60 * ((b - r) / delta + 2) : 60 * ((r - g) / delta + 4);
-  const saturation = max === 0 ? 0 : delta / max;
   const lightness = (max + min) / 2;
+  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * lightness - 1));
   return { hex, hue: (hue + 360) % 360, saturation: saturation * 100, lightness: lightness * 100 };
 }
 function relativeLuminance(hex: string) {
@@ -119,7 +123,7 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
   return {
     '--accent': primary, '--accent-original': custom?.hex ?? color, '--accent-text': primaryText,
     '--accent-hover': customHover, '--accent-active': customActive, '--accent-focus': primary,
-    '--accent-border': 'color-mix(in srgb, ' + primary + ' 54%, ' + (dark ? shade(13, 22) : '#b9c5d1') + ')',
+    '--accent-border': mixHex(primary, dark ? shade(13, 22) : '#b9c5d1', .54),
     '--accent-surface': 'color-mix(in srgb, ' + primary + ' ' + (dark ? 17 : 8) + '%, ' + panel + ')',
     '--accent-soft': 'color-mix(in srgb, ' + primary + ' 12%, transparent)',
     '--hero': holiday ? dark ? '#253650' : '#e1eefc' : custom ? shade(dark ? 24 : 38, dark ? 25 : 92) : hero,

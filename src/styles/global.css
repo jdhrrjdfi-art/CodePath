@@ -379,11 +379,11 @@ small { font-size: var(--font-ui-small); }
 .text-link { display: inline-flex; align-items: center; gap: 7px; font-size: var(--font-ui-small); color: var(--accent); padding: 0; margin-top: 14px; }
 .text-link:hover { gap: 11px; }
 .playground-banner { display: flex; align-items: center; gap: 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 19px 23px; margin-top: 27px; }
-.pro-sidebar-trigger {display:flex;align-items:center;gap:9px;width:100%;min-height:50px;padding:10px 13px;border:1px solid color-mix(in srgb,var(--accent) 28%,var(--border));border-radius:17px;background:color-mix(in srgb,var(--shell-island) 85%,transparent);color:var(--text);font-size:15px;font-weight:600;text-align:left;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.pro-sidebar-trigger {display:flex;align-items:center;gap:9px;width:100%;min-height:50px;padding:10px 13px;border:1px solid var(--accent-border);border-radius:17px;background:color-mix(in srgb,var(--shell-island) 85%,transparent);color:var(--text);font-size:15px;font-weight:600;text-align:left;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .pro-sidebar-trigger svg:first-child{color:var(--accent)}
 .pro-sidebar-trigger svg:last-child{margin-left:auto;color:var(--muted)}
 .pro-sidebar-trigger span{background:linear-gradient(100deg,var(--text),var(--accent),var(--text));background-size:220% 100%;background-clip:text;-webkit-background-clip:text;color:transparent}
-.pro-sidebar-trigger:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,var(--shell-island))}
+.pro-sidebar-trigger:hover{border-color:var(--accent-border);background:color-mix(in srgb,var(--accent) 11%,var(--shell-island))}
 .pro-promotion-sheet{width:min(460px,calc(100% - 32px));background:color-mix(in srgb,var(--panel) 94%,transparent)}
 .pro-promotion-sheet::backdrop{background:color-mix(in srgb,#07110f 70%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .pro-promotion {display:grid;gap:16px}

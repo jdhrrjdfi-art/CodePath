@@ -128,6 +128,9 @@ test('Julia preference deletion survives isolated account sync, revision conflic
   await page.goto('/#/');
   await expect(page.locator('.profile-identity > span:last-child')).toHaveText('CP036 Student');
   await expect.poll(()=>languageIds(page)).toEqual(['python']);
+  await expect(page.locator('.interest-home-card').filter({hasText:'Julia'})).toHaveCount(0);
+  await page.goto('/#/learn');
+  await expect(page.locator('.path-interest-chip').filter({hasText:'Julia'})).toHaveCount(0);
 
   // Simulate a second client advancing the server revision between the local read and write.
   const syncedDeletionRequestIndex=mergeRequests.length;

@@ -5,6 +5,7 @@ import { generationPending, generationTargetKey } from '../ai/generation-jobs';
 import { tutorApi } from '../ai/client';
 import type { DynamicProgram } from '../domain/dynamic';
 import { guidedWork } from '../learning/guided-learning';
+import { selectedGuidedPrograms } from '../learning/ai-forecast';
 import { emptyDynamic } from '../learning/dynamic';
 import { useGeneration } from '../state/generation-context';
 import { useLearning } from '../state/learning-context';
@@ -55,7 +56,7 @@ export function GuidedLearningDriver({programId}: {programId?:string}) {
 
 export function GuidedProgramList({excludeProgramIds=[]}:{excludeProgramIds?:string[]}={}) {
   const { profile } = useLearning();
-  const programs = Object.values(profile.dynamicLearning?.programs ?? {}).filter(program => program.guide && program.accepted&&!excludeProgramIds.includes(program.id)).reverse();
+  const programs = selectedGuidedPrograms(profile).filter(program => !excludeProgramIds.includes(program.id)).reverse();
   if (!programs.length) return null;
   return <section className="interest-home-grid" aria-label={t("Твои персональные курсы")}>{programs.map(program => {
     const node = program.accepted!.curriculum.nodes.find(item => item.id === program.guide!.currentNodeId);

@@ -26,6 +26,12 @@ function contrast(first: string, second: string) {
   const values = [luminance(first), luminance(second)].sort((left, right) => right - left);
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
+function hue(hex: string) {
+  const [r,g,b]=hex.slice(1).match(/../g)!.map(value=>parseInt(value,16)/255),max=Math.max(r,g,b),min=Math.min(r,g,b),delta=max-min;
+  if(!delta)return undefined;
+  const value=max===r?60*(((g-b)/delta)%6):max===g?60*((b-r)/delta+2):60*((r-g)/delta+4);
+  return (value+360)%360;
+}
 describe('complete appearance palettes and compatible preferences', () => {
   it('resolves the system theme from the device preference', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({matches:true})));
@@ -110,6 +116,16 @@ describe('complete appearance palettes and compatible preferences', () => {
         expect(tokens['--bg']).not.toBe(hex);
         expect(tokens['--panel']).not.toBe(hex);
       }
+    }
+  });
+  it('keeps custom-color hue stable across derived shades and returns a concrete Pro border token',()=>{
+    const colors=['#ff0000','#0000ef','#00ff00','#a020f0','#f9ff00','#000000','#ffffff'];
+    for(const hex of colors)for(const theme of ['dark','light'] as const){
+      const tokens=appearanceTokens(theme,'sage',false,hex);
+      expect(tokens['--accent-original']).toBe(hex);
+      expect(tokens['--accent-border']).toMatch(/^#[0-9a-f]{6}$/i);
+      const sourceHue=hue(hex),derivedHue=hue(tokens['--hero']);
+      if(sourceHue!==undefined&&derivedHue!==undefined){const distance=Math.abs(sourceHue-derivedHue);expect(Math.min(distance,360-distance)).toBeLessThan(8);}
     }
   });
   it('uses subdued light surfaces while keeping readable text and visible borders', () => {

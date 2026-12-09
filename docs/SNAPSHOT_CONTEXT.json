@@ -1,94 +1,82 @@
 {
-  "stage": "CP-036 Preferences, My Path & UI Reliability",
+  "stage": "CP-037 Final Language Sync & UI Fixes",
   "implemented": [
-    "Settings header actions remain right aligned and the header stays sticky while scrolling.",
-    "My Path no longer promotes a stale unselected course; selected languages and preparation needs precede unrelated catalog courses.",
-    "Cloud state revision conflicts do not overwrite newly edited local preferences, so a deleted Julia language can sync to the server at the next revision.",
-    "Preference and course card states fill their tile surfaces; custom-accent sidebar labels and icons use white on dark tile material.",
-    "Generation displays an indeterminate phase indicator instead of fabricated 26% and exposes the actual server failure for manual retry.",
-    "New dynamic program requests use the current interface locale; missing path and generation error translations were added.",
-    "Source draft status is translated at display time, so changing RU/EN updates open lesson controls without reloading.",
-    "Profile synchronization tracks local mutation and acknowledged versions plus a last-synced snapshot; pending local edits survive hydration, conflicts and edits made during a request.",
-    "Portable profile reconciliation uses a three-way merge for independent fields, replacement semantics for preference arrays, and preserves overlapping alternatives in local conflict history.",
-    "Selected interests remain ordered and appear without fabricated preparation cards or unselected catalog courses in My Path; Web Practicum remains in the general catalog.",
-    "CP-034 and CP-036 Playwright scenarios cover mouse/touch preference interaction, RU/EN, sticky settings header, stable Pro geometry, Julia removal/re-add progress, IndexedDB, conflicts, reload and legacy migration."
+    "Home guided-program cards are derived from currently selected profile interests; removed languages disappear from active cards while their programs and progress stay stored.",
+    "AI recommendation context now includes only lessons belonging to active selected interests and ignores stale selectedCourseId values.",
+    "Preference language picker lists selected languages first in their stored order, then other available languages.",
+    "Recommendation cache read/write failures no longer leave the loading state stuck or hide a successful result; failed generation shows a clear retryable error.",
+    "Custom accent HSL saturation is computed correctly from the original HEX; the original HEX remains unchanged and derived shades preserve hue.",
+    "Pro border uses one stable concrete accent HEX token in normal and hover states, eliminating the white fallback and geometry changes.",
+    "Removed the special dark custom-accent sidebar fill and moved the background accent hotspot away from the left navigation area.",
+    "The custom-language section is retained because it contains a working name field and add action; it is not an empty heading."
   ],
   "changes": [
     "BUGS.md",
     "docs/SNAPSHOT_CONTEXT.json",
-    "src/accounts/account-context.tsx",
     "src/appearance/backgrounds.css",
-    "src/components/GenerationProgress.tsx",
-    "src/components/LessonProgressRing.tsx",
-    "src/components/LessonProgressRing.test.ts",
-    "src/editor/useSourceDraft.ts",
-    "src/i18n/en.ts",
-    "src/learning/my-path.ts",
-    "src/learning/preferences.test.ts",
-    "src/pages/Course.tsx",
-    "src/pages/DynamicLearning.tsx",
+    "src/appearance/settings.test.ts",
+    "src/appearance/settings.ts",
+    "src/components/GuidedLearning.tsx",
+    "src/components/HomeAdvice.tsx",
+    "src/components/InterestPicker.tsx",
+    "src/learning/ai-forecast.test.ts",
+    "src/learning/ai-forecast.ts",
     "src/styles/global.css",
-    "tests/cp035.spec.ts",
-    "playwright.config.ts",
-    "src/accounts/portable-state.d.ts",
-    "src/accounts/portable-state.js",
-    "src/accounts/portable-state.test.ts",
-    "src/domain/types.ts",
-    "src/learning/course-progress.test.ts",
-    "src/state/learning-context.tsx",
-    "tests/cp034.spec.ts",
     "tests/cp036-sync.spec.ts",
-    "tests/navigation.spec.ts"
+    "tests/cp037.spec.ts"
   ],
   "decisions": [
-    "Keep the existing profile preferences and course catalog as the only sources of selected languages and available courses.",
-    "On cloud revision conflict, preserve local edits and retry once the current server revision is known; do not erase progress.",
-    "Do not present fixed generation phase numbers as measured progress or make paid retry requests automatically.",
-    "Keep existing motion tokens and reduced-motion support; do not change authentication, AI provider behavior, Pro, limits or infrastructure.",
-    "Treat local mutation version equality as the synchronization marker; acknowledge only the snapshot version sent and keep newer local versions dirty.",
-    "Use the last synchronized portable snapshot as the three-way merge base; arrays such as learningPreferences are replacement values, not unions.",
-    "Preserve divergent field alternatives in local sync conflict history rather than silently discarding either side."
+    "Keep saved learning preferences as the single source of active selected languages; do not delete retained programs or progress when removing an interest.",
+    "Preserve selection order from the profile and sort only the unselected languages with the existing availability/title behavior.",
+    "Retain the custom-language editor because it has functioning input and add behavior.",
+    "Derive custom color shades using a consistent HSL conversion and preserve the original selected HEX separately.",
+    "Keep existing animation system and theme behavior; stabilize only color tokens and background placement."
   ],
   "working": [
-    "TypeScript passed after the final test fixes.",
-    "The first full snapshot check run passed typecheck, 984 Vitest tests, production build and 15 snapshot integrity tests.",
-    "Targeted CP-034 and CP-036 synchronization/migration Playwright passed 5/5 on one worker; a visual-only rerun also passed and captured light/dark My Path and Settings screens.",
-    "The CP-034 failure was a stale test expectation for a Julia course card that does not exist in the published course catalog; the test now verifies the selected language remains without a fabricated card.",
-    "A valid snapshot ZIP was independently verified earlier; a final fresh snapshot is being created with accurate check records."
+    "TypeScript build check passed.",
+    "Relevant Vitest passed: 36 tests across appearance, AI forecast and preference modules.",
+    "Targeted Playwright passed: CP-034 and CP-037, 6/6; isolated CP-036 synchronization and legacy migration, 2/2.",
+    "Fresh Vite production build passed; existing large bundle size warning remains.",
+    "Visual screenshots before/after accent interaction are saved outside Git under test-results/cp037-*."
   ],
   "notWorking": [
-    "The repository-wide Playwright run was not completed. The snapshot builder first failed to load tests/navigation.spec.ts because it imported a removed skipOnboarding function; that test helper was corrected. A subsequent broad shard was manually interrupted after roughly 35 of 104 cases because the full suite is much larger than the CP-targeted scope and was exceeding the available verification window.",
-    "Existing tests/accessibility-readiness.spec.ts also has an outdated expectation for the removed typing-style settings control; this unrelated UI was not restored as part of CP-036."
+    "An older tests/learning-recommendations.spec.ts run fails at its legacy ARIA-region assertion for the former My Path catalog; its expectation was not weakened or changed.",
+    "The full repository-wide Playwright suite was not run; focused suites cover the affected paths."
   ],
   "bugs": [
-    "Settings has no breadcrumb, so space-between placed its only topbar child on the left; desktop topbar lacked sticky positioning.",
-    "My Path trusted a saved selectedCourseId even when it no longer matched current preferences.",
-    "Cloud revision conflict applied stale server preferences, then did not retry when the returned revision equalled the local revision.",
-    "Generation used a hard-coded 26% for the entire model phase and hid the server failure reason for material jobs.",
-    "Source draft save status was stored in Russian and rendered without translation on EN pages.",
-    "Previously, a clean local profile could win hydration merely because the revision matched; an old preference array could also be merged instead of replaced during conflict reconciliation."
+    "Home rendered stored guided programs without checking whether their subject remained selected.",
+    "AI recommendation facts included stale lesson attempts and selected course context after an interest was removed.",
+    "Recommendation cache failures could leave the UI loading indefinitely or suppress a result that had already arrived.",
+    "The language picker sorted selected languages with the general catalog instead of preserving selected preference order.",
+    "Sidebar custom-accent CSS introduced a fixed dark vertical surface, while the backdrop hotspot sat behind the left navigation.",
+    "The Pro border mixed a CSS color-mix fallback and hover override, allowing a white frame flash.",
+    "Custom accent saturation was calculated in HSV but consumed as HSL, producing inconsistent derived colors."
   ],
   "limitations": [
-    "Full repository-wide Playwright is incomplete; the focused CP-034 and CP-036 suites passed. Do not represent the full suite as passed.",
-    "The isolated account synchronization Playwright uses synthetic IndexedDB and a fake API; no real account or user data was changed.",
-    "No paid AI calls were made; AI generation was not exercised in this task.",
-    "Git commit, GitHub push and Cloudflare Production release are pending."
+    "The isolated Julia and recommendation Playwright scenarios use a synthetic profile and mocked API; no real account or user data was changed.",
+    "No real or paid AI request was made.",
+    "The existing legacy recommendation test has a stale My Path ARIA selector and is reported as such; the new CP-037 recommendation scenario passes.",
+    "Commit, GitHub push, snapshot and Cloudflare Production deployment are pending final audit."
   ],
   "validationNotes": [
-    "npm run typecheck: passed.",
-    "Snapshot builder check run: npm run test passed 984/984; rtk npm run build passed; rtk npm run test:snapshots passed 15/15. The builder E2E shard run encountered a stale import and was later manually interrupted after fixing that import because the full suite was too large to complete in the available window.",
-    "Targeted Playwright: tests/cp034.spec.ts and tests/cp036-sync.spec.ts, 5/5 passed with one worker. Covers mouse/touch, RU/EN, order, sticky header, Pro geometry, fake API conflict, in-flight edit, stale reply, reload, reauth, legacy migration and progress restore.",
-    "Visual-only Playwright rerun passed and saved screenshots for My Path and Settings in light/dark themes; these were visually inspected.",
-    "Production build: passed with the existing large-chunk warning; git diff --check: passed."
+    "node node_modules/typescript/bin/tsc -b: passed.",
+    "node node_modules/vitest/vitest.mjs run src/learning/ai-forecast.test.ts src/appearance/settings.test.ts src/learning/preferences.test.ts: 36/36 passed.",
+    "Playwright tests/cp034.spec.ts tests/cp037.spec.ts: 6/6 passed on one worker.",
+    "Playwright tests/cp036-sync.spec.ts: 2/2 passed on one worker, including reauthorization and same-revision legacy cache migration.",
+    "node node_modules/vite/bin/vite.js build: passed; bundler reported existing chunks over 4 MB.",
+    "A prior combined recommendation test run failed only at the old My Path ARIA-region assertion after the recommendation flow; the dedicated CP-037 error/loading scenario passed.",
+    "Screenshots: test-results/cp037-CP-037-removes-stale-a4f15-ined-progress-when-re-added/home-after-julia-removal.png and appearance-before-color-change.png / appearance-after-color-change.png."
   ],
   "nextSteps": [
-    "Review the exact diff, stage only reviewed CP-036 files, run node scripts/git-audit.mjs --staged, and create one CP-036 commit.",
-    "Push beta/open-0.9 without force, confirm remote SHA, publish the exact commit to existing Cloudflare Pages cpdth, and verify deployment status and Production alias."
+    "Run git diff --check and inspect all CP-037 code and documentation changes.",
+    "Stage only reviewed CP-037 files, run node scripts/git-audit.mjs --staged, then create one CP-037 commit.",
+    "Push beta/open-0.9 normally and verify the remote commit SHA.",
+    "Deploy that exact commit to existing Cloudflare Pages project cpdth and verify deployment success, Production alias and HTTPS."
   ],
   "handoff": [
-    "Continue in the primary beta/open-0.9 checkout at C:\\Users\\Лёша\\Documents\\Codex\\CodePath-recovered-20261127.",
-    "Do not alter OAuth, account/session data, AI providers, Pro limits, Cloudflare bindings, secrets, D1 or Durable Objects.",
-    "Do not claim deployment success until Cloudflare confirms the deployment and Production alias.",
-    "Preserve .vitest/ as pre-existing local data; never stage or clean it."
+    "Use the primary checkout C:\\Users\\Лёша\\Documents\\Codex\\CodePath-recovered-20261127 on beta/open-0.9.",
+    "Never inspect, stage, clean or modify .vitest/; it is user data and remains untracked.",
+    "Use existing Cloudflare credentials and deployment script only; do not change bindings, secrets, account data, AI settings or infrastructure.",
+    "Do not claim full Playwright success; only the listed targeted scenarios were run."
   ]
 }

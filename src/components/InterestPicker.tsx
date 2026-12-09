@@ -40,12 +40,25 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
   const knownKeys = new Set(options.map(option => option.key));
   const supplementalIds = new Set(supplementaryForGroup(activeGroup?.id).map(item => item.course ? 'course:' + item.course.id : 'custom:supplement:' + item.id));
   const unknown = selected.filter(interest => !knownKeys.has(interestKey(interest)) && !supplementalIds.has(interestKey(interest))).map(describeInterest);
+  const selectedLanguageOrder = new Map(selectedLanguages.map((interest, index) => [interest.languageId, index]));
   const languageOptions = options.filter(option => option.interest.kind === 'language').filter(option =>
     filter === 'all' || filter === 'available' ? filter === 'all' || option.hasAvailableCourse :
     languageDetails(option.interest)?.industries?.includes(filter)
-  ).sort((first, second) => Number(second.hasAvailableCourse) - Number(first.hasAvailableCourse) || first.title.localeCompare(second.title, 'en'));
+  ).sort((first, second) => {
+    const firstId = first.interest.kind === 'language' ? first.interest.languageId : '';
+    const secondId = second.interest.kind === 'language' ? second.interest.languageId : '';
+    const firstOrder = selectedLanguageOrder.get(firstId), secondOrder = selectedLanguageOrder.get(secondId);
+    if (firstOrder !== undefined || secondOrder !== undefined) {
+      if (firstOrder === undefined) return 1;
+      if (secondOrder === undefined) return -1;
+      return firstOrder - secondOrder;
+    }
+    return Number(second.hasAvailableCourse) - Number(first.hasAvailableCourse) || first.title.localeCompare(second.title, 'en');
+  });
+  const selectedOptions = languageOptions.filter(option => option.interest.kind === 'language' && selectedLanguageOrder.has(option.interest.languageId));
+  const visibleLanguages = [...selectedOptions, ...languageOptions.filter(option => option.interest.kind !== 'language' || !selectedLanguageOrder.has(option.interest.languageId)).slice(0, Math.max(0, limit - selectedOptions.length))];
   const groups = [
-    ...(['groups', 'custom'].includes(filter) ? [] : [{ title: activeGroup?.title ?? t("Языки программирования"), options: languageOptions.slice(0, limit) }]),
+    ...(['groups', 'custom'].includes(filter) ? [] : [{ title: activeGroup?.title ?? t("Языки программирования"), options: visibleLanguages }]),
     ...(unknown.length ? [{ title: t("Твои направления"), options: unknown }] : []),
   ];
   function addCustom() {
@@ -79,10 +92,10 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
           </span>
         </button>;
       })}</div> : <p role="status">{t("В этой группе пока нет языков.")}</p>}
-      {filter !== 'groups' && group.title === (activeGroup?.title ?? t("Языки программирования")) && languageOptions.length > 4 && <div className="language-list-actions">
-        {limit < languageOptions.length && <Button type="button" variant="secondary" aria-controls={listId} aria-expanded={limit > 4} onClick={() => setLimit(previous => previous + 4)}>{t("Ещё языки · ")}{languageOptions.length - limit}</Button>}
+      {filter !== 'groups' && group.title === (activeGroup?.title ?? t("Языки программирования")) && visibleLanguages.length < languageOptions.length && <div className="language-list-actions">
+        <Button type="button" variant="secondary" aria-controls={listId} aria-expanded={limit > 4} onClick={() => setLimit(previous => previous + 4)}>{t("Ещё языки · ")}{languageOptions.length - visibleLanguages.length}</Button>
         {!concise && limit > 4 && <Button type="button" variant="ghost" aria-controls={listId} aria-expanded="true" onClick={() => { setLimit(4); const title = surface.current?.querySelector<HTMLElement>('.interest-group legend'); title?.focus({ preventScroll: true }); revealNavigationTarget(title,{block:'center'}); }}><ChevronUp size={16} />{t("Свернуть список")}</Button>}
-        {!concise && <span className="language-list-count">{t("Показано ")}{Math.min(limit, languageOptions.length)}{t(" из ")}{languageOptions.length}</span>}
+        {!concise && <span className="language-list-count">{t("Показано ")}{visibleLanguages.length}{t(" из ")}{languageOptions.length}</span>}
       </div>}
     </fieldset>)}
     <SupplementaryCourses groupId={activeGroup?.id} concise={concise} onboarding selected={selected} onChange={onChange} />

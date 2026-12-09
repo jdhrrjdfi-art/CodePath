@@ -13,8 +13,9 @@ import { askDeviceAssistant, hasDeviceAssistant } from '../ai/android-assistant'
 import { adviceResponse } from '../content/home-advice.mjs';
 import { ContinueLearning } from './ContinueLearning';
 import { chosenInterests } from '../content/supplementary-courses';
-import { describeInterest } from '../content/interests';
+import { describeInterest, getInterestCourses } from '../content/interests';
 import { getCourse, getLesson } from '../content/catalog';
+import { getLanguageExecutor } from '../runtime/executors';
 import { onResetIntent } from '../accounts/reset-session';
 import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment';
 import type { Profile } from '../domain/types';
@@ -27,10 +28,11 @@ const openedAt = Date.now();
 type Request = { candidates: { id: string; title: string }[]; facts: Facts[] };
 const title = (value: string) => value.replace(/\s+/g, ' ').trim().slice(0, 150);
 
-function learningContext(profile: Profile, settings: boolean) {
+export function learningContext(profile: Profile, settings: boolean) {
   const candidates = new Map<string, Candidate>();
   const facts: Facts[] = [];
   const interests = chosenInterests(profile.learningPreferences?.interests ?? []);
+  const activeCourseIds = new Set(interests.flatMap(interest => getInterestCourses(interest).map(course => course.id)));
   const selectedTitles = new Set(interests.map(item => describeInterest(item).title.toLocaleLowerCase()));
   for (const program of Object.values(profile.dynamicLearning?.programs ?? {}).slice(-12)) {
     if (!program.accepted || !selectedTitles.has(program.request.subject.title.toLocaleLowerCase())) continue;
@@ -52,7 +54,12 @@ function learningContext(profile: Profile, settings: boolean) {
   const lessons = new Map<string, Facts>();
   for (const attempt of profile.attempts.slice(-60)) {
     const lesson = getLesson(attempt.lessonId);
-    if (!lesson) continue;
+    if (!lesson || !activeCourseIds.has(lesson.courseId) || !interests.some(interest => {
+      if (interest.kind === 'language') return Boolean(lesson.executorId && getLanguageExecutor(interest.languageId)?.id === lesson.executorId);
+      if (interest.kind === 'course') return interest.courseId === lesson.courseId;
+      if (interest.kind === 'direction') return getCourse(lesson.courseId)?.directionId === interest.directionId;
+      return false;
+    })) continue;
     const entry = lessons.get(lesson.id) ?? { title: title(lesson.title), attempts: 0, passed: 0, independent: 0, assisted: 0, quizMistakes: 0 };
     const helped = Boolean(attempt.assistance?.hintLevel || attempt.assistance?.solutionViewedAt || attempt.assistance?.relatedSolutionViewedAt);
     entry.attempts++;
@@ -76,7 +83,7 @@ function learningContext(profile: Profile, settings: boolean) {
       courseId: interest.kind === 'course' ? interest.courseId : undefined });
   }
   const selected = profile.selectedCourseId && getCourse(profile.selectedCourseId);
-  if (selected && !Array.from(candidates.values()).some(candidate => candidate.title === selected.title)) {
+  if (selected && activeCourseIds.has(selected.id) && !Array.from(candidates.values()).some(candidate => candidate.title === selected.title)) {
     const id = 'course:' + selected.id;
     candidates.set(id, { id, title: title(selected.title), language: selected.languageIds[0] ?? 'custom-language',
       subjectKind: selected.languageIds.length ? 'language' : 'topic', courseId: selected.id });
@@ -156,7 +163,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     setBusy(false);
     setError('');
     let timer: number | undefined;
-    if (enabled && candidates.length) void Promise.all([loadKey(), loadSourceDraft('home-advice', 'latest')]).then(([key, stored]) => {
+    if (enabled && candidates.length) void Promise.all([loadKey(), loadSourceDraft('home-advice', 'latest').catch(() => undefined)]).then(([key, stored]) => {
       if (controller.signal.aborted || running.current) return;
       let entry: { key?: string; at?: number; advice?: unknown } | undefined;
       try { entry = stored ? JSON.parse(stored.source) : undefined; }
@@ -171,7 +178,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
       if (!block) timer = window.setTimeout(() => {
         if (!controller.signal.aborted && !document.hidden && !document.documentElement.hasAttribute('data-device-generating')) void recommend();
       }, 520);
-    }).catch(() => {});
+    }).catch(() => { if (!controller.signal.aborted) setError('Не удалось получить рекомендацию. Попробуй ещё раз'); });
     const unlisten = onResetIntent(() => { controller.abort(); running.current?.abort(); setCached(undefined); });
     return () => { window.clearTimeout(timer); unlisten(); controller.abort(); running.current?.abort(); running.current = null; };
   }, [signature, enabled, block, profile.settings.cloudSyncAccountId]);
@@ -211,10 +218,10 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
         }
       }
       if (!advice.length) throw new Error('No recommendation');
-      if (!controller.signal.aborted && storageWritable()) {
+      if (!controller.signal.aborted) {
         setCached({ signature, advice });
         setRevision(value => value + 1);
-        await saveSourceDraft('home-advice', 'latest', JSON.stringify({ key, advice, at: Date.now() }));
+        if (storageWritable()) void saveSourceDraft('home-advice', 'latest', JSON.stringify({ key, advice, at: Date.now() })).catch(() => {});
       }
     } catch (problem) {
       if (!controller.signal.aborted) setError(problem instanceof Error && problem.message === 'Слишком много запросов — попробуй позже' ? problem.message : 'Не удалось получить рекомендацию. Попробуй ещё раз');
