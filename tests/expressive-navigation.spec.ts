@@ -64,6 +64,8 @@ test('touch drag tracks the glass tab and commits only on release', async ({ pag
   await touch('touchStart', centers[0].x);
   await expect(nav).toHaveAttribute('data-press', 'true');
   expect(await lens.evaluate(element => getComputedStyle(element).scale)).toBe('1');
+  await page.waitForTimeout(140);
+  expect(await lens.evaluate(element => getComputedStyle(element).scale)).toBe('1');
   const intermediate = (centers[1].x + centers[2].x) / 2;
   await touch('touchMove', intermediate);
   await expect(nav).toHaveAttribute('data-dragging', 'true');

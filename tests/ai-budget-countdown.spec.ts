@@ -89,5 +89,8 @@ test('home recommendations load without spending quota and explicit refresh requ
   await expect.poll(() => recommendationCalls).toBe(0);
   await page.getByRole('button', { name: 'Обновить рекомендации' }).click();
   await expect.poll(() => recommendationCalls).toBe(1);
-  await expect(page.locator('.home-advice-card')).toHaveCount(3);
+  const cards = page.locator('.home-advice-card');
+  await expect(cards).toHaveCount(2);
+  const groups = await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-advice-group')));
+  expect(new Set(groups).size).toBe(groups.length);
 });

@@ -10,7 +10,7 @@ import { interestKey } from '../learning/preferences';
 import { loadSourceDraft, saveSourceDraft, storageWritable } from '../storage/database';
 import { tutorApi } from '../ai/client';
 import { askDeviceAssistant, hasDeviceAssistant } from '../ai/android-assistant';
-import { adviceResponse } from '../content/home-advice.mjs';
+import { adviceResponse, uniqueAdviceCandidates } from '../content/home-advice.mjs';
 import { ContinueLearning } from './ContinueLearning';
 import { chosenInterests } from '../content/supplementary-courses';
 import { describeInterest, getInterestCourses } from '../content/interests';
@@ -48,7 +48,9 @@ export function learningContext(profile: Profile, settings: boolean) {
       const node = program.accepted.curriculum.nodes.find(node => node.id === nodeId);
       if (!node) continue;
       const id = program.id + ':' + node.id;
-      candidates.set(id, { id, title: title(program.request.subject.title + ': ' + node.title), href: '#/studio/' + program.id + '/' + node.id });
+      const relatedInterest = interests.find(interest => describeInterest(interest).title.toLocaleLowerCase() === program.request.subject.title.toLocaleLowerCase());
+      const courseId = relatedInterest ? getInterestCourses(relatedInterest)[0]?.id : undefined;
+      candidates.set(id, { id, title: title(program.request.subject.title + ': ' + node.title), href: '#/studio/' + program.id + '/' + node.id, courseId });
     }
   }
   const lessons = new Map<string, Facts>();
@@ -72,15 +74,17 @@ export function learningContext(profile: Profile, settings: boolean) {
   for (const [lessonId, entry] of Array.from(lessons).reverse().slice(0, 4)) {
     if (entry.passed) continue;
     const id = 'lesson:' + lessonId;
-    candidates.set(id, { id, title: entry.title, href: '#/learn/' + lessonId });
+    candidates.set(id, { id, title: entry.title, href: '#/learn/' + lessonId, courseId: getLesson(lessonId)?.courseId });
   }
   for (const interest of chosenInterests(profile.learningPreferences?.interests ?? [])) {
     const item = describeInterest(interest);
     const id = 'interest:' + item.key;
-    candidates.set(id, { id, title: title(item.title), language: interest.kind === 'language' ? interest.languageId : 'custom-language',
+    const courseId = interest.kind === 'language'
+      ? Array.from(activeCourseIds).find(courseId => getCourse(courseId)?.languageIds.includes(interest.languageId))
+      : interest.kind === 'course' ? interest.courseId : undefined;
+    candidates.set(id, { id, title: title(item.title), language: interest.kind === 'language' ? interest.languageId : 'custom-language', courseId,
       subjectKind: interest.kind === 'language' ? 'language' : interest.kind === 'custom' ? interest.subjectKind : 'topic',
-      subjectKey: interest.kind === 'custom' ? 'custom:' + interest.id : item.key,
-      courseId: interest.kind === 'course' ? interest.courseId : undefined });
+      subjectKey: interest.kind === 'custom' ? 'custom:' + interest.id : item.key });
   }
   const selected = profile.selectedCourseId && getCourse(profile.selectedCourseId);
   if (selected && activeCourseIds.has(selected.id) && !Array.from(candidates.values()).some(candidate => candidate.title === selected.title)) {
@@ -250,10 +254,11 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     }
   }
 
-  const visible = (cached?.signature === signature ? cached.advice : []).flatMap(item => {
+  const visibleCandidates = (cached?.signature === signature ? cached.advice : []).flatMap(item => {
     const candidate = candidates.find(candidate => candidate.id === item.id);
     return candidate ? [{ ...item, candidate }] : [];
   });
+  const visible = uniqueAdviceCandidates(visibleCandidates);
   const heading = settings ? t('Рекомендации ИИ') : t('Рекомендуем');
   if (!candidates.length) return settings ? <section className="settings-section"><h2>{heading}</h2><p>{enabled ? t('Выбери курс, чтобы получить рекомендации.') : t('Подключи помощника для персональных рекомендаций.')}</p></section> : null;
   return <section className="home-advice" aria-label={heading}>
@@ -266,7 +271,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     {busy && <p role="status">{t('Подбираем рекомендацию…')}</p>}
     {error && <p role="status">{t(error)}</p>}
     {!busy && !error && visible.length===0 && <p role="status">{t('Пока нет подходящих рекомендаций.')}</p>}
-    <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-motion-item key={id}>
+    <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-motion-item key={id} data-advice-group={candidate.courseId ? 'course:' + candidate.courseId : candidate.href?.startsWith('#/settings') ? 'feature:settings' : candidate.href ?? id}>
       <div className="home-advice-title"><h3>{candidate.title}</h3>{candidate.id.startsWith('feature:') && <button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => updateSettings({ dismissedSuggestions: [...new Set([...(profile.settings.dismissedSuggestions ?? []), candidate.id.replace('feature:', '')])] })}><X size={16}/></button>}</div><p>{reason}</p>
       {candidate.href ? <a className="button button-secondary" href={candidate.href}>{t('Попробовать')}</a>
         : <ContinueLearning language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}

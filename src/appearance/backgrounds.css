@@ -1436,14 +1436,14 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
 
 /* Keep the light canvas cool and muted instead of pure white. */
 :root[data-theme="light"] {
-  --bg:#e9edf5;
-  --sidebar:#e3e8f1;
-  --panel:#f7f7fb;
-  --surface:#f1f2f8;
-  --panel-hover:#e8ebf3;
-  --border:#c4cbd8;
-  --glass-control:color-mix(in srgb,#f2f2f8 92%,transparent);
-  --glass-menu:color-mix(in srgb,#f7f7fb 97%,transparent);
+  --bg:#e5e8f0;
+  --sidebar:#dfe4ee;
+  --panel:#f1f2f7;
+  --surface:#edeff5;
+  --panel-hover:#e7eaf2;
+  --border:#cbd0dc;
+  --glass-control:color-mix(in srgb,#e7eaf2 92%,transparent);
+  --glass-menu:color-mix(in srgb,#f1f2f7 97%,transparent);
 }
 
 .statistics-page {gap:18px;max-width:1040px;}

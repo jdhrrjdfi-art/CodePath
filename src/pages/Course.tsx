@@ -5,13 +5,11 @@ import { getCourseModules, languages } from '../content/catalog';
 import { describeInterest } from '../content/interests';
 import { courseProgress } from '../learning/course-progress';
 import { lastActiveCourseLesson, myPathModel } from '../learning/my-path';
-import { interestKey } from '../learning/preferences';
 import { activeLearningProgram } from '../learning/ai-forecast';
 import { nextPersonalNodeId } from '../learning/navigation';
 import { preparedCourseId } from '../content/prepared/catalog';
 import { useLearning } from '../state/learning-context';
 import type { Course } from '../domain/learning';
-import type { LearningInterest } from '../domain/preferences';
 
 function PathCourseCard({ course, profile, active, onActivate }: { course: Course; profile: ReturnType<typeof useLearning>['profile']; active: boolean; onActivate: (course: Course) => void }) {
   const modules = getCourseModules(course.id);
@@ -63,7 +61,7 @@ export function Course() {
   const interests = path.interests;
   const titles = interests.map(interest => describeInterest(interest));
   const chosenLanguageIds = new Set(interests.flatMap(interest => interest.kind === 'language' ? [interest.languageId] : []));
-  const acceptedPrograms = profile.aiSetup ? interests.flatMap((interest: LearningInterest) => {
+  const acceptedPrograms = profile.aiSetup ? interests.flatMap(interest => {
     const item = describeInterest(interest);
     const language = interest.kind === 'language' ? interest.languageId : interest.kind === 'custom' ? 'custom-language' : item.key;
     const kind = interest.kind === 'language' ? 'language' : interest.kind === 'custom' ? interest.subjectKind : 'topic';
@@ -92,11 +90,6 @@ export function Course() {
       <div className="path-branch-heading"><div><p className="eyebrow">{t('Активное направление')}</p><h2 id="path-active-heading">{t('Изучаю')}</h2></div>{path.activeCourse && <span className="path-branch-current">{currentTitle}</span>}</div>
       {path.activeCourse ? <div className="path-course-grid"><PathCourseCard course={path.activeCourse} profile={profile} active onActivate={activate}/></div> : <p className="path-empty-state">{t('Активный курс пока не выбран.')}</p>}
     </section>
-
-    {path.preparation.length > 0 && <section className="path-branch" aria-labelledby="path-preparation-heading">
-      <div className="path-branch-heading"><div><p className="eyebrow">{t('Сохранённые интересы')}</p><h2 id="path-preparation-heading">{t('Нужна подготовка')}</h2></div></div>
-      <div className="path-interest-grid">{path.preparation.map(interest => {const item=describeInterest(interest);return <article className="path-interest-card" key={interestKey(interest)}><h3>{item.title}</h3><p>{item.description}</p><span>{t('Практический курс пока не доступен')}</span></article>;})}</div>
-    </section>}
 
     <section className="path-branch" aria-labelledby="path-alternatives-heading">
       <div className="path-branch-heading"><div><p className="eyebrow">{t('Доступные курсы')}</p><h2 id="path-alternatives-heading">{t('Можно выбрать')}</h2></div></div>

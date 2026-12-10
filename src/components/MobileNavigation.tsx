@@ -35,19 +35,21 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const start = from ?? fromIndex * step;
     const target = toIndex * step;
     const distance = target - start;
-    const overshoot = Math.max(0, Math.min((tabs.length - 1) * step, target + distance * .06));
+    const impulse = Math.min(.14, Math.abs(velocity) * .09);
+    const overshoot = Math.max(0, Math.min((tabs.length - 1) * step, target + Math.sign(distance) * width * impulse));
     const frame = (x: number, sx: number, sy: number, offset: number, easing: string): Keyframe => {
       const stretch = Math.max(0, width * (sx - 1) / 2);
       const inset = Math.max(stretch, Math.min(last - stretch, x));
       return { transform: 'translate3d(' + inset + 'px, 0, 0) scale(' + sx + ', ' + sy + ')', offset, easing };
     };
     const stretch = Math.min(.19, Math.abs(velocity) * .12);
+    const settleScale = 1 + stretch * .3;
     animation.current = lens.animate([
       frame(start, 1 + stretch, 1 - stretch * .58, 0, 'cubic-bezier(.22,.6,.34,1)'),
-      frame(start + distance * .66, 1.06, .96, .40, 'cubic-bezier(.2,.55,.4,1)'),
-      frame(overshoot, .985, 1.012, .78, 'ease-out'),
+      frame(start + distance * .66, settleScale, 1 - stretch * .2, .40, 'cubic-bezier(.2,.55,.4,1)'),
+      frame(overshoot, 1 - impulse * .08, 1 + impulse * .06, .78, 'ease-out'),
       frame(target, 1, 1, 1, 'linear'),
-    ], { id: 'codepath-dock-travel', duration: velocity ? 260 : 290 });
+    ], { id: 'codepath-dock-travel', duration: velocity ? 230 : 185 });
   }
 
   useLayoutEffect(() => {

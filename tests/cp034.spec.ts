@@ -40,22 +40,22 @@ test('one saved preference set drives Home, My Path and language-specific course
   await expect(reopened).toHaveCount(0);
   let stored=await readRecords(page);
   const interests=(stored.profile.local as {learningPreferences:{interests:{kind:string;languageId?:string}[]}}).learningPreferences.interests;
-  expect(interests.filter(item=>item.kind==='language'&&['python','javascript','julia'].includes(item.languageId??'')).map(item=>item.languageId)).toEqual(expect.arrayContaining(['python','javascript','julia']));
+  expect(interests.filter(item=>item.kind==='language').map(item=>item.languageId)).toEqual(['javascript','julia','python']);
 
   await page.goto('/#/learn');
-  for(const language of ['Python','JavaScript','Julia']) await expect(page.locator('.path-interest-chip').filter({hasText:language})).toHaveCount(1);
-  const pathLanguageOrder=await page.locator('.path-interest-chip').evaluateAll(nodes=>nodes.map(node=>['Python','Julia','JavaScript'].find(name=>node.textContent?.trim().startsWith(name))).filter((name):name is string=>Boolean(name)));
-  expect(pathLanguageOrder).toEqual(['JavaScript','Julia','Python']);
-  await expect(page.getByRole('heading',{name:'Нужна подготовка',exact:true})).toHaveCount(0);
-  // Julia remains selected, but it has no published lesson course yet.
-  // Keep it in the selected-interest list without inventing a course card.
-  await expect(page.locator('.path-interest-chip').filter({hasText:'Julia'})).toHaveCount(1);
-  await expect(page.locator('.path-interest-card').filter({hasText:'Julia'})).toHaveCount(0);
+  await expect(page.locator('.interest-overview')).toHaveCount(0);
+  await expect(page.locator('.path-course-card.is-active').filter({hasText:'Python'})).toHaveCount(1);
   const webCourse=page.locator('.path-course-card').filter({hasText:'Веб-практикум'}).first();
+  await expect(webCourse).toBeVisible();
+  await expect(webCourse.locator('.path-course-select')).toHaveAttribute('aria-pressed','false');
+  await expect(page.getByRole('heading',{name:'Нужна подготовка',exact:true})).toHaveCount(0);
+  // Julia remains selected in the saved preferences, without inventing a course card.
+  expect(interests.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(true);
+  await expect(page.locator('.path-interest-card').filter({hasText:'Julia'})).toHaveCount(0);
   await webCourse.click({position:{x:5,y:5}});
   await expect(webCourse.locator('.path-course-select')).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('button',{name:'Веб-практикум · Изучаю'})).toBeVisible();
-  await expect(page.locator('.path-interest-chip').filter({hasText:'JavaScript'})).toContainText('Изучаю');
+  await expect(page.locator('.path-course-card.is-active').filter({hasText:'Веб-практикум'})).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button',{name:'Веб-практикум · Изучаю'})).toBeVisible();
   const lessonLink=page.locator('.path-course-card.is-active .path-lesson a').first();
@@ -73,7 +73,7 @@ test('one saved preference set drives Home, My Path and language-specific course
   await edit.getByRole('button',{name:'Сохранить',exact:true}).click();
   await expect.poll(async()=>((await readRecords(page)).profile.local as {learningPreferences:{interests:{kind:string;languageId?:string}[]}}).learningPreferences.interests.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(false);
   await page.goto('/#/learn');
-  await expect(page.locator('.path-interest-chip').filter({hasText:'Julia'})).toHaveCount(0);
+  await expect(page.locator('.path-interest-card').filter({hasText:'Julia'})).toHaveCount(0);
   expect(aiPosts).toBe(0);
 });
 

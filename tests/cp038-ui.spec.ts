@@ -5,13 +5,13 @@ test('custom color center is neutral, brightness stays continuous, and light the
   await seedSyntheticProfile(page);
   await page.goto('/#/settings');
   await page.getByRole('button', { name: 'Светлая' }).click();
-  await expect.poll(() => page.locator('html').evaluate(element => getComputedStyle(element).getPropertyValue('--bg').trim())).toBe('rgb(233, 237, 245)');
+  await expect.poll(() => page.locator('html').evaluate(element => getComputedStyle(element).getPropertyValue('--bg').trim())).toBe('rgb(229, 232, 240)');
   await page.screenshot({ path: info.outputPath('cp038-light-theme-after.png'), animations: 'disabled' });
   await page.getByRole('button', { name: 'Тёмная' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.screenshot({ path: info.outputPath('cp038-dark-theme-after.png'), animations: 'disabled' });
   await page.getByRole('button', { name: 'Светлая' }).click();
-  await expect.poll(() => page.locator('html').evaluate(element => getComputedStyle(element).getPropertyValue('--bg').trim())).toBe('rgb(233, 237, 245)');
+  await expect.poll(() => page.locator('html').evaluate(element => getComputedStyle(element).getPropertyValue('--bg').trim())).toBe('rgb(229, 232, 240)');
   await page.locator('.custom-theme-option').click();
   await expect(page.locator('.custom-theme-option')).toHaveAttribute('aria-expanded', 'true');
   const wheel = page.locator('.color-wheel');
@@ -27,13 +27,36 @@ test('custom color center is neutral, brightness stays continuous, and light the
   const centerRgb = await hex.innerText();
   const channels = centerRgb.slice(1).match(/../g)!.map(value => parseInt(value, 16));
   expect(Math.max(...channels) - Math.min(...channels), centerRgb).toBeLessThanOrEqual(1);
+  const proLabel = page.locator('.pro-sidebar-trigger span');
+  await expect(proLabel).toBeVisible();
+  const proBefore = await proLabel.evaluate(element => ({ color: getComputedStyle(element).color, background: getComputedStyle(element).backgroundImage }));
+  expect(proBefore.background).toBe('none');
+  const latestBox = await wheel.boundingBox();
+  await page.mouse.move(latestBox!.x + latestBox!.width / 2, latestBox!.y + latestBox!.height / 2);
+  await page.mouse.down();
+  for (const [x, y] of [[.7,.3],[.85,.5],[.65,.8],[.25,.7],[.5,.5]]) {
+    await page.mouse.move(latestBox!.x + latestBox!.width * x, latestBox!.y + latestBox!.height * y);
+    const state = await proLabel.evaluate(element => ({ color: getComputedStyle(element).color, background: getComputedStyle(element).backgroundImage }));
+    expect(state.background).toBe('none');
+    expect(state.color).toBe(proBefore.color);
+  }
+  await page.mouse.up();
+  await page.mouse.click(latestBox!.x + latestBox!.width * .7, latestBox!.y + latestBox!.height * .8);
+  const limeHex = await hex.innerText();
+  const lime = limeHex.slice(1).match(/../g)!.map(value => parseInt(value, 16));
+  expect(lime[1]).toBeGreaterThan(lime[0]);
+  expect(lime[1]).toBeGreaterThan(lime[2]);
+  await page.screenshot({ path: info.outputPath('cp039-custom-green-after.png'), animations: 'disabled' });
   const slider = page.locator('.color-brightness');
-  await expect(slider).toHaveAttribute('aria-valuemin', '5');
+  await expect(slider).toHaveAttribute('aria-valuemin', '1');
   const sliderBox = await slider.boundingBox();
   await page.mouse.click(sliderBox!.x + sliderBox!.width / 2, sliderBox!.y + sliderBox!.height - 1);
   const darkHex = await hex.innerText();
   expect(darkHex).not.toBe('#000000');
-  expect(Number(await slider.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(5);
+  const darkGreen = darkHex.slice(1).match(/../g)!.map(value => parseInt(value, 16));
+  expect(darkGreen[1]).toBeGreaterThan(darkGreen[0]);
+  expect(darkGreen[1]).toBeGreaterThan(darkGreen[2]);
+  expect(Number(await slider.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(1);
   const touchSession = await page.context().newCDPSession(page);
   await touchSession.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   await touchSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box!.x + box!.width * .78, y: box!.y + box!.height * .28 }] });
@@ -54,6 +77,11 @@ test('My Path has no duplicate preference block and pages have no breadcrumb str
   await expect(page.getByRole('heading', { name: 'Твои направления и языки' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Изменить предпочтения' })).toHaveCount(0);
   await expect(page.locator('.breadcrumb')).toHaveCount(0);
+  const courseGrid = page.locator('.path-course-grid');
+  if (await courseGrid.locator('.path-course-card').count() === 1) {
+    const widths = await courseGrid.evaluate(element => ({ grid: element.getBoundingClientRect().width, card: element.querySelector('.path-course-card')!.getBoundingClientRect().width }));
+    expect(widths.card).toBeGreaterThan(widths.grid * .9);
+  }
   await page.goto('/#/playground');
   await expect(page.locator('.breadcrumb')).toHaveCount(0);
   const card = page.locator('.playground-choice').first();

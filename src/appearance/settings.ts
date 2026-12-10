@@ -114,7 +114,7 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
   const palette = accentPalettes[accent], [color, text, hero, end] = palette[theme], dark = theme === 'dark';
   const custom = customColor(customAccent), hue = custom?.hue ?? palette.hue;
   const shade = (saturation: number, lightness: number) => tint(hue, custom ? Math.min(saturation, custom.saturation) : accent === 'white' ? 0 : saturation, lightness);
-  const panel = dark ? shade(13, 11) : '#f7f7fb';
+  const panel = dark ? shade(13, 11) : '#f1f2f7';
   const customPrimary = custom ? customAccentVariant(custom, panel, custom.lightness) : undefined;
   const primary = customPrimary?.hex ?? color;
   const primaryText = customPrimary?.text ?? text;
@@ -129,17 +129,17 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
     '--hero': holiday ? dark ? '#253650' : '#e1eefc' : custom ? shade(dark ? 24 : 38, dark ? 25 : 92) : hero,
     '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : custom ? shade(dark ? 20 : 32, dark ? 20 : 96) : end,
     '--accent-selection': 'color-mix(in srgb, ' + primary + ' 34%, transparent)',
-    '--bg': dark ? shade(14, 8) : '#e9edf5',
-    '--sidebar': dark ? shade(16, 6.5) : '#e3e8f1',
+    '--bg': dark ? shade(14, 8) : '#e5e8f0',
+    '--sidebar': dark ? shade(16, 6.5) : '#dfe4ee',
     '--panel': panel,
-    '--surface': dark ? shade(13, 11) : '#f1f2f8',
-    '--panel-hover': dark ? shade(17, 15) : custom ? shade(7, 94) : '#e8ebf3',
+    '--surface': dark ? shade(13, 11) : '#edeff5',
+    '--panel-hover': dark ? shade(17, 15) : custom ? shade(7, 94) : '#e7eaf2',
     '--text': dark ? shade(12, 94) : '#222b36',
     '--muted': dark ? shade(10, 69) : '#4d5a68',
     '--quiet': dark ? shade(10, 65) : '#525f6e',
     '--error':dark?'#f0a598':'#96392d',
-    '--border': dark ? shade(13, 22) : '#b9c5d1',
-    '--editor': dark ? shade(14, 8.5) : '#fbfcfe',
+    '--border': dark ? shade(13, 22) : '#cbd0dc',
+    '--editor': dark ? shade(14, 8.5) : '#f4f5fa',
     '--shadow': dark ? '0 12px 45px #00000024' : '0 12px 38px #26384a14',
   };
 }

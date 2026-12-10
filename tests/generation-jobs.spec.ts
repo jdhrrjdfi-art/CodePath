@@ -26,8 +26,7 @@ async function begin(page: Page) {
   await page.goto('/#/studio');
   await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('language:python');
   await openLearningOptions(page);
-  await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
-    await page.getByRole('button', { name: 'Продолжить обучение', exact: true }).click();
+  await page.getByRole('button', { name: 'Продолжить обучение', exact: true }).click();
 }
 async function write(page: Page, source: string) {
   const editor = page.getByRole('textbox', { name: 'Редактор python', exact: true });
@@ -40,6 +39,11 @@ async function expectJobError(page:Page,text:string){
   await expect(details).toHaveCount(1);
   if(!await details.evaluate(element=>(element as HTMLDetailsElement).open))await details.locator(':scope > summary').click();
   await expect(details.locator('p').filter({hasText:text})).toBeVisible();
+}
+async function nextActivity(page:Page,kind:'single'|'multiple',answers:string[]){
+  for(const answer of answers) await page.getByRole(kind==='single'?'radio':'checkbox',{name:answer,exact:true}).check();
+  await page.getByRole('button',{name:'Проверить',exact:true}).click();
+  await page.getByRole('button',{name:'Следующее задание',exact:true}).click();
 }
 test('server jobs survive routes, reload and browser tab switching; a real editor runs, rejects, saves and preserves old progress', async ({ page, context }) => {
   test.setTimeout(180000);
@@ -56,17 +60,22 @@ test('server jobs survive routes, reload and browser tab switching; a real edito
     const other = await context.newPage(); await other.goto('about:blank'); await other.bringToFront();
     resolvePlan(curriculum); await page.waitForTimeout(1200);
     await expect(page).toHaveURL(/#\/progress$/); await expect(page.locator('main')).toHaveAttribute('data-page', 'progress');
-    await page.bringToFront(); await page.goto('/#/studio');
-    await page.getByRole('link', { name: 'Продолжить обучение', exact: true }).click();
-    await page.getByRole('button', { name: 'Принять программу', exact: true }).click();
-    await page.getByRole('link', { name: 'Продолжить обучение', exact: true }).first().click();
-    const topicUrl = page.url();
+    await page.bringToFront();
+    await expect.poll(async () => Object.keys((await readStoredProfile(page)).dynamicLearning?.programs ?? {}).length).toBe(1);
+    const generatedProgramId = Object.keys((await readStoredProfile(page)).dynamicLearning!.programs)[0];
+    const topicUrl = new URL('/#/studio/' + generatedProgramId + '/rectangle-area', test.info().project.use.baseURL).toString();
     await resumeLegacyMaterial(page,Object.keys((await readStoredProfile(page)).dynamicLearning!.programs)[0]);
     await expect.poll(() => calls).toBe(2);
+    await page.goto(topicUrl);
+    await page.reload();
     await page.goto('/#/settings'); resolveMaterial(activityMaterial());
     await expect.poll(async () => Object.keys((await readStoredProfile(page)).dynamicLearning?.materials ?? {}).length, { timeout: 60000 }).toBe(1);
     await page.goto(topicUrl);
-    await page.getByRole('button', { name: 'Задание 4: Исправь код', exact: true }).click();
+    await page.getByRole('link', { name: 'Перейти к заданиям', exact: true }).click();
+    await nextActivity(page,'single',['Через return']);
+    await nextActivity(page,'multiple',['Функция может возвращать число','Аргументы могут изменяться при каждом вызове']);
+    await nextActivity(page,'single',['print не возвращает площадь из функции']);
+    await expect(page.getByRole('heading',{name:'Исправь вычисление',exact:true})).toBeVisible();
     await expect(page.locator('.monaco-editor')).toBeVisible();
     await expect.poll(() => page.locator('.monaco-editor .view-lines').first().evaluate(element => getComputedStyle(element).fontSize)).toBe('18px');
     await write(page, 'def solve(width, height):\n    return height * width\nprint(solve(3, 4))');
@@ -76,13 +85,14 @@ test('server jobs survive routes, reload and browser tab switching; a real edito
     await page.getByRole('button', { name: 'Проверить', exact: true }).click();
     await expect(page.getByText('Программа работает, но возвращает другое значение.', { exact: false })).toBeVisible();
     const correct = 'def solve(width, height):\n    return height * width'; await write(page, correct);
-    await page.getByRole('button', { name: 'Проверить', exact: true }).click(); await expect(page.getByText('Программа прошла реальные тесты Python', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Проверить', exact: true }).click(); await expect(page.getByText('Восемь тестовых входов пройдены', { exact: true })).toBeVisible();
     await page.goto('/#/playground/python');
     await write(page, 'print("ordinary Python works")');
     await page.getByRole('button', { name: 'Запустить', exact: true }).click();
     await expect(page.getByText('ordinary Python works', { exact: true })).toBeVisible();
     await page.goto(topicUrl); await page.reload();
-    await page.getByRole('button', { name: 'Задание 4: Исправь код', exact: true }).click();
+    await page.getByRole('link', { name: 'Перейти к заданиям', exact: true }).click();
+    await expect(page.getByRole('heading',{name:'Исправь вычисление',exact:true})).toBeVisible();
     await expect(page.locator('.monaco-editor')).toContainText('return height * width');
     const after = await readStoredProfile(page); expect(after.completed).toEqual(before.completed); expect(after.attempts).toEqual(before.attempts);
     expect(calls).toBe(2); expect(aborted).toBe(0); await other.close();
@@ -130,7 +140,6 @@ test('explicit cancellation and consent revocation abort jobs without publishing
     await expect(page.getByRole('status').filter({ hasText: 'Подготовка остановлена' })).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
   await openLearningOptions(page);
-    await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
     await page.getByRole('button', { name: 'Продолжить обучение', exact: true }).click(); await expect.poll(() => calls).toBe(2);
     await page.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).uncheck();
     await expect.poll(() => aborted).toBe(2); await page.reload();
@@ -180,7 +189,6 @@ test('server restart is reported honestly and reload does not submit the old tas
     expect((await readStoredProfile(page)).dynamicLearning).toBeUndefined();
     await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('language:python');
   await openLearningOptions(page);
-    await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
     await page.getByRole('button', { name: 'Продолжить обучение', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Принять программу', exact: true })).toBeVisible(); expect(calls).toBe(2);
   } finally { await close(); }
@@ -196,7 +204,6 @@ test('revoking consent in another app tab cancels the model and prevents a stale
     await expect.poll(() => aborted).toBe(1);
     await expect(page.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ })).not.toBeChecked();
   await openLearningOptions(page);
-    await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
   await expect(page.getByRole('button', { name: 'Продолжить обучение', exact: true })).toBeDisabled();
     await expectJobError(page,'согласие отозвано');
     expect(calls).toBe(1); expect((await readStoredProfile(page)).dynamicLearning).toBeUndefined(); await other.close();

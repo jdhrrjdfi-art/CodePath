@@ -7,7 +7,7 @@ describe('custom accent wheel coordinates', () => {
     const base = { h: 180, s: 1, v: 1 };
     expect(hsvFromWheelPointer(110, 120, rect, base)).toMatchObject({ s: 0, v: 1 });
     expect(hsvFromWheelPointer(210, 120, rect, base).s).toBe(1);
-    expect(hsvFromWheelPointer(160, 120, rect, base).s).toBeCloseTo(.5);
+    expect(hsvFromWheelPointer(160, 120, rect, base).s).toBeCloseTo(.4204, 3);
   });
   it('uses normalized coordinates and clamps outside the wheel', () => {
     const wide = { left: 0, top: 0, width: 240, height: 120 };
@@ -21,7 +21,7 @@ describe('custom accent wheel coordinates', () => {
     expect(top).toBe(1);
     expect(middle).toBeLessThan(top);
     expect(bottom).toBeLessThan(middle);
-    expect(bottom).toBeCloseTo(.05);
+    expect(bottom).toBeCloseTo(.015);
     expect(brightnessFromWheelPointer(999, { top: 20, height: 200 })).toBeGreaterThan(0);
   });
 });

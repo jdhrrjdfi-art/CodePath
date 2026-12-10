@@ -164,7 +164,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const acknowledgeCloudSnapshot = useCallback((version:number,snapshot:string,cloudRevision:number) => update(previous => ({...previous,settings:{...previous.settings,cloudStateRevision:cloudRevision,lastSyncedMutationVersion:Math.max(previous.settings.lastSyncedMutationVersion??0,version),lastSyncedSnapshot:snapshot}}),undefined,false),[update]);
 
   useEffect(()=>{
-    if(ready&&!storageSessionIssue&&alignSelectedLanguage(profile)!==profile)update(previous=>alignSelectedLanguage(previous));
+    if(ready&&!storageSessionIssue&&alignSelectedLanguage(profile)!==profile)update(previous=>alignSelectedLanguage(previous),undefined,false);
   },[ready,storageSessionIssue,profile.selectedCourseId,profile.learningPreferences,profile.settings.forecastLanguage,update]);
 
   const dispatchDynamic = useCallback((action: DynamicAction) => update(previous => applyDynamic(previous, action, new Date().toISOString(), crypto.randomUUID())), [update]);
@@ -270,7 +270,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   useEffect(()=>{
     if (!ready || storageSessionIssue || saveState !== 'saved') return;
     if (selectedAiLearning(profile) && profile.aiConsent?.enabled === false) return;
-    if (alignAiLearning(profile) !== profile) update(previous=>previous);
+    if (alignAiLearning(profile) !== profile) update(previous=>previous,undefined,false);
   },[ready,storageSessionIssue,saveState,profile,saveAiSetup,update]);
   const savePreferences = useCallback((interests: LearningInterest[], dailyGoal: DailyGoal | null) => {
     update((previous) => updatePreferences(previous, interests, dailyGoal, new Date().toISOString()));

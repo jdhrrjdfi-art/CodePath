@@ -128,7 +128,7 @@ test('CP-037 custom accent keeps hue, the sidebar has no fixed dark stripe, and 
   expect(await page.locator('.pro-sidebar-trigger').evaluate(node=>getComputedStyle(node).borderTopColor)).not.toMatch(/255,\s*255,\s*255/);
 });
 
-test('CP-037 recommendation loading always resolves to a result or an actionable error without real AI calls',async({page})=>{
+test('CP-039 settings recommendation resolves locally without spending the AI budget',async({page})=>{
   let submitted:Record<string,unknown>|undefined;
   await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:true,configured:true,providerKind:'local',session:'synthetic-cp037',busy:false}}));
   await page.route('**/api/tutor',async route=>{
@@ -149,11 +149,7 @@ test('CP-037 recommendation loading always resolves to a result or an actionable
   await page.goto('/#/');
   await page.reload();
   const loading=page.getByText('Подбираем рекомендацию…',{exact:true});
-  await expect(loading).toBeVisible();
-  await expect(page.getByRole('status').filter({hasText:'Не удалось получить рекомендацию. Попробуй ещё раз'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Попробовать свой цвет интерфейса',exact:true})).toBeVisible();
   await expect(loading).toHaveCount(0);
-  expect(submitted).toBeTruthy();
-  const advice=JSON.stringify(submitted?.adviceRequest);
-  expect(advice).not.toContain('hello-web');
-  expect(advice).not.toContain('Веб-практикум');
+  expect(submitted).toBeUndefined();
 });

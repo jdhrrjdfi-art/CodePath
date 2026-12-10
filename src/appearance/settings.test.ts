@@ -46,7 +46,7 @@ describe('complete appearance palettes and compatible preferences', () => {
       const accentChannels = tokens['--accent'].slice(1).match(/../g)!;
       expect(accentChannels[0]).toBe(accentChannels[1]);
       expect(accentChannels[1]).toBe(accentChannels[2]);
-      expect(tokens['--panel']).toBe(theme === 'dark' ? '#1c1c1c' : '#f7f7fb');
+      expect(tokens['--panel']).toBe(theme === 'dark' ? '#1c1c1c' : '#f1f2f7');
       expect(tokens['--text']).toBe(theme === 'dark' ? '#f0f0f0' : '#222b36');
     }
   });
@@ -132,12 +132,12 @@ describe('complete appearance palettes and compatible preferences', () => {
     for (const accent of Object.keys(accentPalettes) as (keyof typeof accentPalettes)[]) {
       const tokens = appearanceTokens('light', accent);
       for (const surface of ['--bg', '--sidebar', '--panel', '--surface', '--editor'] as const) {
-        expect(luminance(tokens[surface])).toBeGreaterThan(.8);
+        expect(luminance(tokens[surface])).toBeGreaterThan(.75);
         expect(luminance(tokens[surface])).toBeLessThanOrEqual(1);
         expect(contrast(tokens[surface], tokens['--text'])).toBeGreaterThan(4.5);
       }
       const channels = tokens['--bg'].slice(1).match(/../g)!.map(value => parseInt(value, 16));
-      expect(Math.min(...channels)).toBeGreaterThanOrEqual(218);
+      expect(Math.min(...channels)).toBeGreaterThanOrEqual(210);
       expect(Math.max(...channels)).toBeLessThanOrEqual(250);
       expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(14);
       expect(contrast(tokens['--panel'], tokens['--bg'])).toBeGreaterThan(1);

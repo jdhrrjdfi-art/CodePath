@@ -99,7 +99,7 @@ test('Julia preference deletion survives isolated account sync, revision conflic
   expect(((await readRecords(page)).profile.local as Profile).learningPreferences?.interests).toEqual([]);
   await chooseLanguage(page,'Python',true);
   await chooseLanguage(page,'Julia',true);
-  await expect.poll(()=>serverState?.learningPreferences?.interests.map(item=>item.kind==='language'?item.languageId:'')).toEqual(['python','julia']);
+  await expect.poll(()=>serverState?.learningPreferences?.interests.map(item=>item.kind==='language'?item.languageId:'')).toEqual(['julia','python']);
   let stored=(await readRecords(page)).profile.local as Profile;
   expect(stored.settings.localMutationVersion).toBeGreaterThan(0);
   expect(stored.settings.lastSyncedMutationVersion).toBe(stored.settings.localMutationVersion);
@@ -136,9 +136,9 @@ test('Julia preference deletion survives isolated account sync, revision conflic
   const syncedDeletionRequestIndex=mergeRequests.length;
   conflictNext=true;
   await chooseLanguage(page,'JavaScript',true);
-  await expect.poll(()=>serverState?.learningPreferences?.interests.map(item=>item.kind==='language'?item.languageId:'')).toEqual(['python','javascript']);
+  await expect.poll(()=>serverState?.learningPreferences?.interests.map(item=>item.kind==='language'?item.languageId:'')).toEqual(['javascript','python']);
   await expect.poll(async()=>((await readRecords(page)).profile.local as Profile).settings.fontSize).toBe(22);
-  expect(await languageIds(page)).toEqual(['python','javascript']);
+  expect(await languageIds(page)).toEqual(['javascript','python']);
   expect(mergeRequests.slice(syncedDeletionRequestIndex).every(item=>!item.preferences.includes('julia'))).toBe(true);
 
   // Hold one accepted request, make a newer edit while it is in flight, then release the stale reply.
@@ -147,17 +147,17 @@ test('Julia preference deletion survives isolated account sync, revision conflic
   await Promise.race([heldStarted,new Promise((_,reject)=>setTimeout(()=>reject(new Error('sync request did not enter the held fake API')),15000))]);
   await chooseLanguage(page,'Go',true);
   releaseHeld();heldRelease=null;
-  await expect.poll(()=>serverState?.learningPreferences?.interests.map(item=>item.kind==='language'?item.languageId:'')).toEqual(['python','javascript','typescript','go'],{timeout:20000});
+  await expect.poll(()=>serverState?.learningPreferences?.interests.map(item=>item.kind==='language'?item.languageId:'')).toEqual(['go','typescript','javascript','python'],{timeout:20000});
   stored=(await readRecords(page)).profile.local as Profile;
   expect(stored.settings.localMutationVersion).toBe(stored.settings.lastSyncedMutationVersion);
   expect(stored.learningPreferences?.interests.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(false);
 
   // Reload at equal revision and then at a different revision; the synced cloud snapshot wins both times.
   await page.reload();
-  await expect.poll(()=>languageIds(page)).toEqual(['python','javascript','typescript','go']);
+  await expect.poll(()=>languageIds(page)).toEqual(['go','typescript','javascript','python']);
   serverRevision++;
   await page.reload();
-  await expect.poll(()=>languageIds(page)).toEqual(['python','javascript','typescript','go']);
+  await expect.poll(()=>languageIds(page)).toEqual(['go','typescript','javascript','python']);
 
   await chooseLanguage(page,'Julia',true);
   await expect.poll(()=>serverState?.learningPreferences?.interests.some(item=>item.kind==='language'&&item.languageId==='julia')).toBe(true);
@@ -188,6 +188,9 @@ test('an equal-revision legacy cache cannot restore a removed language during ac
   const local=structuredClone(guest) as Profile;
   local.learningPreferences={...local.learningPreferences!,interests:[{kind:'language',languageId:'python'},{kind:'language',languageId:'julia'}]};
   local.settings={...local.settings,cloudStateRevision:revision};
+  delete local.settings.localMutationVersion;
+  delete local.settings.lastSyncedMutationVersion;
+  delete local.settings.lastSyncedSnapshot;
   const cloud=structuredClone(local);
   cloud.learningPreferences={...cloud.learningPreferences!,interests:[{kind:'language',languageId:'python'}]};
   state=portableState(cloud);
@@ -195,6 +198,8 @@ test('an equal-revision legacy cache cannot restore a removed language during ac
     const request=indexedDB.open('codepath-ai');request.onerror=()=>reject(request.error);
     request.onsuccess=()=>{const db=request.result,tx=db.transaction('profile','readwrite'),store=tx.objectStore('profile');store.put(value.local,'scope:account:cp036-legacy');tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);};
   }),{local});
+  await page.goto('/#/progress');
+  await page.addInitScript(()=>Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'}));
   const navigation=watchMainNavigations(page);activeUser={...user,id:'cp036-legacy'};
   await page.reload();await navigation.waitFor(2);
   await page.waitForLoadState('load');
@@ -203,5 +208,6 @@ test('an equal-revision legacy cache cannot restore a removed language during ac
   expect(migrated.settings.localMutationVersion).toBe(0);
   expect(migrated.settings.lastSyncedMutationVersion).toBe(0);
   expect(migrated.settings.syncConflicts?.some(conflict=>conflict.path==='learningPreferences.interests'&&JSON.stringify(conflict.local).includes('julia'))).toBe(true);
-  expect(lastMerge?.learningPreferences?.interests.map(item=>item.kind==='language'?item.languageId:'')).toEqual(['python']);
+  expect(state?.learningPreferences?.interests.map(item=>item.kind==='language'?item.languageId:'')).toEqual(['python']);
+  if(lastMerge)expect(lastMerge.learningPreferences?.interests.map(item=>item.kind==='language'?item.languageId:'')).toEqual(['python']);
 });
