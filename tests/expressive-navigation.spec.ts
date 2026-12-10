@@ -35,14 +35,14 @@ test('mobile navigation moves its contour and animates the selected label letter
   await seedSyntheticProfile(page);
   await page.goto('/#/');
   const nav = page.getByRole('navigation', { name: 'Мобильная навигация', exact: true });
-  for (const [linkName, index, route] of [['Мой путь', 1, '/learn'], ['Песочница', 2, '/playground'], ['Прогресс', 3, '/progress']] as const) {
+  for (const [linkName, index, route] of [['Путь - Мой путь', 1, '/learn'], ['Код - Песочница', 2, '/playground'], ['Прогресс', 3, '/progress']] as const) {
     await nav.getByRole('link', { name: linkName, exact: true }).click();
     await expect(nav).toHaveAttribute('data-active-index', String(index));
     await expect(page).toHaveURL(new RegExp('#' + route + '$'));
     expect(await nav.locator('a[aria-current="page"] span i').count()).toBeGreaterThan(1);
     const selectedLetters = await nav.locator('a[aria-current="page"] span i').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).animationName));
     expect(selectedLetters).toContain('mobile-tab-letter-arrive');
-    const contour = await nav.evaluate(element => getComputedStyle(element, '::before').transform);
+    const contour = await nav.locator('.mobile-nav-indicator').evaluate(element => getComputedStyle(element).transform);
     expect(contour).not.toBe('none');
   }
 });
@@ -52,6 +52,8 @@ test('touch drag tracks the glass tab and commits only on release', async ({ pag
   await seedSyntheticProfile(page);
   await page.goto('/#/');
   const nav = page.getByRole('navigation', { name: 'Мобильная навигация' });
+  const lens = nav.locator('.mobile-nav-indicator');
+  expect(await lens.evaluate(element => getComputedStyle(element).backdropFilter)).toContain('blur(7px)');
   const centers = await nav.locator('a').evaluateAll(links => links.map(link => {
     const box = link.getBoundingClientRect();
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -60,12 +62,22 @@ test('touch drag tracks the glass tab and commits only on release', async ({ pag
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', x?: number) =>
     session.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: centers[0].y }] });
   await touch('touchStart', centers[0].x);
+  await expect(nav).toHaveAttribute('data-press', 'true');
+  expect(await lens.evaluate(element => getComputedStyle(element).scale)).toBe('1');
   const intermediate = (centers[1].x + centers[2].x) / 2;
   await touch('touchMove', intermediate);
   await expect(nav).toHaveAttribute('data-dragging', 'true');
   await expect(page).toHaveURL(/#\/$/);
-  const position = await nav.evaluate(element => new DOMMatrix(getComputedStyle(element, '::before').transform).m41);
+  const position = await lens.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).m41);
   expect(position).toBeCloseTo(intermediate - centers[0].x, 0);
+  const heldTransform = await lens.evaluate(element => getComputedStyle(element).transform);
+  await page.waitForTimeout(100);
+  expect(await lens.evaluate(element => getComputedStyle(element).transform)).toBe(heldTransform);
+  await expect.poll(() => lens.evaluate(element => getComputedStyle(element).scale)).toBe('1');
+  const bounds = await Promise.all([nav.boundingBox(), lens.boundingBox()]);
+  expect(bounds[0]).not.toBeNull(); expect(bounds[1]).not.toBeNull();
+  expect(bounds[1]!.x).toBeGreaterThanOrEqual(bounds[0]!.x);
+  expect(bounds[1]!.x + bounds[1]!.width).toBeLessThanOrEqual(bounds[0]!.x + bounds[0]!.width);
   await touch('touchMove', centers[2].x);
   await touch('touchEnd');
   await expect(page).toHaveURL(/#\/playground$/);
@@ -82,7 +94,7 @@ test('Android top chrome and heading reveal stay active together', async ({ page
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { configurable: true, value: navigator.userAgent + ' CodePathAndroidApp/1' }));
   await seedSyntheticProfile(page);
-  await page.goto('/#/');
+  await page.goto('/#/settings');
   await page.evaluate(() => {
     document.documentElement.dataset.motion = 'on';
     document.documentElement.dataset.motionLevel = 'rich';
@@ -110,7 +122,7 @@ test('Android top chrome and heading reveal stay active together', async ({ page
 test('mobile chrome fixes stay active when a WebView omits its platform marker', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await seedSyntheticProfile(page);
-  await page.goto('/#/');
+  await page.goto('/#/settings');
   await page.evaluate(() => {
     document.documentElement.dataset.motion = 'on';
     document.documentElement.dataset.motionLevel = 'rich';

@@ -11,8 +11,10 @@ import { SectionTitle } from '../components/ui';
 import { ProfileTransferControls } from '../components/ProfileTransferControls';
 import { isAndroidPreview } from '../platform/environment';
 import { androidVersionName, displayName, version } from '../../package.json';
+import { useLearning } from '../state/learning-context';
 
 export function Settings(_: { initialSetup?: boolean }) {
+  const { profile, updateSettings } = useLearning();
   const android = isAndroidPreview();
   const aboutTitle = android ? t("О приложении") : t("О сайте");
   useEffect(()=>{
@@ -27,6 +29,10 @@ export function Settings(_: { initialSetup?: boolean }) {
     move();window.addEventListener('hashchange',move);document.addEventListener('click',repeat);
     return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);release?.();window.removeEventListener('hashchange',move);document.removeEventListener('click',repeat);};
   },[]);
+  useEffect(()=>{
+    const explored=profile.settings.exploredFeatures??[];
+    if(!explored.includes('appearance-settings'))updateSettings({exploredFeatures:[...explored,'appearance-settings']});
+  },[profile.settings.exploredFeatures,updateSettings]);
   return <div className="settings-page animate-in">
     <div className="page-intro"><h1><AnimatedTitle text={t("Ваше пространство")} /></h1></div>
     <AiSettings />

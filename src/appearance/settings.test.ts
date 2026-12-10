@@ -46,7 +46,7 @@ describe('complete appearance palettes and compatible preferences', () => {
       const accentChannels = tokens['--accent'].slice(1).match(/../g)!;
       expect(accentChannels[0]).toBe(accentChannels[1]);
       expect(accentChannels[1]).toBe(accentChannels[2]);
-      expect(tokens['--panel']).toBe(theme === 'dark' ? '#1c1c1c' : '#ffffff');
+      expect(tokens['--panel']).toBe(theme === 'dark' ? '#1c1c1c' : '#f7f7fb');
       expect(tokens['--text']).toBe(theme === 'dark' ? '#f0f0f0' : '#222b36');
     }
   });

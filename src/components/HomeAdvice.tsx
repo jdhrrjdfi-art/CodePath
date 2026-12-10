@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, X } from 'lucide-react';
 import { useLearning } from '../state/learning-context';
 import { useGeneration } from '../state/generation-context';
 import { generationPending } from '../ai/generation-jobs';
@@ -94,6 +94,13 @@ export function learningContext(profile: Profile, settings: boolean) {
   if (settings && facts.some(fact => fact.independent > 0)) {
     candidates.set('feature:playground', { id: 'feature:playground', title: t('Попробовать свой пример в песочнице'), href: '#/playground' });
   }
+  if (!settings) {
+    const dismissed = new Set(profile.settings.dismissedSuggestions ?? []);
+    const explored = new Set(profile.settings.exploredFeatures ?? []);
+    const appearance = profile.settings.appearance;
+    if (!appearance?.customAccent && !explored.has('custom-accent') && !dismissed.has('custom-accent')) candidates.set('feature:custom-accent', { id: 'feature:custom-accent', title: t('Попробовать свой цвет интерфейса'), href: '#/settings' });
+    if ((!appearance?.background || appearance.background === 'none') && !explored.has('custom-background') && !dismissed.has('custom-background')) candidates.set('feature:custom-background', { id: 'feature:custom-background', title: t('Выбрать фон рабочего пространства'), href: '#/settings' });
+  }
   return { candidates: Array.from(candidates.values()).slice(-30), facts: facts.slice(-24) };
 }
 
@@ -133,7 +140,7 @@ function deviceAdvice(request: Request, signal: AbortSignal): Promise<Advice[]> 
 }
 
 export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
-  const { profile } = useLearning(), generation = useGeneration();
+  const { profile, updateSettings } = useLearning(), generation = useGeneration();
   const [cached, setCached] = useState<{ signature: string; advice: Advice[] }>();
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -148,10 +155,11 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   const completedNodes = Object.values(profile.dynamicLearning?.programs ?? {}).flatMap(program =>
     Object.entries(program.progress).filter(([, progress]) => Boolean(progress.activities?.completedAt))
       .map(([node]) => program.id + ':' + node)).sort();
-  const signature = JSON.stringify({ version: 4, settings, facts,
+  const signature = JSON.stringify({ version: 5, settings, facts,
     interests: chosenInterests(profile.learningPreferences?.interests ?? []).map(interestKey).sort(),
     completed: Object.entries(profile.completed).sort(([a], [b]) => a.localeCompare(b)),
     completedNodes, nativeLesson: profile.settings.nativeLessonCompletedAt, locale,
+    dismissedSuggestions: profile.settings.dismissedSuggestions, exploredFeatures:profile.settings.exploredFeatures, customAccent: profile.settings.appearance?.customAccent, background: profile.settings.appearance?.background,
     mode: setup?.mode, model: setup?.modelId, provider: setup?.api?.provider,
     apiModel: setup?.api?.model, external: setup?.external });
   const loadKey = async () => {
@@ -163,7 +171,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     setBusy(false);
     setError('');
     let timer: number | undefined;
-    if (enabled && candidates.length) void Promise.all([loadKey(), loadSourceDraft('home-advice', 'latest').catch(() => undefined)]).then(([key, stored]) => {
+    if (candidates.length) void Promise.all([loadKey(), loadSourceDraft('home-advice', 'latest').catch(() => undefined)]).then(([key, stored]) => {
       if (controller.signal.aborted || running.current) return;
       let entry: { key?: string; at?: number; advice?: unknown } | undefined;
       try { entry = stored ? JSON.parse(stored.source) : undefined; }
@@ -176,15 +184,15 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
       }
       setCached(undefined);
       if (!block) timer = window.setTimeout(() => {
-        if (!controller.signal.aborted && !document.hidden && !document.documentElement.hasAttribute('data-device-generating')) void recommend();
+        if (!controller.signal.aborted && !document.hidden && !document.documentElement.hasAttribute('data-device-generating')) void recommend(false);
       }, 520);
     }).catch(() => { if (!controller.signal.aborted) setError('Не удалось получить рекомендацию. Попробуй ещё раз'); });
     const unlisten = onResetIntent(() => { controller.abort(); running.current?.abort(); setCached(undefined); });
     return () => { window.clearTimeout(timer); unlisten(); controller.abort(); running.current?.abort(); running.current = null; };
   }, [signature, enabled, block, profile.settings.cloudSyncAccountId]);
 
-  async function recommend() {
-    if (running.current || block || !enabled) return;
+  async function recommend(allowAi = true) {
+    if (running.current || block || (allowAi && !enabled)) return;
     const controller = new AbortController();
     running.current = controller;
     setCached(undefined);
@@ -194,7 +202,19 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     try {
       const key = await loadKey();
       let advice: Advice[];
-      if (offline) {
+      if (!allowAi) {
+        const ranked = [...request.candidates].sort((a, b) => {
+          const evidence = (item: typeof a) => request.facts.find(fact => fact.title === item.title || fact.title.startsWith(item.title + ': '));
+          const score = (item: typeof a) => { const fact = evidence(item); return fact ? fact.quizMistakes * 3 + Math.max(0, fact.attempts - fact.passed) * 2 + fact.independent : 0; };
+          return score(b) - score(a);
+        });
+        const hasStudyEvidence = request.facts.some(fact => fact.attempts || fact.quizMistakes);
+        const choice = !hasStudyEvidence ? ranked.find(item => item.id.startsWith('feature:')) ?? ranked[0] : ranked[0];
+        if (!choice) throw new Error('No recommendation');
+        const evidence = request.facts.find(fact => fact.title === choice.title || fact.title.startsWith(choice.title + ': '));
+        const reason = evidence?.quizMistakes ? t('В проверке по этой теме были ошибки') : evidence && evidence.attempts > evidence.passed ? t('Эту тему стоит повторить после неудачных попыток') : t('Следующий шаг по выбранной теме');
+        advice = adviceResponse({ advice: [{ id: choice.id, reason }] }, request);
+      } else if (offline) {
         advice = await deviceAdvice(request, signal);
       } else {
         const status = await tutorApi.status(signal);
@@ -235,18 +255,19 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     return candidate ? [{ ...item, candidate }] : [];
   });
   const heading = settings ? t('Рекомендации ИИ') : t('Рекомендуем');
-  if (!enabled || !candidates.length) return settings ? <section className="settings-section"><h2>{heading}</h2><p>{enabled ? t('Выбери курс, чтобы получить рекомендации.') : t('Подключи помощника для персональных рекомендаций.')}</p></section> : null;
+  if (!candidates.length) return settings ? <section className="settings-section"><h2>{heading}</h2><p>{enabled ? t('Выбери курс, чтобы получить рекомендации.') : t('Подключи помощника для персональных рекомендаций.')}</p></section> : null;
   return <section className="home-advice" aria-label={heading}>
     <header className="home-advice-header"><h2>{heading}</h2>
       <button type="button" className="icon-button advice-refresh" disabled={busy || block} aria-busy={busy}
-        aria-label={t(visible.length ? 'Обновить рекомендации' : 'Подобрать с ИИ')} onClick={() => void recommend()}>
+        aria-label={t(visible.length ? 'Обновить рекомендации' : enabled ? 'Подобрать с ИИ' : 'Обновить рекомендации')} onClick={() => void recommend(enabled)}>
         <RefreshCw size={20} aria-hidden="true"/>
       </button>
     </header>
     {busy && <p role="status">{t('Подбираем рекомендацию…')}</p>}
     {error && <p role="status">{t(error)}</p>}
+    {!busy && !error && visible.length===0 && <p role="status">{t('Пока нет подходящих рекомендаций.')}</p>}
     <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-motion-item key={id}>
-      <h3>{candidate.title}</h3><p>{reason}</p>
+      <div className="home-advice-title"><h3>{candidate.title}</h3>{candidate.id.startsWith('feature:') && <button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => updateSettings({ dismissedSuggestions: [...new Set([...(profile.settings.dismissedSuggestions ?? []), candidate.id.replace('feature:', '')])] })}><X size={16}/></button>}</div><p>{reason}</p>
       {candidate.href ? <a className="button button-secondary" href={candidate.href}>{t('Попробовать')}</a>
         : <ContinueLearning language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}
     </article>)}</div>

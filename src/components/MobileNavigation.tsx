@@ -6,7 +6,7 @@ import { pageHref } from '../learning/navigation';
 import { playSound } from '../audio/interface-sounds';
 
 interface Tab { id: Page; label: string; mobileLabel: string; icon: LucideIcon }
-interface Press { id: number; startX: number; startY: number; centers: number[]; dragging: boolean; offset: number; grab: number; lastX: number; lastTime: number; velocity: number }
+interface Press { id: number; startX: number; startY: number; centers: number[]; dragging: boolean; offset: number; grab: number; lastX: number; lastTime: number; velocity: number; relaxFrame: number }
 
 export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: Page }) {
   const indicator = useRef<HTMLDivElement>(null);
@@ -69,7 +69,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const grab = activeCenter !== undefined && Math.abs(event.clientX - activeCenter) < (indicator.current?.offsetWidth ?? 0) / 2
       ? event.clientX - activeCenter : 0;
     press.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY, centers,
-      dragging: false, offset: 0, grab, lastX: event.clientX, lastTime: event.timeStamp, velocity: 0 };
+      dragging: false, offset: 0, grab, lastX: event.clientX, lastTime: event.timeStamp, velocity: 0, relaxFrame: 0 };
     event.currentTarget.dataset.press = 'true';
   }
 
@@ -97,15 +97,22 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     current.lastTime = now;
     const moving = motionEnabled();
     const pull = moving ? Math.max(-1, Math.min(1, current.velocity)) : 0;
-    const inset = moving ? (indicator.current?.offsetWidth ?? 0) * (.04 + Math.abs(pull) * .17) / 2 : 0;
-    const raw = finger - first, upper = Math.max(inset, last - first - inset);
-    const bounded = Math.max(inset, Math.min(upper, raw));
-    const excess = raw - bounded;
-    current.offset = bounded + Math.sign(excess) * Math.min(18, Math.abs(excess) * .22);
+    if (current.relaxFrame) cancelAnimationFrame(current.relaxFrame);
+    const raw = finger - first, lower = 0, upper = Math.max(0, last - first);
+    const bounded = Math.max(lower, Math.min(upper, raw));
+    current.offset = bounded;
     dock.style.setProperty('--dock-drag-x', current.offset + 'px');
     if (moving) {
       dock.style.setProperty('--dock-pull', String(Math.abs(pull)));
       dock.style.setProperty('--dock-reflection', (pull * 12) + '%');
+      const decay = () => {
+        if (press.current !== current || !current.dragging) return;
+        const strength = Math.abs(current.velocity) * Math.exp(-Math.max(0, performance.now() - current.lastTime) / 75);
+        dock.style.setProperty('--dock-pull', String(Math.min(1, strength)));
+        if (strength > .01) current.relaxFrame = requestAnimationFrame(decay);
+        else { current.relaxFrame = 0; dock.style.setProperty('--dock-pull', '0'); }
+      };
+      current.relaxFrame = requestAnimationFrame(decay);
     }
     dock.dataset.dragging = 'true';
   }
@@ -114,7 +121,9 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const current = press.current;
     if (!current || current.id !== event.pointerId) return;
     press.current = null;
+    if (current.relaxFrame) cancelAnimationFrame(current.relaxFrame);
     const dock = event.currentTarget;
+    if (current.dragging) current.offset = Math.max(0, Math.min(current.centers.at(-1)! - current.centers[0], event.clientX - current.grab - current.centers[0]));
     delete dock.dataset.press;
     delete dock.dataset.dragging;
     for (const property of ['--dock-drag-x', '--dock-pull', '--dock-reflection']) dock.style.removeProperty(property);

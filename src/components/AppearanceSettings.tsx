@@ -15,6 +15,7 @@ import { Button, SectionTitle } from './ui';
 import { Select } from './Select';
 import { BackgroundSettings } from './BackgroundSettings';
 import { MotionSettings } from './MotionSettings';
+import { brightnessFromWheelPointer, hsvFromWheelPointer } from '../appearance/color-wheel';
 
 export function AppearanceSettings() {
   const { profile, updateSettings } = useLearning(), value = appearanceSettings(profile.settings.appearance);
@@ -24,7 +25,11 @@ export function AppearanceSettings() {
   const fontInput=useRef<HTMLInputElement>(null);
   useEffect(()=>{let active=true;void restoreCustomFont().then(saved=>{if(active&&saved)setCustomFontName(saved.name);});return()=>{active=false;};},[]);
   const [previewKind, setPreviewKind] = useState<InterfaceSound>('tap');
-  const update = (patch: Partial<typeof value>) => updateSettings({ appearance: { ...value, ...patch } });
+  const update = (patch: Partial<typeof value>) => {
+    const explored=new Set(profile.settings.exploredFeatures??[]);
+    if(patch.customAccent)explored.add('custom-accent');
+    updateSettings({ appearance: { ...value, ...patch }, exploredFeatures:Array.from(explored) });
+  };
   const previewAccent=(hex:string)=>{
     const palette=appearanceTokens(resolvedTheme(profile.settings.theme),value.accent,false,hex);
     for(const [key,color] of Object.entries(palette))document.documentElement.style.setProperty(key,color);
@@ -111,17 +116,17 @@ function ColorWheel({color,onPreview,onChange}:{color:string;onPreview:(hex:stri
   const settleMarker=()=>{const root=document.documentElement;if(root.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches||!marker.current?.animate)return;const duration=parseFloat(getComputedStyle(root).getPropertyValue('--enter-duration'))||180,easing=getComputedStyle(root).getPropertyValue('--ease-surface').trim()||'cubic-bezier(.2,.8,.2,1)';for(const animation of marker.current.getAnimations())animation.cancel();marker.current.animate([{scale:1},{scale:1.2,offset:.56},{scale:1}],{duration:Math.min(420,Math.max(140,duration)),easing});};
   const finish=()=>{if(pointer.current===null&&!keyboard.current)return;pointer.current=null;pointerStart.current=null;keyboard.current=false;control.current?.removeAttribute('data-dragging');wheel.current?.removeAttribute('data-dragging');brightness.current?.removeAttribute('data-dragging');cancelAnimationFrame(frame.current);frame.current=0;const hex=colorFromHsv(hsv.current.h,hsv.current.s,hsv.current.v);committed.current=hex;paint(hsv.current,true);callbacks.current.onChange(hex);settleMarker();};
   const cancel=()=>{if(pointer.current===null&&!keyboard.current)return;pointer.current=null;pointerStart.current=null;keyboard.current=false;control.current?.removeAttribute('data-dragging');wheel.current?.removeAttribute('data-dragging');brightness.current?.removeAttribute('data-dragging');cancelAnimationFrame(frame.current);frame.current=0;hsv.current=hsvFromColor(committed.current);paint(hsv.current,true);};
-  const pickHue=(event:ReactPointerEvent<HTMLDivElement>)=>{const rect=event.currentTarget.getBoundingClientRect(),dx=event.clientX-(rect.left+rect.width/2),dy=event.clientY-(rect.top+rect.height/2),radius=Math.min(rect.width,rect.height)/2,distance=Math.hypot(dx,dy),h=(Math.atan2(dy,dx)*180/Math.PI+450)%360,s=Math.min(1,distance/radius);queue({...hsv.current,h,s});};
-  const pickBrightness=(event:ReactPointerEvent<HTMLDivElement>)=>{const rect=event.currentTarget.getBoundingClientRect(),position=Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height));queue({...hsv.current,v:1-position});};
+  const pickHue=(event:ReactPointerEvent<HTMLDivElement>)=>queue(hsvFromWheelPointer(event.clientX,event.clientY,event.currentTarget.getBoundingClientRect(),hsv.current));
+  const pickBrightness=(event:ReactPointerEvent<HTMLDivElement>)=>queue({...hsv.current,v:brightnessFromWheelPointer(event.clientY,event.currentTarget.getBoundingClientRect())});
   const begin=(event:ReactPointerEvent<HTMLDivElement>,pick:(event:ReactPointerEvent<HTMLDivElement>)=>void)=>{event.preventDefault();pointer.current=event.pointerId;pointerStart.current={x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);pick(event);};
   const move=(event:ReactPointerEvent<HTMLDivElement>,pick:(event:ReactPointerEvent<HTMLDivElement>)=>void)=>{if(pointer.current!==event.pointerId)return;const start=pointerStart.current;if(start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>3){control.current?.setAttribute('data-dragging','true');event.currentTarget.setAttribute('data-dragging','true');}pick(event);};
-  const keyAdjust=(event:ReactKeyboardEvent<HTMLDivElement>,kind:'hue'|'brightness')=>{if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();event.stopPropagation();keyboard.current=true;const value=hsv.current,delta=event.key==='ArrowRight'||event.key==='ArrowUp'?1:-1;queue(kind==='hue'?{...value,h:(value.h+delta*3+360)%360}:{...value,v:Math.max(0,Math.min(1,value.v+delta*.02))});};
+  const keyAdjust=(event:ReactKeyboardEvent<HTMLDivElement>,kind:'hue'|'brightness')=>{if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();event.stopPropagation();keyboard.current=true;const value=hsv.current,delta=event.key==='ArrowRight'||event.key==='ArrowUp'?1:-1;queue(kind==='hue'?{...value,h:(value.h+delta*3+360)%360}:{...value,v:Math.max(.05,Math.min(1,value.v+delta*.02))});};
   const copy=async()=>{try{await navigator.clipboard.writeText(colorFromHsv(hsv.current.h,hsv.current.s,hsv.current.v).toUpperCase());setCopied(true);window.setTimeout(()=>setCopied(false),2000);}catch{/* Clipboard access may be unavailable in insecure contexts. */}};
   useEffect(()=>()=>{cancelAnimationFrame(frame.current);if(pointer.current!==null||keyboard.current)callbacks.current.onPreview(committed.current);},[]);
   return <div ref={control} className="accent-wheel-control">
     <div className="color-wheel-row">
-      <div ref={wheel} className="color-wheel" role="slider" tabIndex={0} aria-label={t('Выбор цвета')} aria-valuemin={0} aria-valuemax={359} aria-valuenow={Math.round(hsv.current.h)} onPointerDown={event=>begin(event,pickHue)} onPointerMove={event=>move(event,pickHue)} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={()=>{if(pointer.current!==null)finish();}} onKeyDown={event=>keyAdjust(event,'hue')} onKeyUp={finish} onBlur={finish}><span ref={marker} className="color-wheel-marker"/></div>
-      <div ref={brightness} className="color-brightness" role="slider" tabIndex={0} aria-label={t('Яркость')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hsv.current.v*100)} onPointerDown={event=>begin(event,pickBrightness)} onPointerMove={event=>move(event,pickBrightness)} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={()=>{if(pointer.current!==null)finish();}} onKeyDown={event=>keyAdjust(event,'brightness')} onKeyUp={finish} onBlur={finish}><span ref={brightnessMarker}/></div>
+      <div ref={wheel} className="color-wheel" role="slider" tabIndex={0} aria-label={t('Выбор цвета')} aria-valuemin={0} aria-valuemax={359} aria-valuenow={Math.round(hsv.current.h)} onPointerDown={event=>begin(event,pickHue)} onPointerMove={event=>move(event,pickHue)} onPointerUp={event=>{pickHue(event);finish();}} onPointerCancel={cancel} onLostPointerCapture={()=>{if(pointer.current!==null)finish();}} onKeyDown={event=>keyAdjust(event,'hue')} onKeyUp={finish} onBlur={finish}><span ref={marker} className="color-wheel-marker"/></div>
+      <div ref={brightness} className="color-brightness" role="slider" tabIndex={0} aria-label={t('Яркость')} aria-valuemin={5} aria-valuemax={100} aria-valuenow={Math.round(hsv.current.v*100)} onPointerDown={event=>begin(event,pickBrightness)} onPointerMove={event=>move(event,pickBrightness)} onPointerUp={event=>{pickBrightness(event);finish();}} onPointerCancel={cancel} onLostPointerCapture={()=>{if(pointer.current!==null)finish();}} onKeyDown={event=>keyAdjust(event,'brightness')} onKeyUp={finish} onBlur={finish}><span ref={brightnessMarker}/></div>
     </div>
     <div className="accent-wheel-current"><span ref={swatch} style={{backgroundColor:color}} aria-hidden="true"/><span>{t('Текущий цвет')}</span><code ref={hexLabel}>{color.toUpperCase()}</code><button type="button" onClick={()=>void copy()}>{copied?t('Скопировано ✓'):t('Скопировать')}</button></div>
   </div>;

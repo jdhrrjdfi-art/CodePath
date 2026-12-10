@@ -1,84 +1,93 @@
 {
-  "stage": "CP-037 Final Language Sync & UI Fixes",
+  "stage": "CP-038 Complex CodePath Improvements",
   "implemented": [
-    "Home guided-program cards are derived from currently selected profile interests; removed languages disappear from active cards while their programs and progress stay stored.",
-    "AI recommendation context now includes only lessons belonging to active selected interests and ignores stale selectedCourseId values.",
-    "Preference language picker lists selected languages first in their stored order, then other available languages.",
-    "A newly selected language is inserted at the beginning of the selected-language group; existing selected entries retain their relative stored order.",
-    "Recommendation cache read/write failures no longer leave the loading state stuck or hide a successful result; failed generation shows a clear retryable error.",
-    "Custom accent HSL saturation is computed correctly from the original HEX; the original HEX remains unchanged and derived shades preserve hue.",
-    "Pro border uses one stable concrete accent HEX token in normal and hover states, eliminating the white fallback and geometry changes.",
-    "Removed the special dark custom-accent sidebar fill and moved the background accent hotspot away from the left navigation area.",
-    "The custom-language section is retained because it contains a working name field and add action; it is not an empty heading."
+    "Color wheel coordinates use bounded circular HSV selection; the exact center maps to neutral saturation, mouse/touch share the same mapping, and pointer release commits the final coordinate.",
+    "Brightness control now has a smooth 5-100 range with stronger but non-black lower-end darkening; original custom HEX is retained.",
+    "Light-theme surfaces use muted cool/lavender-neutral values instead of pure white; dark and custom themes continue to derive from existing accent tokens.",
+    "Mobile glass navigation tracks the touch point inside the container, uses velocity-based deformation, defers snapping until release, and springs back within the rail.",
+    "Shared tile focus/pressed styles remove offset duplicate outlines and make the full Playground tile surface visibly interactive.",
+    "Statistics use a quieter unified layout while retaining period, metric, summary, trend, and Pro analytics content.",
+    "Breadcrumb strip and duplicate My Path preferences block were removed without removing course/progress behavior.",
+    "Preference tiles use a compact responsive grid; local feature recommendations account for explored/dismissed features, persist profile state, and do not call AI for routine ranking.",
+    "AI quota display refreshes from server state on lifecycle/timer events rather than every route change; recommendation browsing itself does not spend budget."
   ],
   "changes": [
-    "BUGS.md",
-    "docs/SNAPSHOT_CONTEXT.json",
-    "src/appearance/backgrounds.css",
-    "src/appearance/settings.test.ts",
+    "src/appearance/color-wheel.ts",
     "src/appearance/settings.ts",
-    "src/components/GuidedLearning.tsx",
+    "src/appearance/settings.test.ts",
+    "src/appearance/backgrounds.css",
+    "src/components/AppearanceSettings.tsx",
+    "src/components/AppearanceSettings.test.ts",
+    "src/components/BackgroundSettings.tsx",
     "src/components/HomeAdvice.tsx",
-    "src/components/InterestPicker.tsx",
-    "src/learning/ai-forecast.test.ts",
-    "src/learning/ai-forecast.ts",
+    "src/components/MobileNavigation.tsx",
+    "src/components/Shell.tsx",
+    "src/domain/types.ts",
+    "src/i18n/en.ts",
+    "src/pages/Course.tsx",
+    "src/pages/Settings.tsx",
     "src/styles/global.css",
-    "tests/cp036-sync.spec.ts",
-    "tests/cp034.spec.ts",
-    "tests/cp037.spec.ts"
+    "tests/ai-budget-countdown.spec.ts",
+    "tests/expressive-navigation.spec.ts",
+    "tests/learning-recommendations.spec.ts",
+    "tests/cp038-ui.spec.ts",
+    "docs/SNAPSHOT_CONTEXT.json"
   ],
   "decisions": [
-    "Keep saved learning preferences as the single source of active selected languages; do not delete retained programs or progress when removing an interest.",
-    "Insert a newly selected language first, preserve the relative order of existing selected entries, and sort unselected languages with the existing availability/title behavior.",
-    "Retain the custom-language editor because it has functioning input and add behavior.",
-    "Derive custom color shades using a consistent HSL conversion and preserve the original selected HEX separately.",
-    "Keep existing animation system and theme behavior; stabilize only color tokens and background placement."
+    "Keep the existing profile, IndexedDB, theme, recommendation, and quota mechanisms; extend them instead of adding parallel stores or APIs.",
+    "Do not charge quota for local recommendation ranking; explicit refresh remains the route for a model request.",
+    "Keep all statistics and Pro analytics metrics; reduce visual competition through shared surfaces and spacing.",
+    "Use one bounded mobile indicator; only release resolves to the nearest destination, while drag deformation follows measured velocity.",
+    "Persist feature discovery/dismissal in the existing profile settings so existing sync behavior carries it across sessions."
   ],
   "working": [
-    "TypeScript build check passed.",
-    "Relevant Vitest passed: 36 tests across appearance, AI forecast and preference modules.",
-    "Targeted Playwright passed after enforcing newest-language-first ordering: CP-034 and CP-037, 6/6; isolated CP-036 synchronization and legacy migration, 2/2.",
-    "Fresh Vite production build passed; existing large bundle size warning remains.",
-    "Visual screenshots before/after accent interaction are saved outside Git under test-results/cp037-*."
+    "TypeScript project build check passed after implementation.",
+    "Focused appearance Vitest: 16/16 passed across settings palette and color-wheel interaction helpers.",
+    "Targeted Playwright final selection: 9/9 passed for quota countdown and no-spend recommendations, custom color and hue/stripe/Pro behavior, My Path/breadcrumb/card interaction, feature recommendations, dark statistics and localization, mobile touch navigation, and Android recommendations.",
+    "Dedicated CP-038 Playwright suite: 4/4 passed after the screenshot capture was corrected to capture the actual viewport.",
+    "Snapshot infrastructure regression tests: 15/15 passed in the existing pre-release check.",
+    "Production build passed; Vite emitted the existing large-worker/editor chunk size warning.",
+    "CP-038 snapshot archive was created and verified: 910 files, SHA-256 ac9cb11a16b0c892f1d3edf7a1806324f53dbcea3623ceaa6721db0b06060096."
   ],
   "notWorking": [
-    "An older tests/learning-recommendations.spec.ts run fails at its legacy ARIA-region assertion for the former My Path catalog; its expectation was not weakened or changed.",
-    "The full repository-wide Playwright suite was not run; focused suites cover the affected paths."
+    "The official full Playwright snapshot run was stopped during shard 2/4 after the first shard and more than 40 minutes; the full repository suite is incomplete. The focused CP-038 and related Playwright scenarios passed.",
+    "Commit, GitHub push, official CP-038 snapshot verification, and Cloudflare Production deployment are pending."
   ],
   "bugs": [
-    "Home rendered stored guided programs without checking whether their subject remained selected.",
-    "AI recommendation facts included stale lesson attempts and selected course context after an interest was removed.",
-    "Recommendation cache failures could leave the UI loading indefinitely or suppress a result that had already arrived.",
-    "The language picker sorted selected languages with the general catalog instead of preserving selected preference order.",
-    "Sidebar custom-accent CSS introduced a fixed dark vertical surface, while the backdrop hotspot sat behind the left navigation.",
-    "The Pro border mixed a CSS color-mix fallback and hover override, allowing a white frame flash.",
-    "Custom accent saturation was calculated in HSV but consumed as HSL, producing inconsistent derived colors."
+    "The hue/saturation wheel previously returned a saturated hue near its center and could jump at pointer release.",
+    "Brightness mapping did not provide a useful lower range and could approach black too abruptly.",
+    "Mobile navigation magnetized before release and stretched while stationary instead of tracking touch velocity within bounds.",
+    "Shared tile treatments could show duplicate/offset outlines; My Path repeated preference controls and pages kept a breadcrumb strip.",
+    "Statistics styling presented too many competing card borders despite retaining useful metrics.",
+    "Home recommendations were limited to learning suggestions and could request AI for routine recommendation updates.",
+    "The sidebar quota display refetched on route changes, making server-reported budget appear to fluctuate during browsing."
   ],
   "limitations": [
-    "The isolated Julia and recommendation Playwright scenarios use a synthetic profile and mocked API; no real account or user data was changed.",
-    "No real or paid AI request was made.",
-    "The existing legacy recommendation test has a stale My Path ARIA selector and is reported as such; the new CP-037 recommendation scenario passes.",
-    "Commit, GitHub push, snapshot and Cloudflare Production deployment are pending final audit."
+    "All browser profiles used synthetic test data and mocked APIs; no real account or user data was modified.",
+    "No paid or real AI request was issued by these CP-038 checks.",
+    "The full repository test suite may include pre-existing unrelated failures; snapshot output will record actual results.",
+    "Production is still the previously confirmed CP-037 deployment until the exact CP-038 commit is pushed and deployed."
   ],
   "validationNotes": [
-    "node node_modules/typescript/bin/tsc -b: passed.",
-    "node node_modules/vitest/vitest.mjs run src/learning/ai-forecast.test.ts src/appearance/settings.test.ts src/learning/preferences.test.ts: 36/36 passed.",
-    "Playwright tests/cp034.spec.ts tests/cp037.spec.ts: 6/6 passed on one worker.",
-    "Playwright tests/cp036-sync.spec.ts: 2/2 passed on one worker, including reauthorization and same-revision legacy cache migration.",
-    "node node_modules/vite/bin/vite.js build: passed; bundler reported existing chunks over 4 MB.",
-    "A prior combined recommendation test run failed only at the old My Path ARIA-region assertion after the recommendation flow; the dedicated CP-037 error/loading scenario passed.",
-    "Screenshots: test-results/cp037-CP-037-removes-stale-a4f15-ined-progress-when-re-added/home-after-julia-removal.png and appearance-before-color-change.png / appearance-after-color-change.png."
+    "node node_modules/typescript/bin/tsc -b: passed after changes.",
+    "node_modules/.bin/vitest run src/appearance/settings.test.ts src/components/AppearanceSettings.test.ts: 16/16 passed.",
+    "Relevant final Playwright selection: 9/9 passed on one worker. A concurrent attempt initially collided on local port 5174; the tests passed when rerun serially.",
+    "CP-038 suite: 4/4 passed; screenshots were captured at real viewport size for light theme, dark theme, and statistics.",
+    "node_modules/.bin/vite build: passed; only large-chunk warning was reported.",
+    "git diff --check: passed before final screenshot-test-only adjustment; repeat before staging.",
+    "Screenshot outputs are under test-results and are temporary Playwright artifacts, not tracked source.",
+    "Official snapshot builder output was independently verified with scripts/snapshots/verify.mjs: passed, 910 files, archive SHA-256 ac9cb11a16b0c892f1d3edf7a1806324f53dbcea3623ceaa6721db0b06060096."
   ],
   "nextSteps": [
-    "Run git diff --check and inspect all CP-037 code and documentation changes.",
-    "Stage only reviewed CP-037 files, run node scripts/git-audit.mjs --staged, then create one CP-037 commit.",
-    "Push beta/open-0.9 normally and verify the remote commit SHA.",
-    "Deploy that exact commit to existing Cloudflare Pages project cpdth and verify deployment success, Production alias and HTTPS."
+    "Review the final diff, stage only CP-038 source/tests/context, and run node scripts/git-audit.mjs --staged; keep .vitest and Playwright artifacts untracked.",
+    "Create the dedicated CP-038 commit and push beta/open-0.9 normally.",
+    "Deploy that exact commit to existing Pages project cpdth and verify deployment status, Production alias, HTTPS, and served assets."
   ],
   "handoff": [
     "Use the primary checkout C:\\Users\\Лёша\\Documents\\Codex\\CodePath-recovered-20261127 on beta/open-0.9.",
-    "Never inspect, stage, clean or modify .vitest/; it is user data and remains untracked.",
-    "Use existing Cloudflare credentials and deployment script only; do not change bindings, secrets, account data, AI settings or infrastructure.",
-    "Do not claim full Playwright success; only the listed targeted scenarios were run."
+    "Never inspect, stage, clean or modify .vitest/; it remains untracked.",
+    "Keep the prior Production deployment ID bd380800-7ac9-4907-9351-8c54a459cfef available as the code rollback reference; do not roll back user data.",
+    "Use only existing Cloudflare project cpdth and its existing deployment script; do not modify bindings, secrets, quota infrastructure, or account data.",
+    "Snapshot source and archives remain outside the repository according to scripts/workspace-paths.mjs."
   ]
 }

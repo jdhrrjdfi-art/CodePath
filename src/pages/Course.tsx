@@ -9,7 +9,6 @@ import { interestKey } from '../learning/preferences';
 import { activeLearningProgram } from '../learning/ai-forecast';
 import { nextPersonalNodeId } from '../learning/navigation';
 import { preparedCourseId } from '../content/prepared/catalog';
-import { LearningPreferencesSettings } from '../components/LearningPreferencesSettings';
 import { useLearning } from '../state/learning-context';
 import type { Course } from '../domain/learning';
 import type { LearningInterest } from '../domain/preferences';
@@ -88,13 +87,7 @@ export function Course() {
   return <div className="course-page my-path-page">
     <header className="my-path-heading">
       <div className="page-intro"><p className="eyebrow">{t('ВАШ ПУТЬ В КОД')}</p><h1>{t('Мой путь')}</h1><p>{t('Курсы и прогресс из твоих предпочтений')}</p></div>
-      <LearningPreferencesSettings label="Изменить предпочтения"/>
     </header>
-    {!!interests.length && <section className="path-selected-interests" aria-label={t('Выбранные направления')}>
-      <h2>{t('Твои направления и языки')}</h2>
-      <div className="path-interest-list">{titles.map(item => <span key={item.key} className="path-interest-chip">{item.title}{item.interest.kind === 'language' && item.interest.languageId === profile.settings.forecastLanguage && <small>{t('Изучаю')}</small>}</span>)}</div>
-    </section>}
-
     <section className="path-branch" aria-labelledby="path-active-heading">
       <div className="path-branch-heading"><div><p className="eyebrow">{t('Активное направление')}</p><h2 id="path-active-heading">{t('Изучаю')}</h2></div>{path.activeCourse && <span className="path-branch-current">{currentTitle}</span>}</div>
       {path.activeCourse ? <div className="path-course-grid"><PathCourseCard course={path.activeCourse} profile={profile} active onActivate={activate}/></div> : <p className="path-empty-state">{t('Активный курс пока не выбран.')}</p>}

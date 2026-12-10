@@ -45,7 +45,7 @@ test('sidebar countdown ticks locally, resynchronizes at zero, and settings do n
   expect(recommendationCalls).toBe(0);
 });
 
-test('home recommendations still load and the refresh button requests fresh recommendations', async ({ page }) => {
+test('home recommendations load without spending quota and explicit refresh requests fresh recommendations', async ({ page }) => {
   let recommendationCalls = 0;
   await page.route('**/api/tutor/status', route => route.fulfill({ json: {
     available: true, session: 'synthetic-home-session', providerKind: 'local', engine: 'embedded', state: 'model-visible',
@@ -84,9 +84,10 @@ test('home recommendations still load and the refresh button requests fresh reco
   }, { tenLessonCurriculum, learningRequest });
   await page.goto('/#/');
   await page.reload();
-  await expect(page.locator('.home-advice-card')).toHaveCount(3);
-  await expect.poll(() => recommendationCalls).toBe(1);
+  await expect(page.locator('.home-advice-card')).toHaveCount(1);
+  expect(recommendationCalls).toBe(0);
+  await expect.poll(() => recommendationCalls).toBe(0);
   await page.getByRole('button', { name: 'Обновить рекомендации' }).click();
-  await expect.poll(() => recommendationCalls).toBe(2);
+  await expect.poll(() => recommendationCalls).toBe(1);
   await expect(page.locator('.home-advice-card')).toHaveCount(3);
 });
