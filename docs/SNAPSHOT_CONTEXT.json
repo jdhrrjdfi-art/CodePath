@@ -9,7 +9,8 @@
     "Statistics use a quieter unified layout while retaining period, metric, summary, trend, and Pro analytics content.",
     "Breadcrumb strip and duplicate My Path preferences block were removed without removing course/progress behavior.",
     "Preference tiles use a compact responsive grid; local feature recommendations account for explored/dismissed features, persist profile state, and do not call AI for routine ranking.",
-    "AI quota display refreshes from server state on lifecycle/timer events rather than every route change; recommendation browsing itself does not spend budget."
+    "AI quota display refreshes from server state on lifecycle/timer events rather than every route change; recommendation browsing itself does not spend budget.",
+    "Feature discovery and dismissed local recommendations are included in portable profile settings, so the existing cloud profile sync carries them across devices."
   ],
   "changes": [
     "src/appearance/color-wheel.ts",
@@ -31,14 +32,17 @@
     "tests/expressive-navigation.spec.ts",
     "tests/learning-recommendations.spec.ts",
     "tests/cp038-ui.spec.ts",
-    "docs/SNAPSHOT_CONTEXT.json"
+    "docs/SNAPSHOT_CONTEXT.json",
+    "src/accounts/portable-state.js",
+    "src/accounts/portable-state.test.ts"
   ],
   "decisions": [
     "Keep the existing profile, IndexedDB, theme, recommendation, and quota mechanisms; extend them instead of adding parallel stores or APIs.",
     "Do not charge quota for local recommendation ranking; explicit refresh remains the route for a model request.",
     "Keep all statistics and Pro analytics metrics; reduce visual competition through shared surfaces and spacing.",
     "Use one bounded mobile indicator; only release resolves to the nearest destination, while drag deformation follows measured velocity.",
-    "Persist feature discovery/dismissal in the existing profile settings so existing sync behavior carries it across sessions."
+    "Persist feature discovery/dismissal in the existing profile settings so existing sync behavior carries it across sessions.",
+    "Serialize only bounded identifier arrays for explored features and dismissed recommendations; keep the single portable profile mechanism."
   ],
   "working": [
     "TypeScript project build check passed after implementation.",
@@ -47,7 +51,9 @@
     "Dedicated CP-038 Playwright suite: 4/4 passed after the screenshot capture was corrected to capture the actual viewport.",
     "Snapshot infrastructure regression tests: 15/15 passed in the existing pre-release check.",
     "Production build passed; Vite emitted the existing large-worker/editor chunk size warning.",
-    "CP-038 snapshot archive was created and verified: 910 files, SHA-256 ac9cb11a16b0c892f1d3edf7a1806324f53dbcea3623ceaa6721db0b06060096."
+    "CP-038 snapshot archive was created and verified: 910 files, SHA-256 ac9cb11a16b0c892f1d3edf7a1806324f53dbcea3623ceaa6721db0b06060096.",
+    "Portable settings regression: 9/9 passed, including feature discovery/dismissal round-trip through portableState; TypeScript passed after this follow-up.",
+    "node_modules/.bin/vite build passed after portable settings serialization was added; Vite reported only the existing large-worker/editor chunk warning."
   ],
   "notWorking": [
     "The official full Playwright snapshot run was stopped during shard 2/4 after the first shard and more than 40 minutes; the full repository suite is incomplete. The focused CP-038 and related Playwright scenarios passed.",
@@ -60,13 +66,14 @@
     "Shared tile treatments could show duplicate/offset outlines; My Path repeated preference controls and pages kept a breadcrumb strip.",
     "Statistics styling presented too many competing card borders despite retaining useful metrics.",
     "Home recommendations were limited to learning suggestions and could request AI for routine recommendation updates.",
-    "The sidebar quota display refetched on route changes, making server-reported budget appear to fluctuate during browsing."
+    "The sidebar quota display refetched on route changes, making server-reported budget appear to fluctuate during browsing.",
+    "The first CP-038 implementation kept feature exploration and dismissal local because portableSettings omitted those fields."
   ],
   "limitations": [
     "All browser profiles used synthetic test data and mocked APIs; no real account or user data was modified.",
     "No paid or real AI request was issued by these CP-038 checks.",
     "The full repository test suite may include pre-existing unrelated failures; snapshot output will record actual results.",
-    "Production is still the previously confirmed CP-037 deployment until the exact CP-038 commit is pushed and deployed."
+    "Production currently contains the first CP-038 commit; the portable settings cross-device follow-up is not yet deployed."
   ],
   "validationNotes": [
     "node node_modules/typescript/bin/tsc -b: passed after changes.",
@@ -76,12 +83,13 @@
     "node_modules/.bin/vite build: passed; only large-chunk warning was reported.",
     "git diff --check: passed before final screenshot-test-only adjustment; repeat before staging.",
     "Screenshot outputs are under test-results and are temporary Playwright artifacts, not tracked source.",
-    "Official snapshot builder output was independently verified with scripts/snapshots/verify.mjs: passed, 910 files, archive SHA-256 ac9cb11a16b0c892f1d3edf7a1806324f53dbcea3623ceaa6721db0b06060096."
+    "Official snapshot builder output was independently verified with scripts/snapshots/verify.mjs: passed, 910 files, archive SHA-256 ac9cb11a16b0c892f1d3edf7a1806324f53dbcea3623ceaa6721db0b06060096.",
+    "After the cross-device sync follow-up, node_modules/.bin/vitest run src/accounts/portable-state.test.ts passed 9/9, tsc -b passed, and Vite production build passed."
   ],
   "nextSteps": [
-    "Review the final diff, stage only CP-038 source/tests/context, and run node scripts/git-audit.mjs --staged; keep .vitest and Playwright artifacts untracked.",
-    "Create the dedicated CP-038 commit and push beta/open-0.9 normally.",
-    "Deploy that exact commit to existing Pages project cpdth and verify deployment status, Production alias, HTTPS, and served assets."
+    "Create and verify a new external snapshot containing the final serializer fix and accurate check statuses.",
+    "Stage only the reviewed CP-038 follow-up files, run git-audit --staged, commit, and push normally.",
+    "Deploy the exact follow-up SHA to cpdth and confirm success, alias, HTTPS and asset-byte matches."
   ],
   "handoff": [
     "Use the primary checkout C:\\Users\\Лёша\\Documents\\Codex\\CodePath-recovered-20261127 on beta/open-0.9.",

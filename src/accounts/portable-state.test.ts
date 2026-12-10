@@ -24,6 +24,17 @@ it('keeps an explicitly empty preference list in the portable snapshot',()=>{
  expect(portableState(profile).learningPreferences?.interests).toEqual([]);
 });
 
+it('syncs feature discovery and recommendation dismissals in the portable settings snapshot',()=>{
+ const profile=createProfile();
+ profile.settings.exploredFeatures=['appearance-settings','custom-accent','custom-background'];
+ profile.settings.dismissedSuggestions=['custom-accent','custom-background'];
+ const portable=portableState(profile);
+ expect(portable.settings.exploredFeatures).toEqual(profile.settings.exploredFeatures);
+ expect(portable.settings.dismissedSuggestions).toEqual(profile.settings.dismissedSuggestions);
+ expect(portableState(portable).settings.exploredFeatures).toEqual(profile.settings.exploredFeatures);
+ expect(portableState(portable).settings.dismissedSuggestions).toEqual(profile.settings.dismissedSuggestions);
+});
+
 it('uses cloud preferences as authoritative when a stale local cache has the same revision',()=>{
  const local=createProfile();
  local.settings.cloudStateRevision=7;

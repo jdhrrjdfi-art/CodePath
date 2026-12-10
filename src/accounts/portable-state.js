@@ -16,6 +16,10 @@ export function checkedJson(value){
 export function portableSettings(input){
   if(!record(input)||!['dark','light'].includes(input.theme)||!Number.isFinite(input.fontSize)||input.fontSize<8||input.fontSize>48||typeof input.wordWrap!=='boolean')throw new Error('Некорректные настройки');
   const result=keys(input,['theme','interfaceLanguage','fontSize','wordWrap','forecastLanguage','forecastGoals']);
+  for(const key of ['dismissedSuggestions','exploredFeatures']){
+    const values=input[key];
+    if(Array.isArray(values)&&values.length<=64&&values.every(value=>typeof value==='string'&&/^[a-z0-9][a-z0-9-]{0,63}$/.test(value)))result[key]=[...new Set(values)];
+  }
   if(record(input.workbench)&&input.workbench.version===1&&['study','columns'].includes(input.workbench.layout))result.workbench={version:1,layout:input.workbench.layout};
   if(input.editor)result.editor=keys(input.editor,['version','font','lineSpacing','tabSize','lineNumbers','minimap','activeLine','whitespace','ligatures','cursor','blink']);
   if(input.appearance){
