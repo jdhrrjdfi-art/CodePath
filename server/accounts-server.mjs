@@ -1,13 +1,14 @@
 import { createServer } from 'node:http';
 import { Accounts } from './accounts.mjs';
 import { githubAppConfig } from "./github-identity.mjs";
+import { discordAppConfig } from './discord-identity.mjs';
 import {mailSender} from './mail-sender.mjs';
 
 if(!process.env.GOOGLE_CLIENT_ID||!process.env.CODEPATH_ACCOUNTS_DB||!process.env.CODEPATH_ACCOUNT_ORIGINS)throw new Error('Configure Google client ID, account origins and database path');
 const port=Number(process.env.CODEPATH_ACCOUNTS_PORT||8788);
 if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid account service port');
 const sender=mailSender();
-const accounts=new Accounts({github:githubAppConfig(),clientId:process.env.GOOGLE_CLIENT_ID,databaseFile:process.env.CODEPATH_ACCOUNTS_DB,origins:process.env.CODEPATH_ACCOUNT_ORIGINS.split(','),adminSubjects:(process.env.CODEPATH_ADMIN_GOOGLE_SUBJECTS??'').split(',').filter(Boolean),ownerEmail:process.env.CODEPATH_OWNER_EMAIL||'',sender});
+const accounts=new Accounts({github:githubAppConfig(),discord:discordAppConfig(),clientId:process.env.GOOGLE_CLIENT_ID,databaseFile:process.env.CODEPATH_ACCOUNTS_DB,origins:process.env.CODEPATH_ACCOUNT_ORIGINS.split(','),adminSubjects:(process.env.CODEPATH_ADMIN_GOOGLE_SUBJECTS??'').split(',').filter(Boolean),ownerEmail:process.env.CODEPATH_OWNER_EMAIL||'',sender});
 const server=createServer(async(request,response)=>{
   if(!await accounts.handle(request,response)){response.writeHead(404,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify({error:'Не найдено'}));}
 });

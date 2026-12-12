@@ -28,16 +28,15 @@ export function GenerationProgress({ target }: { target: GenerationTarget }) {
     finally { setRetrying(false); }
   }
   return <section className="generation-progress" aria-label={t('Состояние генерации')}>
-    {error&&<p role="alert">{error}</p>}
+    {error&&!job?.error&&<p role="alert">{target.kind==='material'?t('Не удалось подготовить занятие. Попробуй ещё раз'):error}</p>}
     {job&&<>
       {generationPending(job)&&<div className="lesson-progress-loading">
-        {target.kind !== "plan" && ["waiting-model", "generating", "validating", "saving"].includes(job.phase) && <LessonProgressRing progress={job.phase === "saving" ? 94 : job.phase === "validating" ? 78 : job.phase === "generating" ? 26 : 5} />}
+        {target.kind !== "plan" && ["waiting-model", "generating", "validating", "saving"].includes(job.phase) && <LessonProgressRing />}
         <p role="status">{t(job.phase==='validating'?(target.kind==='plan'?'Проверяем программу':'Проверяем занятие'):generationLabels[job.phase])}</p></div>}
-      {job.error&&<p role={job.phase==='cancelled'?'status':'alert'}>{t(message)}</p>}
+      {job.error&&<p role={job.phase==='cancelled'?'status':'alert'}>{t(message)+': '+t(job.error)}</p>}
       {job.phase==='failed'&&<Button variant="secondary" disabled={retrying||!profile.aiConsent?.enabled} onClick={()=>void retry()}>{retrying?t('Повторяем'):t('Повторить')}</Button>}
-      {!profile.aiSetup&&generationPending(job)&&<Button variant="ghost" onClick={()=>void cancel(job.id)}>{t('Остановить')}</Button>}
+      {generationPending(job)&&job.phase!=='cancelling'&&<Button variant="ghost" onClick={()=>void cancel(job.id)}>{t('Остановить')}</Button>}
       {job.phase==='disconnected'&&<Button variant="secondary" onClick={()=>void reconnect(job.id)}>{t('Восстановить связь')}</Button>}
-      {job.phase==='done'&&target.kind==='plan'&&<a className="button button-primary" href={'#/studio/'+job.id}>{t('Продолжить обучение')}</a>}
     </>}
     {retryError&&<p role="alert">{t(retryError)}</p>}
   </section>;

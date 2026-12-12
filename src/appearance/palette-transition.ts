@@ -1,0 +1,174 @@
+import {flushSync} from 'react-dom';
+import {motionSpeedMultiplier} from './motion-presets';
+import {beginBackgroundWaves,paletteRadius} from './background-renderer';
+import {activePaints,settleCoveredWaves,type PalettePaint,type PaletteWave,type PaletteWaves} from './palette-waves';
+
+let origin:{x:number;y:number;at:number}|undefined;
+let sheet:CSSStyleSheet|undefined,signature='';
+const cssSources=new Map<string,string>();
+
+interface Surface {host:HTMLDivElement;body:HTMLDivElement;key:string}
+interface PaletteMask {svg:SVGSVGElement;mask:SVGMaskElement;group:SVGGElement;base:SVGRectElement;circles:Map<PaletteWave,SVGCircleElement>}
+interface Layers {masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
+let layers:Layers|undefined;
+export function rememberPaletteOrigin(element:Element,event:MouseEvent){
+  const box=element.getBoundingClientRect();origin={x:event.detail?event.clientX:box.x+box.width/2,y:event.detail?event.clientY:box.y+box.height/2,at:performance.now()};
+}
+function surfaceSheet(){
+  const key=Array.from(document.styleSheets,s=>s.href??s.ownerNode?.textContent??'').join('|')+cssSources.size;
+  if(sheet&&signature===key)return sheet;signature=key;
+  const read=(s:CSSStyleSheet):string=>{try{return Array.from(s.cssRules,r=>r instanceof CSSImportRule&&r.styleSheet?read(r.styleSheet):r.cssText).join('\n');}catch{return '';}};
+  const css=Array.from(document.styleSheets,s=>s.href?(cssSources.get(s.href)??read(s)):(s.ownerNode?.textContent??read(s))).join('\n')
+    .replace(/(?:\bhtml|:root)((?:\[[^\]]+\])*)(?![\w-])/g,(_,attributes:string)=>attributes?`:host(${attributes})`:':host')
+    .replace(/(?<![\w-])body(?![\w-])/g,'.palette-body');
+  sheet=new CSSStyleSheet();sheet.replaceSync(css+`\n
+    :host{position:fixed!important;inset:0!important;display:block!important;z-index:2147483000!important;pointer-events:none!important;overflow:hidden!important;background:transparent!important;contain:strict!important;}
+    :host(.palette-background){position:absolute!important;z-index:0!important;}
+    .palette-body{position:absolute!important;inset:0!important;margin:0!important;overflow:hidden!important;background:transparent!important;}
+    .palette-body>.app-backdrop{position:absolute!important;inset:0!important;z-index:0!important;}
+    .palette-body :is(.app-shell,.setup-screen){opacity:1!important;}
+    *,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
+  `);return sheet;
+}
+const warm=()=>{surfaceSheet();for(const s of document.styleSheets)if(s.href&&!cssSources.has(s.href)&&new URL(s.href).origin===location.origin){const href=s.href;void fetch(href).then(r=>{if(!r.ok||!r.headers.get('content-type')?.includes('text/css'))throw new Error('Stylesheet not available');return r.text();}).then(css=>{cssSources.set(href,css.replace(/url\((['\"]?)([^)'\"]+)\1\)/g,(all,q:string,url:string)=>url.startsWith('data:')?all:`url(${q}${new URL(url,href).href}${q})`));surfaceSheet();}).catch(()=>{});}};
+if('requestIdleCallback' in window)window.requestIdleCallback(warm,{timeout:1000});
+window.addEventListener('load',warm,{once:true});
+
+// One pruned template is reused by palette, not cloned once per press.
+function visibleCopy(source:HTMLElement):HTMLElement{
+  if(source.matches('script,iframe,video,audio,object,embed,.app-backdrop,.winter-snow')){const spacer=document.createElement('span');spacer.hidden=true;return spacer;}
+  const copy=source.cloneNode(false) as HTMLElement;
+  const box=source.getBoundingClientRect();
+  if(box.width&&box.height&&(box.bottom< -80||box.top>innerHeight+80)){
+    copy.style.setProperty('height',box.height+'px','important');copy.style.setProperty('min-height',box.height+'px','important');copy.style.setProperty('box-sizing','border-box','important');copy.style.setProperty('visibility','hidden','important');return copy;
+  }
+  for(const child of source.childNodes)copy.append(child instanceof HTMLElement?visibleCopy(child):child.cloneNode(true));
+  if(source instanceof HTMLCanvasElement&&copy instanceof HTMLCanvasElement&&source.width&&source.height){copy.width=source.width;copy.height=source.height;copy.getContext('2d')?.drawImage(source,0,0);}
+  return copy;
+}
+function cloneTemplate(template:HTMLElement){
+  const copy=template.cloneNode(true) as HTMLElement;
+  const originals=template.querySelectorAll('canvas');copy.querySelectorAll('canvas').forEach((canvas,index)=>{const source=originals[index];if(source?.width&&source.height)canvas.getContext('2d')?.drawImage(source,0,0);});return copy;
+}
+function paint():PalettePaint{
+  const root=document.documentElement,canvas=document.querySelector<HTMLElement>('.app-backdrop')!,style=getComputedStyle(root);
+  const accent=root.style.getPropertyValue('--accent-original').trim()||style.getPropertyValue('--accent-original').trim()||root.style.getPropertyValue('--accent').trim()||style.getPropertyValue('--accent').trim();
+  return {key:root.dataset.theme+':'+root.dataset.accent+':'+accent,options:{theme:root.dataset.theme==='light'?'light':'dark',accent,preset:canvas.dataset.background as PalettePaint['options']['preset'],motion:true,level:root.dataset.motionLevel??'rich'}};
+}
+const svgNamespace='http://www.w3.org/2000/svg';let maskId=0;
+function paletteMask(current:Layers,key:string){
+  const existing=current.masks.get(key);if(existing)return existing;
+  const id='codepath-palette-'+(++maskId),svg=document.createElementNS(svgNamespace,'svg');svg.classList.add('palette-mask-defs');svg.dataset.palette=key;svg.setAttribute('aria-hidden','true');svg.style.cssText='position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
+  const defs=document.createElementNS(svgNamespace,'defs'),filter=document.createElementNS(svgNamespace,'filter'),matrix=document.createElementNS(svgNamespace,'feColorMatrix');filter.id=id+'-alpha';
+  // Bound filter storage to the viewport, never to the growing circles' bounds.
+  filter.setAttribute('filterUnits','userSpaceOnUse');filter.setAttribute('x','0');filter.setAttribute('y','0');filter.setAttribute('width',String(innerWidth));filter.setAttribute('height',String(innerHeight));filter.setAttribute('color-interpolation-filters','sRGB');matrix.setAttribute('type','luminanceToAlpha');filter.append(matrix);
+  const mask=document.createElementNS(svgNamespace,'mask');mask.id=id;mask.setAttribute('mask-type','alpha');mask.style.maskType='alpha';mask.setAttribute('maskUnits','userSpaceOnUse');mask.setAttribute('maskContentUnits','userSpaceOnUse');mask.setAttribute('x','0');mask.setAttribute('y','0');mask.setAttribute('width',String(innerWidth));mask.setAttribute('height',String(innerHeight));
+  const group=document.createElementNS(svgNamespace,'g');group.setAttribute('filter','url(#'+filter.id+')');const base=document.createElementNS(svgNamespace,'rect');base.setAttribute('width',String(innerWidth));base.setAttribute('height',String(innerHeight));group.append(base);mask.append(group);defs.append(filter,mask);svg.append(defs);document.body.append(svg);
+  const value:PaletteMask={svg,mask,group,base,circles:new Map()};current.masks.set(key,value);return value;
+}
+function createSurface(current:Layers,key:string,background:boolean):Surface{
+  const root=document.documentElement,host=document.createElement('div');host.className=background?'palette-surface palette-background':'palette-surface';host.dataset.palette=key;host.setAttribute('aria-hidden','true');host.inert=true;
+  for(const attribute of root.attributes)if(!['class','id','data-palette-transition'].includes(attribute.name))host.setAttribute(attribute.name,attribute.value);
+  // The transition surface is rendered in a shadow root, so it cannot inherit
+  // the inline design tokens from <html>. Copy them before cloning the UI;
+  // otherwise the live page can briefly show fallback gray surfaces and text.
+  for(let index=0;index<root.style.length;index++){
+    const property=root.style.item(index);
+    if(property.startsWith('--'))host.style.setProperty(property,root.style.getPropertyValue(property));
+  }
+  const shadow=host.attachShadow({mode:'closed'});shadow.adoptedStyleSheets=[current.sheet];
+  const body=document.createElement('div');body.className='palette-body';
+  if(background){const backdrop=document.createElement('div');backdrop.className='app-backdrop';backdrop.dataset.background=current.backdrop.dataset.background;body.append(backdrop);}
+  else body.append(key===current.model.base.key?cloneTemplate(current.template):visibleCopy(document.getElementById('root')!));
+  shadow.append(body);host.style.mixBlendMode='plus-lighter';host.style.maskImage='url("#'+paletteMask(current,key).mask.id+'")';host.style.maskMode='alpha';
+  (background?current.backgroundGroup:current.uiGroup).append(host);if(!background){body.scrollTop=window.scrollY;body.scrollLeft=window.scrollX;current.pendingScroll=true;}
+  return {host,body,key};
+}
+function refreshMasks(current:Layers){
+  const active=new Set(activePaints(current.model).map(paint=>paint.key)),waves=new Set(current.model.waves);
+  for(const [key,surfaces]of current.surfaces)if(!active.has(key)){surfaces.forEach(surface=>surface.host.remove());current.surfaces.delete(key);current.masks.get(key)?.svg.remove();current.masks.delete(key);}
+  for(const [key,definition]of current.masks){
+    definition.base.setAttribute('fill',current.model.base.key===key?'white':'black');
+    for(const [wave,circle]of definition.circles)if(!waves.has(wave)){circle.remove();definition.circles.delete(wave);}
+    for(const wave of current.model.waves)if(!definition.circles.has(wave)){const circle=document.createElementNS(svgNamespace,'circle');circle.setAttribute('cx',String(wave.x));circle.setAttribute('cy',String(wave.y));circle.setAttribute('fill',wave.paint.key===key?'white':'black');definition.group.append(circle);definition.circles.set(wave,circle);}
+  }
+}
+function drawMasks(current:Layers,now:number){
+  for(const definition of current.masks.values())for(const [wave,circle]of definition.circles)circle.setAttribute('r',paletteRadius(wave,now).toFixed(2));
+}
+function syncControls(current:Layers,themeChanged:boolean){
+  const originals=Array.from(document.querySelectorAll<HTMLElement>('.theme-option,.accent-option'));
+  const start=document.timeline.currentTime,duration=Math.round(360*motionSpeedMultiplier(document.documentElement.dataset.motionSpeed));
+  for(const surfaces of current.surfaces.values())for(const surface of surfaces){
+    if(surface.host.classList.contains('palette-background'))continue;
+    originals.forEach(original=>{
+      const copy=surface.body.querySelector<HTMLElement>('[data-palette-value="'+original.dataset.paletteValue+'"]');if(!copy)return;
+      copy.setAttribute('aria-pressed',original.getAttribute('aria-pressed')??'false');
+      if(copy.classList.contains('theme-option')){
+        const label=copy.lastElementChild;if(!label)return;Array.from(label.querySelectorAll(':scope > svg')).slice(1).forEach(check=>check.remove());
+        const check=original.lastElementChild?.querySelectorAll(':scope > svg')[1];if(check)label.append(check.cloneNode(true));
+      }
+      if(original.getAttribute('aria-pressed')!=='true'||copy.classList.contains('theme-option')!==themeChanged)return;
+      const target=copy.querySelector<HTMLElement>(themeChanged?'.theme-preview':'.accent-swatch');if(!target)return;
+      try{
+        for(const animation of target.getAnimations())if(animation.id==='codepath-palette-tile')animation.cancel();
+        const animation=target.animate([{scale:.96},{scale:1.035,offset:.55},{scale:.995,offset:.82},{scale:1}],{duration,easing:'cubic-bezier(.22,1,.36,1)'});animation.id='codepath-palette-tile';if(typeof start==='number')animation.startTime=start;
+      }catch{/* Optional tile feedback must never interrupt a palette change. */}
+    });
+  }
+}
+function clear(current:Layers){
+  if(layers!==current)return;layers=undefined;cancelAnimationFrame(current.frame);current.observer.disconnect();current.finishBackground();
+  current.content.style.opacity=current.opacity;for(const surfaces of current.surfaces.values())surfaces.forEach(surface=>{surface.host.remove();});for(const definition of current.masks.values())definition.svg.remove();current.uiGroup.remove();current.backgroundGroup.remove();delete document.documentElement.dataset.paletteTransition;
+}
+function stop(){if(layers)clear(layers);}
+window.addEventListener('hashchange',stop);window.addEventListener('resize',stop);
+window.addEventListener('blur',stop);
+document.addEventListener('pointerdown',event=>{
+  if(!layers||!(event.target instanceof Element)||event.target.closest('[data-palette-control],.theme-option,.accent-option'))return;
+  // An imprecise tap in a palette gutter is not a new action: keep every front.
+  if(event.target.closest('button,a[href],input,textarea,select,[role="button"],[role="switch"],[contenteditable="true"]'))stop();
+},true);
+document.addEventListener('focusin',event=>{
+  if(layers&&event.target instanceof Element&&!event.target.closest('[data-palette-control],.theme-option,.accent-option')&&event.target.closest('button,a[href],input,textarea,select,[role="button"],[role="switch"],[contenteditable="true"]'))stop();
+},true);
+document.addEventListener('keydown',event=>{if(event.key==='Escape')stop();},true);
+function update(current:Layers,now:number){
+  if(layers!==current)return;
+  if(settleCoveredWaves(current.model,now))refreshMasks(current);
+  if(!current.model.waves.length){clear(current);return;}
+  if(current.pendingScroll||current.scrollX!==window.scrollX||current.scrollY!==window.scrollY){
+    current.scrollX=window.scrollX;current.scrollY=window.scrollY;current.pendingScroll=false;
+    for(const surfaces of current.surfaces.values())for(const surface of surfaces)if(!surface.host.classList.contains('palette-background')){
+      surface.body.scrollTop=current.scrollY;surface.body.scrollLeft=current.scrollX;
+      // WebKit can defer the first scroll assignment while a new mask is empty.
+      if(Math.abs(surface.body.scrollTop-current.scrollY)>.5||Math.abs(surface.body.scrollLeft-current.scrollX)>.5)current.pendingScroll=true;
+    }
+  }
+  drawMasks(current,now);
+  current.frame=requestAnimationFrame(time=>update(current,time));
+}
+export function transitionPalette(commit:()=>void,apply:()=>void){
+  const root=document.documentElement,change=()=>{flushSync(commit);apply();},content=document.querySelector<HTMLElement>('.app-shell,.setup-screen'),backdrop=document.querySelector<HTMLElement>('.app-backdrop'),canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
+  if(!content||!backdrop||!canvas||!CSS.supports('mask-composite','intersect')||!('adoptedStyleSheets' in ShadowRoot.prototype)||document.querySelector('.monaco-editor,.iframe-container,.theory-example iframe')||root.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches){stop();change();return;}
+  if(!layers){
+    const model:PaletteWaves={base:paint(),waves:[]},template=visibleCopy(document.getElementById('root')!),observer=new MutationObserver(()=>{if(root.dataset.motion!=='on')stop();});
+    const uiGroup=document.createElement('div'),backgroundGroup=document.createElement('div');uiGroup.className='palette-ui-group';backgroundGroup.className='palette-background-group';uiGroup.style.cssText='position:fixed;inset:0;z-index:2147483000;pointer-events:none;isolation:isolate';backgroundGroup.style.cssText='position:absolute;inset:0;z-index:0;pointer-events:none;isolation:isolate';document.body.append(uiGroup);backdrop.append(backgroundGroup);
+    const current:Layers={masks:new Map(),model,template,sheet:surfaceSheet(),content,backdrop,uiGroup,backgroundGroup,scrollX:window.scrollX,scrollY:window.scrollY,pendingScroll:true,opacity:content.style.opacity,surfaces:new Map(),frame:0,observer,finishBackground:beginBackgroundWaves(canvas,model)};layers=current;
+    current.surfaces.set(model.base.key,[createSurface(current,model.base.key,false),createSurface(current,model.base.key,true)]);
+    content.style.opacity='0';observer.observe(root,{attributes:true,attributeFilter:['data-motion']});root.dataset.paletteTransition='true';
+  }
+  const current=layers;change();const target=paint();
+  if(!current.surfaces.has(target.key))current.surfaces.set(target.key,[createSurface(current,target.key,false),createSurface(current,target.key,true)]);
+  const previous=current.model.waves.at(-1)?.paint.key??current.model.base.key;if(previous===target.key){if(!current.model.waves.length)clear(current);return;}
+  const previousTheme=(current.model.waves.at(-1)?.paint??current.model.base).options.theme;syncControls(current,previousTheme!==target.options.theme);
+  const point=origin&&performance.now()-origin.at<1500?origin:{x:innerWidth-48,y:32},x=Math.max(0,Math.min(innerWidth,point.x)),y=Math.max(0,Math.min(innerHeight,point.y));
+  const wave:PaletteWave={paint:target,x,y,radius:Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)),start:performance.now(),duration:Math.round(1200*motionSpeedMultiplier(root.dataset.motionSpeed))};current.model.waves.push(wave);refreshMasks(current);
+  cancelAnimationFrame(current.frame);update(current,performance.now());
+}
+
+export function applyPaletteSmoothly(commit:()=>void,apply:()=>void){
+  stop();
+  flushSync(commit);
+  apply();
+}

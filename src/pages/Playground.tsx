@@ -7,8 +7,18 @@ import { Workspace } from '../components/Workspace';
 import { PythonWorkspace } from '../components/PythonWorkspace';
 import { SourceDraftWorkspace } from '../components/SourceDraftWorkspace';
 import { Projects } from './Projects';
+import { useState } from 'react';
+import { useLearning } from '../state/learning-context';
+import type { LearningInterest } from '../domain/preferences';
 
 export function Playground({ selection }: { selection?: string }) {
+  const [query, setQuery] = useState('');
+  const [customTitle, setCustomTitle] = useState('');
+  const [customError, setCustomError] = useState('');
+  const { profile, savePreferences } = useLearning();
+  const interests = profile.learningPreferences?.interests ?? [];
+  const customLanguages = interests.filter((item): item is Extract<LearningInterest, {kind:'custom'}> => item.kind === 'custom' && item.subjectKind === 'language');
+  const goal = profile.learningPreferences?.dailyGoal ?? null;
   let decoded='';try{decoded=decodeURIComponent(selection??'');}catch{}
   const custom=decoded.startsWith('custom:')?decoded.slice(7):null;
   const active=executionLanguages.find(item=>item.id===selection);
@@ -18,7 +28,17 @@ export function Playground({ selection }: { selection?: string }) {
       active?.id==='python'?<PythonWorkspace key="python" id="playground" starter={pythonPlaygroundStarter}/>:
       active||custom?<SourceDraftWorkspace key={selection} languageId={active?.id??'custom:'+normalizedLanguage(custom).id} title={active?.title??custom!}/>:
       <div className="course-page"><header className="page-intro"><h1>{t('Песочница')}</h1></header>
-        <nav className="playground-choices" aria-label={t('Языки песочницы')}>{executionLanguages.map(language=><a className="playground-choice" data-motion-item key={language.id} href={'#/playground/'+language.id}><LanguageIcon languageId={language.id}/><h2>{language.title}</h2></a>)}</nav>
+        <div className="playground-language-search"><label htmlFor="playground-language">{t('Язык программирования')}</label><input id="playground-language" type="search" value={query} maxLength={100} placeholder={t('Найди язык или введи свой')} onChange={event=>setQuery(event.target.value)}/></div>
+        <nav className="playground-choices" aria-label={t('Языки песочницы')}>{executionLanguages.filter(language=>language.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())||language.id.includes(query.trim().toLocaleLowerCase())).map(language=><a className="playground-choice" data-motion-item key={language.id} href={'#/playground/'+language.id}><LanguageIcon languageId={language.id}/><h2>{language.title}</h2></a>)}{customLanguages.filter(language=>language.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(language=><a className="playground-choice" data-motion-item key={language.id} href={'#/playground/custom:'+encodeURIComponent(language.title)}><LanguageIcon languageId={normalizedLanguage(language.title).id}/><h2>{language.title}</h2><span>{t('Свой язык')}</span></a>)}</nav>
+        <section className="custom-interest" aria-labelledby="playground-custom-language-heading"><h2 id="playground-custom-language-heading">{t('Свой язык программирования')}</h2><div className="custom-interest-fields"><label>{t('Название')}<input value={customTitle} maxLength={150} onChange={event=>{setCustomTitle(event.target.value);setCustomError('');}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();addCustomLanguage();}}} placeholder={t('Например, Zig')}/></label><button className="button button-secondary" type="button" disabled={!customTitle.trim()} onClick={addCustomLanguage}>{t('Добавить')}</button></div>{customError&&<p role="alert">{customError}</p>}<p>{t('Песочница создаёт черновик исходного кода. Выполнение доступно только для поддерживаемых сред.')}</p></section>
       </div>}
   </div>;
+  function addCustomLanguage() {
+    const title=customTitle.trim();
+    if(!title||title.length>150){setCustomError(t('Укажи название до 150 символов.'));return;}
+    if(executionLanguages.some(language=>language.title.toLocaleLowerCase()===title.toLocaleLowerCase())){setCustomError(t('Этот язык уже есть в списке.'));return;}
+    if(customLanguages.some(language=>language.title.toLocaleLowerCase()===title.toLocaleLowerCase())){setCustomError(t('Этот язык уже добавлен.'));return;}
+    savePreferences([...interests,{kind:'custom',id:crypto.randomUUID(),subjectKind:'language',title}],goal);
+    setQuery(title);setCustomTitle('');setCustomError('');
+  }
 }

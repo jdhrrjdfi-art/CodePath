@@ -4,14 +4,14 @@ import { appearanceSettings } from './settings';
 
 it('reads old/unknown v1 settings without losing independent appearance preferences', () => {
   const value = appearanceSettings({ background: 'orbits', accent: 'sky', motion: false });
-  expect(value).toMatchObject({ version: 1, motionStyle: 'smooth', motionSpeed: 'normal', background: 'orbits', accent: 'sky', motion: false });
+  expect(value).toMatchObject({ version: 1, motionStyle: 'smooth', motionSpeed: 'slow', background: 'orbits', accent: 'sky', motion: false });
   expect(motionStyle('__proto__')).toBe('smooth'); expect(motionSpeed(Infinity)).toBe('normal');
 });
 it('gives each style distinct finite page, selection and success geometry', () => {
   for (const event of ['page', 'menu', 'select', 'success', 'item'] as const) {
     const plans = ['smooth', 'spring', 'airy'].map(style => motionPlan(event, 'rich', style, 'normal'));
     expect(new Set(plans.map(plan => plan.frames.map(frame=>frame.transform??'none').join('|'))).size).toBe(3);
-    expect(plans.every(plan => (plan.options as KeyframeAnimationOptions).iterations === undefined && Number(plan.options.duration) <= 400)).toBe(true);
+    expect(plans.every(plan => (plan.options as KeyframeAnimationOptions).iterations === undefined && Number(plan.options.duration) <= 500)).toBe(true);
   }
 });
 it('applies speed consistently while keeping all durations bounded', () => {

@@ -1,0 +1,103 @@
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import worker from '../workers/pages-entry.mjs';
+
+function database() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec('CREATE TABLE account_users(id TEXT PRIMARY KEY)');
+  sqlite.exec(readFileSync(new URL('../workers/migrations/0004_account_ai_budget.sql', import.meta.url), 'utf8'));
+  const db = { prepare: sql => ({ bind: (...values) => ({
+    first: async () => sqlite.prepare(sql).get(...values),
+    run: async () => sqlite.prepare(sql).run(...values),
+  }) }) };
+  return { db, sqlite };
+}
+
+async function tutorSession(env) {
+  const response = await worker.fetch(new Request('https://codepath.test/api/tutor/status'), env);
+  return (await response.json()).session;
+}
+
+describe('server AI budget settlement', () => {
+  it('refunds the reservation when the model answer fails validation', async () => {
+    const { db, sqlite } = database();
+    const env = {
+      DB: db,
+      CODEPATH_TUTOR_SESSION_SECRET: Array.from({ length: 64 }, (_, index) => String(index % 10)).join(''),
+      AI: { run: async () => ({ response: '{"unexpected":true}', usage: { prompt_tokens: 40, completion_tokens: 20 } }) },
+    };
+    const session = await tutorSession(env);
+    const response = await worker.fetch(new Request('https://codepath.test/api/tutor', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-codepath-session': session },
+      body: JSON.stringify({ consent: true, intent: 'help', interfaceLanguage: 'ru' }),
+    }), env);
+
+    expect(response.status).toBe(502);
+    expect(sqlite.prepare('SELECT charged_units,settled FROM account_ai_usage').get()).toEqual({ charged_units: 0, settled: 1 });
+  });
+
+  it('charges a validated model answer once using measured usage', async () => {
+    const { db, sqlite } = database();
+    const env = {
+      DB: db,
+      CODEPATH_TUTOR_SESSION_SECRET: Array.from({ length: 64 }, (_, index) => String(index % 10)).join(''),
+      AI: { run: async () => ({ response: '{"text":"Попробуй посмотреть на условие.","recommendations":[]}', usage: { prompt_tokens: 40, completion_tokens: 20 } }) },
+    };
+    const session = await tutorSession(env);
+    const response = await worker.fetch(new Request('https://codepath.test/api/tutor', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-codepath-session': session },
+      body: JSON.stringify({ consent: true, intent: 'help', interfaceLanguage: 'ru' }),
+    }), env);
+
+    expect(response.status).toBe(200);
+    expect(sqlite.prepare('SELECT charged_units,settled FROM account_ai_usage').get()).toEqual({ charged_units: 82, settled: 1 });
+  });
+
+  it('releases the reservation as soon as a job is cancelled', async () => {
+    const { db, sqlite } = database();
+    const id = '12345678-1234-4234-8234-123456789abc';
+    const owner = 'abcdefab-1234-4234-8234-123456789abc';
+    const env = {
+      DB: db,
+      CODEPATH_TUTOR_SESSION_SECRET: Array.from({ length: 64 }, (_, index) => String(index % 10)).join(''),
+      AI: { run: async () => ({ response: '{}' }) },
+      TUTOR_JOBS: {
+        idFromName: name => name,
+        get: () => ({ fetch: async request => new Response(JSON.stringify({ state: request.method === 'DELETE' ? 'cancelled' : 'queued' }), { status: 200, headers: { 'content-type': 'application/json' } }) }),
+      },
+    };
+    const session = await tutorSession(env);
+    const headers = { origin: 'https://codepath.test', 'content-type': 'application/json', 'x-codepath-session': session, 'x-codepath-job-owner': owner };
+    const start = await worker.fetch(new Request('https://codepath.test/api/tutor/jobs/' + id, { method: 'POST', headers, body: JSON.stringify({ intent: 'curriculum-material' }) }), env);
+    expect(start.status).toBe(200);
+    const cancel = await worker.fetch(new Request('https://codepath.test/api/tutor/jobs/' + id, { method: 'DELETE', headers }), env);
+
+    expect(cancel.status).toBe(200);
+    expect(sqlite.prepare('SELECT charged_units,settled FROM account_ai_usage WHERE id=?').get(id)).toEqual({ charged_units: 0, settled: 1 });
+  });
+
+  it('does not charge model usage reported by a failed background job', async () => {
+    const { db, sqlite } = database();
+    const id = '87654321-4321-4321-8321-cba987654321';
+    const owner = 'abcdefab-4321-4321-8321-cba987654321';
+    const env = {
+      DB: db,
+      CODEPATH_TUTOR_SESSION_SECRET: Array.from({ length: 64 }, (_, index) => String(index % 10)).join(''),
+      AI: { run: async () => ({ response: '{}' }) },
+      TUTOR_JOBS: {
+        idFromName: name => name,
+        get: () => ({ fetch: async request => new Response(JSON.stringify(request.method === 'GET' ? { state: 'failed', usage: { input: 40, output: 20 } } : { state: 'queued' }), { status: 200, headers: { 'content-type': 'application/json' } }) }),
+      },
+    };
+    const session = await tutorSession(env);
+    const headers = { origin: 'https://codepath.test', 'content-type': 'application/json', 'x-codepath-session': session, 'x-codepath-job-owner': owner };
+    await worker.fetch(new Request('https://codepath.test/api/tutor/jobs/' + id, { method: 'POST', headers, body: JSON.stringify({ intent: 'curriculum-material' }) }), env);
+    const status = await worker.fetch(new Request('https://codepath.test/api/tutor/jobs/' + id, { method: 'GET', headers }), env);
+
+    expect(status.status).toBe(200);
+    expect(sqlite.prepare('SELECT charged_units,settled FROM account_ai_usage WHERE id=?').get(id)).toEqual({ charged_units: 0, settled: 1 });
+  });
+});

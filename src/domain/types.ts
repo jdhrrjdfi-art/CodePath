@@ -13,7 +13,7 @@ import type { LessonPracticeProgress, ExerciseHelpState } from './practice';
 export type FileName = 'html' | 'css' | 'javascript';
 export type CodeFiles = Record<FileName, string>;
 export type Page = 'home' | 'learn' | 'playground' | 'progress' | 'settings';
-export type Theme = 'dark' | 'light';
+export type Theme = 'dark' | 'light' | 'system';
 export interface TestAction {
   kind: 'click' | 'input';
   selector: string;
@@ -61,6 +61,7 @@ export interface Attempt {
 }
 export interface Profile {
   version: 1;
+  activeLearningSeconds?: Record<string, number>;
   dynamicLearning?: DynamicLearning;
   exerciseVariants?: VariantCollection;
   languageLearning?: Record<string, LanguageLearning>;
@@ -74,7 +75,7 @@ export interface Profile {
   lessonPractice?: Record<string, LessonPracticeProgress>;
   completed: Record<string, string>;
   attempts: Attempt[];
-  settings: { workbench?: WorkbenchPreferences; forecastAi?: Record<string, { enabled: boolean; revision?: number; analysis?: import('../learning/ai-forecast').ForecastAnalysis }>; theme: Theme; interfaceLanguage?: InterfaceLanguage; demoAccount?: boolean; demoUsername?: string; cloudSyncAccountId?: string; cloudStateRevision?:number; forecastLanguage?: string; nativeLessonCompletedAt?: string; nativePractice?: { subject: string; topic: string; answered: number; correct?: number; total: number; review: boolean }[]; forecastGoals?: Record<string, { goal: string; daysPerWeek: number; groupId?: string }>; fontSize: number; wordWrap: boolean; editor?: EditorPreferences; appearance?: AppearanceSettings };
+  settings: { workbench?: WorkbenchPreferences; dismissedSuggestions?: string[]; exploredFeatures?: string[]; recommendationHistory?: string[]; dismissedRecommendations?: string[]; forecastAi?: Record<string, { enabled: boolean; revision?: number; analysis?: import('../learning/ai-forecast').ForecastAnalysis }>; syncConflicts?: {path:string;base:unknown;local:unknown;cloud:unknown;basePresent:boolean;localPresent:boolean;cloudPresent:boolean;detectedAt:string}[]; theme: Theme; interfaceLanguage?: InterfaceLanguage; demoAccount?: boolean; demoUsername?: string; cloudSyncAccountId?: string; cloudStateRevision?:number; localMutationVersion?:number; lastSyncedMutationVersion?:number; lastSyncedSnapshot?:string; forecastLanguage?: string; nativeLessonCompletedAt?: string; nativePractice?: { subject: string; topic: string; answered: number; correct?: number; total: number; review: boolean }[]; forecastGoals?: Record<string, { goal: string; daysPerWeek: number; groupId?: string }>; fontSize: number; wordWrap: boolean; editor?: EditorPreferences; appearance?: AppearanceSettings };
 }
 export interface RuntimeReport {
   channel: 'codepath-runtime';

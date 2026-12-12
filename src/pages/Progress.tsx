@@ -1,56 +1,43 @@
-import {t} from '../i18n/locale';
-import {languages,getSelectedCourse} from '../content/catalog';
-import {useLearning} from '../state/learning-context';
-import {activeLearningProgram,languageProgress} from '../learning/ai-forecast';
-import {languageSkills,skillReport} from '../learning/skills';
-import {topicFacts} from '../learning/dynamic';
-import {describeInterest} from '../content/interests';
-import {courseProgress} from '../learning/course-progress';
-import {InterestIcon} from '../components/InterestIcon';
-import type {LearningInterest} from '../domain/preferences';
-import {LanguageIcon} from '../components/LanguageIcon';
-import {ContinueLearning} from '../components/ContinueLearning';
-import {ProgressBar} from '../components/ui';
+import { useMemo, useRef, useState } from 'react';
+import { BarChart3, BookOpen, CheckCheck, Clock3, Gauge, Target } from 'lucide-react';
+import { useLearning } from '../state/learning-context';
+import { useAccounts } from '../accounts/account-context';
+import { languages } from '../content/catalog';
+import { learningStatistics, type StatisticsPeriod } from '../learning/statistics';
+import { useSurfaceMotion } from '../appearance/motion';
+import { t, useInterfaceLanguage } from '../i18n/locale';
 
-export function Progress({knowledge=false}:{knowledge?:boolean}){
- const {profile}=useLearning();
- const interests=profile.learningPreferences?.interests??[];
- const chosen:{key:string;language:string;title:string;kind:'language'|'topic';interest?:LearningInterest;courseIds?:string[]}[]=interests.map(interest=>{
-  const item=describeInterest(interest);
-  return {key:interest.kind==='language'?interest.languageId:item.key,
-    language:interest.kind==='language'?interest.languageId:'custom-language',
-    title:item.title,kind:interest.kind==='language'?'language':interest.kind==='custom'?interest.subjectKind:'topic',
-    interest,courseIds:['course','direction'].includes(interest.kind)?item.courses.map(course=>course.id):undefined};
- });
- if(!chosen.length)for(const id of getSelectedCourse(profile.selectedCourseId)?.languageIds??[])chosen.push({key:id,language:id,title:languages.find(item=>item.id===id)?.title??id,kind:'language'});
- const subjects=chosen.map(subject=>{
-  const program=activeLearningProgram(profile,subject.key,subject.title,subject.kind);
-  const courses=subject.courseIds?.map(id=>courseProgress(profile,id));
-  const stored=courses?.flatMap(course=>course.lessons)??[];
-  const completed=courses?.flatMap(course=>course.completed)??[];
-  const progress=program||!stored.length?languageProgress(profile,subject.key,subject.title,subject.kind)
-    :{total:stored.length,completed:completed.length,percent:Math.round(completed.length*100/stored.length)};
-  const started=Boolean(progress.completed||program&&Object.keys(program.progress).length||
-    profile.attempts.some(attempt=>stored.some(lesson=>lesson.id===attempt.lessonId))||
-    (subject.kind==='language'&&languageSkills(subject.language).some(skill=>{
-      const facts=skillReport(profile,skill);
-      return facts.evidence.length>0||facts.theory;
-    })));
-  return {subject,program,progress,started};
- });
- return <div className="progress-page learning-overview">
-  <header className="page-intro"><h1>{t(knowledge?'Мои знания':'Твой прогресс')}</h1></header>
-  {!subjects.some(item=>item.started)?<p className="progress-empty-copy">{t('Обучение ещё не начато')}</p>:<div className={'learning-overview-grid'+(chosen.length===1?' single-language':'')}>
-   {subjects.map(({subject,program,progress})=>{
-    const topics=program?program.accepted!.curriculum.nodes.map(node=>{const facts=program.progress[node.id]?topicFacts(program.progress[node.id]):undefined;return {id:node.id,title:node.title,done:Boolean(facts?.completed),active:Boolean(facts?.understood||facts?.practice.length)};}):profile.aiSetup?[]:languageSkills(subject.language).filter(skill=>skill.availability==='verified').map(skill=>{const report=skillReport(profile,skill);return {id:skill.id,title:skill.title,done:report.completed,active:Boolean(report.passed||report.theory||report.review)};});
-    return <section className="panel learning-overview-card" data-motion-item key={subject.key} aria-label={t('Прогресс: ')+' '+subject.title}>
-     <div className="learning-overview-title"><span className="learning-overview-icon">{subject.interest?<InterestIcon interest={subject.interest}/>:<LanguageIcon languageId={subject.language}/>}</span><h2>{subject.title}</h2></div>
-     <p>{progress.total?`${progress.completed} / ${progress.total} ${t('занятий завершено')}`:t('Обучение ещё не начато')}</p>
-     {progress.total>0&&<ProgressBar value={progress.percent} label={t('Прогресс программы')}/>}
-     <ContinueLearning language={subject.language} title={subject.title} subjectKind={subject.kind} subjectKey={subject.key} courseId={subject.interest?.kind==="course"?subject.interest.courseId:undefined}/>
-     {topics.length>0&&<details className="learning-overview-topics"><summary>{t('Темы')}</summary><ul>{topics.map(topic=><li key={topic.id}><span>{topic.title}</span><span>{t(topic.done?'Пройдено':topic.active?'В работе':'Не начато')}</span></li>)}</ul></details>}
-    </section>;
-   })}
-  </div>}
- </div>;
+const periods: {id:StatisticsPeriod;label:string}[] = [{id:'week',label:'Неделя'},{id:'month',label:'Месяц'},{id:'year',label:'Год'},{id:'all',label:'Всё время'}];
+const kindLabel:Record<string,string> = {'single-choice':'Один ответ','multiple-choice':'Несколько ответов','find-error':'Анализ кода','repair-code':'Исправление кода','write-code':'Свой код','remove-line':'Поиск лишней строки',code:'Проверка кода',unknown:'Другие задания'};
+
+export function Progress({knowledge=false}:{knowledge?:boolean}) {
+  const {profile}=useLearning();
+  const isPro=useAccounts().user?.tier==='pro';
+  const [period,setPeriod]=useState<StatisticsPeriod>('week');
+  const [metric,setMetric]=useState<'tasks'|'minutes'>('tasks');
+  const language=useInterfaceLanguage();
+  const chart=useRef<HTMLElement>(null);
+  useSurfaceMotion(chart,period+metric,'progress');
+  const stats=useMemo(()=>learningStatistics(profile,period,Date.now(),language),[profile,period,language]);
+  const answerBuckets=stats.timeline.filter(item=>item.attempts>0);
+  const max=Math.max(1,...stats.timeline.map(item=>metric==='tasks'?item.tasks:item.minutes));
+  const points=answerBuckets.map((item,index)=>`${answerBuckets.length===1?50:8+index*84/(answerBuckets.length-1)},${90-item.passed/item.attempts*80}`).join(' ');
+  const cards=[
+    {icon:Clock3,label:'Активное обучение',value:stats.hasTime?`${stats.minutes} ${t('мин')}`:'—',hint:stats.hasTime?'Учитываются действия при открытой учебной странице':'Ранее время не измерялось'},
+    {icon:BookOpen,label:'Уроков пройдено',value:String(stats.lessons)},
+    {icon:CheckCheck,label:'Заданий выполнено',value:String(stats.tasks)},
+    {icon:Target,label:'Верных ответов',value:stats.accuracy===null?'—':`${stats.accuracy}%`},
+  ];
+  return <div className="progress-page statistics-page">
+    <header className="statistics-heading"><BarChart3 size={29} aria-hidden="true"/><h1>{t(knowledge?'Мои знания':'Твоя статистика')}</h1></header>
+    <div className="statistics-periods" role="group" aria-label={t('Период статистики')}>{periods.map(item=><button key={item.id} type="button" aria-pressed={period===item.id} onClick={()=>setPeriod(item.id)}>{t(item.label)}</button>)}</div>
+    <section ref={chart} className="statistics-chart panel" aria-label={t('Активность обучения')}><div className="statistics-chart-head"><div><span>{t(metric==='tasks'?'Заданий проверено':'Активное время')}</span><strong>{metric==='tasks'?stats.attempts:stats.hasTime?`${stats.minutes} ${t('мин')}`:'—'}</strong></div><div className="statistics-metrics" role="group" aria-label={t('Показатель графика')}><button aria-pressed={metric==='tasks'} onClick={()=>setMetric('tasks')}>{t("Задания")}</button><button aria-pressed={metric==='minutes'} onClick={()=>setMetric('minutes')}>{t("Минуты")}</button></div></div>
+      {metric==='minutes'&&!stats.hasTime?<p className="statistics-empty">{t("Время начнёт отображаться после активной работы в уроках. Открытая без действий вкладка не учитывается.")}</p>:stats.timeline.length===0?<p className="statistics-empty">{t("За этот период пока нет сохранённых действий.")}</p>:<div className="statistics-bars">{stats.timeline.map((item,index)=>{const value=metric==='tasks'?item.tasks:item.minutes;return <div className="statistics-bar-cell" key={index} tabIndex={0} aria-label={`${item.label}: ${value} ${t(metric==='tasks'?'проверок':'минут')}`} title={`${item.label}: ${value} ${t(metric==='tasks'?'проверок':'минут')}`}><span className="statistics-bar" style={{height:`${Math.max(value?5:0,value/max*100)}%`}}/><small>{item.label}</small></div>;})}</div>}
+    </section>
+    <div className="statistics-cards">{cards.map(({icon:Icon,label,value,hint})=><div className="statistics-card panel" key={label} title={hint ? t(hint) : undefined}><Icon size={19}/><strong>{value}</strong><span>{t(label)}</span>{hint&&<small>{t(hint)}</small>}</div>)}</div>
+    <div className="statistics-details"><section className="statistics-section panel"><h2>{t("Языки программирования")}</h2>{stats.languages.length?stats.languages.slice(0,6).map(([id,count])=><div className="statistics-topic" key={id}><span>{languages.find(item=>item.id===id)?.title??id}</span><strong>{count} {t('действий')}</strong></div>):<p>{t("Пока нет данных за выбранный период.")}</p>}</section>
+    <section className="statistics-section panel"><h2>{t("Темы")}</h2>{stats.topics.length?stats.topics.slice(0,6).map(topic=><div className="statistics-topic" key={topic.title}><div><span>{topic.title}</span><strong>{topic.percent}%</strong></div><div className="statistics-topic-track"><span style={{width:`${topic.percent}%`}}/></div><small>{topic.passed} {t('из')} {topic.attempts} {t('проверок')}</small></div>):<p>{t("Результаты тем появятся после первых проверок.")}</p>}</section></div>
+    <section className="statistics-section panel"><h2>{t("Динамика ответов")}</h2><p>{t("Доля успешных проверок по сохранённым попыткам. Оценки за уроки раньше не записывались.")}</p>{answerBuckets.length>=2?<div className="statistics-line"><div className="statistics-line-axis" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div><div className="statistics-line-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`${t('Доля верных ответов по датам:')} ${answerBuckets[0].label} — ${answerBuckets.at(-1)!.label}`}><line x1="8" x2="92" y1="10" y2="10" stroke="var(--border)" strokeDasharray="1 2"/><line x1="8" x2="92" y1="50" y2="50" stroke="var(--border)" strokeDasharray="1 2"/><line x1="8" x2="92" y1="90" y2="90" stroke="var(--border)" strokeDasharray="1 2"/><polyline points={points} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>{answerBuckets.map((item,index)=><circle key={index} cx={8+index*84/(answerBuckets.length-1)} cy={90-item.passed/item.attempts*80} r="2.6" fill="var(--accent)"><title>{item.label}: {Math.round(item.passed/item.attempts*100)}% {t('верно')} ({item.passed} {t('из')} {item.attempts})</title></circle>)}</svg><div className="statistics-line-dates" aria-hidden="true"><span>{answerBuckets[0].label}</span><span>{answerBuckets.at(-1)!.label}</span></div></div></div>:<p className="statistics-answers-empty">{answerBuckets.length===1?t('Пока есть ответы только за одну дату. Для динамики нужны данные за несколько дат.'):t('За этот период пока нет проверенных ответов.')}</p>}</section>
+    {isPro&&<section className="statistics-section statistics-pro panel"><h2><Gauge size={20}/>{t("Расширенная аналитика Pro")}</h2><div className="statistics-pro-grid"><div><h3>{t("Сильные темы")}</h3><p>{stats.strong.length?stats.strong.map(topic=>topic.title).join(', '):t('Пока недостаточно проверок.')}</p></div><div><h3>{t("Что повторить")}</h3><p>{stats.weak.length?stats.weak.map(topic=>topic.title).join(', '):t('Слабые темы пока не выявлены.')}</p></div><div><h3>{t("Ошибки по заданиям")}</h3>{Object.entries(stats.errors).length?Object.entries(stats.errors).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([kind,count])=><p key={kind}>{t(kindLabel[kind]??kind)}: {count}</p>):<p>{t("Ошибок в выбранном периоде нет.")}</p>}</div><div><h3>{t("Рекомендация")}</h3><p>{stats.weak[0]?`${t('Повтори тему')} «${stats.weak[0].title}» ${t('и затем попробуй новое задание без подсказки.')}`:t('Продолжай занятия; рекомендация появится после нескольких проверок по одной теме.')}</p></div></div></section>}
+  </div>;
 }

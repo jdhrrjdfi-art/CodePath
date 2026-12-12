@@ -59,6 +59,40 @@ it('rejects placeholder lesson citations and multiple false answers in a subject
  expect(()=>assertSubjectActivity(activity,quality,sections)).toThrow(subjectFindErrorMultipleFalseOptions);
 });
 const context={intent:'curriculum-material',lessonFormat:'activities-v2',learningRequest};
+it('keeps generated numeric hints focused on the independently checked solve function',()=>{
+ const specification=dynamicSpecification({intent:'curriculum-material',learningRequest,validationCapability:'python-browser-v1',node:curriculum.nodes[0]});
+ expect(specification.instructions).toContain('implement exactly solve(<parameter names>)');
+ expect(specification.instructions).toContain('not a differently named function from an example');
+ expect(specification.instructions).toContain('never reveal the complete implementation or answer in a hint');
+});
+it('grounds current generated lesson explanations and citations in checked facts',()=>{
+ const specification=dynamicSpecification({...context,node:curriculum.nodes[0],runtimeLanguage:'python'});
+ expect(specification.instructions).toContain('claims supported by node.outcome, prerequisites or behavior confirmed by executed examples');
+ expect(specification.instructions).toContain('Set sources=[] unless you know an exact relevant official HTTPS documentation URL');
+ expect(specification.instructions).toContain('never claim a source was checked');
+});
+it('adapts new materials from bounded task-kind and help aggregates without calling completion mastery',()=>{
+ const studyFacts={version:1,topics:[{nodeId:'rectangle-area',title:'Площадь',attempts:2,passed:1,independent:1,assisted:0,quizMistakes:1,errors:[],taskAttempts:6,hintUses:1,solutionViews:1,activityKinds:[{kind:'single-choice',attempts:2,passed:1,assistedAttempts:2}]}]};
+ const specification=dynamicSpecification({...context,node:curriculum.nodes[0],runtimeLanguage:'python',studyFacts});
+ expect(specification.instructions).toContain('taskAttempts, activityKinds, hintUses and solutionViews only as aggregate evidence');
+ expect(specification.instructions).toContain('repeated misses or assisted attempts in a kind call for targeted practice');
+ expect(specification.instructions).toContain('Do not infer mastery from one lesson');
+});
+it('accepts only closed bounded interactive theory data',()=>{
+ const lesson=structuredClone(material);
+ lesson.sections[0].visualization={version:1,kind:'numeric-slider',title:'Площадь',label:'Ширина',resultLabel:'Площадь',min:1,max:10,step:1,value:3,operation:'multiply',operand:4};
+ lesson.sections[1].visualization={version:1,kind:'code-trace',title:'Шаги',steps:[{label:'Вызов',detail:'Передаём значение.'},{label:'Возврат',detail:'Получаем результат.'}]};
+ const accepted=validateMaterial(lesson,learningRequest);
+ expect(accepted.sections[0].visualization.value).toBe(3);
+ expect(accepted.sections[1].visualization.steps).toHaveLength(2);
+ const unsafe=structuredClone(lesson); unsafe.sections[0].visualization.script='<script>alert(1)</script>';
+ expect(()=>validateMaterial(unsafe,learningRequest)).toThrow();
+ const unbounded=structuredClone(lesson); unbounded.sections[0].visualization.max=5000;
+ expect(()=>validateMaterial(unbounded,learningRequest)).toThrow();
+ const specification=dynamicSpecification({...context,node:curriculum.nodes[0],runtimeLanguage:'python'});
+ expect(specification.schema.properties.lesson.properties.sections.items.required).not.toContain('visualization');
+ expect(specification.instructions).toContain('These closed data formats are rendered by CodePath');
+});
 it('keeps Zig print theory, exercises and answer feedback on stderr without claiming compilation',async()=>{
  const zigContext={...context,learningRequest:{...learningRequest,locale:'ru',level:'beginner',subject:{kind:'language',key:'custom-language:zig',title:'Zig'}},
   node:{id:'zig-print',title:'Вывод строки',outcome:'Вывести сообщение в терминал',prerequisites:[]}};

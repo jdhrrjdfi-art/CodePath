@@ -79,13 +79,21 @@ describe('guided AI learning with actual event facts, not model grades', () => {
   it('waits for all required activities and uses their factual errors for the next model decision', () => {
     const fixture = setup(); fixture.save();
     expect(guidedWork(fixture.program(), fixture.state())).toBeNull();
+    const firstActivity = content.activitySet!.items[0];
+    fixture.dispatch({ kind: 'activity-hint', programId: 'guided', nodeId: 'rectangle-area', activityId: firstActivity.id });
+    fixture.dispatch({ kind: 'activity-solution', programId: 'guided', nodeId: 'rectangle-area', activityId: firstActivity.id });
     fixture.dispatch({ kind: 'activity-answer', programId: 'guided', nodeId: 'rectangle-area', activityId: content.activitySet!.items[0].id, answers: [1] });
     fixture.complete();
     const work = guidedWork(fixture.program(), fixture.state())!;
     expect(work.input.intent).toBe('curriculum-next');
     expect(work.input.studyFacts!.topics[0].quizMistakes).toBe(1);
+    const topic = work.input.studyFacts!.topics[0];
+    expect(topic.taskAttempts).toBe(7);
+    expect(topic.hintUses).toBe(1);
+    expect(topic.solutionViews).toBe(1);
+    expect(topic.activityKinds?.find(item => item.kind === firstActivity.kind)).toEqual({ kind: firstActivity.kind, attempts: 2, passed: 1, assistedAttempts: 2 });
     expect(dynamicContext(generationEnvelope(work.input)).guidance.completedNodeIds).toEqual(['rectangle-area']);
-    expect(JSON.stringify(work.input.studyFacts)).not.toContain('def solve');
+    expect(JSON.stringify(work.input.studyFacts)).not.toMatch(/def solve|Вернуть площадь/);
   });
 
   it('inserts a real model-authored reinforcement into the same program without changing old content, evidence or language', () => {

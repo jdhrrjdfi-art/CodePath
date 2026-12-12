@@ -1,5 +1,5 @@
-export function GoogleLogo() {
-  return <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+export function GoogleLogo({monochrome=false}:{monochrome?:boolean}={}) {
+  return <svg className={monochrome?'google-logo-monochrome':undefined} viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
     <path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-1.99 3.02v2.51h3.23c1.89-1.74 2.98-4.31 2.98-7.36Z" />
     <path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.23-2.51c-.9.6-2.04.96-3.39.96-2.61 0-4.82-1.76-5.61-4.12H3.05v2.59A10 10 0 0 0 12 22Z" />
     <path fill="#FBBC05" d="M6.39 13.92a6 6 0 0 1 0-3.84V7.49H3.05a10 10 0 0 0 0 9.02l3.34-2.59Z" />

@@ -97,15 +97,26 @@ export function validationReason(error) {
 }
 
 export class GenerationJobs {
-  constructor({ provider, acquire, providerKind, execution=null, timeoutMs, ttlMs = 1800000, capacity = 8, maxResultBytes = 64000, now = Date.now }) {
-    Object.assign(this, { provider, acquire, providerKind, execution, timeoutMs, ttlMs, capacity, maxResultBytes, now });
+  constructor({ provider, acquire, providerKind, execution=null, timeoutMs, ttlMs = 1800000, capacity = 8, maxResultBytes = 64000, now = Date.now, store = null, hold = null }) {
+    Object.assign(this, { provider, acquire, providerKind, execution, timeoutMs, ttlMs, capacity, maxResultBytes, now, store, hold });
     this.records = new Map();
+    for (const saved of store?.load() ?? []) {
+      if (saved.expiresAt <= now()) { store.remove(saved.id); continue; }
+      if (!terminal.has(saved.state)) {
+        saved.state = 'failed';
+        saved.error = 'Обработка прервалась после перезапуска. Повтори запрос вручную.';
+        delete saved.result;
+        store.save(saved);
+      }
+      this.records.set(saved.id, saved);
+    }
     this.timer = setInterval(() => this.prune(), Math.min(ttlMs, 30000));
     this.timer.unref();
   }
   prune() {
     for (const [id, job] of this.records) if (this.now() >= job.expiresAt) {
       job.controller?.abort();
+      this.store?.remove(id);
       this.records.delete(id);
     }
   }
@@ -134,7 +145,13 @@ export class GenerationJobs {
     const release = this.acquire();
     const job = { id, owner: digest(owner), fingerprint, state: 'waiting-model', createdAt: this.now(), expiresAt: this.now() + this.ttlMs, controller: new AbortController() };
     this.records.set(id, job);
-    void this.run(job, context, release);
+    try { this.persist(job); } catch (error) { this.records.delete(id); release(); throw error; }
+    const work = this.run(job, context, release).catch(() => {
+      job.state = 'failed';
+      job.error = 'Не удалось сохранить результат. Повтори запрос вручную.';
+      delete job.result;
+    });
+    this.hold?.(work);
     return this.public(job);
   }
   async run(job, context, release) {
@@ -222,7 +239,12 @@ export class GenerationJobs {
         job.error = error?.code === 'PROVIDER_QUOTA' ? 'Квота провайдера сейчас недоступна. Подготовленные уроки и сохранённые материалы работают; платного переключения и автоматического повтора нет.' : error?.code === 'EXECUTION_UNAVAILABLE' ? 'Исполнитель сейчас недоступен, поэтому проверить урок не удалось. Материал не опубликован, прежняя работа сохранена' : error?.code === 'CONTENT_VALIDATION' ? 'ИИ ответил, но материал нарушил формат, доступность задания или проверяемый контракт. Такой урок не опубликован. Прежняя работа сохранена; повтор возможен только по твоей кнопке.' : providerStatus ? 'Провайдер вернул HTTP ' + providerStatus + '. Ответ урока не получен; материал не опубликован, автоматического повтора нет.' : signal.aborted ? 'Истекло время ожидания модели. Частичный материал не опубликован. Повтори запрос вручную.' : 'Модель не ответила или материал не прошёл проверку структуры и практики. Прежняя работа сохранена.';
       }
       delete job.result;
-    } finally { clearTimeout(timeout); release(); }
+    } finally { clearTimeout(timeout); try { this.persist(job); } finally { release(); } }
+  }
+  persist(job) {
+    if (!this.store) return;
+    const { controller, ...record } = job;
+    this.store.save(record);
   }
   cancel(id, owner) {
     this.prune();
@@ -236,6 +258,7 @@ export class GenerationJobs {
     job.state = 'cancelled';
     delete job.result;
     job.controller?.abort();
+    this.persist(job);
     return this.public(job);
   }
   dispose() {

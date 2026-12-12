@@ -26,8 +26,7 @@ async function begin(page: Page) {
   await page.goto('/#/studio');
   await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('language:python');
   await openLearningOptions(page);
-  await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
-    await page.getByRole('button', { name: 'Продолжить обучение', exact: true }).click();
+  await page.getByRole('button', { name: 'Продолжить обучение', exact: true }).click();
 }
 async function write(page: Page, source: string) {
   const editor = page.getByRole('textbox', { name: 'Редактор python', exact: true });
@@ -35,11 +34,30 @@ async function write(page: Page, source: string) {
   await editor.evaluate((element, text) => { const data = new DataTransfer(); data.setData('text/plain', text); element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }, source);
   await expect.poll(async () => Object.values((await readRecords(page)).drafts).some((draft: any) => draft.source === source)).toBe(true);
 }
-async function expectJobError(page:Page,text:string){
-  const details=page.locator('.generation-details').filter({hasText:text});
-  await expect(details).toHaveCount(1);
-  if(!await details.evaluate(element=>(element as HTMLDetailsElement).open))await details.locator(':scope > summary').click();
-  await expect(details.locator('p').filter({hasText:text})).toBeVisible();
+async function expectJobError(page:Page,text:string,canRetry=true,role:'alert'|'status'='alert'){
+  const region=page.getByRole('region',{name:'Состояние генерации',exact:true});
+  await expect(region.getByRole(role)).toContainText(text);
+  if(canRetry)await expect(region.getByRole('button',{name:'Повторить',exact:true})).toBeVisible();
+}
+async function revokeAiConsent(page:Page){
+  await page.goto('/#/settings');
+  await page.evaluate(async()=>{
+    const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+    const profile=(await loadProfile())!;
+    if(!profile.aiSetup)await saveProfile({...profile,aiSetup:{mode:'api',modelId:'qwen3-4b-q4km',api:{provider:'cloudflare',model:'@cf/qwen/qwen3.8-27b',apiBase:'',accountId:''}}});
+  });
+  await page.reload();
+  await page.goto('/#/settings?section=ai');
+  const consent=page.getByRole('checkbox',{name:/Разрешаю ИИ-обработку/});
+  await expect(consent).toBeChecked();
+  await page.screenshot({path:'test-results/cp041-ai-consent-settings.png',fullPage:true});
+  await consent.uncheck();
+  await expect.poll(async()=>(await readStoredProfile(page)).aiConsent?.enabled).toBe(false);
+}
+async function nextActivity(page:Page,kind:'single'|'multiple',answers:string[]){
+  for(const answer of answers) await page.getByRole(kind==='single'?'radio':'checkbox',{name:answer,exact:true}).check();
+  await page.getByRole('button',{name:'Проверить',exact:true}).click();
+  await page.getByRole('button',{name:'Следующее задание',exact:true}).click();
 }
 test('server jobs survive routes, reload and browser tab switching; a real editor runs, rejects, saves and preserves old progress', async ({ page, context }) => {
   test.setTimeout(180000);
@@ -56,17 +74,22 @@ test('server jobs survive routes, reload and browser tab switching; a real edito
     const other = await context.newPage(); await other.goto('about:blank'); await other.bringToFront();
     resolvePlan(curriculum); await page.waitForTimeout(1200);
     await expect(page).toHaveURL(/#\/progress$/); await expect(page.locator('main')).toHaveAttribute('data-page', 'progress');
-    await page.bringToFront(); await page.goto('/#/studio');
-    await page.getByRole('link', { name: 'Продолжить обучение', exact: true }).click();
-    await page.getByRole('button', { name: 'Принять программу', exact: true }).click();
-    await page.getByRole('link', { name: 'Продолжить обучение', exact: true }).first().click();
-    const topicUrl = page.url();
+    await page.bringToFront();
+    await expect.poll(async () => Object.keys((await readStoredProfile(page)).dynamicLearning?.programs ?? {}).length).toBe(1);
+    const generatedProgramId = Object.keys((await readStoredProfile(page)).dynamicLearning!.programs)[0];
+    const topicUrl = new URL('/#/studio/' + generatedProgramId + '/rectangle-area', test.info().project.use.baseURL).toString();
     await resumeLegacyMaterial(page,Object.keys((await readStoredProfile(page)).dynamicLearning!.programs)[0]);
     await expect.poll(() => calls).toBe(2);
+    await page.goto(topicUrl);
+    await page.reload();
     await page.goto('/#/settings'); resolveMaterial(activityMaterial());
     await expect.poll(async () => Object.keys((await readStoredProfile(page)).dynamicLearning?.materials ?? {}).length, { timeout: 60000 }).toBe(1);
     await page.goto(topicUrl);
-    await page.getByRole('button', { name: 'Задание 4: Исправь код', exact: true }).click();
+    await page.getByRole('link', { name: 'Перейти к заданиям', exact: true }).click();
+    await nextActivity(page,'single',['Через return']);
+    await nextActivity(page,'multiple',['Функция может возвращать число','Аргументы могут изменяться при каждом вызове']);
+    await nextActivity(page,'single',['print не возвращает площадь из функции']);
+    await expect(page.getByRole('heading',{name:'Исправь вычисление',exact:true})).toBeVisible();
     await expect(page.locator('.monaco-editor')).toBeVisible();
     await expect.poll(() => page.locator('.monaco-editor .view-lines').first().evaluate(element => getComputedStyle(element).fontSize)).toBe('18px');
     await write(page, 'def solve(width, height):\n    return height * width\nprint(solve(3, 4))');
@@ -76,13 +99,14 @@ test('server jobs survive routes, reload and browser tab switching; a real edito
     await page.getByRole('button', { name: 'Проверить', exact: true }).click();
     await expect(page.getByText('Программа работает, но возвращает другое значение.', { exact: false })).toBeVisible();
     const correct = 'def solve(width, height):\n    return height * width'; await write(page, correct);
-    await page.getByRole('button', { name: 'Проверить', exact: true }).click(); await expect(page.getByText('Программа прошла реальные тесты Python', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Проверить', exact: true }).click(); await expect(page.getByText('Восемь тестовых входов пройдены', { exact: true })).toBeVisible();
     await page.goto('/#/playground/python');
     await write(page, 'print("ordinary Python works")');
     await page.getByRole('button', { name: 'Запустить', exact: true }).click();
     await expect(page.getByText('ordinary Python works', { exact: true })).toBeVisible();
     await page.goto(topicUrl); await page.reload();
-    await page.getByRole('button', { name: 'Задание 4: Исправь код', exact: true }).click();
+    await page.getByRole('link', { name: 'Перейти к заданиям', exact: true }).click();
+    await expect(page.getByRole('heading',{name:'Исправь вычисление',exact:true})).toBeVisible();
     await expect(page.locator('.monaco-editor')).toContainText('return height * width');
     const after = await readStoredProfile(page); expect(after.completed).toEqual(before.completed); expect(after.attempts).toEqual(before.attempts);
     expect(calls).toBe(2); expect(aborted).toBe(0); await other.close();
@@ -130,9 +154,8 @@ test('explicit cancellation and consent revocation abort jobs without publishing
     await expect(page.getByRole('status').filter({ hasText: 'Подготовка остановлена' })).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
   await openLearningOptions(page);
-    await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
     await page.getByRole('button', { name: 'Продолжить обучение', exact: true }).click(); await expect.poll(() => calls).toBe(2);
-    await page.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).uncheck();
+    await revokeAiConsent(page);
     await expect.poll(() => aborted).toBe(2); await page.reload();
     expect((await readStoredProfile(page)).dynamicLearning).toBeUndefined();
     expect((await readStoredProfile(page)).completed).toEqual(before.completed);
@@ -160,7 +183,7 @@ test('an unconfirmed cancellation cannot restart validation or publish a later m
     });
     await page.getByRole('button', { name: 'Остановить', exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Отмена пока не подтверждена' })).toBeVisible();
-    await expectJobError(page,'Сервер не подтвердил отмену');
+    await expectJobError(page,'Сервер не подтвердил отмену',false);
     finish(curriculum); await page.waitForTimeout(1600); await page.reload();
     await expect(page.getByText('Останавливаем задачу', { exact: true })).toBeVisible();
     expect((await readStoredProfile(page)).dynamicLearning).toBeUndefined();
@@ -179,10 +202,11 @@ test('server restart is reported honestly and reload does not submit the old tas
     await page.waitForTimeout(1200); expect(calls).toBe(1);
     expect((await readStoredProfile(page)).dynamicLearning).toBeUndefined();
     await page.getByRole('combobox', { name: 'Что изучать', exact: true }).selectOption('language:python');
-  await openLearningOptions(page);
-    await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
+    await openLearningOptions(page);
     await page.getByRole('button', { name: 'Продолжить обучение', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Принять программу', exact: true })).toBeVisible(); expect(calls).toBe(2);
+    await expect.poll(() => calls).toBe(2);
+    await expect.poll(async () => Object.keys((await readStoredProfile(page)).dynamicLearning?.programs ?? {}).length).toBe(1);
+    await expect(page).toHaveURL(/#\/studio\/[a-f0-9-]+\/rectangle-area$/);
   } finally { await close(); }
 });
 
@@ -191,14 +215,13 @@ test('revoking consent in another app tab cancels the model and prevents a stale
   const close = await backend(context, async (_input, signal) => { calls++; signal.addEventListener('abort', () => aborted++); return new Promise(() => {}); });
   try {
     await seedSyntheticProfile(page); await begin(page); await expect.poll(() => calls).toBe(1);
-    const other = await context.newPage(); await other.goto('/#/studio');
-    await other.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ }).uncheck();
+    const other = await context.newPage(); await revokeAiConsent(other);
     await expect.poll(() => aborted).toBe(1);
-    await expect(page.getByRole('checkbox', { name: /Разрешаю ИИ-обработку/ })).not.toBeChecked();
+    await expect.poll(async()=>(await readStoredProfile(page)).aiConsent?.enabled).toBe(false);
   await openLearningOptions(page);
-    await page.getByRole('checkbox', { name: 'ИИ ведёт обучение: готовит уроки и закрепление автоматически', exact: true }).uncheck();
   await expect(page.getByRole('button', { name: 'Продолжить обучение', exact: true })).toBeDisabled();
-    await expectJobError(page,'согласие отозвано');
+    await expectJobError(page,'согласие отозвано',false,'status');
+    await page.screenshot({ path: 'test-results/cp041-generation-consent-revoked.png', fullPage: true });
     expect(calls).toBe(1); expect((await readStoredProfile(page)).dynamicLearning).toBeUndefined(); await other.close();
   } finally { await close(); }
 });
@@ -211,6 +234,8 @@ test('a confirmed reset of a synthetic generating profile aborts the task and ca
     await page.goto('/#/settings'); await page.getByRole('button', { name: 'Сбросить все данные', exact: true }).click();
     await page.getByRole('textbox', { name: 'Введи СБРОС для подтверждения', exact: true }).fill('СБРОС');
     await page.getByRole('button', { name: 'Подтвердить полный сброс', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /Научиться программировать/ })).toBeVisible();
+    await page.getByRole('button',{name:'Начать настройку',exact:true}).click();
     await expect(page.getByRole('heading', { name: 'Что хочешь освоить?', exact: true })).toBeVisible();
     await expect.poll(() => aborted).toBe(1);
     await page.reload(); expect((await readRecords(page)).drafts).toEqual({});
@@ -218,17 +243,24 @@ test('a confirmed reset of a synthetic generating profile aborts the task and ca
   } finally { await close(); }
 });
 
-test('reload during material preflight reconnects to the existing generated answer and does not call the model again', async ({ page, context }) => {
-  test.setTimeout(90000); let calls = 0;
+test('reload during material preflight reconnects to the existing generated answer without submitting another job', async ({ page, context }) => {
+  test.setTimeout(90000); let calls = 0; const submittedJobs:string[]=[];
+  page.on('request',request=>{if(request.method()==='POST'&&new URL(request.url()).pathname.startsWith('/api/tutor/jobs/'))submittedJobs.push(request.url());});
   const close = await backend(context, async input => { calls++; return input.intent === 'curriculum-plan' ? curriculum : activityMaterial(); });
   try {
     await seedSyntheticProfile(page); await begin(page);
-    await page.getByRole('button', { name: 'Принять программу', exact: true }).click();
-    await page.getByRole('link', { name: 'Продолжить обучение', exact: true }).first().click();
+    await expect.poll(() => calls).toBe(1);
+    await expect.poll(async () => Object.keys((await readStoredProfile(page)).dynamicLearning?.programs ?? {}).length).toBe(1);
+    const programId=Object.keys((await readStoredProfile(page)).dynamicLearning!.programs)[0];
+    await expect(page).toHaveURL(new RegExp('#/studio/'+programId+'/rectangle-area$'));
     const generated = page.waitForResponse(async response => response.request().method() === 'GET' && response.url().includes('/api/tutor/jobs/') && (await response.json().catch(() => ({}))).state === 'generated');
-    await resumeLegacyMaterial(page,Object.keys((await readStoredProfile(page)).dynamicLearning!.programs)[0]); await generated;
+    await resumeLegacyMaterial(page,programId); await generated;
+    const callsBeforeReload=calls,submittedBeforeReload=submittedJobs.length;
     await page.goto('/#/progress'); await page.reload();
     await expect.poll(async () => Object.keys((await readStoredProfile(page)).dynamicLearning?.materials ?? {}).length, { timeout: 60000 }).toBe(1);
-    await expect(page).toHaveURL(/#\/progress$/); expect(calls).toBe(2);
+    await expect(page).toHaveURL(/#\/progress$/);
+    expect(calls).toBe(callsBeforeReload);
+    expect(submittedJobs).toHaveLength(submittedBeforeReload);
+    expect(new Set(submittedJobs).size).toBe(submittedJobs.length);
   } finally { await close(); }
 });

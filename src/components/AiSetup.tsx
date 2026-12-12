@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BrainCircuit, Cloud, Download, Check, Pause, ShieldCheck } from 'lucide-react';
+import { BrainCircuit, Cloud, Download, Check, Pause, Server } from 'lucide-react';
 import type { AiSetupChoice } from '../domain/preferences';
-import { t } from '../i18n/locale';
+import { dateLocale, t } from '../i18n/locale';
 import { Button, ProgressBar } from './ui';
 import './ai-setup.css';
 import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment';
@@ -11,7 +11,12 @@ import { hasDeviceAssistant, requestDeviceModel, requestDeviceModelOnce } from '
 interface Catalog {
   session: string; mode: string; modelId: string; engine: string | null;
   models: { id: AiSetupChoice['modelId']; title: string; bytes: number; installed: boolean; corrupt?: boolean; source: string; license: string; family?: string; quality?: string; eligible?: boolean; selected?: boolean; downloadState?: string; downloadedBytes?: number }[];
-  download: { modelId: string; state: string; percent: number } | null;
+  download: { modelId: string; state: string; percent: number; downloadedBytes?: number; totalBytes?: number } | null;
+}
+function formatTransferBytes(value: number) {
+  if (!Number.isFinite(value) || value < 0) return null;
+  const unit = value >= 1e9 ? 1e9 : value >= 1e6 ? 1e6 : 1e3;
+  return `${(value / unit).toFixed(1)} ${unit === 1e9 ? 'GB' : unit === 1e6 ? 'MB' : 'KB'}`;
 }
 export function AiSetup({ value, onChange, onReady, beforeDisable }: {
   beforeDisable?: () => Promise<void>;
@@ -38,7 +43,8 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
   const [externalModel,setExternalModel]=useState(value?.external?.model??'');
   const alive = useRef(true);
   const activeDownload = useRef<(() => void) | null>(null);
-  const transferSample = useRef<{ id: string; time: number; percent: number } | null>(null);
+  const transferSample = useRef<{ id: string; time: number; bytes: number } | null>(null);
+  const [transferSpeed, setTransferSpeed] = useState<number | null>(null);
   const mode = value?.mode;
   const modelId = value?.modelId ?? (nativeOffline && catalog?.modelId ? catalog.modelId as AiSetupChoice['modelId'] : undefined) ?? 'qwen3-4b-q4km';
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -50,7 +56,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
       const progressModel = models.find(item => item.id === payload.downloadModelId)
         ?? models.find(item => item.id === payload.selectedModelId && item.downloadState === 'paused')
         ?? models.find(item => item.downloadState === 'paused');
-      const data: Catalog = { session: 'device', mode: 'local', modelId: payload.selectedModelId ?? '', engine: 'llama.cpp', models, download: progressModel ? { modelId: progressModel.id, state: progressModel.downloadState ?? 'paused', percent: Math.min(Math.floor((progressModel.downloadedBytes ?? 0) * 100 / Math.max(progressModel.bytes, 1)), 99) } : null };
+      const data: Catalog = { session: 'device', mode: 'local', modelId: payload.selectedModelId ?? '', engine: 'llama.cpp', models, download: progressModel ? { modelId: progressModel.id, state: progressModel.downloadState ?? 'paused', percent: Math.min(Math.floor((progressModel.downloadedBytes ?? 0) * 100 / Math.max(progressModel.bytes, 1)), 99), downloadedBytes: progressModel.downloadedBytes ?? 0, totalBytes: progressModel.bytes } : null };
       if (alive.current) { setCatalog(data); if (payload.downloadError) setError(payload.downloadError); }
       return data;
     }
@@ -89,6 +95,8 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
   const transferId = catalog?.download?.modelId;
   const transferState = catalog?.download?.state;
   const transferPercent = catalog?.download?.percent ?? 0;
+  const transferredBytes = catalog?.download?.downloadedBytes ?? 0;
+  const totalBytes = catalog?.download?.totalBytes ?? catalog?.models.find(item => item.id === transferId)?.bytes ?? 0;
   useEffect(() => {
     if (!nativeOffline || !transferId || !['downloading', 'verifying'].includes(transferState ?? '')) return;
     if (activeDownload.current) return; // The original screen already receives native events.
@@ -99,25 +107,30 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
     if (!transferId || transferState !== 'downloading') {
       transferSample.current = null;
       setRemaining(null);
+      setTransferSpeed(null);
       return;
     }
     const now = performance.now();
     const previous = transferSample.current;
-    if (!previous || previous.id !== transferId || transferPercent < previous.percent) {
-      transferSample.current = { id: transferId, time: now, percent: transferPercent };
+    if (!previous || previous.id !== transferId || transferredBytes < previous.bytes) {
+      transferSample.current = { id: transferId, time: now, bytes: transferredBytes };
       setRemaining(null);
-    } else if (transferPercent > previous.percent && now - previous.time >= 2000) {
-      const seconds = (100 - transferPercent) * (now - previous.time) / (transferPercent - previous.percent) / 1000;
-      setRemaining(Math.ceil(seconds));
+    } else if (transferredBytes > previous.bytes && now - previous.time >= 1500) {
+      const elapsed = (now - previous.time) / 1000;
+      const measured = (transferredBytes - previous.bytes) / elapsed;
+      const speed = transferSpeed === null ? measured : transferSpeed * .65 + measured * .35;
+      setTransferSpeed(speed);
+      if (speed > 0 && totalBytes >= transferredBytes) setRemaining(Math.ceil((totalBytes - transferredBytes) / speed));
+      transferSample.current = { id: transferId, time: now, bytes: transferredBytes };
     }
-  }, [transferId, transferState, transferPercent]);
+  }, [transferId, transferState, transferPercent, transferredBytes, totalBytes, transferSpeed]);
   function choose(next: AiSetupChoice) { setSaved(false); setError(''); setApiKey(''); setRemovePending(null); onChange(next); }
   async function action(endpoint: string, body: Record<string, unknown>, onSelected?:()=>void) {
     if (endpoint === 'pause') setPausing(true);
     setWorking(true); setSaved(false); setError('');
     try {
       if(endpoint==='select'&&body.mode==='none')await beforeDisable?.();
-      if(nativeOffline&&endpoint==='select'&&body.mode==='none'){setSaved(true);return;}
+      if(nativeOffline&&endpoint==='select'&&body.mode==='none'){onSelected?.();setSaved(true);return;}
       if (nativeOffline && nativeModels) {
         const selectedId = typeof body.modelId === 'string' ? body.modelId : undefined;
         if (endpoint === 'download' || endpoint === 'pause') {
@@ -127,7 +140,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
               const payload = reply.payload as { modelId?: string; downloadedBytes?: number; totalBytes?: number } | undefined;
               if (['downloading', 'verifying', 'preparing-download'].includes(reply.state)) {
                 const percent = payload?.totalBytes ? Math.floor((payload.downloadedBytes ?? 0) * 100 / payload.totalBytes) : 0;
-                setCatalog(current => current ? { ...current, download: { modelId: payload?.modelId ?? selectedId ?? '', state: reply.state === 'preparing-download' ? 'downloading' : reply.state, percent: Math.min(percent, 99) } } : current);
+                setCatalog(current => current ? { ...current, download: { modelId: payload?.modelId ?? selectedId ?? '', state: reply.state === 'preparing-download' ? 'downloading' : reply.state, percent: Math.min(percent, 99), downloadedBytes: payload?.downloadedBytes ?? 0, totalBytes: payload?.totalBytes } } : current);
               }
               if (reply.state === 'installed' || reply.state === 'paused') resolve(reply.state);
             });
@@ -168,11 +181,11 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
     void action('select',{mode:'api',provider,apiKey,accountId,apiBase,model:apiModel.trim(),freeConfirmed:provider==='cloudflare'&&confirmed,paidAllowed:provider!=='cloudflare'&&confirmed},()=>onChange({mode:'api',modelId,api:{provider,model:apiModel.trim(),apiBase,accountId}}));
   }
   const selectedModel = catalog?.models.find(item => item.id === modelId);
-  const download = selectedModel?.family ? { modelId: selectedModel.id, state: selectedModel.installed ? 'installed' : catalog?.download?.modelId === modelId ? catalog.download.state : 'not-installed', percent: catalog?.download?.modelId === modelId ? catalog.download.percent : 0 } : catalog?.download?.modelId === modelId ? catalog.download : null;
+  const download = selectedModel?.family ? { modelId: selectedModel.id, state: selectedModel.installed ? 'installed' : catalog?.download?.modelId === modelId ? catalog.download.state : 'not-installed', percent: catalog?.download?.modelId === modelId ? catalog.download.percent : 0, downloadedBytes: catalog?.download?.modelId === modelId ? catalog.download.downloadedBytes : selectedModel.downloadedBytes, totalBytes: selectedModel.bytes } : catalog?.download?.modelId === modelId ? catalog.download : null;
   const downloading = download?.state === 'downloading' || download?.state === 'verifying';
   const transferModel = catalog?.models.find(item => item.id === transferId);
   const estimate = remaining !== null && Number.isFinite(remaining)
-    ? new Intl.NumberFormat(undefined, { style: 'unit', unit: remaining >= 60 ? 'minute' : 'second', unitDisplay: 'short' }).format(remaining >= 60 ? Math.ceil(remaining / 60) : remaining)
+    ? new Intl.NumberFormat(dateLocale(), { style: 'unit', unit: remaining >= 60 ? 'minute' : 'second', unitDisplay: 'short' }).format(remaining >= 60 ? Math.ceil(remaining / 60) : remaining)
     : null;
   const visiblePercent = download?.state === 'installed' ? 100 : Math.min(download?.percent ?? 0,99);
   const modelFamilies = Object.entries((catalog?.models ?? []).reduce<Record<string, Catalog['models']>>((groups, item) => {
@@ -205,6 +218,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
       {transferModel && (transferring || transferState === 'paused') && <div className="native-model-transfer">
         <div><strong>{transferPercent}%</strong>{estimate && transferState === 'downloading' && <span>{estimate}</span>}</div>
         <ProgressBar label={t('Загрузка модели')} value={transferPercent} />
+        <p className="download-transfer-details">{formatTransferBytes(transferredBytes) ?? '—'} / {formatTransferBytes(totalBytes) ?? '—'}{transferSpeed ? ` · ${(transferSpeed / 1e6).toFixed(1)} MB/s` : ` · ${t('Определяем время загрузки…')}`}</p>
         {transferState === 'downloading' && <Button variant="secondary" disabled={pausing} onClick={() => void action('pause', { modelId: transferModel.id })}><Pause size={17}/>{t('Пауза')}</Button>}
         {transferState === 'paused' && <Button variant="secondary" disabled={working} onClick={() => void action('download', { modelId: transferModel.id })}>{t('Продолжить загрузку')}</Button>}
       </div>}
@@ -215,18 +229,18 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
     </div>;
   }
   const options = [
-    { id: 'local' as const, Icon: BrainCircuit, title: t(sharedServer ? 'На сервере CodePath' : 'На этом устройстве'), detail: t(sharedServer ? 'Локальная модель работает на защищённом сервере' : 'Скачать модель один раз и заниматься без интернета') },
+    ...(nativeOffline ? [{ id: 'local' as const, Icon: BrainCircuit, title: t(sharedServer ? 'На сервере CodePath' : 'На этом устройстве'), detail: t(sharedServer ? 'Локальная модель работает на защищённом сервере' : 'Скачать модель один раз и заниматься без интернета') }] : []),
+    { id: 'external' as const, Icon: Server, title: t('Локальный сервер'), detail: t('Подключить локальную модель через сервер на этом устройстве') },
     { id: 'api' as const, Icon: Cloud, title: t('Через API'), detail: t('Ответы облачной модели по интернету') },
-    { id: 'external' as const, Icon: BrainCircuit, title: t('Локальный сервер'), detail: 'Ollama, LM Studio, llama.cpp' },
-    { id: 'none' as const, Icon: ShieldCheck, title: t('Пока без ИИ'), detail: t('Уроки, редактор и обычные проверки') },
   ];
   return <div className="ai-setup">
     <div className="ai-setup-options" role="radiogroup" aria-label={t('Режим ИИ')}>
-      {options.map(({ id, Icon, title, detail }) => <button disabled={working || nativeOffline && (id !== 'none' && !(id === 'local' && nativeModels))} key={id} type="button" className="ai-setup-option" data-motion-item role="radio" aria-checked={mode === id} onClick={() => { if (mode !== id) choose({ mode: id, modelId }); }}><Icon size={26} aria-hidden="true" /><strong>{title}</strong><span>{detail}</span><span className="ai-setup-choice" aria-hidden="true">{mode === id && <Check size={16} />}</span></button>)}
+      {options.map(({ id, Icon, title, detail }) => <button disabled={working || nativeOffline && id === 'local' && !nativeModels} key={id} type="button" className="ai-setup-option" data-motion-item role="radio" aria-checked={mode === id} onClick={() => { if (mode !== id) choose({ mode: id, modelId, ...(id === 'external' ? { external: value?.external ?? { engine: externalEngine, endpoint: externalEndpoint, model: externalModel } } : {}) }); }}><Icon size={26} aria-hidden="true" /><strong>{title}</strong><span>{detail}</span><span className="ai-setup-choice" aria-hidden="true">{mode === id && <Check size={16} />}</span></button>)}
     </div>
     {nativeOffline && !nativeModels && <p role="status">{t('В этой Android-сборке пока нет локального движка. Подготовленные уроки и настоящий Python работают без него.')}</p>}
     {nativeModels && mode === 'local' && catalog && !catalog.models.length && <p role="status">{t('На этом телефоне пока нет модели, подходящей по памяти. Каталог скрывает варианты без достаточных ресурсов.')}</p>}
-    {mode === 'local' && <section className="ai-setup-detail" aria-label={t('Выбор модели')}>
+    {mode === 'local' && !nativeOffline && <p role="status">{t('Скачивание локальных моделей доступно только в приложении Android. Выбери локальный сервер или API.')}</p>}
+    {mode === 'local' && nativeOffline && <section className="ai-setup-detail" aria-label={t('Выбор модели')}>
       <h2>{t('Выбери модель')}</h2><p>{t('Размер файла - не расход оперативной памяти')}</p>
       {!catalog && <p role="status">{t('Проверяем установленные модели')}</p>}
       <div className="ai-model-families">
@@ -257,7 +271,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
         {(model.installed || selectedModel?.corrupt) && (removePending === modelId ? <div className="ai-setup-remove-confirm"><p>{t('Удалить файлы этой модели с устройства?')}</p><Button type="button" variant="secondary" disabled={working} onClick={() => setRemovePending(null)}>{t('Отмена')}</Button><Button type="button" variant="secondary" disabled={working} onClick={() => void action('remove', { modelId })}>{t('Удалить модель')}</Button></div> : <Button type="button" variant="secondary" disabled={working} onClick={() => setRemovePending(modelId)}>{t('Удалить модель')}</Button>)}
       </div>}
       {transferState === 'downloading' && transferModel && <div className="ai-setup-download-actions">
-        <span>{estimate ? t('Осталось примерно') + ' ' + estimate : t('Определяем время загрузки…')}</span>
+        <span>{formatTransferBytes(transferredBytes) ?? '—'} / {formatTransferBytes(totalBytes) ?? '—'}{transferSpeed ? ` · ${(transferSpeed / 1e6).toFixed(1)} MB/s` : ''} · {estimate ? t('Осталось примерно') + ' ' + estimate : t('Определяем время загрузки…')}</span>
         <Button type="button" variant="secondary" disabled={pausing} onClick={() => void action('pause', { modelId: transferModel.id })}><Pause size={18} />{t('Пауза')}</Button>
       </div>}
     </section>}
@@ -289,7 +303,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
       <Button type="button" disabled={working || saved || !apiKey.trim() || !apiModel.trim() || (provider !== 'openrouter' && !confirmed) || (provider === 'cloudflare' && !accountId.trim()) || (provider === 'compatible' && !apiBase.trim())} onClick={connectApi}>{saved ? t('Параметры сохранены') : t('Подключить')}</Button>
       {saved && <p role="status">{t('Подключение проверено')}</p>}
     </section>}
-    {mode === 'none' && <section className="ai-setup-detail"><h2>{t('Можно начать без ИИ')}</h2><p>{t('Модель можно будет подключить позже в настройках')}</p><Button type="button" disabled={working || saved} onClick={() => void action('select', { mode: 'none' })}>{saved ? t('ИИ отключён') : t('Продолжить без ИИ')}</Button></section>}
+
     {working && <p role="status">{t('Применяем настройку')}</p>}
     {error && <p role="alert">{error}</p>}
   </div>;

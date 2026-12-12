@@ -17,14 +17,14 @@ const clientId='123456789-test.apps.googleusercontent.com';
 const empty=()=>({version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}});
 const cleanup=[];
 afterEach(async()=>{for(const dispose of cleanup.splice(0).reverse())await dispose();});
-async function fixture({adminSubjects=[],ownerEmail='',claims={},now=()=>Date.now(),sender=null,github=null,githubFetch}={}) {
+async function fixture({adminSubjects=[],ownerEmail='',claims={},now=()=>Date.now(),sender=null,github=null,githubFetch,discord=null,discordFetch}={}) {
   const directory=mkdtempSync(path.join(tmpdir(),'codepath-accounts-test-'));
   cleanup.push(()=>rmSync(directory,{recursive:true,force:true}));
   let accounts;
   const server=createServer((req,res)=>void accounts.handle(req,res));
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port;
-  const options={clientId,databaseFile:path.join(directory,'accounts.sqlite'),origins:[origin],adminSubjects,ownerEmail,now,sender,github,githubFetch,verifyIdentity:async(value,nonce)=>{
+  const options={clientId,databaseFile:path.join(directory,'accounts.sqlite'),origins:[origin],adminSubjects,ownerEmail,now,sender,github,githubFetch,discord,discordFetch,verifyIdentity:async(value,nonce)=>{
     if(!['alice','bob','owner'].includes(value)||nonce.length<32)throw new Error();
     return {subject:value,...claims[value]};
   }};
@@ -133,15 +133,17 @@ describe('account HTTP boundaries',()=>{
     expect(detail.data).toMatchObject({user:{username:'Student',avatar},settings:{theme:'dark',fontSize:18},courseId:'python'});
     for(const key of ['forecastGoals','demoAccount','google_subject','csrf','digest'])expect(JSON.stringify(detail.data)).not.toContain(key);
     await app.call('logout',{},bob);
-    expect((await app.call('admin/users',{search:'Student'},owner)).data.users[0]).toMatchObject({username:'Student',activeName:false});
+    expect((await app.call('admin/users',{search:'Student'},owner)).data.users[0]).toMatchObject({username:'Student',activeName:true});
   });
-  it('releases usernames on logout while preserving account identity and cloud data',async()=>{
+  it('reserves usernames after logout and checks availability without case sensitivity',async()=>{
     const app=await fixture(),alice=await app.login('alice'),bob=await app.login('bob');
     await app.call('username',{username:'FreeName'},alice);
     await app.call('progress',{action:'merge',progress:{...empty(),completed:{one:'2026-10-24T12:00:00Z'}}},alice);
     await app.call('logout',{},alice);
-    expect((await app.call('username',{username:'FreeName'},bob)).status).toBe(200);
-    const returned=await app.login('alice');expect(returned.id).toBe(alice.id);expect(returned.user.username).toBeNull();
+    expect((await app.call('username/check',{username:'freename'},bob)).data.available).toBe(false);
+    expect((await app.call('username',{username:'FreeName'},bob)).status).toBe(409);
+    const returned=await app.login('alice');expect(returned.id).toBe(alice.id);expect(returned.user.username).toBe('FreeName');
+    expect((await app.call('username/check',{username:'FREENAME'},returned)).data.available).toBe(true);
     expect((await app.call('progress',{action:'read'},returned)).data.progress.completed.one).toBeTruthy();
   });
   it('restores portable settings and rejects stale settings overwrites and auth fields',async()=>{
@@ -197,6 +199,7 @@ describe('account HTTP boundaries',()=>{
     app.reopen();
     expect((await app.call('me',undefined,alice)).data.user.username).toBe('My_Name');
     expect((await app.call('username',{username:'stolen'},{...alice,csrf:bob.csrf})).status).toBe(401);
+    expect((await app.call('username',{username:'stolen'},{...alice,csrf:'é'.repeat(alice.csrf.length)})).status).toBe(401);
     expect((await app.call('username',{username:'stolen'},{...alice,id:bob.id})).status).toBe(401);
   });
   it('keeps progress per account, strips code/settings, and revokes sessions on logout',async()=>{
@@ -265,4 +268,81 @@ it('creates a scoped GitHub account only after a matching, one-use OAuth callbac
   expect(calls[0].options.body.get('code_verifier')).toHaveLength(43);
   expect((await callback(state)).headers.get('location')).toContain('signin=github-error');
   expect(calls).toHaveLength(2);
+});
+
+it('links a verified Google identity to the current account and reuses it after restart',async()=>{
+ const api=await fixture({adminSubjects:['owner']}),alice=await api.login('alice');
+ const challenge=await api.call('challenge',{});
+ const linked=await api.call('google',{credential:'owner',link:true,sessionCsrf:alice.csrf},{...alice,csrf:challenge.data.csrf,cookie:alice.cookie+'; '+challenge.cookies[0].split(';')[0]});
+ expect(linked.status).toBe(200);expect(linked.data.user.id).toBe(alice.id);
+ expect(linked.data.user.linkedProviders).toEqual(['google']);expect(linked.data.user.admin).toBe(false);
+ api.reopen();const signed=await api.login('owner');expect(signed.id).toBe(alice.id);expect(signed.user.admin).toBe(false);
+});
+it('rejects account-link CSRF and identities belonging to another account',async()=>{
+ const api=await fixture(),alice=await api.login('alice'),bob=await api.login('bob');
+ const attempt=async(sessionCsrf)=>{const c=await api.call('challenge',{});return api.call('google',{credential:'bob',link:true,sessionCsrf},{...alice,csrf:c.data.csrf,cookie:alice.cookie+'; '+c.cookies[0].split(';')[0]});};
+ expect((await attempt('wrong')).status).toBe(401);expect((await attempt(alice.csrf)).status).toBe(409);
+ expect((await api.call('me',undefined,bob)).data.user.id).toBe(bob.id);
+});
+it('binds GitHub linking to the initiating session and preserves the account',async()=>{
+ const api=await fixture({github:{clientId:'fixture-client',clientSecret:randomBytes(24).toString('hex')},githubFetch:async url=>url.endsWith('/user')?Response.json({id:456}):Response.json({access_token:'x'.repeat(24),token_type:'bearer'})});
+ const alice=await api.login('alice');expect((await api.call('github/link',{})).status).toBe(401);
+ const start=await api.call('github/link',{},alice),state=new URL(start.data.url).searchParams.get('state');
+ const callback=await fetch(api.origin+'/api/accounts/github/callback?code=fixture-code&state='+state,{redirect:'manual',headers:{Cookie:alice.cookie+'; '+start.cookies[0].split(';')[0],'Sec-Fetch-Site':'cross-site'}});
+ expect(callback.status).toBe(303);expect(callback.headers.get('location')).toContain('profile=open');
+ expect((await api.call('me',undefined,alice)).data.user.linkedProviders).toEqual(['google','github']);
+ const login=await api.call('github/start',{}),loginState=new URL(login.data.url).searchParams.get('state');
+ const signed=await fetch(api.origin+'/api/accounts/github/callback?code=fixture-code&state='+loginState,{redirect:'manual',headers:{Cookie:login.cookies[0].split(';')[0]}});
+ const cookie=signed.headers.getSetCookie().find(value=>value.startsWith('cp_session=')).split(';')[0];
+ expect((await api.call('me',undefined,{cookie})).data.user.id).toBe(alice.id);
+});
+it('rejects an OAuth link after logout instead of attaching it to another session',async()=>{
+ const api=await fixture({github:{clientId:'fixture-client',clientSecret:randomBytes(24).toString('hex')},githubFetch:async url=>url.endsWith('/user')?Response.json({id:999}):Response.json({access_token:'x'.repeat(24),token_type:'bearer'})});
+ const alice=await api.login('alice'),start=await api.call('github/link',{},alice),state=new URL(start.data.url).searchParams.get('state');
+ await api.call('logout',{},alice);
+ const callback=await fetch(api.origin+'/api/accounts/github/callback?code=fixture-code&state='+state,{redirect:'manual',headers:{Cookie:alice.cookie+'; '+start.cookies[0].split(';')[0]}});
+ expect(callback.headers.get('location')).toContain('github-error');expect(callback.headers.getSetCookie().some(value=>value.startsWith('cp_session='))).toBe(false);
+});
+it('links Discord using identify only and retains the existing learning account',async()=>{
+ const api=await fixture({discord:{clientId:'123456789012345678',clientSecret:randomBytes(24).toString('hex')},discordFetch:async url=>url.endsWith('/@me')?Response.json({id:'123456789012345678'}):Response.json({access_token:randomBytes(24).toString('hex'),token_type:'Bearer'})});
+ const alice=await api.login('alice'),start=await api.call('discord/link',{},alice),url=new URL(start.data.url);
+ expect(url.searchParams.get('scope')).toBe('identify');
+ const callback=await fetch(api.origin+'/api/accounts/discord/callback?code=fixture-code&state='+url.searchParams.get('state'),{redirect:'manual',headers:{Cookie:alice.cookie+'; '+start.cookies[0].split(';')[0],'Sec-Fetch-Site':'cross-site'}});
+ expect(callback.headers.get('location')).toContain('profile=open');
+ const me=await api.call('me',undefined,alice);expect(me.data.user.id).toBe(alice.id);expect(me.data.user.linkedProviders).toContain('discord');
+});
+
+it('adds email to an existing Google account without changing its ID, progress or authority',async()=>{
+ let at=Date.now(),delivered;const api=await fixture({now:()=>at,ownerEmail:'student@example.test',sender:{async sendCode(value){delivered=value;}}}),alice=await api.login('alice');
+ await api.call('progress',{action:'merge',progress:{...empty(),completed:{one:new Date(at).toISOString()}}},alice);
+ expect((await api.call('email/link/start',{email:'student@example.test'})).status).toBe(401);
+ const start=await api.call('email/link/start',{email:'student@example.test'},alice);
+ const linked=await api.call('email/link/verify',{code:delivered.code,sessionCsrf:alice.csrf},{...alice,csrf:start.data.csrf,cookie:alice.cookie+'; '+start.cookies[0].split(';')[0]});
+ expect(linked.status).toBe(200);expect(linked.data.user.id).toBe(alice.id);expect(linked.data.user.linkedProviders).toEqual(['google','email']);expect(linked.data.user.admin).toBe(false);
+ await api.call('logout',{},alice);at+=61000;
+ const next=await api.call('email/start',{email:'student@example.test'}),signed=await api.call('email/verify',{code:delivered.code},{csrf:next.data.csrf,cookie:next.cookies[0].split(';')[0]});
+ expect(signed.data.user.id).toBe(alice.id);expect(signed.data.user.admin).toBe(false);
+ const session={id:alice.id,csrf:signed.data.csrf,cookie:signed.cookies.find(value=>value.startsWith('cp_session=')).split(';')[0]};
+ expect((await api.call('progress',{action:'read'},session)).data.progress.completed.one).toBeTruthy();
+});
+it('revokes pending email linking on sign-out',async()=>{
+ let delivered;const api=await fixture({sender:{async sendCode(value){delivered=value;}}}),alice=await api.login('alice');
+ const start=await api.call('email/link/start',{email:'student@example.test'},alice);await api.call('logout',{},alice);
+ const result=await api.call('email/link/verify',{code:delivered.code,sessionCsrf:alice.csrf},{...alice,csrf:start.data.csrf,cookie:alice.cookie+'; '+start.cookies[0].split(';')[0]});
+ expect(result.status).toBe(401);
+});
+
+it('Discord sign-in restores only an already linked account and never creates a separate profile',async()=>{
+ let identity='123456789012345678';const api=await fixture({discord:{clientId:'123456789012345678',clientSecret:randomBytes(24).toString('hex')},discordFetch:async url=>url.endsWith('/@me')?Response.json({id:identity}):Response.json({access_token:randomBytes(24).toString('hex'),token_type:'Bearer'})});
+ const alice=await api.login('alice'),linked=await api.call('discord/link',{},alice),linkedUrl=new URL(linked.data.url);
+ await fetch(api.origin+'/api/accounts/discord/callback?code=fixture-code&state='+linkedUrl.searchParams.get('state'),{redirect:'manual',headers:{Cookie:alice.cookie+'; '+linked.cookies[0].split(';')[0]}});
+ await api.call('logout',{},alice);
+ const start=await api.call('discord/start',{}),url=new URL(start.data.url),cookie=start.cookies[0].split(';')[0];
+ expect((await api.call('discord/prepare?state='+url.searchParams.get('state'),undefined,{cookie})).status).toBe(200);
+ expect((await api.call('discord/prepare?state=wrong',undefined,{cookie})).status).toBe(403);
+ const reply=await fetch(api.origin+'/api/accounts/discord/callback?code=fixture-code&state='+url.searchParams.get('state'),{redirect:'manual',headers:{Cookie:cookie}});
+ const session=reply.headers.getSetCookie().find(s=>s.startsWith('cp_session='));expect(session).toBeTruthy();expect((await api.call('me',undefined,{cookie:session.split(';')[0]})).data.user.id).toBe(alice.id);
+ identity='223456789012345678';const unknown=await api.call('discord/start',{}),unknownUrl=new URL(unknown.data.url);
+ const denied=await fetch(api.origin+'/api/accounts/discord/callback?code=fixture-code&state='+unknownUrl.searchParams.get('state'),{redirect:'manual',headers:{Cookie:unknown.cookies[0].split(';')[0]}});
+ expect(denied.headers.get('Location')).toContain('discord-error');expect(denied.headers.getSetCookie().some(s=>s.startsWith('cp_session='))).toBe(false);
 });

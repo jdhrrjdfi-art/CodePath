@@ -189,6 +189,7 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
   async function start(input: GenerationInput, target: GenerationTarget, session: string) {
     setError('');
     try {
+      if (session === 'browser-local') throw new Error(t('Локальная модель в браузере пока отвечает на вопросы и помогает выбрать следующую тему. Для создания программы и занятий выбери модель на сервере или свой API.'));
       if (!aiEnabled() || (!storageWritable() || resetPending())) throw new Error(t("Нужно согласие на AI-обработку и доступное хранилище."));
       await withGenerationLock('registry', async () => {
         const permission=await loadProfile();

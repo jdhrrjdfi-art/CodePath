@@ -25,7 +25,7 @@ export function guidedWork(program: DynamicProgram, state: DynamicLearning, incl
   const recentMaterials = next ? [] : Object.values(program.materials).slice(-2).flatMap(id => {
     const content = state.materials[id]?.content;
     if (!content) return [];
-    const activities = content.activitySet?.items.slice(0, 10) ?? [];
+    const activities = content.activitySet?.items.slice(0, 15) ?? [];
     return [{ title: content.title,
       examples: content.sections.flatMap(section => section.example ? [section.example.slice(0, 500)] : []).slice(0, 3),
       prompts: activities.map(item => item.prompt), activityKeys: activities.map(activityComparisonKey),
@@ -35,7 +35,7 @@ export function guidedWork(program: DynamicProgram, state: DynamicLearning, incl
   });
   return { key, target: { kind: next ? 'guidance' : 'material', programId: program.id, nodeId, automatic: true }, input: {
     intent: next ? 'curriculum-next' : 'curriculum-material', request: program.request, curriculum: program.accepted.curriculum, nodeId,
-    revisionNote: '', lessonFormat: 'activities-v2', studyFacts: studyFacts({ ...program, personalization: { enabled: true, at: '' } }),
+    revisionNote: '', lessonFormat: 'activities-v2', studyFacts: studyFacts({ ...program, personalization: { enabled: true, at: '' } }, state),
     ...(next ? { guidance: guidanceContext(program) } : { recentMaterials }),
   } };
 }

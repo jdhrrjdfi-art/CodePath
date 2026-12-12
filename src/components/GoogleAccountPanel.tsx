@@ -13,12 +13,13 @@ import {AccountAvatar} from '../accounts/avatar';
 export function GoogleAccountPanel({ profileAccess = false, onlySignedIn = false }: { profileAccess?: boolean; onlySignedIn?: boolean }) {
   const account=useAccounts();
   const {profile}=useLearning();
+  if(account.mode==='loading')return profileAccess?<span className="profile-identity" role="status">{t('Подключаем аккаунт')}</span>:null;
   if(onlySignedIn && !(account.user || account.mode==='demo' && isLocalAccountDemo() && profile.settings.demoAccount)) return null;
   if(account.mode==='demo') return <DemoGoogleAccountPanel profileAccess={profileAccess}/>;
-  const name=account.user?.username??t(account.user?'Выбери свой ник':'Разработчик');
+  const name=account.user?.username??t(account.user?'Выбери свой ник':'Гость');
   if(!profileAccess&&account.user)return null;
-  return profileAccess?<button type="button" className="profile-identity" disabled={account.mode==='loading'} onClick={account.open}>
-    <AccountAvatar name={account.user?name:t('Р')} src={account.user?.avatar}/><span>{name}<small>{account.user?<><span className="profile-account-line">{t('Аккаунт')}</span><span className="profile-account-line">{account.user.provider==='email'?'e-mail':account.user.provider==='github'?'GitHub':'Google'}</span></>:t('Локальный профиль')}</small></span>
+  return profileAccess?<button type="button" className="profile-identity" aria-haspopup="dialog" onClick={event=>account.openMenu(event.currentTarget)}>
+    <AccountAvatar name={name} src={account.user?.avatar}/><span>{name}</span>
   </button>:<div className="google-account-panel"><AccountProviders/></div>;
 }
 
@@ -27,22 +28,23 @@ function DemoGoogleAccountPanel({ profileAccess = false }: { profileAccess?: boo
   const [open, setOpen] = useState(false);
   const [username, setUsername] = useState('');
   const [error, setError] = useState('');
+  const [anchor,setAnchor]=useState<HTMLElement|null>(null);
   const available = isLocalAccountDemo();
   const signedIn = available && profile.settings.demoAccount === true;
   const name = profile.settings.demoUsername || t('Демо-профиль');
   if (signedIn && !profileAccess) return null;
-  const editProfile = () => { setUsername(profile.settings.demoUsername ?? ''); setError(''); setOpen(true); };
+  const editProfile = (trigger?:HTMLElement) => { if(trigger)setAnchor(trigger);setUsername(profile.settings.demoUsername ?? ''); setError(''); setOpen(true); };
   return <>
-    {profileAccess ? <button type="button" className="profile-identity" onClick={editProfile}>
-      <span className="user-avatar">{signedIn ? name.slice(0, 1).toUpperCase() : t('Р')}</span>
-      <span>{signedIn ? name : t('Разработчик')}<small>{signedIn ? t('Демо-профиль') : t('Локальный профиль')}</small></span>
+    {profileAccess ? <button type="button" className="profile-identity" onClick={event=>editProfile(event.currentTarget)}>
+      <span className="user-avatar">{signedIn ? name.slice(0, 1).toUpperCase() : t('Гость').slice(0,1)}</span>
+      <span>{signedIn ? name : t('Гость')}</span>
     </button> : <div className="google-account-panel">
-    <button type="button" className="google-account-button" disabled={!available} aria-label={t('Войти через Google - демо')} onClick={editProfile}>
+    <button type="button" className="google-account-button" disabled={!available} onClick={()=>editProfile()}>
       <span className="google-account-logo"><GoogleLogo /></span>
       <span className="google-account-copy"><strong>{t('Войти через Google')}</strong><small>{available ? t('Демо - без подключения к Google') : t('Вход пока недоступен')}</small></span>
     </button>
   </div>}
-    <Sheet open={open} className="account-profile-sheet" title={signedIn ? name : t('Выбери свой ник')} onClose={() => setOpen(false)}>
+    <Sheet open={open} mode={profileAccess?'popover':'modal'} anchorElement={anchor} className={'account-profile-sheet'+(profileAccess?' account-profile-popover':'')} title={signedIn ? name : t('Выбери свой ник')} onClose={() => setOpen(false)}>
       <form data-private onSubmit={event => {
         event.preventDefault();
         const next = username.trim().replace(/^@+/, '');

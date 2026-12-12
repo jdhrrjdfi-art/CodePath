@@ -24,7 +24,7 @@ import {preparedCourseId} from '../content/prepared/catalog';
 import { studyFacts } from '../learning/dynamic-memory';
 import { GuidedCourseStatus } from '../components/GuidedLearning';
 
-export function DynamicLearning({ programId, nodeId }: { programId?: string; nodeId?: string }) {
+export function DynamicLearning({ programId, nodeId, mode }: { programId?: string; nodeId?: string; mode?: string }) {
   const query = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
   const { profile, dispatchDynamic } = useLearning();
   const requestedLanguage = languages.find(language => language.kind === 'programming' && language.id === query.get('language'));
@@ -54,7 +54,7 @@ export function DynamicLearning({ programId, nodeId }: { programId?: string; nod
   }, []);
   useEffect(() => { setError(''); setRevisionOf(null); }, [programId, nodeId]);
   if(program?.providerKind==='prepared')return <PreparedCourse courseId={preparedCourseId} nodeId={nodeId}/>;
-  if (program && nodeId) return <DynamicStudy key={program.id + ':' + nodeId} program={program} nodeId={nodeId} status={status} />;
+  if (program && nodeId) return <DynamicStudy key={program.id + ':' + nodeId} program={program} nodeId={nodeId} status={status} mode={mode} />;
 
   async function generate(input: LearningRequest, note: string, includeProgress: boolean, guided: boolean) {
     if (!status.available || !status.session || !profile.aiConsent?.enabled || busy) return;
@@ -88,7 +88,7 @@ function ProgramRequest({ previous, initial, available, busy, onGenerate }: { pr
   const [goal, setGoal] = useState(previous?.request.goal ?? initial?.goal ?? '');
   const level:LearningRequest['level']=previous?.request.level ?? 'beginner';
   const style:LearningRequest['style']=previous?.request.style ?? 'examples';
-  const locale:LearningRequest['locale']=previous?.request.locale ?? interfaceLanguage(profile.settings.interfaceLanguage);
+  const locale:LearningRequest['locale']=interfaceLanguage(profile.settings.interfaceLanguage);
   const [note, setNote] = useState('');
   const progress=profile.aiSetup?.mode!=='none';
   const guided=true;

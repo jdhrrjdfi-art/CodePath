@@ -5,7 +5,7 @@ import { X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useExitPresence } from '../appearance/use-exit-presence';
 
-export function Sheet({ open, title, onClose, children, footer, iconClose = false, className = '' }: { open: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; iconClose?: boolean; className?: string }) {
+export function Sheet({ open, title, onClose, children, footer, iconClose = false, headerless = false, className = '', mode = 'modal', anchorElement }: { open: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; iconClose?: boolean; headerless?:boolean; className?: string; mode?: 'modal' | 'popover'; anchorElement?: HTMLElement|null }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const headingId = useId();
   const present = useExitPresence(open);
@@ -16,13 +16,33 @@ export function Sheet({ open, title, onClose, children, footer, iconClose = fals
     if (!present || !element) return;
     const previous = document.activeElement;
     const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    element.showModal();
-    return () => { element.close(); document.body.style.overflow = overflow; if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true }); };
-  }, [present]);
+    let reposition:(()=>void)|null=null;
+    if (mode === 'modal') { document.body.style.overflow = 'hidden'; element.showModal(); }
+    else {
+      element.show();
+      if(anchorElement){
+        reposition=()=>{const rect=anchorElement.getBoundingClientRect(),width=Math.min(window.innerWidth-16,Math.max(300,Math.min(340,rect.width+132))),gap=8;element.style.width=`${width}px`;const left=Math.max(8,Math.min(rect.right-width,window.innerWidth-width-8));element.style.left=`${left}px`;element.style.right='auto';element.style.top=`${Math.min(window.innerHeight-element.offsetHeight-8,Math.max(8,rect.bottom+gap))}px`;};
+        reposition();window.addEventListener('resize',reposition);window.addEventListener('scroll',reposition,true);
+        element.dataset.anchored='true';
+      }
+    }
+    const outside = (event: PointerEvent) => { if (mode === 'popover' && !element.contains(event.target as Node)) close.current(); };
+    const escape = (event: KeyboardEvent) => { if (mode === 'popover' && event.key === 'Escape') close.current(); };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', escape);
+      element.close();
+      if(reposition){window.removeEventListener('resize',reposition);window.removeEventListener('scroll',reposition,true);}
+      delete element.dataset.anchored;element.style.removeProperty('left');element.style.removeProperty('right');element.style.removeProperty('top');element.style.removeProperty('width');
+      if (mode === 'modal') document.body.style.overflow = overflow;
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, [present, mode, anchorElement]);
   return present ? createPortal(<dialog ref={dialog} className={'sheet ' + className} aria-labelledby={headingId}
     data-closing={!open || undefined} inert={!open} onCancel={(event) => { event.preventDefault(); if (open) close.current(); }}>
-    <header className="sheet-heading"><h2 id={headingId}>{title}</h2><button type="button" className={iconClose ? "icon-button sheet-close-icon" : "button button-ghost"} aria-label={t("Закрыть: ") + title} onClick={onClose}><X size={18} aria-hidden="true" />{!iconClose && t("Закрыть")}</button></header>
+    {headerless ? <><h2 id={headingId} className="visually-hidden">{title}</h2><button type="button" className="icon-button profile-floating-close" aria-label={t("Закрыть: ") + title} onClick={onClose}><X size={18}/></button></> : <header className="sheet-heading"><h2 id={headingId}>{title}</h2><button type="button" className={iconClose ? "icon-button sheet-close-icon" : "button button-ghost"} aria-label={t("Закрыть: ") + title} onClick={onClose}><X size={18} aria-hidden="true" />{!iconClose && t("Закрыть")}</button></header>}
     <div className="sheet-content">{children}</div>
     {footer && <footer className="sheet-footer">{footer}</footer>}
   </dialog>, document.body) : null;

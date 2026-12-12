@@ -29,8 +29,9 @@ test('screens adapt without horizontal overflow and meet core WCAG checks', asyn
   expect(learningAudit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }))).toEqual([]);
   await page.goto('/#/settings');
   await page.getByRole('button', { name: 'Светлая', exact: true }).click();
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-palette-transition'), null, { timeout: 5000 });
   const settingsAudit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
-  expect(settingsAudit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }))).toEqual([]);
+  expect(settingsAudit.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map((node) => ({ target: node.target, checks: node.any.map((check) => check.data) })) }))).toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.screenshot({ path: 'test-results/home-mobile-light.png', fullPage: true, animations: 'disabled' });

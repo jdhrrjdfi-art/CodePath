@@ -1,2 +1,2 @@
 import { defineConfig } from 'vitest/config';
-export default defineConfig({ test: { include: ['src/**/*.test.ts', 'server/**/*.test.mjs'] } });
+export default defineConfig({ test: { include: ['src/**/*.test.ts', 'server/**/*.test.mjs', 'workers/ai-budget.test.mjs'] } });

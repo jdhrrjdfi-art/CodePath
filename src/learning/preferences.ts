@@ -5,12 +5,20 @@ import {courses,getCourse} from '../content/catalog';
 
 export function alignSelectedLanguage(profile:Profile):Profile {
   const ids=profile.learningPreferences?.interests.filter(interest=>interest.kind==='language').map(interest=>interest.languageId)??[];
-  if(!ids.length)return profile;
+  const selectedCourseInterest=profile.learningPreferences?.interests.some(interest=>interest.kind==='course'&&interest.courseId===profile.selectedCourseId)??false;
   const current=getCourse(profile.selectedCourseId??'');
-  const languageId=ids.includes(profile.settings.forecastLanguage??'')?profile.settings.forecastLanguage:ids[0];
-  const candidates=courses.filter(course=>course.languageIds.length===1&&ids.includes(course.languageIds[0]));
-  const course=languageId!==undefined&&current?.languageIds.includes(languageId)?current:candidates.find(course=>course.languageIds[0]===languageId);
-  const courseId=course?.id??null;
+  const currentLanguage=current?.languageIds.find(id=>ids.includes(id));
+  const currentMatches=current&&(
+    currentLanguage!==undefined||selectedCourseInterest||
+    profile.learningPreferences?.interests.some(interest=>interest.kind==='direction'&&interest.directionId===current.directionId)
+  );
+  const languageId=currentMatches&&currentLanguage
+    ? (ids.includes(profile.settings.forecastLanguage??'')&&current.languageIds.includes(profile.settings.forecastLanguage!)?profile.settings.forecastLanguage:currentLanguage)
+    : ids.includes(profile.settings.forecastLanguage??'')?profile.settings.forecastLanguage:ids[0];
+  if(!ids.length&&!selectedCourseInterest)return profile;
+  const candidates=courses.filter(course=>course.status==='available'&&course.languageIds.some(id=>ids.includes(id)));
+  const course=currentMatches?current:candidates.find(course=>course.languageIds.includes(languageId??''))??candidates[0];
+  const courseId=course?.id??(ids.length?null:profile.selectedCourseId??null);
   if(profile.selectedCourseId===courseId&&profile.settings.forecastLanguage===languageId)return profile;
   return {...profile,selectedCourseId:courseId,settings:{...profile.settings,forecastLanguage:languageId}};
 }
@@ -52,14 +60,9 @@ export function updatePreferences(profile: Profile, interests: LearningInterest[
   });
 }
 
-export function skipOnboarding(profile: Profile, at: string): Profile {
-  const preferences = profile.learningPreferences ?? createLearningPreferences();
-  return { ...profile, onboardingDraft: undefined, selectedCourseId: null, learningPreferences: { ...preferences, interests: [], onboarding: { status: 'skipped', at } } };
-}
-
 export function completeOnboarding(profile: Profile, interests: LearningInterest[], dailyGoal: DailyGoal | null, at: string): Profile {
   const next = updatePreferences(profile, interests, dailyGoal, at);
-  return { ...next, aiSetup: profile.onboardingDraft?.ai ?? profile.aiSetup ?? profile.aiSetupDemo, onboardingDraft: undefined, learningPreferences: { ...next.learningPreferences!, onboarding: { status: 'completed', at } } };
+  return { ...next, aiSetup: profile.onboardingDraft?.ai ?? profile.aiSetup ?? profile.aiSetupDemo, onboardingDraft: undefined, learningPreferences: { ...next.learningPreferences!, experience: profile.onboardingDraft?.level ?? next.learningPreferences?.experience ?? 'beginner', onboarding: { status: 'completed', at } } };
 }
 
 export function restoreOnboardingDraft(value: unknown): OnboardingDraft | undefined {
@@ -68,13 +71,15 @@ export function restoreOnboardingDraft(value: unknown): OnboardingDraft | undefi
   if (draft.ai !== undefined && (!draft.ai || !['local', 'external', 'subscription', 'api', 'none'].includes(draft.ai.mode) || !['smollm2-135m-instruct-q3ks', 'qwen3-4b-q4km', 'qwen3-1.7b-q4km', 'qwen3-06b-q8', 'qwen3-1.7b-q8', 'qwen3-8b-q4km'].includes(draft.ai.modelId))) return undefined;
   if (draft.ai?.external && (!['lmstudio','ollama','llamacpp'].includes(draft.ai.external.engine) || typeof draft.ai.external.endpoint !== 'string' || draft.ai.external.endpoint.length > 200 || typeof draft.ai.external.model !== 'string' || draft.ai.external.model.length > 200)) return undefined;
   if (draft.ai?.api && (!['openrouter','cloudflare','openai','google','anthropic','compatible'].includes(draft.ai.api.provider) || typeof draft.ai.api.model !== 'string' || draft.ai.api.model.length > 200 || typeof draft.ai.api.apiBase !== 'string' || draft.ai.api.apiBase.length > 500 || typeof draft.ai.api.accountId !== 'string' || draft.ai.api.accountId.length > 200)) return undefined;
-  if (draft.version !== 1 || !['groups', 'interests', 'goal', 'ai'].includes(draft.step) || (draft.groupId !== undefined && (typeof draft.groupId !== 'string' || draft.groupId.length > 64)) || !Array.isArray(draft.interests) || draft.interests.length > 100 ||
+  if (draft.version !== 1 || !['groups', 'interests', 'goal', 'ai', 'tips'].includes(draft.step) || (draft.groupId !== undefined && (typeof draft.groupId !== 'string' || draft.groupId.length > 64)) || (draft.level !== undefined && !['beginner','familiar','experienced'].includes(draft.level)) || !Array.isArray(draft.interests) || draft.interests.length > 100 ||
     !draft.goal || !['none', 'custom', 'five', 'ten-fifteen', 'twenty-thirty'].includes(draft.goal.choice) || typeof draft.goal.customMinutes !== 'string' || draft.goal.customMinutes.length > 8) return undefined;
   const valid = draft.interests.every(interest => interest && typeof interest === 'object' && (
     interest.kind === 'language' ? typeof interest.languageId === 'string' : interest.kind === 'direction' ? typeof interest.directionId === 'string' :
     interest.kind === 'course' ? typeof interest.courseId === 'string' : interest.kind === 'custom' && typeof interest.id === 'string' && interest.id.length > 0 && interest.id.length <= 100 &&
     typeof interest.title === 'string' && interest.title.trim().length > 0 && interest.title.length <= 150 && ['language', 'topic'].includes(interest.subjectKind)));
-  return valid ? draft : undefined;
+  if (!valid) return undefined;
+  // The time-goal step was removed from onboarding. Keep its saved value, but resume that old draft at AI setup.
+  return draft.step === 'goal' || draft.step === 'tips' ? { ...draft, step: 'ai' } : draft;
 }
 
 export function homeUsesInterests(profile: Profile) {

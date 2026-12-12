@@ -1,6 +1,15 @@
 // Model actions refer only to caller-supplied candidates; never model-authored URLs.
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const text=(value,max)=>typeof value==='string'&&value.trim().length>0&&value.length<=max&&!/[\x00-\x1f]/.test(value);
+/** @template T @param {T[]} items @returns {T[]} */
+export function uniqueAdviceCandidates(items){
+ const seen=new Set();
+ return items.filter(item=>{
+  const key=item?.candidate?.courseId?'course:'+item.candidate.courseId:item?.candidate?.href?.startsWith('#/settings')?'feature:settings':item?.id;
+  if(seen.has(key))return false;
+  seen.add(key);return true;
+ });
+}
 export function adviceRequest(value){
  if(!object(value)||Object.keys(value).some(key=>!['candidates','facts'].includes(key))||!Array.isArray(value.candidates)||!value.candidates.length||value.candidates.length>30||!Array.isArray(value.facts)||value.facts.length>24)throw Error('Invalid recommendation context');
  const candidates=value.candidates.map(item=>{if(!object(item)||Object.keys(item).sort().join(',')!=='id,title'||!text(item.id,200)||!/^[-A-Za-z0-9_:/\.]+$/.test(item.id)||!text(item.title,150))throw Error('Invalid recommendation candidate');return {id:item.id,title:item.title};});

@@ -21,8 +21,8 @@ it('publishes CodePath Closed Beta while retaining installed-app and storage ide
   const database = await readFile('src/storage/database.ts', 'utf8');
   const settings = await readFile('src/pages/Settings.tsx', 'utf8');
   expect(project).toMatchObject({ name: 'codepath', displayName: 'CodePath', releaseChannel: 'closed-beta', releaseLabel: 'Closed Beta' });
-  expect(project.androidVersionName.startsWith(project.version + '_Closed_Beta_Patch')).toBe(true);
-  expect(project.androidVersionName).toMatch(/_Patch[1-9]\d*$/);
+  expect(project.androidVersionName).toBe(project.version + '_Closed_Beta_Patch17');
+  expect(project.androidVersionCode).toBeGreaterThan(30816);
   expect(Number.isInteger(project.androidVersionCode) && project.androidVersionCode > 0).toBe(true);
   expect(settings).toContain('<ProfileTransferControls />');
   expect(settings).not.toContain('!isAndroidPreview() && <ProfileTransferControls />');
@@ -33,7 +33,7 @@ it('publishes CodePath Closed Beta while retaining installed-app and storage ide
   expect(gradle).toContain("releaseMetadata.androidVersionCode");
   expect(gradle).toContain("releaseMetadata.androidVersionName");
   expect(manifest).toContain('android:label="CodePath"'); expect(manifest).not.toContain('CodePath AI');
-  expect(settings).toContain('<p>{androidVersionName}</p>');
+  expect(settings).toContain('android ? androidVersionName : version');
   expect(database).toContain("const databaseName = 'codepath-ai'");
   expect(androidOrigin).toBe('https://appassets.androidplatform.net');
   expect(androidApkName).toBe('codepath.apk');

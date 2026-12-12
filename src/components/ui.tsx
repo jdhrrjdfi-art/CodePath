@@ -1,16 +1,17 @@
 import { t } from "../i18n/locale";
 import { ArrowUpRight, Check, CodeXml, LoaderCircle } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import {Children} from 'react';
 import { displayName } from '../../package.json';
 
 export function Button({ children, variant = 'primary', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost'; children: ReactNode }) {
-  return <button className={`button button-${variant} ${className}`} {...props}>{children}</button>;
+  return <button className={`button button-${variant} ${className}`} {...props}>{Children.map(children,child=>typeof child==='string'?<span className="button-label">{child}</span>:child)}</button>;
 }
-export function Logo({ compact = false }: { compact?: boolean }) {
-  return <span className="brand" role="img" aria-label={displayName}>
+export function Logo({ compact = false, accentPath = false }: { compact?: boolean; accentPath?: boolean }) {
+  return <span className={`brand${accentPath ? ' brand-accent-path' : ''}`} role="img" aria-label={displayName}>
     <span className="brand-symbol"><svg className="codepath-emblem" viewBox="0 0 56 56" width="34" height="34" fill="none" aria-hidden="true" focusable="false">
       <path d="M24 21h-7a9 9 0 0 0 0 18h7" stroke="#f7fbff" strokeWidth="5.5" strokeLinecap="round" />
-      <path d="M30 46V21h8a9 9 0 0 1 0 18h-8" stroke="#69baff" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M30 46V21h8a9 9 0 0 1 0 18h-8" stroke={accentPath ? 'var(--accent)' : '#69baff'} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M8 20c1-9 8-14 15-13l3 6c-6 0-8 3-9 7Z" fill="#e63b50" />
       <path d="M8 20h13" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
       <circle cx="27" cy="13" r="3" fill="#fff" />
@@ -29,8 +30,10 @@ export function ProgressBar({ value, label, className = '' }: { value: number; l
     <span style={{ transform: 'scaleX(' + percent / 100 + ')' }} />
   </div>;
 }
-export function Loading({ text = t("Готовим ваше пространство…") }: { text?: string }) {
-  return <div className="loading-state" role="status"><LoaderCircle className="spin" size={24} /><span>{text}</span></div>;
+export function Loading({ text }: { text?: string }) {
+  return <div className="loading-state" role="status" aria-label={text ?? t("Загрузка…")}>
+    <LoaderCircle className="spin" size={40} aria-hidden="true" />{text && <span>{text}</span>}
+  </div>;
 }
 export function SectionTitle({ eyebrow, title, children }: { eyebrow?: string; title: string; children?: ReactNode }) {
   return <div className="section-heading"><div>{eyebrow && <p className="eyebrow">{eyebrow}</p>}<h2>{title}</h2></div>{children}</div>;
