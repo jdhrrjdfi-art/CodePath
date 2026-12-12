@@ -2470,6 +2470,7 @@ const translations: Readonly<Record<string, string>> = {
 "Модель загрузится при следующем запросе": "The model will load with your next request",
 "Рекомендуем": "Recommended",
 "Выберите файл": "Choose file",
+"В браузере без Node.js. Ввод доступен в строке stdin.": "Runs in the browser without Node.js. Input is available as the stdin string.",
 "Ввод программы": "Program input",
 "Вывод программы": "Program output",
 "Другой язык": "Another language",

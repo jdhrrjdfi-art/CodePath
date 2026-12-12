@@ -10,7 +10,20 @@ import 'monaco-editor/editor/common/services/treeViewsDndService.js';
 import 'monaco-editor/editor/contrib/suggest/browser/suggestController.js';
 import 'monaco-editor/editor/contrib/parameterHints/browser/parameterHints.js';
 import 'monaco-editor/editor/contrib/hover/browser/hoverContribution.js';
-import 'monaco-editor/languages/features/typescript/register.js';
+import { getTypeScriptWorker } from 'monaco-editor/languages/features/typescript/register.js';
+
+export async function compileScratchScript(source:string) {
+  const model = monaco.editor.createModel(source, 'typescript', monaco.Uri.parse('file:///'+crypto.randomUUID()+'.ts'));
+  try {
+    const worker = await (await getTypeScriptWorker())(model.uri);
+    const diagnostics = await worker.getSyntacticDiagnostics(model.uri.toString());
+    if(diagnostics.length) throw new Error(String(diagnostics[0].messageText));
+    const output = await worker.getEmitOutput(model.uri.toString());
+    const js = output.outputFiles.find(file => file.name.endsWith('.js'));
+    if(!js) throw new Error(t('Ошибка программы'));
+    return js.text;
+  } finally { model.dispose(); }
+}
 import 'monaco-editor/languages/features/html/register.js';
 import 'monaco-editor/languages/features/css/register.js';
 import 'monaco-editor/languages/features/json/register.js';
