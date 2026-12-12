@@ -56,6 +56,24 @@ describe('server AI budget settlement', () => {
     expect(sqlite.prepare('SELECT charged_units,settled FROM account_ai_usage').get()).toEqual({ charged_units: 82, settled: 1 });
   });
 
+  it('keeps the original job reservation when a duplicate POST fails', async () => {
+    const {db,sqlite}=database();
+    const id=crypto.randomUUID(), owner=crypto.randomUUID();
+    let count=0;
+    const env={DB:db, CODEPATH_TUTOR_SESSION_SECRET:crypto.randomUUID()+crypto.randomUUID(),
+      AI:{run:async()=>({response:'{}'})},
+      TUTOR_JOBS:{idFromName:name=>name,get:()=>({fetch:async()=>Response.json({state:'queued'},{status:++count===1?200:409})})}};
+    const session=await tutorSession(env);
+    const post=()=>worker.fetch(new Request('https://codepath.test/api/tutor/jobs/'+id,{method:'POST',
+      headers:{origin:'https://codepath.test','content-type':'application/json','x-codepath-session':session,'x-codepath-job-owner':owner},
+      body:JSON.stringify({intent:'curriculum-material'})}),env);
+    expect((await post()).status).toBe(200);
+    expect((await post()).status).toBe(409);
+    const rows=sqlite.prepare('SELECT charged_units,settled FROM account_ai_usage').all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].charged_units).toBeGreaterThan(0);
+    expect(rows[0].settled).toBe(0);
+  });
   it('releases the reservation as soon as a job is cancelled', async () => {
     const { db, sqlite } = database();
     const id = '12345678-1234-4234-8234-123456789abc';

@@ -525,6 +525,11 @@ async function projects(env, session, input) {
 }
 
 const serverModels = ['@cf/qwen/qwen3.8-27b','@cf/qwen/qwen2.5-coder-32b-instruct','@cf/meta/llama-3.3-70b-instruct-fp8-fast','@cf/google/gemma-4-26b-a4b-it','@cf/ibm-granite/granite-4.0-h-micro','@cf/openai/gpt-oss-20b'];
+function budgetExceeded(reservation) {
+  return fail(429, reservation.monthlyLimit != null && reservation.monthlyUsed + reservation.reserve > reservation.monthlyLimit
+    ? 'Остатка месячного бюджета ИИ не хватает для этого запроса.'
+    : 'Остатка часового бюджета ИИ не хватает для этого запроса.');
+}
 async function tutorStatus(env, request) {
   const sessionSecret = env.CODEPATH_TUTOR_SESSION_SECRET || env.CLOUDFLARE_API_TOKEN;
   if (!sessionSecret || typeof env.AI?.run !== 'function') return json(200, { available: false, configured: false, providerKind: null, engine: 'cloudflare', state: 'not-configured', session: null });
@@ -537,7 +542,7 @@ async function tutorStatus(env, request) {
   const user=await sessionForToken(cookie(request,'cp_execution'),env);
   const saved=user?await env.DB.prepare('SELECT provider,model FROM account_ai_credentials WHERE user_id=? AND active=1').bind(user.id).first():null;
   const ip=request.headers.get('cf-connecting-ip')||'unknown';
-  const hourly=saved?null:await budgetStatus(env.DB,user?`user:${user.id}`:`ip:${await hash(ip)}`);
+  const hourly=saved?null:await budgetStatus(env.DB,user?`user:${user.id}`:`ip:${await hash(ip)}`,Date.now(),Math.max(200,Number(env.CODEPATH_RUB_PER_USD)||0));
   return json(200, { available: true, configured: true, providerKind: 'cloud', engine: saved?.provider??'cloudflare', model:saved?.model??serverModels[modelIndex], state: 'configured', session: `${timestamp}.${nonce}.${modelCode}.${signature}`, hourly, budgetApplies:!saved, serverNow: Date.now() });
 }
 
@@ -566,6 +571,7 @@ async function tutorJob(request,env,pathname){
   const user=await sessionForToken(cookie(request,'cp_execution'),env);
   let payload;
   let providerConfig;
+  let createdReservation = false;
   if(request.method==='POST'){
     payload=await bodyJson(request,131072);
     const active=user?await env.DB.prepare('SELECT provider,model,sealed_key FROM account_ai_credentials WHERE user_id=? AND active=1').bind(user.id).first():null;
@@ -580,7 +586,8 @@ async function tutorJob(request,env,pathname){
       const context={...payload,locale:payload.interfaceLanguage??'ru'};
       const maxOutputTokens=generationTokens(context);
       const reservation=await reserveBudget(env.DB,{id,subject,model,inputTokens:estimateTokens(payload),maxOutputTokens,rubPerUsd:Math.max(200,Number(env.CODEPATH_RUB_PER_USD)||0)});
-      if(!reservation.reserved)throw fail(429,'Часовой бюджет ИИ исчерпан. Продолжи после обновления лимита.');
+      if(!reservation.reserved)throw budgetExceeded(reservation);
+      createdReservation = !reservation.duplicate;
     }
   }
   const headers=new Headers({'Content-Type':'application/json','X-CodePath-Job-Owner':owner,'X-CodePath-Server-Model':model});
@@ -590,7 +597,7 @@ async function tutorJob(request,env,pathname){
   try {
     response=await stub.fetch(new Request('https://internal/api/tutor/jobs/'+id,{method:request.method,headers,...(payload?{body:JSON.stringify(payload)}:{})}));
   } catch (error) {
-    if(request.method==='POST'&&!providerConfig)await settleBudget(env.DB,id,model,0,0);
+    if(createdReservation)await settleBudget(env.DB,id,model,0,0);
     throw error;
   }
   if(['GET','DELETE'].includes(request.method)&&response.ok){
@@ -600,7 +607,7 @@ async function tutorJob(request,env,pathname){
       await settleBudget(env.DB,id,model,usage?.input??0,usage?.output??0);
     }
   }
-  if(request.method==='POST'&&!response.ok&&!providerConfig)await settleBudget(env.DB,id,model,0,0);
+  if(createdReservation&&!response.ok)await settleBudget(env.DB,id,model,0,0);
   return response;
 }
 
@@ -627,7 +634,7 @@ async function tutor(request, env) {
   const saved=tutorUser?await env.DB.prepare('SELECT provider,model,sealed_key FROM account_ai_credentials WHERE user_id=? AND active=1').bind(tutorUser.id).first():null;
   const inputTokens=estimateTokens({instructions,schema,context:providerContext(context)});
   const usageId=crypto.randomUUID();
-  if(!saved){const reservation=await reserveBudget(env.DB,{id:usageId,subject:tutorUser?`user:${tutorUser.id}`:`ip:${await hash(ip)}`,model:serverModel,inputTokens,maxOutputTokens:generationTokens(context),rubPerUsd:Math.max(200,Number(env.CODEPATH_RUB_PER_USD)||0)});if(!reservation.reserved)throw fail(429,'Часовой бюджет ИИ исчерпан. Продолжи после обновления лимита.');}
+  if(!saved){const reservation=await reserveBudget(env.DB,{id:usageId,subject:tutorUser?`user:${tutorUser.id}`:`ip:${await hash(ip)}`,model:serverModel,inputTokens,maxOutputTokens:generationTokens(context),rubPerUsd:Math.max(200,Number(env.CODEPATH_RUB_PER_USD)||0)});if(!reservation.reserved)throw budgetExceeded(reservation);}
   let modelResult;
   try {
     if(saved){const key=await openAiKey(env.CODEPATH_AI_KEY_SECRET,tutorUser.id,saved.sealed_key);modelResult=await requestUserAi({provider:saved.provider,model:saved.model,key,instructions:instructions+'\nReturn only JSON matching this schema: '+JSON.stringify(schema),context:providerContext(context),maxTokens:generationTokens(context)});}

@@ -31,6 +31,20 @@ describe('CodePath model budget',()=>{
     expect((await budgetStatus(db,'user:user-1',now)).limit).toBe(300000);
     expect((await reserveBudget(db,{id:'big-pro',subject:'user:user-1',model,inputTokens:1000,maxOutputTokens:20000,now})).reserved).toBe(true);
   });
+  it('uses the reserved rate on model switch and rejects monthly overflow independently of the hour', async () => {
+    const {db,sqlite}=database();
+    sqlite.exec("INSERT INTO account_users(id) VALUES ('member'); INSERT INTO account_ai_entitlements(user_id,tier) VALUES ('member','pro')");
+    const now=Date.UTC(2026,11,31,23,30), subject='user:member';
+    const job={subject,model:'@cf/qwen/qwen3.8-27b',inputTokens:104,maxOutputTokens:195,now,rubPerUsd:200};
+    await reserveBudget(db,{...job,id:'first'});
+    await settleBudget(db,'first','@cf/ibm-granite/granite-4.0-h-micro',104,195);
+    expect((await budgetStatus(db,subject,now,200)).monthly.used).toBe(671);
+    sqlite.prepare('INSERT INTO account_ai_usage VALUES (?,?,?,?,?,?,?)').run('prior',subject,job.model,now-3600000,999000,999000,1);
+    expect((await reserveBudget(db,{...job,id:'blocked'})).reserved).toBe(false);
+    const january=Date.UTC(2027,0,1);
+    expect((await budgetStatus(db,subject,january,200)).monthly.used).toBe(0);
+    expect((await reserveBudget(db,{...job,now:january,id:'allowed'})).reserved).toBe(true);
+  });
   it('uses one server window across time zones, tabs, reloads and the UTC month boundary',async()=>{
     const {db,sqlite}=database();
     sqlite.prepare('INSERT INTO account_users(id) VALUES (?)').run('owner');
