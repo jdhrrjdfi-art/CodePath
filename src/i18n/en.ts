@@ -2640,6 +2640,8 @@ const translations: Readonly<Record<string, string>> = {
   "Остатка месячного бюджета ИИ не хватает для этого запроса.": "Not enough monthly AI budget for this request.",
   "Остатка часового бюджета ИИ не хватает для этого запроса.": "Not enough hourly AI budget for this request.",
   "Подключи ИИ, чтобы начать занятие": "Connect AI to start the lesson",
+  "Персональная программа": "Personalized program",
+  "Вход не завершён. Выбери способ входа и попробуй ещё раз": "Sign-in was interrupted. Choose a sign-in method and try again",
   "Проверить снова": "Check again",
   "Любой язык": "Any language",
   "Свой язык программирования": "Custom programming language",

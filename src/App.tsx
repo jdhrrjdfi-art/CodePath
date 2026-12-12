@@ -58,7 +58,7 @@ function Application() {
   const onboardingSettings = page === 'settings' && (new URLSearchParams(hash.split('?')[1] ?? '').get('from') === 'onboarding' || needsOnboarding(profile));
   useEffect(() => {
     if (ready && !storageSessionIssue && page === 'learn') {
-      const selected = lesson?.courseId ?? course?.id;
+      const selected = lesson?.courseId;
       if (selected) selectCourse(selected);
     }
   }, [ready, storageSessionIssue, page, lesson, course, selectCourse]);
@@ -86,7 +86,7 @@ function Application() {
   if (storageSessionIssue) return <div className="storage-session-screen"><h1>{t("Хранилище временно недоступно")}</h1><p role="alert">{storageSessionIssue}</p><Button onClick={() => window.location.reload()}>{t("Обновить приложение")}</Button></div>;
   let content;
   if (!ready) content = <Loading />;
-  else if (page === 'home') content = onboarding ? <Onboarding key={/[?&](?:preview|step)=ai(?:&|$)/.test(hash) ? 'ai-setup' : 'setup'} /> : <Home />;
+  else if (page === 'home') content = onboarding ? <Onboarding key={/[?&](?:preview|step)=ai(?:&|$)/.test(hash) ? 'ai-setup' : hash.includes('welcome=1') ? 'welcome' : 'setup'} /> : <Home />;
   else if (page === 'learn') {
     if (route === 'learn' && segment === 'device-lesson' && isAndroidPreview() && !isAndroidSharedServer()) {
       const params = new URLSearchParams(hash.split('?')[1] ?? '');

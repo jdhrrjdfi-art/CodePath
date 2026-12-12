@@ -1,8 +1,7 @@
-import {revealNavigationTarget} from '../appearance/navigation-target';
 import { t } from "../i18n/locale";
 import { useId, useRef, useState } from 'react';
 import { useSurfaceMotion } from '../appearance/motion';
-import { ArrowLeft, ChevronUp, Plus } from 'lucide-react';
+import { ArrowLeft, Plus } from 'lucide-react';
 import type { LearningInterest } from '../domain/preferences';
 import { describeInterest, getInterestOptions } from '../content/interests';
 import { languages } from '../content/catalog';
@@ -28,13 +27,12 @@ function languageDetails(interest: LearningInterest) {
 export function InterestPicker({ selected: storedSelection, onChange, variant = 'settings', groupId, concise = false }: { selected: LearningInterest[]; onChange: (interests: LearningInterest[]) => void; variant?: 'settings' | 'onboarding' | 'compact'; groupId?: string; concise?: boolean }) {
   const selected = chosenInterests(storedSelection);
   const [filter, setFilter] = useState(groupId ?? 'groups'), [customTitle, setCustomTitle] = useState('');
-  const [limit, setLimit] = useState(4);
   const listId = useId();
   const surface = useRef<HTMLDivElement>(null);
-  useSurfaceMotion(surface, filter + ':' + limit);
+  useSurfaceMotion(surface, filter);
   const selectedLanguages = selected.filter(interest => interest.kind === 'language');
   const activeGroup = languageGroups.find(group => group.id === filter);
-  function showGroup(id: string) { setFilter(id); setLimit(4); }
+  function showGroup(id: string) { setFilter(id); }
   const [editingLanguage, setEditingLanguage] = useState(false);
   const [customError, setCustomError] = useState('');
   const options = getInterestOptions();
@@ -56,8 +54,7 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
     }
     return Number(second.hasAvailableCourse) - Number(first.hasAvailableCourse) || first.title.localeCompare(second.title, 'en');
   });
-  const selectedOptions = languageOptions.filter(option => option.interest.kind === 'language' && selectedLanguageOrder.has(option.interest.languageId));
-  const visibleLanguages = [...selectedOptions, ...languageOptions.filter(option => option.interest.kind !== 'language' || !selectedLanguageOrder.has(option.interest.languageId)).slice(0, Math.max(0, limit - selectedOptions.length))];
+  const visibleLanguages = languageOptions;
   const groups = [
     ...(['groups', 'custom'].includes(filter) ? [] : [{ title: activeGroup?.title ?? t("Языки программирования"), options: visibleLanguages }]),
     ...(unknown.length ? [{ title: t("Твои направления"), options: unknown }] : []),
@@ -90,17 +87,12 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
           <span className="choice-card-icon" aria-hidden="true"><InterestIcon interest={option.interest} /></span>
           <span className="choice-card-copy"><span className="interest-option-heading"><strong>{option.title}</strong></span>
             {!concise && <><span className="interest-description">{languageDetails(option.interest)?.summary ?? option.summary}</span>
-            <span className="interest-status">{option.interest.kind === 'language' && option.interest.languageId === 'python' ? t("Вводный модуль") : option.interest.kind === 'language' && !option.hasAvailableCourse ? t("Экспериментальная программа ИИ · выполнение кода не подтверждено") : option.displayStatus}</span></>}
+            <span className="interest-status">{option.interest.kind === 'language' && option.interest.languageId === 'python' ? t("Вводный модуль") : option.interest.kind === 'language' && !option.hasAvailableCourse ? t("Персональная программа") : option.displayStatus}</span></>}
           </span>
         </button>;
       })}
       {variant === 'onboarding' && group.options === visibleLanguages && <button type="button" className="interest-option choice-card" aria-expanded={editingLanguage} onClick={() => setEditingLanguage(open => !open)}><Plus aria-hidden="true" size={20}/>{t("Любой язык")}</button>}
       </div> : <p role="status">{t("В этой группе пока нет языков.")}</p>}
-      {filter !== 'groups' && group.title === (activeGroup?.title ?? t("Языки программирования")) && visibleLanguages.length < languageOptions.length && <div className="language-list-actions">
-        <Button type="button" variant="secondary" aria-controls={listId} aria-expanded={limit > 4} onClick={() => setLimit(previous => previous + 4)}>{t("Ещё языки · ")}{languageOptions.length - visibleLanguages.length}</Button>
-        {!concise && limit > 4 && <Button type="button" variant="ghost" aria-controls={listId} aria-expanded="true" onClick={() => { setLimit(4); const title = surface.current?.querySelector<HTMLElement>('.interest-group legend'); title?.focus({ preventScroll: true }); revealNavigationTarget(title,{block:'center'}); }}><ChevronUp size={16} />{t("Свернуть список")}</Button>}
-        {!concise && <span className="language-list-count">{t("Показано ")}{visibleLanguages.length}{t(" из ")}{languageOptions.length}</span>}
-      </div>}
     </fieldset>)}
     {(variant !== 'onboarding' || editingLanguage || !visibleLanguages.length) && <section className="custom-interest" aria-labelledby={'custom-interest-' + variant}>
       <h2 id={'custom-interest-' + variant}>{t("Свой язык программирования")}</h2>

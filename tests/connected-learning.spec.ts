@@ -20,10 +20,14 @@ test('another course can be opened and remains selected after reload',async({pag
   await seedSyntheticProfile(page);
   await page.goto('/#/learn');
   const alternative=page.locator('.path-course-card:not(.is-active)').first();
+  const original=await page.locator('.path-course-card.is-active h3').innerText();
   const title=await alternative.locator('h3').innerText({timeout:8000});
   await alternative.getByRole('link',{name:'Все уроки'}).click();
   await expect(page.locator('.course-details h1')).toHaveText(title);
-  await page.reload();
   await page.goto('/#/learn');
+  await expect(page.locator('.path-course-card.is-active h3')).toHaveText(original);
+  await alternative.getByRole('button',{name:'Изучать',exact:true}).click();
+  await expect(page.locator('.path-course-card.is-active h3')).toHaveText(title);
+  await page.reload();
   await expect(page.locator('.path-course-card.is-active h3')).toHaveText(title);
 });

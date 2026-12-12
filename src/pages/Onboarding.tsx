@@ -19,14 +19,18 @@ import { LanguageGroupChoices } from '../components/LanguageGroupChoices';
 
 export function Onboarding() {
   const parameters = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+  const welcomeAfterLogout = parameters.get('welcome') === '1';
   const preview = parameters.get('step') === 'ai' || parameters.get('preview') === 'ai';
   const { profile, finishOnboarding, updateSettings, saveOnboardingDraft, storageError } = useLearning();
   const [connected, setConnected] = useState(false);
-  const [welcome, setWelcome] = useState(() => !preview && !profile.onboardingDraft && profile.learningPreferences?.onboarding === null);
+  const [welcome, setWelcome] = useState(() => welcomeAfterLogout || (!preview && !profile.onboardingDraft && profile.learningPreferences?.onboarding === null));
+  useEffect(() => {
+    if (welcomeAfterLogout) history.replaceState(history.state, '', '#/onboarding');
+  }, [welcomeAfterLogout]);
   const [welcomePhrase,setWelcomePhrase]=useState(()=>new Date().getDay()%3);
   useEffect(()=>{if(!welcome)return;const timer=window.setInterval(()=>setWelcomePhrase(value=>(value+1)%3),5200);return()=>window.clearInterval(timer);},[welcome]);
   const [draft, setDraft] = useState<OnboardingDraft>(() => {
-    const restored = preview ? undefined : restoreOnboardingDraft(profile.onboardingDraft);
+    const restored = preview || welcomeAfterLogout ? undefined : restoreOnboardingDraft(profile.onboardingDraft);
     return { ...(restored ?? { version: 1, step: 'groups', goal: goalDraft(profile.learningPreferences?.dailyGoal), level: profile.learningPreferences?.experience ?? 'beginner' }),
       ...(preview ? { step: 'ai' as const } : restored?.step === 'goal' || restored?.step === 'tips' ? { step: 'ai' as const } : {}),
       ai: undefined,

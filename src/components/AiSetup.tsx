@@ -82,7 +82,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
       try {
         const data = await refresh(abort.signal);
         if (data?.download && ['downloading', 'verifying'].includes(data.download.state)) delay = 1000;
-      } catch { if (!abort.signal.aborted && alive.current) setError(t('Сервер настройки недоступен - проверь запуск приложения')); }
+      } catch { if (!abort.signal.aborted && alive.current) setError(t('Не удалось связаться с ИИ. Проверь интернет или выбери другой способ подключения')); }
       finally { inFlight = false; }
       if (!abort.signal.aborted) timer = setTimeout(poll, delay);
     }

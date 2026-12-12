@@ -28,7 +28,7 @@ function PathCourseCard({ course, profile, active, onActivate }: { course: Cours
       <button type="button" className="button button-primary" onClick={() => active ? window.location.hash = continueHref : onActivate(course)}>
         {active ? <><Play size={15}/>{progress.completed.length === progress.lessons.length && progress.lessons.length ? t('Повторить курс') : t('Продолжить')}</> : t('Изучать')}
       </button>
-      <a className="button button-secondary" href={'#/learn/courses/' + course.id} onClick={event => { event.stopPropagation(); if (!active) onActivate(course); }}>{t('Все уроки')}</a>
+      <a className="button button-secondary" href={'#/learn/courses/' + course.id} onClick={event => event.stopPropagation()}>{t('Все уроки')}</a>
     </div>
     <div className="path-course-modules">
       {modules.map((module, moduleIndex) => {

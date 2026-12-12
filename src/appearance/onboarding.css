@@ -207,3 +207,26 @@
   .setup-main .setup-utilities { justify-content: center; flex: 1 1 100%; }
   .setup-main .setup-actions .setup-actions-inner { margin-inline: auto; }
 }
+
+/* Keep the signed-in profile anchored, and give guest entry its own screen. */
+html[data-theme] dialog.sheet.account-guest-screen {
+  box-sizing: border-box;
+  inset: 0;
+  margin: 0;
+  inline-size: 100%;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding: max(24px, env(safe-area-inset-top)) max(18px, calc((100vw - 480px) / 2)) max(24px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 50% 10%,var(--accent-soft),transparent 58%),var(--bg);
+  overflow: auto;
+}
+html[data-theme] dialog.sheet.account-guest-screen[open] {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+}
+.account-guest-screen .account-provider-icons { flex-wrap: wrap; justify-content: center; }

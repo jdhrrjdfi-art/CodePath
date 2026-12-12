@@ -73,6 +73,13 @@ export function AccountProvider({children}:{children:ReactNode}) {
       setUser(result.user);setCsrf(result.csrf??'');setMode('real');
       if(result.user&&!result.user.username)setOpen(true);
       if(result.user&&new URLSearchParams(window.location.hash.split('?')[1]??'').get('profile')==='open')setOpen(true);
+      if (!result.user && new URLSearchParams(window.location.search).get('auth') === 'error') {
+        setMethod('options'); setMenuMode(false); setOpen(true);
+        setError('Вход не завершён. Выбери способ входа и попробуй ещё раз');
+        const url = new URL(window.location.href);
+        url.searchParams.delete('auth');
+        history.replaceState(history.state, '', url);
+      }
       const signInResult=new URLSearchParams(window.location.hash.split('?')[1]??'').get('signin');
       if(signInResult==='discord-error'||signInResult==='github-error'){
         setMethod('options');setOpen(true);
@@ -262,11 +269,13 @@ export function AccountProvider({children}:{children:ReactNode}) {
     setBusy(true);setError('');
     try{
       await sync();await request('logout',{},csrf,user.id);
+      // The profile replacement triggers a reload. Set its destination first and
+      // keep the session effect from starting a second guest transaction.
+      bootstrapping.current=true;
       setUser(null);userRef.current=null;setCsrf('');setOpen(false);googleApi()?.disableAutoSelect();
-      window.location.hash=switchAccount?'#/?signin=choose':'#/onboarding';
+      history.replaceState(history.state,'',switchAccount?'#/?signin=choose':'#/onboarding?welcome=1');
       await replaceLocalProfile(await loadScopedProfile('guest')??createProfile());
-      if(switchAccount){setMethod('options');setOpen(true);}
-    }catch(reason){setError(reason instanceof Error?reason.message:'Не удалось выйти');}
+    }catch(reason){bootstrapping.current=false;setOpen(true);setError(reason instanceof Error?reason.message:'Не удалось выйти');}
     finally{setBusy(false);}
   };
   const openSwitcher=async()=>{
@@ -290,7 +299,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
     catch(reason){setError(reason instanceof Error?reason.message:'Не удалось переключить аккаунт');setBusy(false);}
   };
   return <Context.Provider value={{mode,user,emailConfigured,googleConfigured:Boolean(clientId),githubConfigured,discordConfigured,linkingConfigured,startLink,resetSession,open:show,openMenu:showMenu,openEmail:showEmail,openDirectory:()=>{setOpen(false);setDirectoryOpen(true);},google,projects}}>{children}
-    <Sheet open={open} mode={menuMode&&method==='options'?'popover':'modal'} anchorElement={menuAnchor} className={'account-profile-sheet'+(menuMode&&method==='options'?' account-profile-popover':'')} headerless={Boolean(user)&&method!=='email'} iconClose title={user?(method==='email'?t('Привязать почту'):(user.username??t('Выбери свой ник'))):t(method==='email'?'Войти по почте':'Войти через')} onClose={()=>setOpen(false)}>
+    <Sheet open={open} mode={menuMode&&method==='options'?'popover':'modal'} anchorElement={menuAnchor} className={'account-profile-sheet'+(!user?' account-guest-screen':'')+(menuMode&&method==='options'?' account-profile-popover':'')} headerless={Boolean(user)&&method!=='email'} iconClose title={user?(method==='email'?t('Привязать почту'):(user.username??t('Выбери свой ник'))):t(method==='email'?'Войти по почте':'Войти через')} onClose={()=>setOpen(false)}>
       {mode==='error'&&<><p role="alert">{t('Сервис аккаунтов временно недоступен')}</p><Button type="button" variant="secondary" onClick={()=>setBootstrapRetry(value=>value+1)}>{t('Повторить подключение')}</Button></>}
       {mode==='loading'&&open&&<p role="status">{t('Подключаем аккаунт')}</p>}
       {!user&&mode==='real'&&method==='options'&&<AccountProviders/>}
