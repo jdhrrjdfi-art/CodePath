@@ -107,7 +107,7 @@ export function Course() {
           {current&&<><div className="path-course-progress"><span style={{width:100*count/nodes.length+'%'}}/></div>
             <p className="eyebrow">{t(count===nodes.length?'Пройдено':'Текущий урок')}</p><h3>{current.title}</h3></>}
           {program?.providerKind==='prepared'?<a className="button button-primary" href={href+(next?'/'+next:'')}>{t('Продолжить')}</a>:
-            <ContinueLearning language={language} subjectKey={item.key} title={item.title} subjectKind={kind}/>}
+            <ContinueLearning restoreFailure language={language} subjectKey={item.key} title={item.title} subjectKind={kind}/>}
           {program&&nodes.length>0&&<details className="path-module"><summary>{t('Все уроки')}<ChevronDown size={16}/></summary>
             <ol className="path-module-lessons">{nodes.map((node,index)=>{
               const available=dynamicReady(program,node.id)&&(program.providerKind==='prepared'||!program.guide?.enabled||node.id===next||Boolean(program.materials[node.id]));

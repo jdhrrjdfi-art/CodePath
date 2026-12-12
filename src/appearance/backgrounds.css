@@ -1610,3 +1610,5 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
   html[data-motion=on]:not([data-motion-level=minimal]) .path-personal-program .path-course-heading {animation:stage-settle calc(var(--stage-beat)*2.2) var(--ease-surface) backwards}
   html[data-motion=on]:not([data-motion-level=minimal]) .playground-page .custom-interest {animation:stage-settle calc(var(--stage-beat)*1.7) var(--ease-surface) backwards}
 }
+
+.home-advice .advice-manual {display:flex;margin-top:12px;min-height:44px}

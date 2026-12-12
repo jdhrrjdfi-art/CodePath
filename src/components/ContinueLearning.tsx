@@ -12,7 +12,7 @@ import {GenerationProgress} from './GenerationProgress';
 import {t,currentInterfaceLanguage} from '../i18n/locale';
 import {isAndroidPreview,isAndroidSharedServer} from '../platform/environment';
 
-export function ContinueLearning({language,title,subjectKind='language',subjectKey,cardAction=false}:{language:string;title:string;subjectKind?:'language'|'topic';subjectKey?:string;courseId?:string;cardAction?:boolean}){
+export function ContinueLearning({language,title,subjectKind='language',subjectKey,cardAction=false,restoreFailure=false}:{language:string;title:string;subjectKind?:'language'|'topic';subjectKey?:string;courseId?:string;cardAction?:boolean;restoreFailure?:boolean}){
  const {profile,saveState}=useLearning(),generation=useGeneration();
  const [error,setError]=useState(''),[requested,setRequested]=useState(false),[initiated,setInitiated]=useState(false);
  const starting=useRef(false),jobId=useRef<string|null>(null);
@@ -49,6 +49,6 @@ export function ContinueLearning({language,title,subjectKind='language',subjectK
  {!disabledAI&&active&&<GenerationProgress target={active.target}/>}
  {initiated&&!active&&!failed&&generation.error&&<p role="alert">{generation.error}</p>}
  {error&&<p role="status">{error} <a href="#/settings?section=ai">{t('Настройки ИИ')}</a></p>}
- {!offlineAndroid&&!disabledAI&&failed&&<p role="alert">{t(latestJob?.error===dailyLimit?dailyLimit:latestJob?.error?.startsWith('Остатка ')?latestJob.error:'Не удалось подготовить занятие')} · <button type="button" className="subtle-link" disabled={requested||Boolean(active)} onClick={()=>void start()}>{t('Повторить')}</button></p>}
+ {!offlineAndroid&&!disabledAI&&failed&&(initiated||restoreFailure)&&<p role="alert">{t(latestJob?.error===dailyLimit?dailyLimit:latestJob?.error?.startsWith('Остатка ')?latestJob.error:'Не удалось подготовить занятие')} · <button type="button" className="subtle-link" disabled={requested||Boolean(active)} onClick={()=>void start()}>{t('Повторить')}</button></p>}
  </div>;
 }

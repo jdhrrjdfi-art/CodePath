@@ -79,7 +79,16 @@ function createSurface(current:Layers,key:string,background:boolean):Surface{
   const shadow=host.attachShadow({mode:'closed'});shadow.adoptedStyleSheets=[current.sheet];
   const body=document.createElement('div');body.className='palette-body';
   if(background){const backdrop=document.createElement('div');backdrop.className='app-backdrop';backdrop.dataset.background=current.backdrop.dataset.background;body.append(backdrop);}
-  else body.append(key===current.model.base.key?cloneTemplate(current.template):visibleCopy(document.getElementById('root')!));
+  else {
+    // Only a visible picker needs fresh inline swatches and marker coordinates.
+    // The rest uses host tokens and syncControls, so avoid measuring every node again.
+    const pickerOpen=current.template.querySelector('.custom-theme-palette-disclosure[data-open=true]');
+    const copy=key!==current.model.base.key && pickerOpen
+      ?visibleCopy(document.getElementById('root')!):cloneTemplate(current.template);
+    const custom=document.querySelector('.custom-theme-option');
+    if(custom)copy.querySelector('.custom-theme-option')?.replaceWith(custom.cloneNode(true));
+    body.append(copy);
+  }
   shadow.append(body);host.style.mixBlendMode='plus-lighter';host.style.maskImage='url("#'+paletteMask(current,key).mask.id+'")';host.style.maskMode='match-source';
   (background?current.backgroundGroup:current.uiGroup).append(host);if(!background)current.pendingScroll=true;
   return {host,body,key};
@@ -99,6 +108,7 @@ function drawMasks(current:Layers,now:number){
     for(const definition of current.masks.values())definition.circles.get(wave)?.setAttribute('r',radius);
   }
 }
+const tileAnimations=new WeakMap<HTMLElement,Animation>();
 function syncControls(current:Layers,themeChanged:boolean){
   const originals=Array.from(document.querySelectorAll<HTMLElement>('.theme-option,.accent-option'));
   const start=document.timeline.currentTime,duration=Math.round(360*motionSpeedMultiplier(document.documentElement.dataset.motionSpeed));
@@ -114,8 +124,9 @@ function syncControls(current:Layers,themeChanged:boolean){
       if(original.getAttribute('aria-pressed')!=='true'||copy.classList.contains('theme-option')!==themeChanged)return;
       const target=copy.querySelector<HTMLElement>(themeChanged?'.theme-preview':'.accent-swatch');if(!target)return;
       try{
-        for(const animation of target.getAnimations())if(animation.id==='codepath-palette-tile')animation.cancel();
-        const animation=target.animate([{scale:.96},{scale:1.035,offset:.55},{scale:.995,offset:.82},{scale:1}],{duration,easing:'cubic-bezier(.22,1,.36,1)'});animation.id='codepath-palette-tile';if(typeof start==='number')animation.startTime=start;
+        // getAnimations() forces pending layout on each cloned surface.
+        tileAnimations.get(target)?.cancel();
+        const animation=target.animate([{scale:.96},{scale:1.035,offset:.55},{scale:.995,offset:.82},{scale:1}],{duration,easing:'cubic-bezier(.22,1,.36,1)'});tileAnimations.set(target,animation);animation.id='codepath-palette-tile';if(typeof start==='number')animation.startTime=start;
       }catch{/* Optional tile feedback must never interrupt a palette change. */}
     });
   }
@@ -141,8 +152,10 @@ function update(current:Layers,now:number){
   if(settleCoveredWaves(current.model,now))refreshMasks(current);
   if(!current.model.waves.length){clear(current);return;}
   if(current.pendingScroll||current.scrollX!==window.scrollX||current.scrollY!==window.scrollY){
-    current.scrollX=window.scrollX;current.scrollY=window.scrollY;current.pendingScroll=false;
+    current.scrollX=window.scrollX;current.scrollY=window.scrollY;const initial=current.pendingScroll;current.pendingScroll=false;
     for(const surfaces of current.surfaces.values())for(const surface of surfaces)if(!surface.host.classList.contains('palette-background')){
+      if(initial && current.scrollY===0 && current.scrollX===0 && !surface.body.dataset.scrolled)continue;
+      surface.body.dataset.scrolled='true';
       surface.body.scrollTop=current.scrollY;surface.body.scrollLeft=current.scrollX;
       // WebKit can defer the first scroll assignment while a new mask is empty.
       if(Math.abs(surface.body.scrollTop-current.scrollY)>.5||Math.abs(surface.body.scrollLeft-current.scrollX)>.5)current.pendingScroll=true;

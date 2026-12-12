@@ -340,7 +340,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
       </button>
     </header>
     {busy && <p role="status">{t('Подбираем рекомендацию…')}</p>}
-    {error && <p role="status">{t(error)} {error===dailyLimit&&<button className="subtle-link" type="button" onClick={()=>void recommend(false)}>{t('Подобрать по прогрессу')}</button>}</p>}
+    {error && <p role="status">{t(error)} {error===dailyLimit&&<button className="button button-secondary advice-manual" type="button" onClick={()=>void recommend(false)}>{t('Подобрать по прогрессу')}</button>}</p>}
     {!busy && !error && visible.length===0 && <p role="status">{t('Пока нет подходящих рекомендаций.')}</p>}
     <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-kind={candidate.href?.startsWith('#/settings')?'setting':'course'} data-motion-item key={id} data-advice-group={candidate.courseId ? 'course:' + candidate.courseId : candidate.href ?? id}>
       <div className="home-advice-title"><span aria-hidden="true" className="advice-symbol">{!candidate.href?.startsWith('#/settings')?<BookOpen/>:id==='feature:custom-accent'?<Palette/>:id==='feature:custom-background'?<Image/>:<SlidersHorizontal/>}</span><h3>{candidate.title}</h3><button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button></div><p>{reason}</p>
