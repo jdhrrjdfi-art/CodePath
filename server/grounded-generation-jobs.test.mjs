@@ -127,3 +127,18 @@ fsFixture.readFileSync = (name, ...args) => name === 0 ? readOriginal(name, ...a
  await expect(generateNodeEventLesson(dispatchContext,{respond:async()=>({...draft,bodyLines:['return handlers.click;']})},
   execute,signal,'handler-selection')).rejects.toThrow('does not use the supplied event type');
 },12000);
+
+it('reports a daily provider limit once and releases the job',async()=>{
+ const {dailyAllocationError,dailyLimit}=await import('../src/content/provider-limit.mjs');
+ expect(dailyAllocationError({errors:[{code:4006}]})).toBe(true);
+ expect(dailyAllocationError(new Error('AiError: you have used up your daily free allocation of 10,000 neurons'))).toBe(true);
+ expect(dailyAllocationError({status:429,message:'Too many requests'})).toBe(false);
+ const {jobs,provider,release}=fixture(),id=randomUUID(),owner=randomUUID();
+ try{
+  provider.respond.mockRejectedValue(Object.assign(new Error('Limit'),{code:'DAILY_ALLOCATION'}));
+  jobs.create(id,owner,{...context,intent:'curriculum-plan'});
+  const job=await finish(jobs,id,owner);
+  expect(job.state).toBe('failed');expect(job.error).toBe(dailyLimit);
+  expect(job.result).toBeUndefined();expect(provider.respond).toHaveBeenCalledTimes(1);expect(release).toHaveBeenCalledTimes(1);
+ }finally{jobs.dispose();}
+});

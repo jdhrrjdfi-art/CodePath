@@ -2,6 +2,7 @@ import { accountProgress, mergeAccountProgress } from '../src/accounts/progress.
 import { portableState } from '../src/accounts/portable-state.js';
 import { checkedProjectLibrary } from '../src/content/project-sync.mjs';
 import { providerSpecification, providerContext } from '../server/provider-contract.mjs';
+import { dailyLimit, dailyAllocationError } from '../src/content/provider-limit.mjs';
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
 import { adviceRequest, adviceResponse } from '../src/content/home-advice.mjs';
 import {sealAiKey,openAiKey,requestUserAi} from './user-ai.mjs';
@@ -525,6 +526,16 @@ async function projects(env, session, input) {
 }
 
 const serverModels = ['@cf/qwen/qwen3.8-27b','@cf/qwen/qwen2.5-coder-32b-instruct','@cf/meta/llama-3.3-70b-instruct-fp8-fast','@cf/google/gemma-4-26b-a4b-it','@cf/ibm-granite/granite-4.0-h-micro','@cf/openai/gpt-oss-20b'];
+// Cache only a confirmed service-wide exhaustion, never account or API-key errors.
+// An unavailable cache cannot prevent settlement or access to an existing job.
+const quotaMarker='https://cpdth.pages.dev/api/tutor/internal/daily-limit';
+async function rememberDailyLimit() {
+  const ttl=Math.min(600,86400-Math.floor(Date.now()/1000)%86400);
+  try { await globalThis.caches?.default?.put(quotaMarker,new Response('1',{headers:{'Cache-Control':'public, max-age='+ttl}})); } catch {}
+}
+async function dailyLimitKnown() {
+  try { return Boolean(await globalThis.caches?.default?.match(quotaMarker)); } catch { return false; }
+}
 function budgetExceeded() {
   return fail(429, 'Остатка часового бюджета ИИ не хватает для этого запроса.');
 }
@@ -581,6 +592,10 @@ async function tutorJob(request,env,pathname){
     if(!active){
       const ip=request.headers.get('cf-connecting-ip')||'unknown';
       const subject=user?`user:${user.id}`:`ip:${await hash(ip)}`;
+      if(await dailyLimitKnown()){
+        const existing=await env.DB.prepare('SELECT id FROM account_ai_usage WHERE id=? AND subject=? AND model=?').bind(id,subject,model).first();
+        if(!existing)throw fail(429,dailyLimit);
+      }
       const context={...payload,locale:payload.interfaceLanguage??'ru'};
       const maxOutputTokens=generationTokens(context);
       const reservation=await reserveBudget(env.DB,{id,subject,model,inputTokens:estimateTokens(payload),maxOutputTokens});
@@ -608,6 +623,7 @@ async function tutorJob(request,env,pathname){
       return json(200,{id,state:'failed',error:'Подготовка заняла слишком много времени. Попробуй ещё раз'});
     }
     if(['generated','failed','cancelled'].includes(data?.state)){
+      if(data.state==='failed' && data.error===dailyLimit)await rememberDailyLimit();
       const usage=data.state==='generated'?data.usage:null;
       await settleBudget(env.DB,id,model,usage?.input??0,usage?.output??0);
     }
@@ -637,6 +653,7 @@ async function tutor(request, env) {
   const { instructions, schema } = providerSpecification(context);
   const dynamic = input.intent?.startsWith('curriculum-');
   const saved=tutorUser?await env.DB.prepare('SELECT provider,model,sealed_key FROM account_ai_credentials WHERE user_id=? AND active=1').bind(tutorUser.id).first():null;
+  if(!saved && await dailyLimitKnown())throw fail(429,dailyLimit);
   const inputTokens=estimateTokens({instructions,schema,context:providerContext(context)});
   const usageId=crypto.randomUUID();
   if(!saved){const reservation=await reserveBudget(env.DB,{id:usageId,subject:tutorUser?`user:${tutorUser.id}`:`ip:${await hash(ip)}`,model:serverModel,inputTokens,maxOutputTokens:generationTokens(context)});if(!reservation.reserved)throw budgetExceeded();}
@@ -649,7 +666,12 @@ async function tutor(request, env) {
       response_format: dynamic || homeAdvice ? { type: 'json_schema', json_schema: schema } : { type: 'json_object' },
       messages: [{ role: 'system', content: instructions + '\nReturn only the requested DATA object, not the JSON schema itself. Never add schema metadata such as type, properties, required, additionalProperties or $defs to the answer. Do not wrap it in Markdown. Validation schema:\n' + JSON.stringify(schema) }, { role: 'user', content: JSON.stringify(providerContext(context)) }],
     });
-  } catch { if(!saved)await settleBudget(env.DB,usageId,serverModel,0,0);throw fail(503, 'Workers AI сейчас недоступен'); }
+    if(!saved && modelResult?.success===false)throw modelResult;
+  } catch(error) {
+    if(!saved)await settleBudget(env.DB,usageId,serverModel,0,0);
+    if(!saved && dailyAllocationError(error)){await rememberDailyLimit();throw fail(429,dailyLimit);}
+    throw fail(503, 'Workers AI сейчас недоступен');
+  }
   const tokens=saved?null:measuredTokens(modelResult,inputTokens,estimateTokens(modelResult));
   try {
   const maxOutput = ['activities-v1','activities-v2'].includes(context.lessonFormat) ? 24_000 : 16_000;

@@ -1,3 +1,4 @@
+import {dailyLimit} from '../content/provider-limit.mjs';
 import { t } from "../i18n/locale";
 import { generationPending, generationTargetKey } from '../ai/generation-jobs';
 import type { GenerationTarget } from '../ai/generation-jobs';
@@ -27,7 +28,7 @@ export function GenerationProgress({ target }: { target: GenerationTarget }) {
     const timeout=t('Подготовка заняла слишком много времени. Попробуй ещё раз');
     if(job.error===timeout||/^(Истекло время|Модель не ответила вовремя|Подготовка заняла|This lesson took too long)/u.test(job.error))return timeout;
     if(job.error.startsWith('Модель не ответила или материал'))return t('Модель не ответила или занятие не прошло проверку');
-    if(job.error.startsWith('Остатка '))return t(job.error);
+    if(job.error===dailyLimit||job.error.startsWith('Остатка '))return t(job.error);
     return t(job.target.kind==='plan'?'Не удалось создать программу':'Не удалось подготовить занятие');
   }
   async function stop() {

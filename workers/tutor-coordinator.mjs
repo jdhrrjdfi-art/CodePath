@@ -1,5 +1,6 @@
 // Durable background generation for one job per object.
 // Each Durable Object handles one job; the only HTTP entry is a service binding.
+import {dailyAllocationError} from '../src/content/provider-limit.mjs';
 import {createCipheriv,createDecipheriv,createHash,randomBytes} from 'node:crypto';
 import {DurableObject} from 'cloudflare:workers';
 import {httpServerHandler} from 'cloudflare:node';
@@ -98,7 +99,23 @@ export class TutorJob extends DurableObject {
     let result;
     if(providerConfig){
      result=await requestUserAi({provider:providerConfig.provider,model:providerConfig.model,key:providerConfig.key,instructions:args.messages[0].content,context:providerContext(context),maxTokens:args.max_tokens,signal,timeoutMs:120000});
-    }else try{result=await this.env.AI.run(pending.model,args);}catch(error){if(!/schema.*(not supported|unsupported)|unsupported.*schema/i.test(String(error?.message??'')))throw error;result=await this.env.AI.run(pending.model,{...args,response_format:{type:'json_object'}});}
+    }else{
+     const run=async options=>{
+      try{
+       const response=await this.env.AI.run(pending.model,options);
+       if(response?.success===false)throw response;
+       return response;
+      }catch(error){
+       if(dailyAllocationError(error))throw Object.assign(new Error('Daily allocation exhausted'),{code:'DAILY_ALLOCATION'});
+       throw error;
+      }
+     };
+     try{result=await run(args);}
+     catch(error){
+      if(!/schema.*(not supported|unsupported)|unsupported.*schema/i.test(String(error?.message??'')))throw error;
+      result=await run({...args,response_format:{type:'json_object'}});
+     }
+    }
     if(!providerConfig){const usage=result?.usage??result?.response?.usage;const previous=(await this.ctx.storage.get('request'))?.usage??{input:0,output:0};const input=Number.isFinite(usage?.prompt_tokens)?usage.prompt_tokens:Math.ceil(JSON.stringify(args.messages).length/3),output=Number.isFinite(usage?.completion_tokens)?usage.completion_tokens:Math.ceil(JSON.stringify(result).length/3);const current=await this.ctx.storage.get('request');if(current)await this.ctx.storage.put('request',{...current,usage:{input:previous.input+input,output:previous.output+output}});}
     signal?.throwIfAborted();const content=result?.choices?.[0]?.message?.content??result?.response??result;
     const decode=value=>useCompact?expandCompactLesson(value,context):value;

@@ -2460,6 +2460,8 @@ const translations: Readonly<Record<string, string>> = {
 "Выбрать язык":"Choose a language",
 "Не удалось обработать ответ модели":"Could not process the model response",
 "Модель не ответила или занятие не прошло проверку":"The model did not respond or the lesson failed validation",
+"Дневной лимит сервиса ИИ исчерпан. Квота обновляется в 03:00 МСК":"The AI service has reached its daily limit. It resets at 00:00 UTC",
+"Подобрать по прогрессу":"Use my progress instead",
 "Не удалось создать программу":"Could not create the learning plan",
 "Подробности ошибки":"Error details",
 "Проверяем занятие":"Checking the lesson",

@@ -1,3 +1,4 @@
+import {dailyLimit} from '../content/provider-limit.mjs';
 import {useEffect,useRef,useState} from 'react';
 import {useLearning} from '../state/learning-context';
 import {useGeneration} from '../state/generation-context';
@@ -48,6 +49,6 @@ export function ContinueLearning({language,title,subjectKind='language',subjectK
  {!disabledAI&&active&&<GenerationProgress target={active.target}/>}
  {initiated&&!active&&!failed&&generation.error&&<p role="alert">{generation.error}</p>}
  {error&&<p role="status">{error} <a href="#/settings?section=ai">{t('Настройки ИИ')}</a></p>}
- {!offlineAndroid&&!disabledAI&&failed&&<p role="alert">{t('Не удалось подготовить занятие')} · <button type="button" className="subtle-link" disabled={requested||Boolean(active)} onClick={()=>void start()}>{t('Повторить')}</button></p>}
+ {!offlineAndroid&&!disabledAI&&failed&&<p role="alert">{t(latestJob?.error===dailyLimit?dailyLimit:latestJob?.error?.startsWith('Остатка ')?latestJob.error:'Не удалось подготовить занятие')} · <button type="button" className="subtle-link" disabled={requested||Boolean(active)} onClick={()=>void start()}>{t('Повторить')}</button></p>}
  </div>;
 }

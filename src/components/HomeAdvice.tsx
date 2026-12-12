@@ -1,3 +1,4 @@
+import {dailyLimit} from '../content/provider-limit.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Palette, Image, SlidersHorizontal, RefreshCw, X } from 'lucide-react';
 import { useLearning } from '../state/learning-context';
@@ -281,6 +282,10 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
           const response = await fetch('/api/tutor', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': status.session },
             signal, body: JSON.stringify({ intent: 'home-advice', consent: true, question: 'Next learning actions', languageId: 'dynamic',
               completedLessonIds: [], interfaceLanguage: locale, adviceRequest: request }) });
+          if (response.status===429) {
+            const detail=await response.clone().json().catch(()=>null);
+            if(detail?.error===dailyLimit)throw new Error(dailyLimit);
+          }
           if (!response.ok) throw new Error(response.status === 429 ? 'Слишком много запросов — попробуй позже' : 'Не удалось получить рекомендацию. Попробуй ещё раз');
           const reply = await response.json();
           if (reply.source !== 'external-model' || !['local', 'cloud'].includes(reply.providerKind)) throw new Error('Unexpected response');
@@ -294,7 +299,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
         if (storageWritable()) void saveSourceDraft('home-advice', 'latest', JSON.stringify({ key, advice, at: Date.now() })).catch(() => {});
       }
     } catch (problem) {
-      if (!controller.signal.aborted) setError(problem instanceof Error && problem.message === 'Слишком много запросов — попробуй позже' ? problem.message : 'Не удалось получить рекомендацию. Попробуй ещё раз');
+      if (!controller.signal.aborted) setError(problem instanceof Error && [dailyLimit,'Слишком много запросов — попробуй позже'].includes(problem.message) ? problem.message : 'Не удалось получить рекомендацию. Попробуй ещё раз');
     } finally {
       if (running.current === controller) { running.current = null; setBusy(false); }
     }
@@ -335,7 +340,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
       </button>
     </header>
     {busy && <p role="status">{t('Подбираем рекомендацию…')}</p>}
-    {error && <p role="status">{t(error)}</p>}
+    {error && <p role="status">{t(error)} {error===dailyLimit&&<button className="subtle-link" type="button" onClick={()=>void recommend(false)}>{t('Подобрать по прогрессу')}</button>}</p>}
     {!busy && !error && visible.length===0 && <p role="status">{t('Пока нет подходящих рекомендаций.')}</p>}
     <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-kind={candidate.href?.startsWith('#/settings')?'setting':'course'} data-motion-item key={id} data-advice-group={candidate.courseId ? 'course:' + candidate.courseId : candidate.href ?? id}>
       <div className="home-advice-title"><span aria-hidden="true" className="advice-symbol">{!candidate.href?.startsWith('#/settings')?<BookOpen/>:id==='feature:custom-accent'?<Palette/>:id==='feature:custom-background'?<Image/>:<SlidersHorizontal/>}</span><h3>{candidate.title}</h3><button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button></div><p>{reason}</p>

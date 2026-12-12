@@ -1,3 +1,4 @@
+import {dailyLimit} from '../src/content/provider-limit.mjs';
 import {generateGroundedLesson,groundedOutputCandidate,isCompiledOutputLesson} from './grounded-lesson.mjs';
 import { createHash } from 'node:crypto';
 import { checkedGuidance } from '../src/content/dynamic-guidance.mjs';
@@ -236,7 +237,7 @@ export class GenerationJobs {
           job.validationReason=error.validationReason;
         }
         const providerStatus=Number.isInteger(error?.status)&&error.status>=400&&error.status<=599?error.status:null;
-        job.error = error?.code === 'PROVIDER_QUOTA' ? 'Квота провайдера сейчас недоступна. Подготовленные уроки и сохранённые материалы работают; платного переключения и автоматического повтора нет.' : error?.code === 'EXECUTION_UNAVAILABLE' ? 'Исполнитель сейчас недоступен, поэтому проверить урок не удалось. Материал не опубликован, прежняя работа сохранена' : error?.code === 'CONTENT_VALIDATION' ? 'ИИ ответил, но материал нарушил формат, доступность задания или проверяемый контракт. Такой урок не опубликован. Прежняя работа сохранена; повтор возможен только по твоей кнопке.' : providerStatus ? 'Провайдер вернул HTTP ' + providerStatus + '. Ответ урока не получен; материал не опубликован, автоматического повтора нет.' : signal.aborted ? 'Истекло время ожидания модели. Частичный материал не опубликован. Повтори запрос вручную.' : 'Модель не ответила или материал не прошёл проверку структуры и практики. Прежняя работа сохранена.';
+        job.error = error?.code === 'DAILY_ALLOCATION' ? dailyLimit : error?.code === 'PROVIDER_QUOTA' ? 'Квота провайдера сейчас недоступна. Подготовленные уроки и сохранённые материалы работают; платного переключения и автоматического повтора нет.' : error?.code === 'EXECUTION_UNAVAILABLE' ? 'Исполнитель сейчас недоступен, поэтому проверить урок не удалось. Материал не опубликован, прежняя работа сохранена' : error?.code === 'CONTENT_VALIDATION' ? 'ИИ ответил, но материал нарушил формат, доступность задания или проверяемый контракт. Такой урок не опубликован. Прежняя работа сохранена; повтор возможен только по твоей кнопке.' : providerStatus ? 'Провайдер вернул HTTP ' + providerStatus + '. Ответ урока не получен; материал не опубликован, автоматического повтора нет.' : signal.aborted ? 'Истекло время ожидания модели. Частичный материал не опубликован. Повтори запрос вручную.' : 'Модель не ответила или материал не прошёл проверку структуры и практики. Прежняя работа сохранена.';
       }
       delete job.result;
     } finally { clearTimeout(timeout); try { this.persist(job); } finally { release(); } }
