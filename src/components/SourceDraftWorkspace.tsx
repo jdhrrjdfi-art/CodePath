@@ -22,11 +22,13 @@ export function SourceDraftWorkspace({languageId,title}:{languageId:string;title
   const syntax=extraSyntax[languageId.replace(/^custom:/,'').toLowerCase()];
   const format=sourceFormats[languageId]??{language:known?.id??syntax?.language??'plaintext',fileName:known?.entry??`main.${syntax?.extension??'txt'}`,starter:known?executionExamples[known.id as keyof typeof executionExamples]:''};
   const draft=useSourceDraft(languageId,'playground',known?executionExamples[known.id as keyof typeof executionExamples]:format.starter);
-  const [catalog,setCatalog]=useState<RuntimeCatalog|null>(null),[stdin,setStdin]=useState('');
+  const [catalog,setCatalog]=useState<RuntimeCatalog|null>(null);
+  const inputDraft=useSourceDraft(languageId,'playground-stdin','');
+  const stdin=inputDraft.source;
   const execution=useServerExecution(languageId+':'+draft.source+':'+stdin);
   useEffect(()=>{const controller=new AbortController();void executionCatalog(controller.signal).then(setCatalog).catch(()=>{});return()=>controller.abort();},[]);
   const ready=Boolean(known&&catalog?.languages.find(item=>item.id===known.id)?.available);
-  if(!draft.loaded)return <Loading/>;
+  if(!draft.loaded||!inputDraft.loaded)return <Loading/>;
   const run=()=>{if(ready&&!execution.busy)void execution.run({language:known!.id,files:{[format.fileName]:draft.source},entry:format.fileName,stdin});};
   return <div className="learning-page free-workspace source-workspace">
     <div className="workspace-heading"><h1>{title}</h1>{!isAndroidPreview()&&<button className="icon-button" aria-label={t('Скачать код')} onClick={()=>downloadJson('codepath-source.json',{language:languageId,source:draft.source})}><Download size={18}/></button>}</div>
@@ -34,7 +36,7 @@ export function SourceDraftWorkspace({languageId,title}:{languageId:string;title
       <div className="monaco-container"><Suspense fallback={<Loading/>}><SourceEditor language={format.language} path={encodeURIComponent(languageId)+'/playground/'+format.fileName} value={draft.source} onChange={draft.update} onRun={run}/></Suspense></div>
       {draft.status !== t('Все изменения сохранены') && <div className="editor-status" role="status">{draft.status}</div>}
       <div className="action-group"><Button disabled={!ready||execution.busy} onClick={run}>{t('Запустить')}</Button>{execution.busy&&<Button variant="secondary" onClick={execution.stop}>{t('Остановить')}</Button>}{!ready&&<span>{t('Для этого языка среда выполнения пока недоступна. Проверка ИИ не является запуском программы.')}</span>}</div>
-      <details><summary>{t('Ввод программы')}</summary><textarea aria-label={t('Ввод программы')} maxLength={16000} value={stdin} onChange={event=>setStdin(event.target.value)}/></details>
+      <details><summary>{t('Ввод программы')}</summary><textarea aria-label={t('Ввод программы')} maxLength={16000} value={stdin} onChange={event=>inputDraft.update(event.target.value)}/>{inputDraft.status !== t('Все изменения сохранены') && <span role="status">{inputDraft.status}</span>}</details>
       {execution.error&&<p role="alert">{execution.error}</p>}
       {execution.result&&<div role="log" aria-label={t('Вывод программы')}><pre>{execution.result.stdout}</pre>{execution.result.stderr&&<pre>{execution.result.stderr}</pre>}<p>{t(({success:'Программа выполнена',error:'Ошибка программы',canceled:'Выполнение остановлено',timeout:'Превышено время выполнения','output-limit':'Превышен лимит вывода',unavailable:'Исполнитель не подключён'})[execution.result.status])}</p></div>}
     </section>

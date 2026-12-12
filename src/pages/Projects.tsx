@@ -31,6 +31,8 @@ function ProjectDesk({ scope }: { scope: string }) {
   useInterfaceLanguage();
   const [library, setLibrary] = useState<ProjectLibrary | null>(null), [selected, setSelected] = useState(''), [file, setFile] = useState('main.py');
   const [name, setName] = useState(t('Мой проект')), [path, setPath] = useState(''), [destination, setDestination] = useState(''), [problem, setProblem] = useState(''), [status, setStatus] = useState(t('Открываем проекты…')), [blocked, setBlocked] = useState(false);
+  const [readPercent, setReadPercent] = useState<number | null>(null);
+  const reader = useRef<FileReader | null>(null);
   const [removal, setRemoval] = useState<'project' | string | null>(null);
   const current = useRef<ProjectLibrary | null>(null), queue = useRef(Promise.resolve()), mounted = useRef(true), failed = useRef(false);
   const runtime = usePython(() => {});
@@ -42,7 +44,7 @@ function ProjectDesk({ scope }: { scope: string }) {
   useEffect(() => {
     mounted.current = true;
     void loadProjectLibrary(scope).then(saved => { if (mounted.current) { current.current = saved; setLibrary(saved); setSelected(saved.projects[0]?.id ?? ''); setStatus(t('Все изменения сохранены')); } }).catch(error => { if (mounted.current) { setProblem(error.message); setBlocked(true); } });
-    return () => { mounted.current = false; };
+    return () => { mounted.current = false; reader.current?.abort(); };
   }, [scope]);
   const project = library?.projects.find(item => item.id === selected);
   const language = project?.language ?? 'python';
@@ -50,7 +52,7 @@ function ProjectDesk({ scope }: { scope: string }) {
   const server = useServerExecution(scope + ':' + JSON.stringify(project));
   const serverMode = Boolean(catalog?.languages.find(item => item.id === language)?.available);
   const [debugging,setDebugging]=useState(false);
-  const busy = runtime.busy || server.busy || debugging || creating;
+  const busy = runtime.busy || server.busy || debugging || creating || readPercent !== null;
   const cloud = useProjectSync(scope, library, async (next, expectedRevision) => {
     let applied = false;
     queue.current = queue.current.then(async () => {
@@ -95,14 +97,31 @@ function ProjectDesk({ scope }: { scope: string }) {
   async function importFile(input: HTMLInputElement) {
     const upload = input.files?.[0]; if (!upload) return;
     input.value = '';
+    if (reader.current || busy || blocked) return;
+    setProblem('');
     try {
       if (upload.size > 2000000) throw new Error(t('Файл больше 2 МБ.'));
-      const value = JSON.parse(await upload.text());
+      if (!/\.json$/i.test(upload.name)) throw new Error(t('Выбери файл проекта CodePath в формате JSON.'));
+      const fileReader = new FileReader();
+      reader.current = fileReader;
+      setReadPercent(0);
+      const content = await new Promise<string>((resolve, reject) => {
+        fileReader.onprogress = event => {
+          if (mounted.current && event.lengthComputable && event.total) setReadPercent(Math.floor(100 * event.loaded / event.total));
+        };
+        fileReader.onload = () => resolve(String(fileReader.result));
+        fileReader.onerror = fileReader.onabort = () => reject(new Error(t('Не удалось прочитать файл. Выбери его ещё раз.')));
+        fileReader.readAsText(upload);
+      });
+      let value: unknown;
+      try { value = JSON.parse(content); }
+      catch { throw new Error(t('Файл повреждён или содержит неверный JSON.')); }
       if (!mounted.current || blocked || failed.current) return;
       const imported = validateProject(value);
       const next = { ...imported, id: crypto.randomUUID() };
       commit([...current.current!.projects, next]); setSelected(next.id); setFile(next.entry);
     } catch (error) { if (mounted.current) setProblem(t('Импорт отклонён: ') + (error as Error).message); }
+    finally { reader.current = null; if (mounted.current) setReadPercent(null); }
   }
   function run() {
     if (!project || busy) return;
@@ -132,7 +151,8 @@ function ProjectDesk({ scope }: { scope: string }) {
       attempt(() => commit([...current.current!.projects,...copies]));
     }).catch(error => setProblem(error.message))}>{t('Восстановить копии версии')} {version.revision}</Button>)}</details>}
     <div className="project-library-toolbar"><Select label={t('Язык проекта')} value={newLanguage} onChange={setNewLanguage} options={[...executionLanguages.map(item=>({value:item.id,label:item.title})),{value:'custom',label:t('Другой язык')}]}/>{newLanguage==='custom'&&<label>{t('Название языка программирования')}<input maxLength={150} value={customTitle} onChange={event=>setCustomTitle(event.target.value)}/></label>}<label>{t("Название нового проекта")}<input maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label><Button disabled={!library || blocked || busy || newLanguage==='custom'&&!customTitle.trim()} onClick={()=>void create()}>{t("Создать проект")}</Button><label className="button button-secondary">{t("Выберите файл")}<input className="sr-only" aria-label={t("Выберите файл")} type="file" accept=".json,application/json" disabled={!library || blocked || busy} onChange={event => void importFile(event.target)} /></label></div>
-    <p role="status">{status}</p>
+    {readPercent === null ? <p role="status">{status}</p> :
+      <label role="status">{t('Читаем проект…')} <progress max={100} value={readPercent}/> {readPercent}%</label>}
     {library && <nav className="project-list" aria-label={t("Сохранённые проекты")}>{library.projects.map(item => <button className="button button-secondary" aria-current={selected === item.id ? 'page' : undefined} key={item.id} onClick={() => { runtime.invalidate(); server.invalidate(); setSelected(item.id); setFile(item.entry); setProblem(''); setRemoval(null); }}>{item.name}</button>)}</nav>}
     {project && <>
       <div className="project-heading"><h2>{project.name}</h2><Button variant="secondary" onClick={() => downloadJson('codepath-project-' + project.id + '.json', project)}>{t("Экспорт проекта")}</Button><Button variant="secondary" disabled={blocked || busy} onClick={() => setRemoval('@project')}>{t("Удалить проект")}</Button></div>
