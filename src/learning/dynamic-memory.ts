@@ -1,11 +1,34 @@
-import type { DynamicLearning, DynamicProgram, StudyFacts } from '../domain/dynamic';
+import type { DynamicLearning, DynamicProgram, MaterialProgress, StudyFacts } from '../domain/dynamic';
+
+function lastPractice(progress: MaterialProgress) {
+  let latest = 0;
+  function record(at?: string) {
+    if (at) latest = Math.max(latest, Date.parse(at) || 0);
+  }
+  record(progress.quizPassedAt);
+  record(progress.solutionViewedAt);
+  record(progress.activities?.completedAt);
+  for (const attempt of progress.attempts) record(attempt.at);
+  for (const entry of Object.values(progress.activities?.entries ?? {})) {
+    record(entry.solutionViewedAt);
+    for (const attempt of entry.attempts) record(attempt.at);
+  }
+  return latest;
+}
+
 export function studyFacts(program: DynamicProgram, state?: DynamicLearning): StudyFacts {
   if (!program.personalization?.enabled) return { version: 1, topics: [] };
-  return { version: 1, topics: Object.entries(program.progress).slice(-12).flatMap(([nodeId, progress]) => {
-    const node = program.accepted?.curriculum.nodes.find(item => item.id === nodeId);
+  const nodes = new Map(program.accepted?.curriculum.nodes.map(node => [node.id, node]));
+  const recent = Object.entries(program.progress)
+    .filter(([id]) => nodes.has(id))
+    .map(([nodeId, progress]) => ({ nodeId, progress, at: lastPractice(progress) }))
+    .sort((a, b) => a.at - b.at).slice(-12);
+  return { version: 1, topics: recent.flatMap(({nodeId, progress}) => {
+    const node = nodes.get(nodeId);
     if (!node) return [];
     const activities = Object.values(progress.activities?.entries ?? {}).flatMap(entry => entry.attempts);
-    const code = [...progress.attempts, ...activities.filter(attempt => attempt.check).map(attempt => ({ ...attempt, check: attempt.check! }))].slice(-1000);
+    const code = [...progress.attempts, ...activities.filter(attempt => attempt.check).map(attempt => ({ ...attempt, check: attempt.check! }))]
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-1000);
     const passed = code.filter(attempt => attempt.check.passed);
     const errors = code.filter(attempt => !attempt.check.passed).slice(-2).map(attempt => {
       if(attempt.check.assessment==='model') return 'ИИ обнаружил ошибку в решении; требуется закрепление темы';

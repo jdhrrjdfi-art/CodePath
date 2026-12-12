@@ -90,6 +90,24 @@ describe('versioned model-generated activity sets and factual adaptive memory', 
     expect(facts.topics[0]).toMatchObject({ attempts: 3, passed: 3, independent: 0, assisted: 3 });
     expect(JSON.stringify(facts)).not.toContain('def solve');
   });
+  it('keeps a recently revisited early topic in the personalization window', () => {
+    const program = structuredClone(setup().program());
+    program.personalization = { enabled: true, at: new Date().toISOString() };
+    const nodes = program.accepted!.curriculum.nodes;
+    program.progress = {};
+    for (let i = 0; i <= 12; i++) {
+      const id = 'topic-' + i;
+      nodes.push({ ...nodes[0], id });
+      program.progress[id] = { hintLevel: 0, attempts: [], quizPassedAt: new Date(1000 + i).toISOString() };
+    }
+    program.progress['topic-0'].attempts.push({ id: 'retry', at: new Date(5000).toISOString(),
+      assisted: false, code: 'private', check: { passed: false, rows: [], error: 'SyntaxError' } });
+    const topics = studyFacts(program).topics;
+    expect(topics).toHaveLength(12);
+    expect(topics.at(-1)).toMatchObject({nodeId: 'topic-0', attempts: 1, errors: ['SyntaxError']});
+    expect(topics.some(topic => topic.nodeId === 'topic-1')).toBe(false);
+    expect(JSON.stringify(topics)).not.toContain('private');
+  });
   it('rejects a forged result and a code submission on a conceptual question', () => {
     const state = setup();
     expect(() => state.dispatch({ kind: 'activity-attempt', programId: 'original', nodeId: 'rectangle-area', activityId: 'read-return', code: '', check: { passed: true, rows: [], error: null } })).toThrow();
