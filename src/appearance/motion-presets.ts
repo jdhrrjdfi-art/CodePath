@@ -19,7 +19,7 @@ export function motionTiming(level: string | undefined, style: unknown, speed: u
 export function motionPlan(event: MotionEvent, level: string | undefined, style: unknown, speed: unknown, editor = false) {
   const timing = motionTiming(level, style, speed, event === 'success' || event === 'lesson');
   const { minimal, rich, preset } = timing;
-  const duration = Math.round((event === 'press' ? 110 : event === 'release' ? 460 : event === 'page' && !minimal ? (rich ? 460 : 360) : event === 'chart-bar' && !minimal ? 560 : event === 'item' && !minimal ? 460 : timing.duration / motionSpeedMultiplier(speed)) * motionSpeedMultiplier(speed));
+  const duration = Math.round((event === 'press' ? 110 : event === 'release' ? 460 : event === 'page' && !minimal ? (rich ? 460 : 360) : event === 'chart-bar' && !minimal ? 560 : event === 'item' && !minimal ? Math.round(timing.duration / motionSpeedMultiplier(speed) * 1.85) : timing.duration / motionSpeedMultiplier(speed)) * motionSpeedMultiplier(speed));
   const distance = rich ? 9 : 4, scale = rich ? .99 : .995;
   let frames: Keyframe[];
   if (editor || minimal) frames = [{ opacity: 1, outlineStyle: 'solid', outlineWidth: '1px', outlineOffset: '-1px', outlineColor: 'var(--accent-soft)' }, { opacity: 1, outlineStyle: 'solid', outlineWidth: '1px', outlineOffset: '-1px', outlineColor: 'transparent' }];
@@ -34,7 +34,7 @@ export function motionPlan(event: MotionEvent, level: string | undefined, style:
     ? [{ transform: 'translate3d(0, 14px, 0)' }, { transform: 'translate3d(0, -2px, 0)', offset: .72 }, { transform: 'none' }]
     : [{ transform: preset === 'airy' ? 'translate3d(0, 9px, 0)' : 'translate3d(0, 12px, 0)' }, { transform: 'translate3d(0, 2px, 0)', offset: .65 }, { transform: 'none' }];
   else if (event === 'item') frames = [
-    { transform: `translate3d(0, ${preset === 'airy' ? distance : rich ? 16 : 8}px, 0)` },
+    { transform: `translate3d(0, ${preset === 'airy' ? distance : rich ? 8 : 5}px, 0)` },
     { transform: preset === 'spring' ? 'translate3d(0, -1px, 0)' : 'translate3d(0, 1px, 0)', offset: .76 },
     { transform: 'none' },
   ];

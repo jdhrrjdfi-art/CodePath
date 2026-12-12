@@ -15,7 +15,7 @@ export function StartupExperience({ phase, minimal = false }: { phase: 'opening'
     <div className="startup-orbit startup-orbit-two" aria-hidden="true" />
     <div className="startup-light-sweep" aria-hidden="true" />
     <div className="startup-core">
-      <span className="startup-mark"><Logo /></span>
+      <span className="startup-mark"><Logo compact /></span>
       <h1 id="startup-title" className="startup-title">{t('Добро пожаловать в CodePath')}</h1>
       <span className="startup-rule" aria-hidden="true" />
     </div>

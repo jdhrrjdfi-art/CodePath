@@ -83,6 +83,13 @@ function Application() {
     }, totalMs);
     return () => { clearTimeout(leave); clearTimeout(finish); };
   }, [ready, startupPreview]);
+  useEffect(()=>{
+    if(startupPhase==='hidden')return;
+    const preference=matchMedia('(prefers-reduced-motion: reduce)');
+    const stop=()=>{if(preference.matches)setStartupPhase('hidden');};
+    preference.addEventListener('change',stop);
+    return()=>preference.removeEventListener('change',stop);
+  },[startupPhase]);
   if (storageSessionIssue) return <div className="storage-session-screen"><h1>{t("Хранилище временно недоступно")}</h1><p role="alert">{storageSessionIssue}</p><Button onClick={() => window.location.reload()}>{t("Обновить приложение")}</Button></div>;
   let content;
   if (!ready) content = <Loading />;

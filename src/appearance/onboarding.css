@@ -57,12 +57,12 @@
     animation: setup-depart calc(var(--enter-duration) * 1.7) var(--ease-surface) both;
   }
   :root[data-entering-home][data-motion="on"]::view-transition-new(root) {
-    animation: home-arrive calc(var(--enter-duration) * 3.2) var(--ease-surface) both;
+    animation: home-arrive calc(var(--enter-duration) * 1.85) var(--ease-surface) both;
     mix-blend-mode: normal;
   }
 }
-@keyframes setup-depart { to { transform: translateY(-4vh) scale(.97); opacity: 0; } }
-@keyframes home-arrive { from { transform: translateY(5vh); opacity: 0; } 55% {opacity: 1;} to {transform: none;} }
+@keyframes setup-depart { to { transform: translateY(-6px); opacity: 0; } }
+@keyframes home-arrive { from { transform: translateY(9px); opacity: 0; } 55% {opacity: 1;} to {transform: none;} }
 .onboarding-progress-track { flex: 1; width: min(220px, 38vw); max-width: 220px; min-width: 52px; height: 4px; overflow: hidden; border-radius: 99px; background: color-mix(in srgb, var(--border) 78%, transparent); }
 .onboarding-progress-track > span { display: block; width: 100%; height: 100%; border-radius: inherit; transform-origin: left center; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, white)); transition: transform calc(var(--enter-duration, 220ms) * 1.4) var(--ease-surface, cubic-bezier(.2,.8,.2,1)); }
 .setup-steps li { position: relative; }
@@ -164,13 +164,11 @@
 .setup-screen main.setup-main[data-step] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  width: min(1050px, calc(100% - 24px));
+  width: min(880px, calc(100% - 24px));
   margin: 16px auto;
   padding: clamp(12px, 3vw, 32px);
   gap: 20px;
-  background: var(--shell-island);
-  border-radius: 26px;
-  backdrop-filter: blur(16px) saturate(120%);
+  background: transparent;
 }
 .setup-main[data-step] .setup-intro { position: static; text-align: center; }
 .setup-main[data-step] .setup-intro h1 { max-width: none; margin: 0 auto; font-size: clamp(26px, 4vw, 42px); }
@@ -230,3 +228,58 @@ html[data-theme] dialog.sheet.account-guest-screen[open] {
   justify-content: safe center;
 }
 .account-guest-screen .account-provider-icons { flex-wrap: wrap; justify-content: center; }
+
+.setup-screen .setup-header { max-width: 900px; }
+.setup-main[data-step] .interest-picker-tiles .interest-group { min-width: 0; margin: 0; }
+.language-picker-legend { width:100%; max-width:100%; padding:0; }
+.language-picker-legend button {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center;
+  width:100%; min-height:48px; padding:10px 14px; text-align:left;
+  border:1px solid var(--border); background:var(--glass-control); border-radius:16px; color:var(--text);
+}
+.language-picker-legend strong { text-align:right; color:var(--muted); font-size:14px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.language-picker-legend [aria-expanded=true] svg { transform:rotate(180deg); }
+.setup-main[data-step] .interest-group .interest-options[hidden] { display:none; }
+.setup-main[data-step] .interest-picker-tiles .interest-options {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); gap:7px;
+  padding:10px; border:1px solid var(--border); border-radius:18px;
+  background:var(--glass-control); margin-top:8px;
+}
+.setup-main[data-step] .interest-picker-tiles .interest-options .choice-card {
+  display:flex; min-height:46px; height:auto; gap:8px; padding:8px 10px; align-items:center; border-radius:12px;
+}
+.setup-main[data-step] .interest-picker-tiles .choice-card-icon { width:24px; height:24px; min-width:24px; }
+.setup-main[data-step] .interest-picker-tiles .choice-card-icon svg { width:20px; height:20px; }
+.setup-main[data-step] .interest-option-heading strong { font-size:14px; }
+.setup-main[data-step] .interest-options .choice-card[aria-pressed=true] { border-color:var(--accent); background:var(--accent-surface); box-shadow:inset 0 0 0 1px var(--accent); }
+@media(max-width:560px) {
+  .setup-main[data-step] .interest-picker-tiles .interest-options { grid-template-columns:repeat(2,minmax(0,1fr)); max-height:45dvh; overflow-y:auto; }
+  .language-picker-legend button { grid-template-columns:minmax(0,1fr) auto; gap:3px; }
+  .language-picker-legend strong { text-align:left; grid-row:2; }
+  .language-picker-legend svg { grid-row:1/3; grid-column:2; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  html[data-motion="on"] .language-picker-legend svg { transition:transform var(--enter-duration) var(--ease-surface); }
+  html[data-motion="on"] .language-picker-legend + .interest-options:not([hidden]) { animation:picker-open var(--enter-duration) var(--ease-surface) both; }
+}
+@keyframes picker-open { from {transform:translateY(-6px); opacity:.65} to {transform:none;opacity:1} }
+
+.setup-main[data-step] .language-picker-legend {display:flex;align-items:stretch;gap:8px;margin-bottom:0}
+.language-picker-legend button:first-child {min-width:0;flex:1}
+.language-picker-legend .language-picker-add {width:48px;min-height:48px;display:grid;grid-template-columns:1fr;place-content:center;justify-items:center;color:var(--accent)}
+.language-picker-legend .language-picker-add svg {grid-area:1/1}
+.language-picker-legend .language-picker-add[aria-expanded=true] svg {transform:rotate(45deg)}
+.language-picker-legend button:hover {border-color:var(--accent)}
+.setup-main[data-step] .interest-picker-tiles .interest-options .choice-card-copy {min-width:0}
+.setup-main[data-step] .interest-picker-tiles .interest-options .choice-card-icon {flex-shrink:0}
+@media(max-width:520px){
+  .setup-main[data-step] .setup-actions {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .setup-main[data-step] .setup-actions .setup-utilities {display:contents}
+  .setup-main[data-step] .setup-settings-link {grid-column:1/-1;justify-self:start}
+  .setup-main[data-step] .google-account-panel {grid-column:1;max-width:100%}
+  .setup-main[data-step] .setup-actions-inner {grid-column:2;margin:0}
+  .setup-main[data-step] .setup-actions-inner .button-primary {padding-inline:10px;max-width:140px;white-space:normal;font-size:14px}
+  .setup-main[data-step] .account-providers {padding:0}
+  .setup-main[data-step] .account-providers>strong {display:none}
+  .setup-main[data-step] .account-provider-icons {display:flex;gap:4px;flex-wrap:wrap}
+}
