@@ -13,7 +13,7 @@ describe('login email delivery', () => {
   it('refreshes Gmail authorization and sends a MIME message without exposing credentials', async () => {
     const calls = [];
     const env = { CODEPATH_GMAIL_CLIENT_ID: 'client', CODEPATH_GMAIL_CLIENT_SECRET: 'CHANGEME', CODEPATH_GMAIL_REFRESH_TOKEN: 'CHANGEME', CODEPATH_EMAIL_FROM: 'CodePath <sender@gmail.com>' };
-    const ok = await sendLoginCode(env, 'user@example.com', '123456', async (url, options) => { calls.push({ url, options }); return calls.length === 1 ? Response.json({ access_token: 'CHANGEME' }) : Response.json({ id: 'message' }); });
+    const ok = await sendLoginCode(env, 'user@example.com', '123456', async (url, options) => { calls.push({ url, options }); return calls.length === 1 ? Response.json({ access_token: 'CHANGEME' }) : Response.json({ id: 'message' }); }, () => {}, 'https://codepath.example');
     expect(ok).toBe(true);
     expect(calls[0].url).toBe('https://oauth2.googleapis.com/token');
     expect(calls[1].url).toBe('https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
@@ -21,15 +21,28 @@ describe('login email delivery', () => {
     const mime = Buffer.from(raw, 'base64url').toString('utf8');
     expect(mime).toContain('To: user@example.com');
     expect(mime).not.toContain('CHANGEME');
-    expect(Buffer.from(mime.split('\r\n\r\n')[1].trim(), 'base64').toString('utf8')).toContain('123456');
+    expect(mime).toContain('Content-Type: multipart/alternative');
+    expect(mime).toContain('Content-Type: text/plain; charset=UTF-8');
+    expect(mime).toContain('Content-Type: text/html; charset=UTF-8');
+    expect(mime).not.toContain('CHANGEME');
+    const decodedParts = mime.split(/\r\n--codepath_[A-Za-z0-9_-]+(?:--)?\r\n/u).map(part => {
+      const separator = part.indexOf('\r\n\r\n');
+      return separator < 0 ? '' : Buffer.from(part.slice(separator + 4).trim(), 'base64').toString('utf8');
+    }).join('\n');
+    expect(decodedParts).toContain('https://codepath.example/brand/codepath-oauth.png');
+    expect(decodedParts).toContain('Код подтверждения CodePath');
+    expect(decodedParts).toContain('123456');
   });
   it('sends a code through Sendliberty using the configured sender', async () => {
     let captured;
-    const ok = await sendLoginCode({ CODEPATH_SENDLIBERTY_API_KEY: 'CHANGEME', CODEPATH_EMAIL_FROM: 'CodePath <sender@gmail.com>' }, 'user@example.com', '123456', async (url, options) => { captured = { url, options }; return new Response('{}', { status: 200 }); });
+    const ok = await sendLoginCode({ CODEPATH_SENDLIBERTY_API_KEY: 'CHANGEME', CODEPATH_EMAIL_FROM: 'CodePath <sender@gmail.com>' }, 'user@example.com', '123456', async (url, options) => { captured = { url, options }; return new Response('{}', { status: 200 }); }, () => {}, 'https://codepath.example');
     expect(ok).toBe(true);
     expect(captured.url).toBe('https://sendliberty.com/api/send');
     expect(JSON.parse(captured.options.body)).toMatchObject({ from: 'CodePath <sender@gmail.com>', to: 'user@example.com', subject: 'Код входа в CodePath' });
     expect(JSON.parse(captured.options.body).text).toContain('123456');
+    expect(JSON.parse(captured.options.body).html).toContain('https://codepath.example/brand/codepath-oauth.png');
+    expect(JSON.parse(captured.options.body).html).toContain('letter-spacing:8px');
+    expect(JSON.parse(captured.options.body).html).not.toContain('copy');
   });
   it('reports provider failures without treating them as delivery', async () => {
     expect(await sendLoginCode({ CODEPATH_SENDLIBERTY_API_KEY: 'CHANGEME', CODEPATH_EMAIL_FROM: 'sender@gmail.com' }, 'user@example.com', '123456', async () => new Response('', { status: 429 }))).toBe(false);

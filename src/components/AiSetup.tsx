@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BrainCircuit, Cloud, Download, Check, Pause } from 'lucide-react';
+import { BrainCircuit, Cloud, Download, Check, Pause, Server } from 'lucide-react';
 import type { AiSetupChoice } from '../domain/preferences';
-import { t } from '../i18n/locale';
+import { dateLocale, t } from '../i18n/locale';
 import { Button, ProgressBar } from './ui';
 import './ai-setup.css';
 import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment';
@@ -130,7 +130,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
     setWorking(true); setSaved(false); setError('');
     try {
       if(endpoint==='select'&&body.mode==='none')await beforeDisable?.();
-      if(nativeOffline&&endpoint==='select'&&body.mode==='none'){setSaved(true);return;}
+      if(nativeOffline&&endpoint==='select'&&body.mode==='none'){onSelected?.();setSaved(true);return;}
       if (nativeOffline && nativeModels) {
         const selectedId = typeof body.modelId === 'string' ? body.modelId : undefined;
         if (endpoint === 'download' || endpoint === 'pause') {
@@ -185,7 +185,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
   const downloading = download?.state === 'downloading' || download?.state === 'verifying';
   const transferModel = catalog?.models.find(item => item.id === transferId);
   const estimate = remaining !== null && Number.isFinite(remaining)
-    ? new Intl.NumberFormat(undefined, { style: 'unit', unit: remaining >= 60 ? 'minute' : 'second', unitDisplay: 'short' }).format(remaining >= 60 ? Math.ceil(remaining / 60) : remaining)
+    ? new Intl.NumberFormat(dateLocale(), { style: 'unit', unit: remaining >= 60 ? 'minute' : 'second', unitDisplay: 'short' }).format(remaining >= 60 ? Math.ceil(remaining / 60) : remaining)
     : null;
   const visiblePercent = download?.state === 'installed' ? 100 : Math.min(download?.percent ?? 0,99);
   const modelFamilies = Object.entries((catalog?.models ?? []).reduce<Record<string, Catalog['models']>>((groups, item) => {
@@ -229,16 +229,18 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
     </div>;
   }
   const options = [
-    { id: 'local' as const, Icon: BrainCircuit, title: t(sharedServer ? 'На сервере CodePath' : 'На этом устройстве'), detail: t(sharedServer ? 'Локальная модель работает на защищённом сервере' : 'Скачать модель один раз и заниматься без интернета') },
-    { id: 'api' as const, Icon: Cloud, title: t('Через API'), detail: t('Ответы облачной модели по интернету') },
+    ...(nativeOffline ? [{ id: 'local' as const, Icon: BrainCircuit, title: t(sharedServer ? 'На сервере CodePath' : 'На этом устройстве'), detail: t(sharedServer ? 'Локальная модель работает на защищённом сервере' : 'Скачать модель один раз и заниматься без интернета') }] : []),
+    { id: 'external' as const, Icon: Server, title: t('Локальный сервер'), detail: t('Подключить локальную модель через сервер на этом устройстве') },
+    { id: 'api' as const, Icon: Cloud, title: t('Через API'), detail: t('Ответы облачной модели по интернету') },
   ];
   return <div className="ai-setup">
     <div className="ai-setup-options" role="radiogroup" aria-label={t('Режим ИИ')}>
-      {options.map(({ id, Icon, title, detail }) => <button disabled={working || nativeOffline && id === 'local' && !nativeModels} key={id} type="button" className="ai-setup-option" data-motion-item role="radio" aria-checked={mode === id} onClick={() => { if (mode !== id) choose({ mode: id, modelId }); }}><Icon size={26} aria-hidden="true" /><strong>{title}</strong><span>{detail}</span><span className="ai-setup-choice" aria-hidden="true">{mode === id && <Check size={16} />}</span></button>)}
+      {options.map(({ id, Icon, title, detail }) => <button disabled={working || nativeOffline && id === 'local' && !nativeModels} key={id} type="button" className="ai-setup-option" data-motion-item role="radio" aria-checked={mode === id} onClick={() => { if (mode !== id) choose({ mode: id, modelId, ...(id === 'external' ? { external: value?.external ?? { engine: externalEngine, endpoint: externalEndpoint, model: externalModel } } : {}) }); }}><Icon size={26} aria-hidden="true" /><strong>{title}</strong><span>{detail}</span><span className="ai-setup-choice" aria-hidden="true">{mode === id && <Check size={16} />}</span></button>)}
     </div>
     {nativeOffline && !nativeModels && <p role="status">{t('В этой Android-сборке пока нет локального движка. Подготовленные уроки и настоящий Python работают без него.')}</p>}
     {nativeModels && mode === 'local' && catalog && !catalog.models.length && <p role="status">{t('На этом телефоне пока нет модели, подходящей по памяти. Каталог скрывает варианты без достаточных ресурсов.')}</p>}
-    {mode === 'local' && <section className="ai-setup-detail" aria-label={t('Выбор модели')}>
+    {mode === 'local' && !nativeOffline && <p role="status">{t('Скачивание локальных моделей доступно только в приложении Android. Выбери локальный сервер или API.')}</p>}
+    {mode === 'local' && nativeOffline && <section className="ai-setup-detail" aria-label={t('Выбор модели')}>
       <h2>{t('Выбери модель')}</h2><p>{t('Размер файла - не расход оперативной памяти')}</p>
       {!catalog && <p role="status">{t('Проверяем установленные модели')}</p>}
       <div className="ai-model-families">
@@ -301,7 +303,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
       <Button type="button" disabled={working || saved || !apiKey.trim() || !apiModel.trim() || (provider !== 'openrouter' && !confirmed) || (provider === 'cloudflare' && !accountId.trim()) || (provider === 'compatible' && !apiBase.trim())} onClick={connectApi}>{saved ? t('Параметры сохранены') : t('Подключить')}</Button>
       {saved && <p role="status">{t('Подключение проверено')}</p>}
     </section>}
-    
+
     {working && <p role="status">{t('Применяем настройку')}</p>}
     {error && <p role="alert">{error}</p>}
   </div>;

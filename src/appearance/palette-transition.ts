@@ -69,6 +69,13 @@ function paletteMask(current:Layers,key:string){
 function createSurface(current:Layers,key:string,background:boolean):Surface{
   const root=document.documentElement,host=document.createElement('div');host.className=background?'palette-surface palette-background':'palette-surface';host.dataset.palette=key;host.setAttribute('aria-hidden','true');host.inert=true;
   for(const attribute of root.attributes)if(!['class','id','data-palette-transition'].includes(attribute.name))host.setAttribute(attribute.name,attribute.value);
+  // The transition surface is rendered in a shadow root, so it cannot inherit
+  // the inline design tokens from <html>. Copy them before cloning the UI;
+  // otherwise the live page can briefly show fallback gray surfaces and text.
+  for(let index=0;index<root.style.length;index++){
+    const property=root.style.item(index);
+    if(property.startsWith('--'))host.style.setProperty(property,root.style.getPropertyValue(property));
+  }
   const shadow=host.attachShadow({mode:'closed'});shadow.adoptedStyleSheets=[current.sheet];
   const body=document.createElement('div');body.className='palette-body';
   if(background){const backdrop=document.createElement('div');backdrop.className='app-backdrop';backdrop.dataset.background=current.backdrop.dataset.background;body.append(backdrop);}

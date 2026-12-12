@@ -56,6 +56,7 @@ test('one saved preference set drives Home, My Path and language-specific course
   await expect(webCourse.locator('.path-course-select')).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('button',{name:'Веб-практикум · Изучаю'})).toBeVisible();
   await expect(page.locator('.path-course-card.is-active').filter({hasText:'Веб-практикум'})).toBeVisible();
+  await expect.poll(async()=>((await readRecords(page)).profile.local as {selectedCourseId?:string}).selectedCourseId).toBe('web-workshop');
   await page.reload();
   await expect(page.getByRole('button',{name:'Веб-практикум · Изучаю'})).toBeVisible();
   const lessonLink=page.locator('.path-course-card.is-active .path-lesson a').first();

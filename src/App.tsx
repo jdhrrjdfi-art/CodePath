@@ -10,7 +10,7 @@ import { PersonalProgram } from './pages/PersonalProgram';
 import { ProgramPractice } from './pages/ProgramPractice';
 import { SkillPath } from './pages/SkillPath';
 import { Knowledge } from './pages/Knowledge';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Shell } from './components/Shell';
 import { GoogleAccountPanel } from './components/GoogleAccountPanel';
 import { AndroidUpdateProvider } from './components/AndroidUpdateControls';
@@ -33,11 +33,16 @@ import { Onboarding } from './pages/Onboarding';
 import { displayName } from '../package.json';
 import { ApplicationBackground } from './components/ApplicationBackground';
 import { AccountProvider } from './accounts/account-context';
+import { StartupExperience } from './components/StartupExperience';
 
 function Application() {
   useInterfaceLanguage();
   const [hash, setHash] = useState(window.location.hash);
   const { ready, selectCourse, profile, storageSessionIssue, storageError } = useLearning();
+  const startupPreview = new URLSearchParams(window.location.search).get('preview') === 'startup';
+  const startupMinimal = profile.settings.appearance?.motionLevel === 'minimal';
+  const [startupPhase, setStartupPhase] = useState<'hidden' | 'opening' | 'leaving'>('hidden');
+  const startupDone = useRef(false);
   useEffect(() => {
     const changed = () => { setHash(window.location.hash); window.scrollTo({top:0,behavior:"instant"}); };
     window.addEventListener('hashchange', changed);
@@ -57,6 +62,26 @@ function Application() {
     }
   }, [ready, storageSessionIssue, page, lesson, course, selectCourse]);
   useEffect(() => { document.title = displayName; }, []);
+  useEffect(() => {
+    if (!ready || startupDone.current) return;
+    startupDone.current = true;
+    if (import.meta.env.MODE === 'e2e' && !startupPreview) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || profile.settings.appearance?.motion === false;
+    if (reduced) return;
+    let seen = false;
+    try { seen = localStorage.getItem('codepath.startup-intro.v1') === '1'; } catch { /* Preserve the intro when storage is unavailable. */ }
+    if (!startupPreview && seen) return;
+    setStartupPhase('opening');
+    const enterMs = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--enter-duration')) || 220;
+    const totalMs = startupMinimal ? 760 : Math.max(1900, Math.min(3900, enterMs * 14));
+    const leaveAt = startupMinimal ? 300 : Math.round(totalMs * .76);
+    const leave = window.setTimeout(() => setStartupPhase('leaving'), leaveAt);
+    const finish = window.setTimeout(() => {
+      setStartupPhase('hidden');
+      if (!startupPreview) { try { localStorage.setItem('codepath.startup-intro.v1', '1'); } catch { /* Do not block the app when storage is unavailable. */ } }
+    }, totalMs);
+    return () => { clearTimeout(leave); clearTimeout(finish); };
+  }, [ready, startupPreview]);
   if (storageSessionIssue) return <div className="storage-session-screen"><h1>{t("Хранилище временно недоступно")}</h1><p role="alert">{storageSessionIssue}</p><Button onClick={() => window.location.reload()}>{t("Обновить приложение")}</Button></div>;
   let content;
   if (!ready) content = <Loading />;
@@ -80,10 +105,18 @@ function Application() {
   } else if (page === 'playground') content = <Playground selection={segment} />;
   else if (page === 'progress') content = route === 'knowledge' ? <Knowledge /> : <Progress />;
   else content = <Settings initialSetup={onboardingSettings} />;
-  if (ready && onboardingSettings) return <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" aria-label={t('Назад')} title={t('Назад')}><ArrowLeft size={22} aria-hidden="true" /></a><GoogleAccountPanel profileAccess /></header>{storageError && <div className="setup-storage-error" role="alert">{storageError}</div>}<main className="setup-settings-layout" id="main">{content}</main></div>;
+  if (ready && onboardingSettings) return <>
+    <div style={{ display: 'contents' }} inert={startupPhase !== 'hidden' || undefined} aria-hidden={startupPhase !== 'hidden' || undefined}>
+      <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" aria-label={t('Назад')} title={t('Назад')}><ArrowLeft size={22} aria-hidden="true" /></a><GoogleAccountPanel profileAccess /></header>{storageError && <div className="setup-storage-error" role="alert">{storageError}</div>}<main className="setup-settings-layout" id="main">{content}</main></div>
+    </div>
+    {startupPhase !== 'hidden' && <StartupExperience phase={startupPhase} minimal={startupMinimal} />}
+  </>;
   return <>
-    <GuidedLearningDriver programId={route === 'studio' ? segment : undefined} />
-    {!ready ? <div className="app-loading">{content}</div> : onboarding ? content : <Shell page={page} routeKey={hash}>{content}</Shell>}
+    <div style={{ display: 'contents' }} inert={startupPhase !== 'hidden' || undefined} aria-hidden={startupPhase !== 'hidden' || undefined}>
+      <GuidedLearningDriver programId={route === 'studio' ? segment : undefined} />
+      {!ready ? <div className="app-loading">{content}</div> : onboarding ? content : <Shell page={page} routeKey={hash}>{content}</Shell>}
+    </div>
+    {startupPhase !== 'hidden' && <StartupExperience phase={startupPhase} minimal={startupMinimal} />}
   </>;
 }
 export default function App() { return <LearningProvider><AccountProvider><ApplicationBackground /><GenerationProvider><AndroidUpdateProvider><Application /></AndroidUpdateProvider></GenerationProvider></AccountProvider></LearningProvider>; }

@@ -14,7 +14,7 @@ import { adviceResponse, uniqueAdviceCandidates } from '../content/home-advice.m
 import { ContinueLearning } from './ContinueLearning';
 import { chosenInterests } from '../content/supplementary-courses';
 import { describeInterest, getInterestCourses } from '../content/interests';
-import { getCourse, getLesson } from '../content/catalog';
+import { getCourse, getCourseLessons, getLesson } from '../content/catalog';
 import { getLanguageExecutor } from '../runtime/executors';
 import { onResetIntent } from '../accounts/reset-session';
 import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment';
@@ -82,6 +82,10 @@ export function learningContext(profile: Profile, settings: boolean) {
     const courseId = interest.kind === 'language'
       ? Array.from(activeCourseIds).find(courseId => getCourse(courseId)?.languageIds.includes(interest.languageId))
       : interest.kind === 'course' ? interest.courseId : undefined;
+    const lessons = courseId ? getCourseLessons(courseId) : [];
+    const courseAlreadyCompleted = lessons.length > 0 && lessons.every(lesson => Boolean(profile.completed[lesson.id]));
+    const hasSpecificNextStep = Array.from(candidates.values()).some(candidate => candidate.courseId === courseId && candidate.id !== id);
+    if (courseAlreadyCompleted && !hasSpecificNextStep) continue;
     candidates.set(id, { id, title: title(item.title), language: interest.kind === 'language' ? interest.languageId : 'custom-language', courseId,
       subjectKind: interest.kind === 'language' ? 'language' : interest.kind === 'custom' ? interest.subjectKind : 'topic',
       subjectKey: interest.kind === 'custom' ? 'custom:' + interest.id : item.key });
@@ -105,6 +109,9 @@ export function learningContext(profile: Profile, settings: boolean) {
     if (!appearance?.customAccent && !explored.has('custom-accent') && !dismissed.has('custom-accent')) candidates.set('feature:custom-accent', { id: 'feature:custom-accent', title: t('Попробовать свой цвет интерфейса'), href: '#/settings' });
     if ((!appearance?.background || appearance.background === 'none') && !explored.has('custom-background') && !dismissed.has('custom-background')) candidates.set('feature:custom-background', { id: 'feature:custom-background', title: t('Выбрать фон рабочего пространства'), href: '#/settings' });
   }
+  const history = new Set(profile.settings.recommendationHistory ?? []);
+  const dismissedRecommendations = new Set(profile.settings.dismissedRecommendations ?? []);
+  for (const id of candidates.keys()) if (history.has(id) || dismissedRecommendations.has(id)) candidates.delete(id);
   return { candidates: Array.from(candidates.values()).slice(-30), facts: facts.slice(-24) };
 }
 
@@ -149,6 +156,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const running = useRef<AbortController | null>(null);
+  const localRecommendationFor = useRef('');
   const { candidates, facts } = learningContext(profile, settings);
   const request = { candidates: candidates.map(({ id, title }) => ({ id, title })), facts };
   const locale = currentInterfaceLanguage(), setup = profile.aiSetup;
@@ -163,7 +171,9 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     interests: chosenInterests(profile.learningPreferences?.interests ?? []).map(interestKey).sort(),
     completed: Object.entries(profile.completed).sort(([a], [b]) => a.localeCompare(b)),
     completedNodes, nativeLesson: profile.settings.nativeLessonCompletedAt, locale,
-    dismissedSuggestions: profile.settings.dismissedSuggestions, exploredFeatures:profile.settings.exploredFeatures, customAccent: profile.settings.appearance?.customAccent, background: profile.settings.appearance?.background,
+    dismissedSuggestions: profile.settings.dismissedSuggestions, exploredFeatures:profile.settings.exploredFeatures,
+    recommendationHistory:profile.settings.recommendationHistory, dismissedRecommendations:profile.settings.dismissedRecommendations,
+    customAccent: profile.settings.appearance?.customAccent, background: profile.settings.appearance?.background,
     mode: setup?.mode, model: setup?.modelId, provider: setup?.api?.provider,
     apiModel: setup?.api?.model, external: setup?.external });
   const loadKey = async () => {
@@ -172,9 +182,19 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   };
   useEffect(() => {
     const controller = new AbortController();
+    if (localRecommendationFor.current !== signature) localRecommendationFor.current = '';
     setBusy(false);
     setError('');
-    let timer: number | undefined;
+    let timer: number | undefined, cacheReady = false;
+    const startLocal = () => {
+      if (!cacheReady || block || controller.signal.aborted || document.hidden || document.documentElement.hasAttribute('data-device-generating') || localRecommendationFor.current === signature) return;
+      localRecommendationFor.current = signature;
+      void recommend(false);
+    };
+    const onVisibility = () => { if (!document.hidden) startLocal(); };
+    const generationObserver = new MutationObserver(startLocal);
+    generationObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-device-generating'] });
+    document.addEventListener('visibilitychange', onVisibility);
     if (candidates.length) void Promise.all([loadKey(), loadSourceDraft('home-advice', 'latest').catch(() => undefined)]).then(([key, stored]) => {
       if (controller.signal.aborted || running.current) return;
       let entry: { key?: string; at?: number; advice?: unknown } | undefined;
@@ -186,13 +206,12 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
           return;
         } catch { /* The old action is unavailable in the current catalog. */ }
       }
+      cacheReady = true;
       setCached(undefined);
-      if (!block) timer = window.setTimeout(() => {
-        if (!controller.signal.aborted && !document.hidden && !document.documentElement.hasAttribute('data-device-generating')) void recommend(false);
-      }, 520);
+      if (!block) timer = window.setTimeout(startLocal, 520);
     }).catch(() => { if (!controller.signal.aborted) setError('Не удалось получить рекомендацию. Попробуй ещё раз'); });
     const unlisten = onResetIntent(() => { controller.abort(); running.current?.abort(); setCached(undefined); });
-    return () => { window.clearTimeout(timer); unlisten(); controller.abort(); running.current?.abort(); running.current = null; };
+    return () => { window.clearTimeout(timer); generationObserver.disconnect(); document.removeEventListener('visibilitychange', onVisibility); unlisten(); controller.abort(); running.current?.abort(); running.current = null; };
   }, [signature, enabled, block, profile.settings.cloudSyncAccountId]);
 
   async function recommend(allowAi = true) {
@@ -259,6 +278,15 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     return candidate ? [{ ...item, candidate }] : [];
   });
   const visible = uniqueAdviceCandidates(visibleCandidates);
+  function recordRecommendation(id: string, dismissed = false) {
+    const history = profile.settings.recommendationHistory ?? [];
+    const hidden = profile.settings.dismissedRecommendations ?? [];
+    const changes: Partial<Profile['settings']> = dismissed
+      ? { dismissedRecommendations: [...new Set([...hidden, id])].slice(-128) }
+      : { recommendationHistory: [...new Set([...history, id])].slice(-128) };
+    if (dismissed && id.startsWith('feature:')) changes.dismissedSuggestions = [...new Set([...(profile.settings.dismissedSuggestions ?? []), id.replace('feature:', '')])];
+    updateSettings(changes);
+  }
   const heading = settings ? t('Рекомендации ИИ') : t('Рекомендуем');
   if (!candidates.length) return settings ? <section className="settings-section"><h2>{heading}</h2><p>{enabled ? t('Выбери курс, чтобы получить рекомендации.') : t('Подключи помощника для персональных рекомендаций.')}</p></section> : null;
   return <section className="home-advice" aria-label={heading}>
@@ -272,9 +300,9 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     {error && <p role="status">{t(error)}</p>}
     {!busy && !error && visible.length===0 && <p role="status">{t('Пока нет подходящих рекомендаций.')}</p>}
     <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-motion-item key={id} data-advice-group={candidate.courseId ? 'course:' + candidate.courseId : candidate.href?.startsWith('#/settings') ? 'feature:settings' : candidate.href ?? id}>
-      <div className="home-advice-title"><h3>{candidate.title}</h3>{candidate.id.startsWith('feature:') && <button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => updateSettings({ dismissedSuggestions: [...new Set([...(profile.settings.dismissedSuggestions ?? []), candidate.id.replace('feature:', '')])] })}><X size={16}/></button>}</div><p>{reason}</p>
-      {candidate.href ? <a className="button button-secondary" href={candidate.href}>{t('Попробовать')}</a>
-        : <ContinueLearning language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}
+      <div className="home-advice-title"><h3>{candidate.title}</h3><button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button></div><p>{reason}</p>
+      <div className="home-advice-action" onClickCapture={() => recordRecommendation(candidate.id)}>{candidate.href ? <a className="button button-secondary" href={candidate.href}>{t('Попробовать')}</a>
+        : <ContinueLearning language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}</div>
     </article>)}</div>
   </section>;
 }

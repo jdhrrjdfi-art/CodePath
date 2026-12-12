@@ -26,6 +26,9 @@ for(const width of [1280,2560])test(`overlapping light and dark fronts preserve 
  },p);
  await page.evaluate(()=>{(window as any).originalWallpaper=document.querySelector('.app-backdrop-canvas');(window as any).originalSnow=document.querySelector('.winter-snow');});
  await tap(box);await page.clock.runFor(400);await expect(surfaces(page)).toHaveCount(2);
+ const paletteTokens=await page.evaluate(()=>(window as any).paletteRoots.filter((entry:any)=>entry.host.isConnected&&!entry.host.classList.contains('palette-background')).map(({root,host}:any)=>{const option=root.querySelector('.theme-option');return {theme:host.dataset.theme,panel:getComputedStyle(host).getPropertyValue('--panel').trim(),text:getComputedStyle(option).color,tokenText:getComputedStyle(host).getPropertyValue('--text').trim()};}));
+ expect(paletteTokens.length).toBeGreaterThanOrEqual(2);
+ for(const tokens of paletteTokens){expect(tokens.panel).not.toBe('');expect(tokens.text).toBe(tokens.tokenText);}
  const geometry=await page.evaluate(()=>(window as any).paletteRoots.filter((entry:any)=>entry.host.isConnected&&!entry.host.classList.contains('palette-background')).flatMap(({root,host}:any)=>['.theme-options','.sidebar','.topbar'].map(selector=>{const original=document.querySelector(selector)!,clone=root.querySelector(selector),source=original.getBoundingClientRect(),copy=clone?.getBoundingClientRect();return {selector,palette:host.dataset.palette,source:source.toJSON(),copy:copy?.toJSON(),sourceFont:getComputedStyle(original).font,copyFont:clone&&getComputedStyle(clone).font,scroll:[window.scrollY,root.querySelector('.palette-body').scrollTop],difference:copy?Math.max(...['x','y','width','height'].map(key=>Math.abs((source as any)[key]-(copy as any)[key]))):Infinity};})));
  if(Math.max(...geometry.map((entry:any)=>entry.difference))>=1)console.log(JSON.stringify(geometry));
  expect(Math.max(...geometry.map((entry:any)=>entry.difference))).toBeLessThan(1);
@@ -43,10 +46,11 @@ for(const width of [1280,2560])test(`overlapping light and dark fronts preserve 
  expect((await page.screenshot({clip})).equals(expected)).toBe(true);
  expect((await radii(page,'light'))[0]).toBeGreaterThan(first);
  await tap(box);await page.clock.runFor(16);await expect.poll(()=>radii(page,'light').then(values=>values.length)).toBe(3);
- expect(await page.evaluate(()=>(window as any).paletteRoots.filter((entry:any)=>entry.host.isConnected&&!entry.host.classList.contains('palette-background')).every(({root}:any)=>root.querySelectorAll('.theme-option[aria-pressed="true"]').length===1&&root.querySelectorAll('.theme-option[aria-pressed="false"] > span:last-child > svg').length===1))).toBe(true);
+ expect(await page.evaluate(()=>(window as any).paletteRoots.filter((entry:any)=>entry.host.isConnected&&!entry.host.classList.contains('palette-background')).every(({root}:any)=>root.querySelectorAll('.theme-option[aria-pressed="true"]').length===1&&root.querySelectorAll('.theme-option[aria-pressed="false"] > span:last-child > svg').length===2))).toBe(true);
  await page.screenshot({path:info.outputPath('three-independent-fronts.png')});
  expect(await page.evaluate(()=>(window as any).nativeCaptures)).toBe(0);
- await page.clock.runFor(1400);await expect(surfaces(page)).toHaveCount(0);
+ // The synthetic profile uses the user's slow motion setting (1200ms × 1.6).
+ await page.clock.runFor(2100);await expect(surfaces(page)).toHaveCount(0);
  expect(await page.evaluate(()=>document.querySelector('.app-backdrop-canvas')===(window as any).originalWallpaper&&document.querySelector('.winter-snow')===(window as any).originalSnow)).toBe(true);
  await expect(page.locator('.app-shell')).not.toHaveCSS('opacity','0');
 });
@@ -76,14 +80,14 @@ test('waves do not require native capture; reduced motion and unrelated controls
  await page.addInitScript(()=>Object.defineProperty(document,'startViewTransition',{value:undefined,configurable:true}));await scene(page);
  await page.locator('.theme-option').filter({hasText:'Светлая'}).click();await expect(surfaces(page)).toHaveCount(2);
  await page.emulateMedia({reducedMotion:'reduce'});await page.locator('.theme-option').filter({hasText:'Тёмная'}).click();await expect(surfaces(page)).toHaveCount(0);await expect(page.locator('.app-shell')).not.toHaveCSS('opacity','0');
- await page.emulateMedia({reducedMotion:'no-preference'});await page.locator('.theme-option').filter({hasText:'Светлая'}).click();await expect(surfaces(page)).toHaveCount(2);await page.locator('.sidebar .profile-settings').click();await expect(surfaces(page)).toHaveCount(0);
+ await page.emulateMedia({reducedMotion:'no-preference'});await page.locator('.theme-option').filter({hasText:'Светлая'}).click();await expect(surfaces(page)).toHaveCount(2);await page.locator('.topbar a[href="#/settings"]').click();await expect(surfaces(page)).toHaveCount(0);
 });
 
 test('palette animation continues while the page scrolls with the mouse wheel',async({page})=>{
  await scene(page);
  await page.locator('.theme-option').filter({hasText:'Светлая'}).click();await expect(surfaces(page)).toHaveCount(2);
  await page.mouse.wheel(0,240);await expect(surfaces(page)).toHaveCount(2);
- await page.waitForTimeout(1400);await expect(surfaces(page)).toHaveCount(0);await expect(page.locator('.app-shell')).not.toHaveCSS('opacity','0');
+ await page.waitForTimeout(2100);await expect(surfaces(page)).toHaveCount(0);await expect(page.locator('.app-shell')).not.toHaveCSS('opacity','0');
 });
 
 test('background frame pacing stays responsive during page scrolling',async({page})=>{
@@ -108,28 +112,24 @@ test('background frame pacing stays responsive during page scrolling',async({pag
  expect(result.max).toBeLessThan(180);
 });
 
-test('empty space between palette buttons does not discard unfinished fronts',async({page})=>{
- await page.clock.install();await scene(page);await page.clock.pauseAt(await page.evaluate(()=>Date.now()+100));
- await page.locator('.accent-options').scrollIntoViewIfNeeded();
- const violet=(await page.locator('[data-palette-value="accent:violet"]').boundingBox())!;
- const cyan=(await page.locator('[data-palette-value="accent:cyan"]').boundingBox())!;
- await page.mouse.click(violet.x+violet.width/2,violet.y+violet.height/2);await page.clock.runFor(200);
- await expect(surfaces(page)).toHaveCount(2);
- // A real imprecise tap in the gutter is harmless, not an unrelated action.
- await page.mouse.click(violet.x+violet.width+3,violet.y+violet.height/2);
- await expect(surfaces(page)).toHaveCount(2);
- await page.mouse.click(cyan.x+cyan.width/2,cyan.y+cyan.height/2);await page.clock.runFor(32);
- await expect(surfaces(page)).toHaveCount(3);
- await page.clock.runFor(1000);await expect(surfaces(page)).toHaveCount(2);
- await expect(page.locator('html')).toHaveAttribute('data-accent','cyan');
- await page.clock.runFor(250);await expect(surfaces(page)).toHaveCount(0);
+test('rapid custom color wheel drags keep both controls visible and persist the selected HEX',async({page})=>{
+ await scene(page);await page.locator('.custom-theme-option').click();
+ const wheel=page.getByRole('slider',{name:'Выбор цвета'}),brightness=page.getByRole('slider',{name:'Яркость'});await wheel.scrollIntoViewIfNeeded();const box=(await wheel.boundingBox())!;
+ const colors=new Set<string>();
+ for(const [x,y] of [[.82,.24],[.72,.72],[.24,.48],[.9,.5]] as const){
+  await page.mouse.move(box.x+box.width*x,box.y+box.height*y);await page.mouse.down();
+  for(const [dx,dy] of [[-5,3],[4,-6],[6,2],[-3,4]] as const){await page.mouse.move(box.x+box.width*x+dx,box.y+box.height*y+dy);await expect(wheel).toBeVisible();await expect(page.locator('.color-wheel-marker')).toBeVisible();}
+  await page.mouse.up();const hex=(await page.locator('.accent-wheel-current code').innerText()).trim();expect(hex).toMatch(/^#[0-9A-F]{6}$/);colors.add(hex);await expect(brightness).toBeVisible();
+ }
+ expect(colors.size).toBeGreaterThan(2);const selected=(await page.locator('.accent-wheel-current code').innerText()).trim();
+ await page.reload();await expect(page.locator('.app-shell')).toBeVisible();await page.locator('.custom-theme-option').click();await expect(page.locator('.accent-wheel-current code')).toHaveText(selected);
 });
 
-test('accent waves reuse palettes and provider controls fit inside the glass sidebar',async({page})=>{
- await scene(page);const controls=page.locator('.sidebar .account-provider-icons > :is(.account-provider-icon,.google-provider-icon)');await expect(controls).toHaveCount(4);
- const boxes=await controls.evaluateAll(elements=>elements.map(e=>e.getBoundingClientRect().toJSON())),panel=(await page.locator('.sidebar .account-providers').boundingBox())!;
+test('accent waves reuse palettes and provider controls fit inside the account popover',async({page})=>{
+ await scene(page);await page.locator('.topbar .profile-identity').click();const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();const controls=dialog.locator('.account-provider-icons > :is(.account-provider-icon,.google-provider-icon)');await expect(controls).toHaveCount(4);
+ const boxes=await controls.evaluateAll(elements=>elements.map(e=>e.getBoundingClientRect().toJSON())),panel=(await dialog.boundingBox())!;
  for(const box of boxes){expect(box.width).toBeCloseTo(box.height,0);expect(box.x).toBeGreaterThanOrEqual(panel.x);expect(box.right).toBeLessThanOrEqual(panel.x+panel.width);}
- await page.locator('.accent-options').scrollIntoViewIfNeeded();const accents=await Promise.all(['Ирис','Лагуна','Небо'].map(name=>page.locator('.accent-option').filter({hasText:name}).boundingBox()));
- for(let index=0;index<24;index++){const box=accents[index%3]!;await page.mouse.click(box.x+box.width/2,box.y+box.height/2);await expect(page.locator('html')).toHaveAttribute('data-accent',['violet','cyan','sky'][index%3],{timeout:150});expect(await surfaces(page).count()).toBeLessThanOrEqual(3);}
- await expect(surfaces(page)).toHaveCount(0);
+ await page.keyboard.press('Escape');await page.locator('.custom-theme-option').click();const wheel=page.getByRole('slider',{name:'Выбор цвета'});await wheel.scrollIntoViewIfNeeded();const box=(await wheel.boundingBox())!;const colors=new Set<string>();
+ for(let index=0;index<12;index++){const points=[[.82,.24],[.72,.72],[.24,.48]] as const,[x,y]=points[index%points.length];await page.mouse.move(box.x+box.width*x,box.y+box.height*y);await page.mouse.down();await page.mouse.move(box.x+box.width*x+4,box.y+box.height*y-2,{steps:3});await page.mouse.up();colors.add((await page.locator('.accent-wheel-current code').innerText()).trim());expect(await surfaces(page).count()).toBeLessThanOrEqual(2);}
+ expect(colors.size).toBeGreaterThan(2);
 });

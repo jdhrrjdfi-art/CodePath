@@ -1,12 +1,20 @@
 {
-  "stage": "CP-039 remaining defects",
+  "stage": "CP-041 stabilization checkpoint (incomplete; Production unchanged)",
   "implemented": [
-    "HSV wheel uses eased radial saturation; center is neutral and color conversion safely covers 3/6-digit HEX values.",
-    "Brightness spans full to 1.5% with a smooth nonlinear curve; pointer frames are coalesced, and externally changed custom accents reset the selector correctly.",
-    "Light theme uses muted cool lavender-gray surfaces; Pro sidebar label avoids animated gradient flashes during accent changes.",
+    "HSV wheel uses linear radial saturation with neutral center; marker coordinates, saturation, brightness and HEX use the same HSV state.",
+    "Brightness maps its usable pointer span linearly from exact white (1) to exact black (0); pointer frames are coalesced and externally changed custom accents reset the selector.",
+    "Light theme uses white panels, cool pale surfaces and dark text; dark and light tokens match between startup CSS and appearance settings. Pro shimmer and the distinct Pro border are restored.",
     "Mobile liquid navigation keeps its indicator inside bounds, deforms from measured velocity, remains calm when stationary and snaps only on release.",
     "Home advice removes duplicate candidates and ranks local feature discovery without AI calls.",
-    "Profile hydration alignment no longer advances the user mutation version."
+    "Profile hydration alignment no longer advances the user mutation version.",
+    "AI setup exposes the existing external local-model server and the onboarding gate remains closed until a model/API connection succeeds.",
+    "My Path removes the redundant helper sentence and duplicate active-language label; course selection, lesson expansion and continuation remain available.",
+    "First-visit intro uses the CP monogram stroke draw, orbit rings, light sweep and four-panel reveal; it is skippable, uses motion preferences, and can be replayed at ?preview=startup.",
+    "The onboarding still asks for prior experience inside the interests step; the separate daily-time step remains removed, and the selected level is persisted through the existing draft/profile path.",
+    "Theme preferences now call the existing bounded palette-wave transition; reduced-motion/system fallbacks remain atomic. Shadow DOM surfaces copy the current inline design tokens so transition layers retain theme contrast.",
+    "Light-theme quiet text token is darkened slightly to exceed WCAG AA on the cool pale surface.",
+    "Recommendation history merges explored and dismissed identifiers across portable/cloud profile merges. Google integration status trusts server-confirmed linked providers when GIS cannot initialize. Login-code email templates provide branded HTML and text alternatives.",
+    "Android on-device download estimates now format units with the active RU/EN interface locale."
   ],
   "changes": [
     "src/appearance/color-wheel.ts",
@@ -32,7 +40,36 @@
     "tests/expressive-navigation.spec.ts",
     "tests/generation-job-mock.ts",
     "tests/generation-jobs.spec.ts",
-    "docs/SNAPSHOT_CONTEXT.json"
+    "docs/SNAPSHOT_CONTEXT.json",
+    "src/components/AiSetup.tsx",
+    "src/i18n/en.ts",
+    "src/learning/onboarding-draft.test.ts",
+    "src/learning/preferences.test.ts",
+    "src/learning/preferences.ts",
+    "src/pages/Onboarding.tsx",
+    "tests/accessibility-readiness.spec.ts",
+    "tests/accounts.spec.ts",
+    "tests/ai-setup.spec.ts",
+    "tests/controls-helpers.ts",
+    "docs/PROJECT_COMPLETION_PLAN.md",
+    "docs/APPLICATIONS_TECHNICAL_PLAN.md",
+    "src/App.tsx",
+    "src/components/StartupExperience.tsx",
+    "src/components/startup-experience.css",
+    "tests/startup-experience.spec.ts",
+    "tests/cp040-visual-regressions.spec.ts",
+    "docs/QA_AUDIT.md",
+    "src/appearance/palette-transition.ts",
+    "src/state/learning-context.tsx",
+    "tests/palette-waves.spec.ts",
+    "tests/layout.spec.ts",
+    "tests/accounts.spec.ts",
+    "src/accounts/integrations.tsx",
+    "src/accounts/portable-state.js",
+    "src/accounts/portable-state.test.ts",
+    "src/components/HomeAdvice.tsx",
+    "workers/pages-entry.mjs",
+    "server/pages-entry-output.test.mjs"
   ],
   "decisions": [
     "Keep the existing profile, IndexedDB, theme, recommendation, and quota mechanisms; extend them instead of adding parallel stores or APIs.",
@@ -40,7 +77,8 @@
     "Keep all statistics and Pro analytics metrics; reduce visual competition through shared surfaces and spacing.",
     "Use one bounded mobile indicator; only release resolves to the nearest destination, while drag deformation follows measured velocity.",
     "Persist feature discovery/dismissal in the existing profile settings so existing sync behavior carries it across sessions.",
-    "Serialize only bounded identifier arrays for explored features and dismissed recommendations; keep the single portable profile mechanism."
+    "Serialize only bounded identifier arrays for explored features and dismissed recommendations; keep the single portable profile mechanism.",
+    "Do not expose a no-AI onboarding choice: onboarding completion requires a successful local, external-server or API model connection."
   ],
   "working": [
     "TypeScript project check passed after the final My Path cleanup.",
@@ -53,46 +91,88 @@
     "Generation job persistence and completion scenario: 1/1 passed.",
     "Production build passed for the final application-source changes; only existing large editor/runtime bundle warning.",
     "The obsolete My Path preparation placeholder branch was removed; a single active course fills its grid rather than leaving a vacant column.",
-    "After the final My Path cleanup, targeted Playwright CP-034/035/038 passed 12/12; focused Vitest passed 34/34."
+    "After the final My Path cleanup, targeted Playwright CP-034/035/038 passed 12/12; focused Vitest passed 34/34.",
+    "TypeScript passed after current source/test edits.",
+    "Full Vitest passed: 147 files / 997 tests.",
+    "Target Playwright passed 28/28: profile/account/AI setup/accessibility 11; CP-034/035/036 10; CP-037/038 7.",
+    "Production build passed; Vite reports existing JS chunks over the 4 MB warning threshold.",
+    "After AiSetup restoration: onboarding requires-connected-AI and external-local-server Playwright scenarios reported 2/2 passed; onboarding migration Vitest passed 20/20; TypeScript and Production build completed successfully.",
+    "Startup preview Playwright passed 1/1, including skip, focus, reduced motion and before/after screenshots in test-results.",
+    "CP-040: 11/11 target Playwright cases passed across palette transitions, dark/light/system/custom themes, navigation, Pro and 320 px RU/EN onboarding; console, JavaScript and local-network error capture was empty.",
+    "CP-040: targeted Vitest 2 files / 17 tests passed; TypeScript and Production build passed; Vite retains its >4 MB chunk warning.",
+    "CP-040 classified the 258 previous Playwright failures by failure signature without rerunning the 402-case suite; no Production deployment occurred.",
+    "Latest TypeScript check passed.",
+    "Full Vitest after source updates passed: 148 files / 999 tests.",
+    "Target Playwright runs passed: onboarding 2/2; custom-language, CP-040 visual, recommendations and CP-038 group 8/8; dark/light accessibility and responsive layout 5/5; Google server-linked status 1/1; full palette-waves group 8/8. APIs and identities were synthetic/mocked.",
+    "Production build passed after the latest application changes; Vite still warns about JavaScript chunks larger than 4 MB.",
+    "Snapshot infrastructure tests passed: 15/15. git diff --check passed. Staged audit passed with no findings."
   ],
   "notWorking": [
     "The full repository Playwright run was not completed. The official snapshot gate was stopped during sequential shard 2/4 after extended execution; an earlier broad run recorded failures in unrelated accessibility and automatic tutor tests. It must not be described as green.",
-    "The official snapshot gate's full Playwright suite was stopped during sequential shard 2/4 after extended execution. The full suite remains incomplete and is not reported as green. Staged audit, commit, push and Production release remain pending."
+    "The official snapshot gate's full Playwright suite was stopped during sequential shard 2/4 after extended execution. The full suite remains incomplete and is not reported as green. Staged audit, commit, push and Production release remain pending.",
+    "Full Playwright suite (401 scenarios across 86 files) was manually stopped after 14 minutes and approximately 73 processed scenarios; no full-suite result exists.",
+    "Live OAuth, production quota/provider accounting, real-model generation quality and physical-device validation remain external gates.",
+    "Startup preview is covered in synthetic desktop Chromium; real mobile rendering and the first Production visit remain unverified.",
+    "The full 402-scenario Playwright rerun completed with 138 passed and 264 failed. Failure artifacts were grouped heuristically; many failures were stale locators, timeouts, or assertions, but all 264 have not been individually classified or resolved. Do not call the suite green.",
+    "The broad CP-041 product scope remains incomplete: several user-requested page, account, real AI, quota, synchronization, and motion behaviors still need direct targeted review and proof."
   ],
   "bugs": [
-    "Wheel saturation near center and incomplete HEX handling caused neutral colors to shift hue or stay tinted.",
-    "Darkening range was visually weak across the vertical control.",
-    "Animated Pro sidebar text could flash as the accent changed.",
-    "Mobile navigation deformation and snap behavior were not bounded/velocity-driven in all touch states.",
-    "Hydration-only selected-language normalization was counted as a user edit.",
-    "Recommendation results could repeat the same course or settings surface.",
-    "Legacy Playwright checks still searched for preference chips on My Path after that redundant UI had been removed.",
-    "One legacy mock reported a conflict at an unchanged revision; its fixture did not model a valid optimistic-concurrency conflict."
+    "The full Playwright suite remains incomplete, so the total number of remaining defects is unknown.",
+    "Real Google OAuth, live quota/provider accounting, real-model generation quality and physical-device behavior were not verified.",
+    "Full Playwright remains red at 264/402 failures; current root-cause classification is partial.",
+    "Several target product areas and responsive states have not been individually verified during this checkpoint."
   ],
   "limitations": [
     "Browser tests used isolated synthetic profiles and mocked APIs; no real account data or paid AI requests were used.",
     "The broad full-repository Playwright suite is incomplete and has unrelated failures; CP-039 target scenarios listed in working passed.",
-    "No Production release has been attempted."
+    "No Production release has been attempted.",
+    "No Production release was attempted because the complete browser suite did not finish.",
+    "Current account/browser E2E used synthetic profiles and mocked identity/provider APIs; no real user profile or paid model request was used.",
+    "CP-040 did not re-run the full E2E or full Vitest suites; targeted checks cover only changed appearance, navigation and onboarding viewports.",
+    "Latest browser checks ran against isolated Chromium contexts and synthetic profiles; OAuth, email delivery, real AI providers, live quota accounting, cloud account sync and physical-device behavior were not exercised.",
+    "No changes were pushed, committed, or deployed."
   ],
   "validationNotes": [
-    "tsc -b --pretty false: passed.",
-    "Targeted Vitest: 47/47 across 8 files.",
-    "Playwright: CP-034/035 8/8; CP-036 2/2; CP-037 3/3; CP-038 6/6; mobile navigation 2/2; generation job 1/1.",
-    "npm run build: passed; Vite reports existing chunks above 4 MB.",
-    "The official snapshot's full Playwright gate was interrupted in shard 2/4 after extended runtime; it did not establish a full-suite pass. The earlier broad Playwright attempt showed failures in unrelated accessibility and automatic tutor tests.",
-    "Snapshot infrastructure tests: 15/15 passed.",
-    "git diff --check: rerun after this final context update."
+    "After restoring AiSetup.tsx and adding StartupExperience: npx tsc -b --pretty false passed.",
+    "Focused Vitest after AiSetup restoration: 2 files, 20/20 tests passed.",
+    "AI setup Playwright after restoration: connected-AI onboarding and external local-server scenarios passed 2/2.",
+    "Startup preview Playwright: 1/1 passed; before/after screenshots were captured and visually reviewed.",
+    "Production build after startup source changes completed successfully; Vite emitted the existing large-chunk warning.",
+    "git diff --check passed before the final documentation date/context update; rerun it after these documentation changes.",
+    "Full Vitest 147 files/997 tests is a historical result from before AiSetup restoration and was not repeated afterward.",
+    "Full Playwright has not passed: a previous 401-test/86-file run was stopped after about 73 scenarios; the latest snapshot builder attempt was stopped during sequential E2E shard 1/4 and produced no completed report.",
+    "The latest official snapshot attempt was interrupted before archive creation because the CLI couples backup creation to all release checks. The next checkpoint uses the same createSnapshot builder with a not_run report and independently verifies the ZIP; release checks remain separate.",
+    "No real OAuth, user accounts, production quota, paid AI requests, or Cloudflare deployment were used.",
+    "After restoring the experience-level choice to the interests step: TypeScript passed, the onboarding connected-AI Playwright regression passed 1/1 and npm run build passed (Vite built in 2.38s with the existing large-chunk warning).",
+    "After the latest onboarding fix, git diff --check and staged audit state must be recorded separately; no files are staged and no commit/release is planned while the full browser suite is incomplete.",
+    "Focused regression after restoring the experience selector: 5 Vitest files, 39/39 passed (color wheel, appearance settings, preference migration, onboarding draft, recommendation deduplication).",
+    "CP-040 latest targeted Vitest: src/appearance/settings.test.ts and src/components/AppearanceSettings.test.ts, 17/17 passed.",
+    "CP-040 targeted Playwright: appearance-color-transition (3), appearance-visual theme matrix (5), CP-038 palette/Pro (1), CP-040 visual/mobile (2): 11/11 passed; browser console/page errors and local request failures captured as empty.",
+    "CP-040 npm run typecheck and npm run build passed; Vite reported the existing large JS/runtime chunks. Full Playwright was intentionally not run. Snapshot checks record full Vitest/E2E as not_run.",
+    "Current run: npm run typecheck passed; npm test -- --reporter=dot passed 148 files / 999 tests; npm run build passed with existing large-chunk warning.",
+    "Target Playwright pass evidence is from separate focused invocations: CP-041 onboarding 2, playground/custom-language + CP-040 visual + recommendations/CP-038 8, accessibility/layout 5, server-linked Google status 1, palette-waves 8.",
+    "Full E2E was rerun in four shards: 402 scenarios; 138 passed, 264 failed. Artifacts are in test-results/cp041-shard-1 through test-results/cp041-shard-4; results remain incomplete and are not represented as passing.",
+    "The color-wave regression caught that theme updates called applyPaletteSmoothly, which bypassed the existing wave renderer; updateSettings now uses transitionPalette. Shadow copies now inherit inline CSS tokens. The slow profile motion speed uses a 1920 ms theme wave; corresponding timing assertions were updated without changing runtime timing.",
+    "The npx vitest wrapper emitted a message that it wrote .vitest/json/output.json. The .vitest directory was not opened or inspected and will not be touched.",
+    "Current continuation: tests/ai-setup.spec.ts passed 13/13 in Playwright using synthetic provider endpoints and a synthetic Android bridge; this is UI/protocol simulation, not a real model download or generation.",
+    "Current continuation: npm run typecheck and git diff --check passed; tests/ai-setup.spec.ts passed 13/13, selected generation-jobs scenarios passed 3/3, and My Path/statistics regressions passed 2/2 with fresh screenshots. Production build passed in C:\\Users\\Лёша\\Documents\\Codex\\CodePathAI-builds\\cp041-path-20261212-03 with the existing large-chunk warning. Local preview: http://127.0.0.1:4176/. AI endpoints/provider and Android bridge were synthetic; no real model generation or cancellation was performed."
   ],
   "nextSteps": [
-    "Independently verify the official external CP-039 snapshot ZIP and manifests.",
-    "Review all diffs, stage explicit CP-039 paths only, run staged audit, and inspect the index before a dedicated commit.",
-    "If target gates remain green, push beta/open-0.9 normally and publish exact commit to existing cpdth; verify SHA, deployment, alias, HTTPS and asset hashes."
+    "Continue the full web audit and fix confirmed product defects; do not treat unfinished Playwright as green.",
+    "Complete full browser coverage and classify failures; test actual provider generation and quota only with a synthetic profile and approved non-paid setup.",
+    "Verify mobile behavior on a physical device and inspect first-visit startup in Production only after release gates pass.",
+    "Before any release, update snapshot context, run relevant build and tests, audit the staged index, create the CP-specific commit, push normally, and verify the existing cpdth Production alias.",
+    "Do not stage or inspect .vitest/; do not publish while required checks or external gates are incomplete.",
+    "Continue with targeted review and fixes for the remaining user-requested navigation, My Path/progress, recommendations, AI generation/limits, sync and account/email flows; no full-suite green claim until failures are individually classified.",
+    "Re-run affected Playwright tests after each focused fix; keep external integrations clearly mocked until real credentials/services are available."
   ],
   "handoff": [
     "Use the primary checkout C:\\Users\\Лёша\\Documents\\Codex\\CodePath-recovered-20261127 on beta/open-0.9.",
     "Never inspect, stage, clean or modify .vitest/; it remains untracked.",
     "Keep the prior Production deployment ID bd380800-7ac9-4907-9351-8c54a459cfef available as the code rollback reference; do not roll back user data.",
     "Use only existing Cloudflare project cpdth and its existing deployment script; do not modify bindings, secrets, quota infrastructure, or account data.",
-    "Snapshot source and archives remain outside the repository according to scripts/workspace-paths.mjs."
+    "Snapshot source and archives remain outside the repository according to scripts/workspace-paths.mjs.",
+    "Do not inspect or alter .vitest/. A local test wrapper reported a write there; preserve the directory untouched.",
+    "Current checkpoint is not a release candidate: the complete Playwright suite recorded 264 failures."
   ]
 }

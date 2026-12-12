@@ -1,15 +1,14 @@
 export interface HSVColor { h: number; s: number; v: number }
 export function hsvFromWheelPointer(x: number, y: number, rect: Pick<DOMRect,'left'|'top'|'width'|'height'>, current: HSVColor): HSVColor {
   const rx=Math.max(1,rect.width/2),ry=Math.max(1,rect.height/2),dx=(x-(rect.left+rx))/rx,dy=(y-(rect.top+ry))/ry,distance=Math.min(1,Math.hypot(dx,dy));
-  // Ease saturation in from the neutral center. A linear radius makes a tiny
-  // pointer offset visibly tinted even though the marker still looks centered.
-  return {...current,h:(Math.atan2(dy,dx)*180/Math.PI+450)%360,s:distance**1.25};
+  const saturation = distance < .035 ? 0 : Math.min(1, distance);
+  return {...current,h:(Math.atan2(dy,dx)*180/Math.PI+450)%360,s:saturation};
 }
 export function brightnessFromWheelPointer(y: number, rect: Pick<DOMRect,'top'|'height'>) {
-  const position=Math.max(0,Math.min(1,(y-rect.top)/Math.max(1,rect.height)));
-  // Preserve a small floor so deep colors stay distinguishable from black,
-  // while moving more of the useful darkening into the middle of the track.
-  return 1-.985*Math.pow(position,.8);
+  // The marker's center travels between the first and last in-bounds pixels.
+  // Keep the minimum brightness reachable at the same physical endpoint as the maximum.
+  const position=Math.max(0,Math.min(1,(y-rect.top-1)/Math.max(1,rect.height-2)));
+  return 1-position;
 }
 
 export function colorFromHsv(h:number,s:number,v:number) {

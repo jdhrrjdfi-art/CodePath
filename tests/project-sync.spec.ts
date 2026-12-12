@@ -27,7 +27,7 @@ test('two devices retain both conflicting sources, restore copies and isolate an
      return route.fulfill({json:{ok:true}});
    });
    await page.goto('/#/playground/projects');await page.reload();
-   await expect(page.locator('.sidebar .profile-identity')).toContainText('student');
+   await expect(page.locator('.topbar .profile-identity')).toContainText(user);
    return {page,setOffline:(value:boolean)=>{offline=value;},switchUser:(value:string)=>{user=value;}};
  }
  async function edit(page:Page,source:string){
@@ -52,7 +52,7 @@ test('two devices retain both conflicting sources, restore copies and isolate an
    await expect.poll(()=>sources().length).toBe(3);
    await b.page.reload();await expect(b.page.getByRole('button',{name:'Shared',exact:true})).toBeVisible();
    b.switchUser('other');await b.page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-   await expect(b.page.locator('.sidebar .profile-identity')).toContainText('other');
+   await expect(b.page.locator('.topbar .profile-identity')).toContainText('other');
    await expect(b.page.getByRole('textbox',{name:'Редактор javascript',exact:true})).toHaveCount(0);
    expect(store.read('other').library.projects).toEqual([]);expect(sources()).toHaveLength(3);
  }finally{for(const context of contexts)await context.close();db.close();}

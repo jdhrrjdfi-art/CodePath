@@ -20,6 +20,10 @@ export function portableSettings(input){
     const values=input[key];
     if(Array.isArray(values)&&values.length<=64&&values.every(value=>typeof value==='string'&&/^[a-z0-9][a-z0-9-]{0,63}$/.test(value)))result[key]=[...new Set(values)];
   }
+  for(const key of ['recommendationHistory','dismissedRecommendations']){
+    const values=input[key];
+    if(Array.isArray(values)&&values.length<=128&&values.every(value=>typeof value==='string'&&/^[a-z0-9][a-z0-9:_/.-]{0,199}$/i.test(value)))result[key]=[...new Set(values)].slice(-128);
+  }
   if(record(input.workbench)&&input.workbench.version===1&&['study','columns'].includes(input.workbench.layout))result.workbench={version:1,layout:input.workbench.layout};
   if(input.editor)result.editor=keys(input.editor,['version','font','lineSpacing','tabSize','lineNumbers','minimap','activeLine','whitespace','ligatures','cursor','blink']);
   if(input.appearance){
@@ -52,6 +56,7 @@ export function mergePortableStates(base,local,cloud){
   const conflicts=[];
   function merge(path,b,l,c,hasBase,hasLocal,hasCloud){
     if(hasLocal===hasCloud&&(!hasLocal||same(l,c)))return {present:hasLocal,value:l};
+    if(['settings.recommendationHistory','settings.dismissedRecommendations'].includes(path)&&Array.isArray(l)&&Array.isArray(c)&&l.every(value=>typeof value==='string')&&c.every(value=>typeof value==='string'))return {present:true,value:[...new Set([...l,...c])].slice(-128)};
     if(hasBase===hasLocal&&(!hasBase||same(l,b))&&hasCloud)return {present:true,value:c};
     if(hasBase===hasCloud&&(!hasBase||same(c,b))&&hasLocal)return {present:true,value:l};
     if(isRecord(l)||isRecord(c)||isRecord(b)){

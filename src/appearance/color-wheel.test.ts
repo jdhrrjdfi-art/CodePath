@@ -25,7 +25,7 @@ describe('custom accent color controls', () => {
   it('darkens monotonically across the entire track without an abrupt black snap', () => {
     const values = [0, .2, .4, .6, .8, 1].map(position => brightnessFromWheelPointer(rect.top + rect.height * position, rect));
     expect(values[0]).toBe(1);
-    expect(values[5]).toBeCloseTo(.015, 5);
+    expect(values[5]).toBe(0);
     expect(values.every((value, index) => index === 0 || value < values[index - 1])).toBe(true);
     expect(values[2]).toBeLessThan(.65);
     expect(values[4]).toBeGreaterThan(values[5]);

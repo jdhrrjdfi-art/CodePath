@@ -31,8 +31,8 @@ test('editor preferences change actual Monaco rendering in sandboxes and lessons
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.fonts.check('28px "CodePath JetBrains Mono"'))).toBe(true);
     const language = route.endsWith('python') ? 'python' : 'javascript';
-    const editor = page.getByRole('textbox', { name: 'Редактор ' + language, exact: true });
-    await editor.focus(); await editor.press('ControlOrMeta+End'); await editor.press('Enter'); await editor.press('Tab'); await page.keyboard.insertText('indentation_probe');
+    await page.locator('main .monaco-editor .view-lines').first().click();
+    await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.press('Enter'); await page.keyboard.press('Tab'); await page.keyboard.insertText('indentation_probe');
     await expect.poll(async () => {
       const drafts = (await readRecords(page)).drafts;
       return language === 'python' ? (drafts['source:python:playground'] as { source?: string })?.source : (drafts['source:javascript:playground'] as { source?: string })?.source;

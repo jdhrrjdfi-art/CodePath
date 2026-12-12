@@ -30,7 +30,7 @@ import { createVariant, chooseVariant, variantHelp, checkVariant as recordVarian
 import { selectProgramVariant as selectProgramWork } from '../learning/program-practice';
 import type { ProgramReference } from '../domain/program';
 import { applyAppearance, appearanceSettings } from '../appearance/settings';
-import {applyPaletteSmoothly} from '../appearance/palette-transition';
+import {transitionPalette} from '../appearance/palette-transition';
 import { installInteractionFeedback } from '../appearance/interaction-feedback';
 import { configureSound, playSound } from '../audio/interface-sounds';
 
@@ -193,7 +193,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     const before=current.current.settings,next=merge(before);
     const commit=()=>update(previous => ({ ...previous, settings: merge(previous.settings) }));
     if(before.theme!==next.theme||appearanceSettings(before.appearance).accent!==appearanceSettings(next.appearance).accent||appearanceSettings(before.appearance).customAccent!==appearanceSettings(next.appearance).customAccent){
-      applyPaletteSmoothly(commit,()=>applyAppearance(next.theme,next.appearance,matchMedia('(prefers-reduced-motion: reduce)').matches));
+      transitionPalette(commit,()=>applyAppearance(next.theme,next.appearance,matchMedia('(prefers-reduced-motion: reduce)').matches));
     }else commit();
   }, [update]);
   const mergeCloudProgress = useCallback((progress: AccountProgress,state?:PortableState|null,stateRevision?:number,conflicts:PortableStateConflict[] = []) => update(previous => {

@@ -13,6 +13,7 @@ export function greetingText(profile: Profile, username: string | undefined, at 
   const completed = Object.keys(profile.completed).length;
   const passed = profile.attempts.filter(attempt => attempt.passed).length;
   const completedTasks = Math.max(completed, passed);
+  const preferences = profile.learningPreferences;
   const weekday = at.getDay();
   const choices = english ? [
     `${timeGreeting}! Ready to sharpen your skills?`, 'A new day brings new possibilities.',
@@ -30,6 +31,15 @@ export function greetingText(profile: Profile, username: string | undefined, at 
   if (name) choices.push(`${timeGreeting}, ${name}!`, english ? `Welcome back, ${name}!` : `С возвращением, ${name}!`);
   if (completedTasks > 0) choices.push(english ? `${completedTasks} ${completedTasks === 1 ? 'task' : 'tasks'} completed. Keep going!` : `Уже ${completedTasks} ${completedTasks === 1 ? 'задание' : completedTasks < 5 ? 'задания' : 'заданий'} позади. Продолжай!`);
   if (passed >= 3) choices.push(english ? `${passed} successful solutions. Ready for the next step?` : `Успешных решений: ${passed}. Как насчёт следующего шага?`);
+  if (preferences?.experience === 'beginner') choices.push(english ? 'Start with one clear, manageable step.' : 'Начни с одного понятного шага — можно двигаться спокойно.');
+  if (preferences?.experience === 'familiar') choices.push(english ? 'Build on what you already know with a little practice.' : 'Закрепи знакомые основы небольшой практикой.');
+  if (preferences?.experience === 'experienced') choices.push(english ? 'Put your experience to work on a more challenging exercise.' : 'Примени свой опыт в задаче посложнее.');
+  if (preferences?.dailyGoal) {
+    const minutes = preferences.dailyGoal.kind === 'custom' ? preferences.dailyGoal.minutes
+      : preferences.dailyGoal.id === 'five' ? 5 : preferences.dailyGoal.id === 'ten-fifteen' ? 10 : 20;
+    choices.push(english ? `Your daily goal starts with ${minutes} focused minutes.` : `Твоя ежедневная цель начинается с ${minutes} минут практики.`);
+  }
+  if (preferences?.interests.length) choices.push(english ? 'Continue with one of the topics you chose.' : 'Продолжим с одной из выбранных тобой тем.');
   const day = `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`;
   const seed = [...(day + (name ?? 'guest'))].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 0);
   return choices[seed % choices.length];
@@ -39,6 +49,6 @@ export function useHomeGreeting(): string {
   const { profile } = useLearning();
   const { user } = useAccounts();
   const locale = currentInterfaceLanguage();
-  const greeting = useMemo(() => greetingText(profile, user?.username ?? undefined, new Date(), locale), [profile.completed, profile.attempts, user?.id, user?.username, locale]);
+  const greeting = useMemo(() => greetingText(profile, user?.username ?? undefined, new Date(), locale), [profile.completed, profile.attempts, profile.learningPreferences, user?.id, user?.username, locale]);
   return greeting;
 }

@@ -53,7 +53,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
   const inFlight=useRef(false);
   const queuedSync=useRef(false);
   const syncError=useRef<string|null>(null);
-  const bootstrapping=useRef(false),lastState=useRef<string|null>(null);
+  const bootstrapping=useRef(false),lastState=useRef<string|null>(null),lastStateAccountId=useRef<string|null>(null);
   const show=useCallback(()=>{setMenuMode(false);setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
   const showMenu=useCallback((anchor:HTMLElement)=>{setMenuAnchor(anchor);setMenuMode(Boolean(userRef.current));setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
   const showEmail=useCallback(()=>{setMenuMode(false);setError('');setMethod('email');setEmailCsrf('');setCode('');setEmail(rememberedEmail);setEditEmail(!rememberedEmail);setOpen(true);},[rememberedEmail]);
@@ -91,6 +91,8 @@ export function AccountProvider({children}:{children:ReactNode}) {
     inFlight.current=true;
     let retryConflict=false,sentMutationVersion=-1;
     try{
+      // A portable snapshot acknowledged for one account says nothing about another account.
+      if(lastStateAccountId.current!==currentUser.id){lastState.current=null;lastStateAccountId.current=currentUser.id;}
       const progress=accountProgress(currentLearning.profile),state=portableState(currentLearning.profile),signature=JSON.stringify(state);sentMutationVersion=currentLearning.profile.settings.localMutationVersion??0;
       const result=await request<{progress:AccountProgress;state?:PortableState|null;stateRevision?:number;conflict?:boolean}>('progress',{action:'merge',progress,...(signature!==lastState.current?{state,baseStateRevision:currentLearning.profile.settings.cloudStateRevision??0}:{})},csrfRef.current,currentUser.id);
       if(resetPending()||userRef.current?.id!==currentUser.id||learningRef.current.storageSessionIssue)return;

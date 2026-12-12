@@ -6,14 +6,17 @@ for(const width of [390,1440])test(`settings labels and headings remain accessib
  await page.setViewportSize({width,height:width===390?844:1000});
  await page.route('**/api/accounts/**',route=>route.fulfill({json:route.request().url().endsWith('/config')?{configured:false}:{user:null}}));
  await seedSyntheticProfile(page);
+ await page.goto('/#/settings');
  for(const theme of ['dark','light']){
   await page.locator('.theme-option').filter({hasText:theme==='dark'?'Тёмная':'Светлая'}).click();
+  await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-palette-transition'),null,{timeout:5000});
   await expect(page.locator('.palette-ui-group')).toHaveCount(0);
   const result=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa','best-practice']).analyze();
-  expect(result.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([]);
+  const contrastDetails=result.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,checks:n.any.map(check=>check.data)}))}));
+  expect(contrastDetails).toEqual([]);
   await expect(page.getByRole('heading',{level:1,name:'Ваше пространство',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name: /^Живой поток /})).toHaveAccessibleName(/Плавные ленты/);
-  await expect(page.getByRole('button',{name: 'Размытие'})).toHaveAccessibleName(/Размытие/);
+  await expect(page.locator('.theme-option').filter({hasText:'Светлая'})).toHaveAccessibleName(/Светлая/);
   if(width===390){
    await page.locator('.language-switch button[lang="ru"]').focus();await page.keyboard.press('Tab');
    await expect(page.locator('.language-switch button[lang="en"]')).toBeFocused();

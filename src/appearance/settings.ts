@@ -114,7 +114,7 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
   const palette = accentPalettes[accent], [color, text, hero, end] = palette[theme], dark = theme === 'dark';
   const custom = customColor(customAccent), hue = custom?.hue ?? palette.hue;
   const shade = (saturation: number, lightness: number) => tint(hue, custom ? Math.min(saturation, custom.saturation) : accent === 'white' ? 0 : saturation, lightness);
-  const panel = dark ? shade(13, 11) : '#f1f2f7';
+  const panel = dark ? shade(13, 11) : '#ffffff';
   const customPrimary = custom ? customAccentVariant(custom, panel, custom.lightness) : undefined;
   const primary = customPrimary?.hex ?? color;
   const primaryText = customPrimary?.text ?? text;
@@ -129,17 +129,17 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
     '--hero': holiday ? dark ? '#253650' : '#e1eefc' : custom ? shade(dark ? 24 : 38, dark ? 25 : 92) : hero,
     '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : custom ? shade(dark ? 20 : 32, dark ? 20 : 96) : end,
     '--accent-selection': 'color-mix(in srgb, ' + primary + ' 34%, transparent)',
-    '--bg': dark ? shade(14, 8) : '#e5e8f0',
-    '--sidebar': dark ? shade(16, 6.5) : '#dfe4ee',
+    '--bg': dark ? shade(14, 8) : '#f2f5f9',
+    '--sidebar': dark ? shade(16, 6.5) : '#e9eff5',
     '--panel': panel,
-    '--surface': dark ? shade(13, 11) : '#edeff5',
-    '--panel-hover': dark ? shade(17, 15) : custom ? shade(7, 94) : '#e7eaf2',
+    '--surface': dark ? shade(13, 11) : '#f9fbfd',
+    '--panel-hover': dark ? shade(17, 15) : custom ? shade(7, 94) : '#edf2f7',
     '--text': dark ? shade(12, 94) : '#222b36',
     '--muted': dark ? shade(10, 69) : '#4d5a68',
-    '--quiet': dark ? shade(10, 65) : '#525f6e',
-    '--error':dark?'#f0a598':'#96392d',
-    '--border': dark ? shade(13, 22) : '#cbd0dc',
-    '--editor': dark ? shade(14, 8.5) : '#f4f5fa',
+      '--quiet': dark ? shade(10, 65) : '#5b6876',
+    '--error':dark?'#f4b2a7':'#96392d',
+    '--border': dark ? shade(13, 22) : '#b9c5d1',
+    '--editor': dark ? shade(14, 8.5) : '#fbfcfe',
     '--shadow': dark ? '0 12px 45px #00000024' : '0 12px 38px #26384a14',
   };
 }
@@ -168,6 +168,9 @@ export function applyAppearance(preference: 'dark' | 'light' | 'system', input: 
   const palette = appearanceTokens(theme, value.accent, false, value.customAccent);
   for (const [key, color] of Object.entries({ ...palette, ...typographyTokens(value.typography) })) root.style.setProperty(key, color);
   const timing = motionTiming(value.motionLevel, value.motionStyle, value.motionSpeed);
+  // Interpolating foreground and background theme tokens independently can
+  // create several hundred milliseconds of unreadable contrast. Keep full
+  // palette changes atomic; same-theme accent changes retain their motion.
   const colorDuration = appearanceColorDuration(value, reducedMotion);
   root.style.setProperty('--appearance-color-duration', colorDuration + 'ms');
   root.style.setProperty('--enter-duration', timing.duration + 'ms');

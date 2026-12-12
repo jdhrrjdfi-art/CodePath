@@ -46,7 +46,7 @@ describe('complete appearance palettes and compatible preferences', () => {
       const accentChannels = tokens['--accent'].slice(1).match(/../g)!;
       expect(accentChannels[0]).toBe(accentChannels[1]);
       expect(accentChannels[1]).toBe(accentChannels[2]);
-      expect(tokens['--panel']).toBe(theme === 'dark' ? '#1c1c1c' : '#f1f2f7');
+      expect(tokens['--panel']).toBe(theme === 'dark' ? '#1c1c1c' : '#ffffff');
       expect(tokens['--text']).toBe(theme === 'dark' ? '#f0f0f0' : '#222b36');
     }
   });
@@ -56,6 +56,15 @@ describe('complete appearance palettes and compatible preferences', () => {
     expect(environment.getAnimations).toHaveBeenCalledWith({ subtree: true });
     expect(environment.transitions.map(animation => animation.finish.mock.calls.length)).toEqual([1, 1, 1, 0, 0]);
     expect(environment.motion.finish).not.toHaveBeenCalled();
+  });
+  it('switches light and dark palettes atomically to preserve text contrast', () => {
+    paletteEnvironment('light');
+    applyAppearance('dark', undefined, false);
+    const setProperty = (document.documentElement.style.setProperty as ReturnType<typeof vi.fn>);
+    expect(setProperty).toHaveBeenCalledWith('--appearance-color-duration', expect.stringMatching(/^[1-9]\d*ms$/));
+    applyAppearance('dark', { ...appearanceSettings(), accent: 'violet' }, false);
+    expect(setProperty.mock.calls.filter(([property]) => property === '--appearance-color-duration').map(([, duration]) => duration))
+      .toEqual([expect.stringMatching(/^[1-9]\d*ms$/), expect.stringMatching(/^[1-9]\d*ms$/)]);
   });
   it('does not scan or finish effects when a non-palette preference changes', () => {
     const environment = paletteEnvironment('dark');

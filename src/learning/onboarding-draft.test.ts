@@ -23,9 +23,15 @@ it('round-trips unfinished selection separately without claiming courses or know
   const profile = { ...createProfile(), completed: { 'hello-web': 'old' }, onboardingDraft: draft };
   await saveProfile(profile);
   const stored = await loadProfile();
-  expect(restoreOnboardingDraft(stored?.onboardingDraft)).toEqual(draft);
+  expect(restoreOnboardingDraft(stored?.onboardingDraft)).toEqual({ ...draft, step: 'ai' });
   expect(stored?.learningPreferences?.interests).toEqual([]);
   expect(stored?.completed).toEqual({ 'hello-web': 'old' });
+});
+it('resumes legacy time-goal and tips drafts without deleting the saved goal or selections', () => {
+  for (const step of ['goal', 'tips'] as const) {
+    const restored = restoreOnboardingDraft({ ...draft, step });
+    expect(restored).toMatchObject({ step: 'ai', interests: draft.interests, goal: draft.goal });
+  }
 });
 it('validates optional setup state without rejecting an otherwise valid old profile', () => {
   expect(restoreOnboardingDraft(undefined)).toBeUndefined();

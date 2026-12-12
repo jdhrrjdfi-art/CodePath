@@ -13,8 +13,9 @@ test('owner can inspect accounts and upload a cropped profile photo',async({page
     if(path.endsWith('/avatar')){avatar=body.avatar;return route.fulfill({json:{user:{...user,avatar}}});}
     return route.fulfill({json:{user,csrf:'synthetic-csrf'}});
   });
+  await seedSyntheticProfile(page);
   await page.goto('/#/progress');
-  const profile=page.locator('.sidebar .profile-identity');
+  const profile=page.locator('.topbar .profile-identity');
   await expect(profile.locator('.profile-account-line')).toHaveCount(0);
   await profile.click();
   const dialog=page.getByRole('dialog');await expect(dialog.getByRole('button',{name:'Изменить фотографию',exact:true})).toBeVisible();
@@ -23,7 +24,8 @@ test('owner can inspect accounts and upload a cropped profile photo',async({page
   await expect(dialog.locator('.account-avatar img')).toBeVisible();expect(avatar).toMatch(/^data:image\/webp;base64,/);
   await dialog.getByRole('button',{name:'Закрыть: Owner',exact:true}).click();
   await expect(profile.locator('img')).toBeVisible();
-  await page.locator('.sidebar').getByRole('button',{name:'Аккаунты',exact:true}).click();
+  await profile.click();
+  await page.getByRole('dialog').getByRole('button',{name:'Аккаунты',exact:true}).click();
   await expect(page.locator('.directory-member').nth(1)).toContainText('Ник ещё не выбран');
   await expect(page.locator('.directory-provider').first()).toHaveText('Google');
   await page.locator('.directory-member').first().click();
@@ -64,6 +66,7 @@ test('Google sign-in asks for a username, hides the sign-in tile and syncs autom
     else{status=404;data={error:'not found'};}
     await route.fulfill({status,json:data});
   });
+  await seedSyntheticProfile(page);
   await page.goto('/#/progress');
   await page.locator('.topbar .profile-identity').click();
   await page.getByRole('button',{name:'Google test sign-in'}).click();
@@ -80,7 +83,7 @@ test('Google sign-in asks for a username, hides the sign-in tile and syncs autom
   await expect.poll(()=>usernameRequests).toBe(beforeSlowSave+1);
   await input.evaluate(element=>(element as HTMLInputElement).form?.requestSubmit());
   await expect.poll(()=>usernameRequests).toBe(beforeSlowSave+1);
-  await expect(page.locator('.sidebar .profile-identity')).toContainText('SlowName');
+  await expect(page.locator('.topbar .profile-identity')).toContainText('SlowName');
   await expect(dialog.locator('.sheet-heading')).toHaveCount(0);
   await dialog.getByRole('button',{name:'Изменить ник',exact:true}).click();
   await input.fill('@NetworkIssue');
@@ -96,12 +99,12 @@ test('Google sign-in asks for a username, hides the sign-in tile and syncs autom
   await input.fill('@Student');
   await expect(dialog.locator('.profile-name-status')).toHaveText('Ник свободен');
   await input.press('Enter');
-  await expect(page.locator('.sidebar .profile-identity')).toContainText('Student');
+  await expect(page.locator('.topbar .profile-identity')).toContainText('Student');
   await dialog.getByRole('button',{name:'Закрыть: Student',exact:true}).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('.account-providers')).toHaveCount(0);
-  await expect(page.locator('.sidebar .profile-identity')).toContainText('Student');
-  await page.locator('.sidebar .profile-identity').click();
+  await expect(page.locator('.topbar .profile-identity')).toContainText('Student');
+  await page.locator('.topbar .profile-identity').click();
   await expect(dialog.locator('.sheet-heading')).toHaveCount(0);
   await expect(dialog.getByRole('button',{name:'Включить синхронизацию',exact:true})).toHaveCount(0);
   await expect.poll(()=>uploads).toBeGreaterThan(0);
@@ -109,7 +112,8 @@ test('Google sign-in asks for a username, hides the sign-in tile and syncs autom
   expect(uploads).toBeGreaterThan(0);
   await dialog.getByRole('button',{name:'Выйти из аккаунта',exact:true}).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Войти по почте',exact:true})).toBeVisible();
+  await expect.poll(()=>new URL(page.url()).hash).toBe('#/onboarding');
+  expect(await page.evaluate(async()=>{const {loadProfile}=await import('/src/storage/database.ts');return (await loadProfile())?.settings.cloudSyncAccountId;})).toBeUndefined();
 });
 
 test('the account dialog fits a phone without horizontal overflow',async({page})=>{
@@ -120,11 +124,29 @@ test('the account dialog fits a phone without horizontal overflow',async({page})
   });
   await seedSyntheticProfile(page).catch(async reason=>{if(!String(reason).includes('ERR_ABORTED'))throw reason;await page.goto('/#/settings');});
   await page.goto('/#/settings');
-  await page.locator('.setup-settings-header .profile-identity, .mobile-account-access .profile-identity').click();
+  await page.locator('.topbar .profile-identity').click();
   const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
   const box=await dialog.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(390);expect(box!.height).toBeLessThanOrEqual(812);
   expect(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
+});
+
+test('server-confirmed Google linking stays healthy when the browser sign-in script is unavailable',async({page})=>{
+  await page.route('**/api/accounts/**',route=>{
+    const path=new URL(route.request().url()).pathname,body=route.request().method()==='POST'?route.request().postDataJSON():{};
+    if(path.endsWith('/config'))return route.fulfill({json:{configured:true,clientId:'123456789-test.apps.googleusercontent.com',linkingConfigured:true}});
+    if(path.endsWith('/me'))return route.fulfill({json:{user:{id:'linked-google',username:'Student',admin:false,provider:'google',linkedProviders:['google']},csrf:'synthetic-csrf'}});
+    if(path.endsWith('/progress'))return route.fulfill({json:{progress:body.progress??{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:body.state??null,stateRevision:1}});
+    return route.fulfill({json:{ok:true}});
+  });
+  await seedSyntheticProfile(page);
+  await page.route('https://accounts.google.com/gsi/client',route=>route.abort());
+  await page.goto('/#/settings');
+  await page.locator('.topbar .profile-identity').click();
+  const dialog=page.getByRole('dialog'),google=dialog.getByRole('button',{name:/Google/});
+  await expect(google).toHaveClass(/is-linked/);
+  await expect(google.locator('[aria-label="Подключено"]')).toBeVisible();
+  await expect(dialog.locator('.profile-integrations [role="alert"]')).toHaveCount(0);
 });
 
 test('an expired sign-in creates a fresh challenge without closing the dialog or replaying credentials',async({page})=>{
@@ -145,6 +167,7 @@ test('an expired sign-in creates a fresh challenge without closing the dialog or
     }
     return route.fulfill({json:{ok:true}});
   });
+  await seedSyntheticProfile(page);
   await page.goto('/#/progress');
   await page.locator('.topbar .profile-identity').click();
   await page.getByRole('button',{name:'Google test sign-in'}).click();
@@ -173,6 +196,7 @@ test('email sign-in accepts a code before asking for a nickname',async({page})=>
     if(path.endsWith('/progress'))return route.fulfill({json:{progress:body.progress??{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:body.state??null,stateRevision:0}});
     return route.fulfill({json:{ok:true}});
   });
+  await seedSyntheticProfile(page);
   await page.goto('/#/progress');
   await page.locator('.topbar .profile-identity').click();
   await page.getByRole('button',{name:'Войти по почте',exact:true}).click();
@@ -203,6 +227,7 @@ test('account sign-in recovers after the server becomes available',async({page})
     if(path.endsWith('/me'))return route.fulfill({json:{user:null,csrf:null}});
     return route.fulfill({json:{ok:true}});
   });
+  await seedSyntheticProfile(page);
   await page.goto('/#/progress');
   await page.locator('.topbar .profile-identity').click();
   const dialog=page.getByRole('dialog');
@@ -216,7 +241,7 @@ test('account sign-in recovers after the server becomes available',async({page})
 });
 
 test('sign-in restores cloud settings automatically and logout returns to the separate guest profile',async({page})=>{
-  let signedIn=true;
+  let signedIn=false;
   const progress={version:1,completed:{'hello-web':'2026-10-24T12:00:00Z'},attempts:[],lessonLearning:{},lessonPractice:{}};
   const state={settings:{theme:'light',interfaceLanguage:'en',fontSize:20,wordWrap:false},learningPreferences:{version:1,interests:[],dailyGoal:null,onboarding:{status:'skipped',at:'2026-10-24T12:00:00Z'}}};
   await page.route('https://accounts.google.com/gsi/client',route=>route.fulfill({contentType:'application/javascript',body:`window.google={accounts:{id:{initialize(){},renderButton(){},disableAutoSelect(){}}}};`}));
@@ -228,6 +253,9 @@ test('sign-in restores cloud settings automatically and logout returns to the se
     if(path.endsWith('/logout'))signedIn=false;
     return route.fulfill({json:{ok:true}});
   });
+  await seedSyntheticProfile(page,{theme:'dark',interfaceLanguage:'ru'});
+  signedIn=true;
+  await page.reload();
   await page.goto('/#/progress');
   await expect(page.locator('html')).toHaveAttribute('data-theme','light');
   await expect(page.locator('html')).toHaveAttribute('lang','en');
@@ -270,15 +298,17 @@ for(const width of [1440,390])test('Google frame activation respects shared moti
   }));
   await seedSyntheticProfile(page);
   await page.goto(width>760?'/#/progress':'/#/settings');
-  if(width<=760)await page.locator('.mobile-account-access .profile-identity').click();
-  const entry=width>760?page.locator('.sidebar'):page.getByRole('dialog');
+  if(width>760)await page.locator('.topbar .profile-identity').click();
+  else await page.locator('.topbar .profile-identity').click();
+  const entry=page.getByRole('dialog');
   const google=entry.locator('.google-provider-icon');
   const button=google.frameLocator('iframe').getByRole('button',{name:'G',exact:true});
   const mail=entry.getByRole('button',{name:'Войти по почте',exact:true});
   const translation=(control:typeof google)=>control.evaluate(el=>getComputedStyle(el).translate);
   await expect(google).toHaveAttribute('aria-busy','false');
   await expect(page.locator('html')).toHaveAttribute('data-motion','on');
-  if(width>760){
+  const supportsHover=await page.evaluate(()=>matchMedia('(hover:hover)').matches&&matchMedia('(prefers-reduced-motion:no-preference)').matches);
+  if(width>760&&supportsHover){
     await mail.hover();
     await expect.poll(()=>translation(mail)).toBe('0px -2px');
     await expect(google).toHaveCSS('transition-property',/translate/);

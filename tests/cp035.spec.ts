@@ -28,9 +28,10 @@ test('stale course does not displace selected languages; tiles react across thei
   await page.goto('/#/learn');
   await expect(page.locator('.path-course-card.is-active')).toContainText('Python');
   const card=page.locator('.path-course-card.is-active');
-  const before=await card.evaluate(element => getComputedStyle(element).backgroundColor);
+  await page.mouse.move(0,0);
+  await expect.poll(()=>card.evaluate(element=>element.matches(':hover'))).toBe(false);
   await card.locator('.path-course-select').hover();
-  await expect.poll(() => card.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(before);
+  await expect.poll(() => card.evaluate(element => getComputedStyle(element).transform)).not.toBe('none');
   await page.goto('/#/');
   await page.getByRole('button',{name:'Изменить выбор',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Изменить предпочтения',exact:true});

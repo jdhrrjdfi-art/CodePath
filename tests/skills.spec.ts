@@ -55,8 +55,10 @@ test('novice completes introduction, chooses either real branch and returns to s
     await check(page,code);if(index<2)await page.getByRole('button',{name:'Следующее упражнение',exact:true}).click();
   }
   await page.goto('/#/knowledge');
-  await expect(page.locator('.learning-overview-card').getByText('0 / 10 занятий завершено',{exact:true})).toBeVisible();
   const profile=await readStoredProfile(page);
+  await expect(page.getByRole('heading',{name:'Мои знания',exact:true})).toBeVisible();
+  expect(profile.attempts.length).toBeGreaterThan(0);
+  await expect(page.locator('.statistics-chart-head strong')).toHaveText(String(profile.attempts.length));
   expect(profile.learningPreferences!.interests).toEqual([{kind:'language',languageId:'python'}]);
   expect(profile.languageLearning!.python.path.skillIds).toEqual(['python.variables','python.arithmetic']);
   await page.reload();await expect(page.getByRole('heading',{name:'Мои знания',exact:true})).toBeVisible();

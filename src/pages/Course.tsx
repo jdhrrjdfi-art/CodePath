@@ -59,7 +59,6 @@ export function Course() {
   const { profile, savePreferences, selectCourse, updateSettings } = useLearning();
   const path = useMemo(() => myPathModel(profile), [profile]);
   const interests = path.interests;
-  const titles = interests.map(interest => describeInterest(interest));
   const chosenLanguageIds = new Set(interests.flatMap(interest => interest.kind === 'language' ? [interest.languageId] : []));
   const acceptedPrograms = profile.aiSetup ? interests.flatMap(interest => {
     const item = describeInterest(interest);
@@ -81,13 +80,12 @@ export function Course() {
     selectCourse(course.id);
   }
 
-  const currentTitle = path.activeCourse?.title ?? (titles.find(item => item.interest.kind === 'language' && item.interest.languageId === profile.settings.forecastLanguage)?.title ?? '');
   return <div className="course-page my-path-page">
     <header className="my-path-heading">
-      <div className="page-intro"><p className="eyebrow">{t('ВАШ ПУТЬ В КОД')}</p><h1>{t('Мой путь')}</h1><p>{t('Курсы и прогресс из твоих предпочтений')}</p></div>
+      <div className="page-intro"><p className="eyebrow">{t('ВАШ ПУТЬ В КОД')}</p><h1>{t('Мой путь')}</h1></div>
     </header>
     <section className="path-branch" aria-labelledby="path-active-heading">
-      <div className="path-branch-heading"><div><p className="eyebrow">{t('Активное направление')}</p><h2 id="path-active-heading">{t('Изучаю')}</h2></div>{path.activeCourse && <span className="path-branch-current">{currentTitle}</span>}</div>
+      <div className="path-branch-heading"><div><p className="eyebrow">{t('Активное направление')}</p><h2 id="path-active-heading">{t('Изучаю')}</h2></div></div>
       {path.activeCourse ? <div className="path-course-grid"><PathCourseCard course={path.activeCourse} profile={profile} active onActivate={activate}/></div> : <p className="path-empty-state">{t('Активный курс пока не выбран.')}</p>}
     </section>
 

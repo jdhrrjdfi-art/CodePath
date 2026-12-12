@@ -77,7 +77,9 @@ export function restoreOnboardingDraft(value: unknown): OnboardingDraft | undefi
     interest.kind === 'language' ? typeof interest.languageId === 'string' : interest.kind === 'direction' ? typeof interest.directionId === 'string' :
     interest.kind === 'course' ? typeof interest.courseId === 'string' : interest.kind === 'custom' && typeof interest.id === 'string' && interest.id.length > 0 && interest.id.length <= 100 &&
     typeof interest.title === 'string' && interest.title.trim().length > 0 && interest.title.length <= 150 && ['language', 'topic'].includes(interest.subjectKind)));
-  return valid ? draft : undefined;
+  if (!valid) return undefined;
+  // The time-goal step was removed from onboarding. Keep its saved value, but resume that old draft at AI setup.
+  return draft.step === 'goal' || draft.step === 'tips' ? { ...draft, step: 'ai' } : draft;
 }
 
 export function homeUsesInterests(profile: Profile) {

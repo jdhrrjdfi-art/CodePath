@@ -20,11 +20,11 @@ it('retains an explicitly selected compatible web workshop while still aligning 
 });
 
 const at = '2026-10-18T20:00:00.000Z';
-it('restores three-step setup and accepts older drafts without a group, rejecting malformed group values', () => {
+it('migrates the removed daily-goal step and accepts older drafts without a group', () => {
   const draft = { version: 1, step: 'groups', groupId: 'games', interests: [{ kind: 'language', languageId: 'cpp' }], goal: { choice: 'none', customMinutes: '' } };
   expect(restoreOnboardingDraft(draft)).toEqual(draft);
   const legacy = { ...draft, step: 'goal', groupId: undefined };
-  expect(restoreOnboardingDraft(legacy)).toEqual(legacy);
+  expect(restoreOnboardingDraft(legacy)).toEqual({ ...legacy, step: 'ai' });
   expect(restoreOnboardingDraft({ ...draft, groupId: 4 })).toBeUndefined();
   expect(restoreOnboardingDraft({ ...draft, groupId: 'x'.repeat(65) })).toBeUndefined();
 });

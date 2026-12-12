@@ -28,11 +28,17 @@ it('syncs feature discovery and recommendation dismissals in the portable settin
  const profile=createProfile();
  profile.settings.exploredFeatures=['appearance-settings','custom-accent','custom-background'];
  profile.settings.dismissedSuggestions=['custom-accent','custom-background'];
+ profile.settings.recommendationHistory=['lesson:hello-web','feature:custom-accent'];
+ profile.settings.dismissedRecommendations=['interest:language:julia'];
  const portable=portableState(profile);
  expect(portable.settings.exploredFeatures).toEqual(profile.settings.exploredFeatures);
  expect(portable.settings.dismissedSuggestions).toEqual(profile.settings.dismissedSuggestions);
+ expect(portable.settings.recommendationHistory).toEqual(profile.settings.recommendationHistory);
+ expect(portable.settings.dismissedRecommendations).toEqual(profile.settings.dismissedRecommendations);
  expect(portableState(portable).settings.exploredFeatures).toEqual(profile.settings.exploredFeatures);
  expect(portableState(portable).settings.dismissedSuggestions).toEqual(profile.settings.dismissedSuggestions);
+ expect(portableState(portable).settings.recommendationHistory).toEqual(profile.settings.recommendationHistory);
+ expect(portableState(portable).settings.dismissedRecommendations).toEqual(profile.settings.dismissedRecommendations);
 });
 
 it('uses cloud preferences as authoritative when a stale local cache has the same revision',()=>{
@@ -62,6 +68,18 @@ it('merges independent cloud changes while treating preference arrays as replace
  expect(merged.conflicts).toContainEqual(expect.objectContaining({path:'learningPreferences.interests',localPresent:true,cloudPresent:true}));
  expect(merged.conflicts[0].local).toEqual([{kind:'language',languageId:'python'}]);
  expect(merged.conflicts[0].cloud).toEqual([{kind:'language',languageId:'python'},{kind:'language',languageId:'julia'},{kind:'language',languageId:'javascript'}]);
+});
+
+it('unions append-only recommendation history from concurrent devices',()=>{
+ const base=portableState(createProfile()),local=structuredClone(base),cloud=structuredClone(base);
+ local.settings.recommendationHistory=['lesson:python-one'];
+ local.settings.dismissedRecommendations=['feature:custom-accent'];
+ cloud.settings.recommendationHistory=['lesson:python-two'];
+ cloud.settings.dismissedRecommendations=['interest:language:julia'];
+ const result=mergePortableStates(base,local,cloud);
+ expect(result.state.settings.recommendationHistory).toEqual(['lesson:python-one','lesson:python-two']);
+ expect(result.state.settings.dismissedRecommendations).toEqual(['feature:custom-accent','interest:language:julia']);
+ expect(result.conflicts).toHaveLength(0);
 });
 
 it('keeps distinct values from legacy local and cloud snapshots when no base snapshot exists',()=>{
