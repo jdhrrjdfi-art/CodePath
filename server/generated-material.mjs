@@ -565,7 +565,7 @@ export async function correctedMaterial(output, context, provider, signal, execu
     }
     const fixed=[],checks=[];
     const booleanPractice=subject&&repairRepeatedBooleanPractice(items,lesson.sections,context.learningRequest);
-    const namedChoiceRepair = zig || (context.runtimeLanguage && !usesCompactLesson(context));
+    const namedChoiceRepair = zig || (provider.engine==='cloudflare' && context.learningRequest.subject.kind==='language') || (context.runtimeLanguage && !usesCompactLesson(context));
     const repeatedFind = execute && provider.engine === 'embedded' && !usesCompactLesson(context) &&
       ['javascript', 'typescript'].includes(context.runtimeLanguage)
       ? items.findIndex((item,index)=>item.kind==='find-error' && issues[index]?.endsWith('duplicate options')) : -1;
