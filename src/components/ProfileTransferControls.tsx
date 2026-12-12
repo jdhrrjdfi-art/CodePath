@@ -24,11 +24,12 @@ export function ProfileTransferControls(){
         const file=event.target.files?.[0];event.target.value='';if(!file)return;
         setBusy(true);setError('');
         void (async()=>{
+          if(!/\.json$/iu.test(file.name)||!file.size)throw new Error('Это не файл истории CodePath');
           if(file.size>2000000)throw new Error('Файл истории слишком большой');
           const expectedId=user.current?.id??null;
-          const restored=importedProfile(JSON.parse(await file.text()));
+          const restored=importedProfile(JSON.parse(await file.text().catch(()=>{throw new Error('Это не файл истории CodePath');})));
           if(account.mode==='real'){
-            const current=await accountRequest<{user:{id:string}|null}>('me');
+            const current=await accountRequest<{user:{id:string}|null}>('me',undefined,undefined,undefined,AbortSignal.timeout(12000)).catch(()=>{throw new Error('Сервис аккаунтов временно недоступен, попробуй позже');});
             if((current.user?.id??null)!==expectedId)throw new Error('Аккаунт изменился во время импорта');
           }
           const current=await loadProfile();
@@ -42,6 +43,7 @@ export function ProfileTransferControls(){
         })().catch(reason=>{setError(reason instanceof SyntaxError?'Это не файл истории CodePath':reason.message);setBusy(false);});
       }}/>
     </div>
+    {busy&&<progress aria-label={t('Импортировать')}/>}
     {error&&<p role="alert">{t(error)}</p>}
   </>;
 }

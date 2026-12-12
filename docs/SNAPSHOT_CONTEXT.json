@@ -1,9 +1,10 @@
 {
-  "stage": "CP-058 CodePath web",
+  "stage": "CP-061 CodePath web",
   "implemented": [
     "CP-049–056. Управление таймаутами и резервом, выбор курса, Welcome, рекомендации, палитра, мобильный индикатор, локальная консоль JS/TS и компактные уроки Cloudflare.",
     "Запуск основного файла JS/TS в сохранённых проектах, восстановление отмены при обрыве связи, локализация ошибок шрифтов, сохранение карточки курса при пропуске настройки.",
-    "Обзор курса с явным выбором, раскрытие модулей и замена пропущенного курса по направлениям языка."
+    "Обзор курса с явным выбором, раскрытие модулей и замена пропущенного курса по направлениям языка.",
+    "Часовые лимиты без месячного запрета. Обновление входа Google и обработка возврата к GitHub, импорт файла истории, сцена приветствия, более спокойный вход и раскрывающийся список 20 языков."
   ],
   "changes": [
     "BUGS.md",
@@ -15,8 +16,11 @@
     "src/App.tsx",
     "src/accounts/account-context.tsx",
     "src/accounts/avatar.tsx",
+    "src/accounts/google-login.ts",
+    "src/accounts/providers.tsx",
     "src/appearance/backgrounds.css",
     "src/appearance/color-wheel.ts",
+    "src/appearance/motion-presets.ts",
     "src/appearance/onboarding.css",
     "src/appearance/palette-transition.ts",
     "src/appearance/settings.ts",
@@ -30,8 +34,11 @@
     "src/components/LanguageGroups.tsx",
     "src/components/MobileNavigation.tsx",
     "src/components/MotionSettings.tsx",
+    "src/components/ProfileTransferControls.tsx",
     "src/components/Shell.tsx",
     "src/components/SourceDraftWorkspace.tsx",
+    "src/components/StartupExperience.tsx",
+    "src/components/startup-experience.css",
     "src/content/dynamic-contract.mjs",
     "src/editor/CodeEditor.tsx",
     "src/i18n/en.ts",
@@ -53,7 +60,8 @@
     "workers/tutor-coordinator.mjs"
   ],
   "decisions": [
-    "Сохранены cpdth, Worker и TUTOR_JOBS. Без платных ресурсов. Запуск JS/TS в изолированном браузерном контексте, без Node.js. Псевдокод собирается из отдельных действий модели."
+    "Сохранены cpdth, Worker и TUTOR_JOBS. Без платных ресурсов. Запуск JS/TS в изолированном браузерном контексте, без Node.js. Псевдокод собирается из отдельных действий модели.",
+    "С 12 декабря месячное ограничение не применяется, лимит часа и журнал сохраняются. Предыдущий Pages d8bc5ed5-59b1-4f7d-af24-79e5794d9082. Worker соответствует 5fcfdad."
   ],
   "working": [
     "Реальные задания через Production API. Информатика и JavaScript по 10 упражнений. Планы Zig и JS. Гостевой импорт, Python, два письма Gmail."
@@ -70,7 +78,8 @@
   "validationNotes": [
     "Проверки модулей уроков, 17 проверок палитры, Chrome для выхода, рекомендаций, выбора курса, перетаскивания панели и реальных JS/TS. Полный e2e не запускался для этого этапа.",
     "Локально 7 сценариев запуска и выбора, 3 импорта и синхронизации, 4 отмены, tsc -b. Production d8bc5ed5 проверены консоли JS/TS, гостевой экран, TTF и WOFF2, предпочтения RU/EN, смена темы. OAuth до экрана провайдера.",
-    "На 390 px Production d8bc5ed5 открыл Python и восстановил выбор. В Chrome локально проверены оба способа выбора курса."
+    "На 390 px Production d8bc5ed5 открыл Python и восстановил выбор. В Chrome локально проверены оба способа выбора курса.",
+    "10 проверок бюджета, 4 локальных теста Google, 7 проверок импорта и запросов. Локально в Chrome проверены 390 и 1440 px, Nim, мультивыбор, отключение движения, импорт истории после ошибок."
   ],
   "nextSteps": [
     "Проверить новую сборку на домене Pages. Реальный возврат OAuth, физические телефоны и межустройственная синхронизация требуют владельца."

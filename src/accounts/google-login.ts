@@ -8,9 +8,22 @@ function load(){
   if(googleApi())return Promise.resolve(googleApi()!);
   if(!loading)loading=new Promise<GoogleApi>((resolve,reject)=>{
     const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;
-    const timer=window.setTimeout(()=>{script.remove();loading=undefined;reject(new Error('Google не ответил - попробуй позже'));},20000);
-    script.onload=()=>{window.clearTimeout(timer);const api=googleApi();if(api)resolve(api);else{loading=undefined;reject(new Error('Google не ответил - попробуй позже'));}};
-    script.onerror=()=>{window.clearTimeout(timer);script.remove();loading=undefined;reject(new Error('Google не ответил - попробуй позже'));};
+    const fail=()=>{
+      clearTimeout(timer);
+      script.onload=script.onerror=null;
+      script.remove();
+      loading=undefined;
+      reject(new Error('Google не ответил - попробуй позже'));
+    };
+    const timer=window.setTimeout(fail,20000);
+    script.onload=()=>{
+      const api=googleApi();
+      if(!api)return fail();
+      clearTimeout(timer);
+      script.onload=script.onerror=null;
+      resolve(api);
+    };
+    script.onerror=fail;
     document.head.append(script);
   });
   return loading;
@@ -26,33 +39,54 @@ export function useGoogleLogin({enabled,clientId,onLogin}:{enabled:boolean;clien
   },[]);
   const retry=useCallback(()=>{setError('');setAttempt(value=>value+1);},[]);
   useEffect(()=>{
-    if(!enabled)return;
+    if(!enabled||!clientId){setReady(false);setError('');return;}
     if(unsupported){setReady(false);setError('Google пока не подключён');return;}
-    let active=true,popup=false;
+    let active=true,expiresSoon=0,failed=false;
     const abort=new AbortController();
     setReady(false);renderer.current=null;
     for(const target of targets.current.keys())target.replaceChildren();
     void load().then(async api=>{
       if(!active)return;
-      const challenge=await accountRequest<{nonce:string;csrf:string}>('challenge',{},undefined,undefined,abort.signal);
+      const challenge=await accountRequest<{nonce:string;csrf:string}>('challenge',{},undefined,undefined,AbortSignal.any([abort.signal,AbortSignal.timeout(12000)]));
       if(!active)return;
+      expiresSoon=Date.now()+600000;
+      setError('');
       api.initialize({client_id:clientId,nonce:challenge.nonce,auto_select:false,callback:response=>{
-        if(!active)return;popup=false;setReady(false);setError('');
+        if(!active)return;setReady(false);setError('');
         void login.current(response.credential,challenge.csrf).catch(reason=>{if(active){setError(reason.message);setAttempt(value=>value+1);}});
       }});
       renderer.current=target=>{
         target.replaceChildren();
         api.renderButton(target,{type:'icon',theme:document.documentElement.dataset.theme==='dark'?'filled_black':'outline',size:'large',shape:'circle',click_listener:()=>{
           if(!active||!targets.current.has(target))return;
-          popup=true;
           targets.current.get(target)?.();
         }});
       };
       for(const target of targets.current.keys())renderer.current(target);
       setReady(true);
-    }).catch(reason=>{if(active)setError(reason.message);});
-    const renew=window.setInterval(()=>{if(active&&!popup&&document.visibilityState==='visible')setAttempt(value=>value+1);},600000);
-    return()=>{active=false;abort.abort();window.clearInterval(renew);renderer.current=null;};
+    }).catch(()=>{
+      if(!active)return;
+      failed=true;
+      setError('Google не ответил - попробуй позже');
+    });
+    // The login challenge expires after 15 minutes. Closing a popup without
+    // choosing an account must not permanently suppress refresh on this tab.
+    const refresh=()=>{
+      if(!active||document.hidden||!document.hasFocus()||!expiresSoon||Date.now()<expiresSoon)return;
+      expiresSoon=0;
+      retry();
+    };
+    const online=()=>{if(active&&failed)retry();};
+    const renew=window.setInterval(refresh,30000);
+    window.addEventListener('online',online);
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return()=>{
+      active=false;abort.abort();window.clearInterval(renew);renderer.current=null;
+      window.removeEventListener('online',online);
+      window.removeEventListener('focus',refresh);
+      document.removeEventListener('visibilitychange',refresh);
+    };
   },[enabled,clientId,attempt]);
   return {ready,error,retry,attach,unsupported};
 }

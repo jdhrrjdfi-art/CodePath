@@ -18,21 +18,26 @@ export function AccountProviders() {
     if(githubBusy)return;
     setGithubBusy(true);setGithubError('');
     try{
-      const {url}=await accountRequest<{url:string}>(provider+'/start',{});
+      const {url}=await accountRequest<{url:string}>(provider+'/start',{},undefined,undefined,AbortSignal.timeout(12000));
       const destination=new URL(url);
       if(provider==='github'?(destination.origin!=='https://github.com'||destination.pathname!=='/login/oauth/authorize'):(destination.origin!=='https://discord.com'||destination.pathname!=='/oauth2/authorize'))throw new Error('Invalid provider URL');
       window.location.assign(destination.href);
-    }catch(reason){setGithubError(reason instanceof Error?reason.message:provider==='discord'?'Не удалось войти через Discord. Попробуй ещё раз':'Не удалось войти через GitHub. Попробуй ещё раз');setGithubBusy(false);}
+    }catch{setGithubError(provider==='discord'?'Не удалось войти через Discord. Попробуй ещё раз':'Не удалось войти через GitHub. Попробуй ещё раз');setGithubBusy(false);}
   }
+  useEffect(()=>{
+    const restore=()=>setGithubBusy(false);
+    window.addEventListener('pageshow',restore);
+    return()=>window.removeEventListener('pageshow',restore);
+  },[]);
   useEffect(()=>{
     const target=element.current;
     if(target)return attach(target);
-  },[attach]);
+  },[attach,account.googleConfigured]);
   return <section className="account-providers" aria-label={t('Войти через')}>
     <strong>{t('Войти через')}</strong>
     <div className="account-provider-icons">
       {offlineAndroid ? <button type="button" className="account-provider-icon" disabled aria-label={t('Войти через Google')}><GoogleLogo/></button> :
-      !account.google.unsupported&&<div className="google-provider-icon" aria-busy={!account.google.ready}>
+      account.googleConfigured&&!account.google.unsupported&&<div className="google-provider-icon" aria-busy={!account.google.ready}>
         <span className="google-provider-placeholder" aria-hidden="true"><GoogleLogo monochrome/></span>
         <div ref={element}/>
       </div>}
