@@ -896,3 +896,18 @@ it('ignores only checks attached to known choices and still requires every code 
  verification.checks=[...codeChecks,check('unknown-choice')];
  expect(()=>checkedMaterial(value,runtimeContext)).toThrow();
 });
+
+it('repairs a repeated language exercise without a server runtime and validates the full lesson', async () => {
+  const draft=lesson(), items=draft.lesson.practice.activitySet.items;
+  const original=structuredClone(items[1]);
+  items[1].prompt=items[0].prompt;
+  expect(()=>checkedMaterial(draft,context)).toThrow(/повторила условие/);
+  let calls=0;
+  const result=await correctedMaterial(draft,context,{respond:async request=>{
+    calls++;
+    expect(request.activityDraft.id).toBe(original.id);
+    return {activity:original,verification:null};
+  }},AbortSignal.timeout(1000));
+  expect(calls).toBe(1);
+  expect(result.activitySet.items[1].prompt).toBe(original.prompt);
+});

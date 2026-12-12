@@ -130,6 +130,11 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
               const result = await generationRequest('GET', job, value.owner, controller.signal);
               controller.signal.throwIfAborted();
               if (result.state === 'failed' || result.state === 'cancelled') { await patch(job.id, { phase: result.state, error: result.error ?? t("Генерация и проверка остановлены.") }); return; }
+              if (result.state !== 'generated' && Date.now() - job.createdAt >= 240000) {
+                await generationRequest('DELETE', job, value.owner, controller.signal).catch(() => {});
+                if (!controller.signal.aborted) await patch(job.id, {phase:'failed', error:t('Подготовка заняла слишком много времени. Попробуй ещё раз')});
+                return;
+              }
               if (result.state !== 'generated') { if (job.phase !== result.state) await patch(job.id, { phase: result.state }); return; }
               if (result.result?.source !== 'external-model' || !['local', 'cloud'].includes(result.result.providerKind)) throw new Error(t("Источник ответа не подтверждён сервером."));
               if (!await patch(job.id, { phase: 'validating', error: undefined })) return;

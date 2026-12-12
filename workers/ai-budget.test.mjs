@@ -45,6 +45,15 @@ describe('CodePath model budget',()=>{
     expect((await budgetStatus(db,subject,january,200)).monthly.used).toBe(0);
     expect((await reserveBudget(db,{...job,now:january,id:'allowed'})).reserved).toBe(true);
   });
+  it('releases abandoned reservations once, without charging for a late reply',async()=>{
+    const {db}=database(),now=Date.UTC(2026,11,12,10);
+    const job={id:'stalled',subject:'ip:offline',model:'@cf/qwen/qwen3.8-27b',inputTokens:100,maxOutputTokens:300,now};
+    const reservation=await reserveBudget(db,job);
+    expect((await budgetStatus(db,job.subject,now+239999)).used).toBe(reservation.reserve);
+    expect((await budgetStatus(db,job.subject,now+300000)).used).toBe(0);
+    await settleBudget(db,job.id,job.model,50,200);
+    expect((await budgetStatus(db,job.subject,now+300001)).used).toBe(0);
+  });
   it('uses one server window across time zones, tabs, reloads and the UTC month boundary',async()=>{
     const {db,sqlite}=database();
     sqlite.prepare('INSERT INTO account_users(id) VALUES (?)').run('owner');

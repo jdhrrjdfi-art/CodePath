@@ -2636,7 +2636,7 @@ const translations: Readonly<Record<string, string>> = {
   "Попробовать": "Try it",
   "Экспериментальная программа ИИ · выполнение кода не подтверждено": "Experimental AI program · code execution has not been verified",
   "Не удалось связаться с ИИ. Проверь интернет или выбери другой способ подключения": "Could not reach the AI service. Check your connection or choose another provider",
-  "Остаток на месяц": "Remaining this month",
+  "Подготовка заняла слишком много времени. Попробуй ещё раз": "This lesson took too long. Try again",
   "Остатка месячного бюджета ИИ не хватает для этого запроса.": "Not enough monthly AI budget for this request.",
   "Остатка часового бюджета ИИ не хватает для этого запроса.": "Not enough hourly AI budget for this request.",
   "Подключи ИИ, чтобы начать занятие": "Connect AI to start the lesson",

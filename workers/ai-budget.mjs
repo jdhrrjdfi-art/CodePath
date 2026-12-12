@@ -25,7 +25,12 @@ export function measuredTokens(result, inputFallback, outputFallback) {
     output: Number.isFinite(usage?.completion_tokens) ? usage.completion_tokens : outputFallback,
   };
 }
+// A crashed coordinator or a closed tab must not consume the rest of the month.
+// The coordinator already expires running work after four minutes.
+export const RESERVATION_TTL = 5 * 60_000;
 export async function budgetStatus(db, subject, now = Date.now(), rubPerUsd = 100) {
+  await db.prepare('UPDATE account_ai_usage SET charged_units=0, settled=1 WHERE subject=? AND settled=0 AND created_at<=?')
+    .bind(subject, now - RESERVATION_TTL).run();
   const entitlement = subject.startsWith('user:') ? await db.prepare('SELECT tier FROM account_ai_entitlements WHERE user_id=?').bind(subject.slice(5)).first() : null;
   const tier = entitlement?.tier === 'pro' ? 'pro' : 'free';
   const limit = tier === 'pro' ? PRO_HOURLY_UNITS : FREE_HOURLY_UNITS;

@@ -463,13 +463,16 @@ export async function correctedMaterial(output, context, provider, signal, execu
     const checksByActivity = lesson.practice.verification?.checks;
     const zig = isZig(context.learningRequest.subject);
     const subject = subjectQuality(context.learningRequest,lesson.sections);
-    if(subject&&!context.runtimeLanguage&&problem.message===repeatedPromptMessage){
+    if((subject || context.learningRequest.subject.kind === 'language') && !context.runtimeLanguage &&
+      !checksByActivity && problem.message===repeatedPromptMessage){
       const normalizePrompt=value=>String(value??'').toLowerCase().replace(/\s+/gu,' ').trim();
       const seen=new Set(),duplicates=[];
       for(const [index,item] of items.entries()){
         const key=normalizePrompt(item.prompt);
         if(seen.has(key))duplicates.push(index);else seen.add(key);
       }
+      // Bound the additional model calls for a lesson without a runtime.
+      if (duplicates.length > 2 && !subject) return regenerate('Use a different concrete situation and a unique prompt for each exercise. Do not repeat prompts even when options differ.');
       if(duplicates.length){
       for(const index of duplicates){
           signal.throwIfAborted();

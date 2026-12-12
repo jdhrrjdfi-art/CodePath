@@ -80,7 +80,7 @@ export function GuidedCourseStatus({ program }: { program: DynamicProgram }) {
     if (!work || work.target.kind === 'plan') return;
     try {
       const status = await tutorApi.status();
-      if (!status.available || !status.session) throw new Error(t("ИИ недоступен. Сохранённые уроки и проверки продолжают работать."));
+      if (!status.available || !status.session) throw new Error(t("Помощник не подключён"));
       await generation.start(work.input, { ...work.target, automatic: false }, status.session);
     } catch (problem) { setError((problem as Error).message); }
   }
@@ -89,7 +89,7 @@ export function GuidedCourseStatus({ program }: { program: DynamicProgram }) {
 
     {current && !guide.finishedAt && !viewingCurrent && <a className="button button-primary" href={'#/studio/' + program.id + '/' + current.id}>{t("Продолжить обучение")}</a>}
     {work && <GenerationProgress target={work.target} />}
-    {blocked && guide.enabled && <Button disabled={!profile.aiConsent?.enabled || generation.jobs.some(generationPending)} onClick={() => void retry()}>{t("Продолжить обучение")}</Button>}
+    {blocked && job?.phase !== 'failed' && guide.enabled && <Button disabled={!profile.aiConsent?.enabled || generation.jobs.some(generationPending)} onClick={() => void retry()}>{t("Продолжить обучение")}</Button>}
     {error && <p role="alert">{error}</p>}
     {guide.finishedAt && <p>{t("Это выполнение твоей программы, не владение всем языком. Любую тему можно открыть снова; прежний код сохранён.")}</p>}
   </section>;

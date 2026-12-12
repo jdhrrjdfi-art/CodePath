@@ -602,6 +602,13 @@ async function tutorJob(request,env,pathname){
   }
   if(['GET','DELETE'].includes(request.method)&&response.ok){
     const data=await response.clone().json().catch(()=>null);
+    if (request.method === 'GET' && ['waiting-model','generating','validating'].includes(data?.state)
+      && Number.isFinite(data.createdAt) && Date.now() - data.createdAt >= 240000) {
+      await settleBudget(env.DB,id,model,0,0);
+      await stub.fetch(new Request('https://internal/api/tutor/jobs/'+id,
+        {method:'DELETE',headers,signal:AbortSignal.timeout(4000)})).catch(()=>{});
+      return json(200,{id,state:'failed',error:'Подготовка заняла слишком много времени. Попробуй ещё раз'});
+    }
     if(['generated','failed','cancelled'].includes(data?.state)){
       const usage=data.state==='generated'?data.usage:null;
       await settleBudget(env.DB,id,model,usage?.input??0,usage?.output??0);
