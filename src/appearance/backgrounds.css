@@ -95,7 +95,7 @@ html[data-motion="off"] .winter-snow { display: none; }
   --glass-control: color-mix(in srgb, var(--panel-hover) 61%, transparent);
   --glass-menu: var(--shell-island);
 }
-:root[data-theme="light"] .codepath-emblem > path:first-child { stroke: #20344b; }
+:root[data-theme="light"] .codepath-emblem > path:first-child { stroke: var(--text); }
 :root[data-theme="light"] .codepath-emblem { filter: drop-shadow(0 1px 3px #21395530); }
 :root[data-theme="dark"] .sidebar .brand-wordmark > span:first-child { color: #f7fbff; }
 :root[data-theme="light"] .app-shell .mobile-nav > .mobile-nav-indicator {
@@ -1494,7 +1494,7 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
 .color-wheel:focus-visible,.color-brightness:focus-visible {outline:2px solid var(--accent-focus);outline-offset:3px;}
 .account-profile-popover .account-switcher-trigger {min-height:36px;height:36px;padding-block:7px;margin-top:0;white-space:nowrap;}
 @media(max-width:760px){.settings-page .theme-options{grid-template-columns:repeat(2,minmax(0,1fr))}.account-profile-popover{width:min(380px,calc(100vw - 16px));max-height:calc(100dvh - 16px)}}
-@media(max-width:420px){.settings-page .theme-preview{height:46px}.accent-wheel-control{gap:10px;padding:10px}.color-wheel{width:min(176px,calc(100vw - 104px))}.color-wheel-row{gap:14px}.accent-wheel-current{width:100%}}
+@media(max-width:420px){.settings-page .theme-preview{height:46px}.accent-wheel-control{gap:10px;padding:10px}.color-wheel{width:min(176px,calc(100vw - 104px))}.color-brightness{height:min(176px,calc(100vw - 104px))}.color-wheel-row{gap:14px}.accent-wheel-current{width:100%}}
 .onboarding-welcome-phrase {animation:none;}
 
 .onboarding-welcome { display:grid; grid-template-rows:auto 1fr; min-height:100dvh; }

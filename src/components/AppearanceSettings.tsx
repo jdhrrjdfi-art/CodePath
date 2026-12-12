@@ -23,6 +23,18 @@ export function AppearanceSettings() {
   const [customThemeOpen, setCustomThemeOpen] = useState(false);
   const [customFontName,setCustomFontName]=useState(''),[fontStatus,setFontStatus]=useState(''),[fontLoading,setFontLoading]=useState(false);
   const fontInput=useRef<HTMLInputElement>(null);
+  const paletteBody=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!customThemeOpen || !paletteBody.current) return;
+    const dock=document.querySelector<HTMLElement>('.mobile-nav');
+    if(!dock?.offsetHeight) return;
+    // Measure the expanded contents even while their grid row is opening.
+    const body=paletteBody.current;
+    const bottom=body.getBoundingClientRect().top+body.scrollHeight;
+    const overlap=bottom-dock.getBoundingClientRect().top+20;
+    if(overlap>0)window.scrollBy({top:Math.ceil(overlap),behavior:
+      document.documentElement.dataset.motion==='on'&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
+  },[customThemeOpen]);
   useEffect(()=>{let active=true;void restoreCustomFont().then(saved=>{if(active&&saved)setCustomFontName(saved.name);});return()=>{active=false;};},[]);
   const [previewKind, setPreviewKind] = useState<InterfaceSound>('tap');
   const update = (patch: Partial<typeof value>) => {
@@ -57,7 +69,7 @@ export function AppearanceSettings() {
       </button>
       </div>
       <div className="custom-theme-palette-disclosure" data-open={customThemeOpen} aria-hidden={!customThemeOpen}>
-        <div className="custom-theme-palette-disclosure-inner" inert={!customThemeOpen}>
+        <div ref={paletteBody} className="custom-theme-palette-disclosure-inner" inert={!customThemeOpen}>
           <div className="custom-theme-palette" role="group" aria-label={t('Палитра своей темы')}>
             <ColorWheel color={value.customAccent??accentPalettes[value.accent][resolvedTheme(profile.settings.theme)][0]} onPreview={previewAccent} onChange={hex=>update({customAccent:hex,holiday:false})}/>
           </div>

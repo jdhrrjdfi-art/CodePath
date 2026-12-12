@@ -133,3 +133,20 @@ test('accent waves reuse palettes and provider controls fit inside the account p
  for(let index=0;index<12;index++){const points=[[.82,.24],[.72,.72],[.24,.48]] as const,[x,y]=points[index%points.length];await page.mouse.move(box.x+box.width*x,box.y+box.height*y);await page.mouse.down();await page.mouse.move(box.x+box.width*x+4,box.y+box.height*y-2,{steps:3});await page.mouse.up();colors.add((await page.locator('.accent-wheel-current code').innerText()).trim());expect(await surfaces(page).count()).toBeLessThanOrEqual(2);}
  expect(colors.size).toBeGreaterThan(2);
 });
+
+test('mobile custom colour keeps the HEX and the brightness range above the dock', async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await scene(page);
+  const trigger=page.locator('.custom-theme-option');
+  await trigger.evaluate(element=>element.scrollIntoView({block:'center',behavior:'instant'}));
+  await trigger.click();
+  const picker=page.locator('.accent-wheel-current');
+  await expect(picker).toBeVisible();
+  await expect.poll(async()=>picker.evaluate(element=>element.getBoundingClientRect().bottom
+    < document.querySelector('.mobile-nav')!.getBoundingClientRect().top)).toBe(true);
+  await expect.poll(async()=>page.locator('.color-wheel').evaluate(element=>element.offsetHeight
+    === (document.querySelector('.color-brightness') as HTMLElement).offsetHeight)).toBe(true);
+  await page.waitForFunction(()=>document.querySelector('.custom-theme-palette-disclosure')?.getAnimations().length===0);
+  const box=await picker.boundingBox(),dock=await page.locator('.mobile-nav').boundingBox();
+  expect(box!.y+box!.height).toBeLessThan(dock!.y);
+});
