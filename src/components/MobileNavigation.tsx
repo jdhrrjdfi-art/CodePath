@@ -26,9 +26,15 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const step = width + 3;
     const last = (tabs.length - 1) * step;
     const running = animation.current;
+    let startScaleX = 1, startScaleY = 1;
     if (from === null && running?.playState === 'running') {
       const transform = getComputedStyle(lens).transform;
-      if (transform !== 'none') from = new DOMMatrixReadOnly(transform).m41;
+      if (transform !== 'none') {
+        const matrix = new DOMMatrixReadOnly(transform);
+        from = matrix.m41;
+        startScaleX = matrix.a;
+        startScaleY = matrix.d;
+      }
     }
     running?.cancel();
     animation.current = null;
@@ -38,6 +44,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const distance = target - start;
     const settings = document.documentElement.dataset;
     const timing = motionTiming(settings.motionLevel, settings.motionStyle, settings.motionSpeed);
+    if (Math.abs(distance)<.5 && Math.abs(velocity)<.02 && Math.abs(startScaleX-1)<.01) return;
     const impulse = timing.minimal ? 0 : Math.min(timing.preset === 'spring' ? .14 : .065, Math.abs(velocity) * .09);
     const overshoot = Math.max(0, Math.min((tabs.length - 1) * step, target + Math.sign(distance) * width * impulse));
     const frame = (x: number, sx: number, sy: number, offset: number, easing: string): Keyframe => {
@@ -47,11 +54,11 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     };
     const stretch = timing.minimal ? 0 : Math.min(.16, Math.abs(velocity) * .12 + Math.abs(distance) / step * .035);
     animation.current = lens.animate([
-      frame(start, 1, 1, 0, 'cubic-bezier(.26,0,.42,.55)'),
+      frame(start, startScaleX, startScaleY, 0, 'cubic-bezier(.26,0,.42,.55)'),
       frame(start + distance * .48, 1 + stretch, 1 - stretch * .58, .38, 'cubic-bezier(.25,.55,.55,1)'),
       frame(overshoot, 1 - impulse * .08, 1 + impulse * .06, .78, 'ease-out'),
       frame(target, 1, 1, 1, 'linear'),
-    ], { id: 'codepath-dock-travel', duration: timing.duration * (timing.minimal ? 1 : velocity ? 1.35 : 1.55) });
+    ], { id: 'codepath-dock-travel', duration: timing.duration * (timing.minimal ? 1 : velocity ? 1.35 : 1.85) });
   }
 
   useLayoutEffect(() => {
@@ -60,7 +67,11 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     previousIndex.current = activeIndex;
   }, [activeIndex, tabs.length]);
 
-  useLayoutEffect(() => () => animation.current?.cancel(), []);
+  useLayoutEffect(() => () => {
+    animation.current?.cancel();
+    if (press.current?.relaxFrame) cancelAnimationFrame(press.current.relaxFrame);
+    press.current = null;
+  }, []);
 
   function start(event: PointerEvent<HTMLElement>) {
     if (!event.isPrimary || event.button !== 0) return;
@@ -69,7 +80,8 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
       const bounds = link.getBoundingClientRect();
       return bounds.left + bounds.width / 2;
     });
-    const activeCenter = centers[activeIndex];
+    const rect = indicator.current?.getBoundingClientRect();
+    const activeCenter = rect && animation.current?.playState === 'running' ? rect.left + rect.width / 2 : centers[activeIndex];
     const grab = activeCenter !== undefined && Math.abs(event.clientX - activeCenter) < (indicator.current?.offsetWidth ?? 0) / 2
       ? event.clientX - activeCenter : 0;
     press.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY, centers,
@@ -96,7 +108,9 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const finger = event.clientX - current.grab;
     const dock = event.currentTarget;
     const now = event.timeStamp;
-    current.velocity = current.velocity * .58 + .42 * (event.clientX - current.lastX) / Math.max(8, now - current.lastTime);
+    const elapsed = Math.max(4, now - current.lastTime);
+    const weight = 1 - Math.exp(-elapsed / 30);
+    current.velocity += weight * ((event.clientX - current.lastX) / elapsed - current.velocity);
     current.lastX = event.clientX;
     current.lastTime = now;
     const moving = motionEnabled();
@@ -113,6 +127,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
         if (press.current !== current || !current.dragging) return;
         const strength = Math.abs(current.velocity) * Math.exp(-Math.max(0, performance.now() - current.lastTime) / 75);
         dock.style.setProperty('--dock-pull', String(Math.min(1, strength)));
+        dock.style.setProperty('--dock-reflection', (Math.sign(current.velocity) * Math.min(1, strength) * 12) + '%');
         if (strength > .01) current.relaxFrame = requestAnimationFrame(decay);
         else { current.relaxFrame = 0; dock.style.setProperty('--dock-pull', '0'); }
       };

@@ -1,63 +1,71 @@
 {
-  "stage": "CP-048 connected learning and course catalog, CP-043 through CP-047 included. Partial 1.0 work.",
+  "stage": "CP-056 CodePath web",
   "implemented": [
-    "Inbox preview for login codes. Personalization uses recent practice time. Project import progress and recovery. Sandbox stdin per language. Home, chart, path and dock motion. Reservation ownership on retry, monthly balance. AI session check before lessons and separate course catalog."
+    "CP-049–056. Управление таймаутами и резервом, выбор курса, Welcome, рекомендации, палитра, мобильный индикатор, локальная консоль JS/TS и компактные уроки Cloudflare."
   ],
   "changes": [
-    "server/pages-entry-budget.test.mjs",
-    "server/pages-entry-output.test.mjs",
+    "BUGS.md",
+    "docs/SNAPSHOT_CONTEXT.json",
+    "server/compact-lesson.mjs",
+    "server/compact-lesson.test.mjs",
+    "server/generated-material.mjs",
+    "server/generated-material.test.mjs",
     "src/App.tsx",
-    "src/ai/generation-jobs.ts",
+    "src/accounts/account-context.tsx",
     "src/appearance/backgrounds.css",
-    "src/appearance/motion-presets.ts",
-    "src/appearance/motion-surfaces.ts",
+    "src/appearance/color-wheel.ts",
     "src/appearance/onboarding.css",
-    "src/components/AnimatedTitle.tsx",
-    "src/components/ContinueLearning.tsx",
+    "src/appearance/palette-transition.ts",
+    "src/appearance/settings.ts",
+    "src/components/AiSetup.tsx",
+    "src/components/AppearanceSettings.tsx",
+    "src/components/BackgroundSettings.tsx",
     "src/components/GenerationProgress.tsx",
+    "src/components/GuidedLearning.tsx",
     "src/components/HomeAdvice.tsx",
+    "src/components/InterestPicker.tsx",
+    "src/components/LanguageGroups.tsx",
     "src/components/MobileNavigation.tsx",
+    "src/components/MotionSettings.tsx",
     "src/components/Shell.tsx",
     "src/components/SourceDraftWorkspace.tsx",
+    "src/content/dynamic-contract.mjs",
+    "src/editor/CodeEditor.tsx",
     "src/i18n/en.ts",
-    "src/i18n/projects-en.ts",
-    "src/learning/dynamic-activities.test.ts",
-    "src/learning/dynamic-memory.ts",
-    "src/learning/guided-learning.ts",
-    "src/learning/my-path.ts",
     "src/pages/Course.tsx",
     "src/pages/Onboarding.tsx",
-    "src/pages/Progress.tsx",
-    "src/pages/Projects.tsx",
-    "tests/project-import.spec.ts",
+    "src/pages/Settings.tsx",
+    "src/runtime/browser-script.ts",
+    "src/state/generation-context.tsx",
+    "tests/browser-script.spec.ts",
+    "tests/connected-learning.spec.ts",
     "workers/ai-budget.mjs",
     "workers/ai-budget.test.mjs",
     "workers/pages-entry.mjs",
-    "tests/connected-learning.spec.ts",
-    "docs/SNAPSHOT_CONTEXT.json"
+    "workers/tutor-coordinator.mjs"
   ],
   "decisions": [
-    "Preserve CP-042 tree 430ab394 and prior history. Preserve existing app version, D1, coordinator, bindings and origin. Access lessons after checking provider status, keep the catalog readable. Never add a programming language merely from viewing the list."
+    "Сохранены cpdth, Worker и TUTOR_JOBS. Без платных ресурсов. Запуск JS/TS в изолированном браузерном контексте, без Node.js. Псевдокод собирается из отдельных действий модели."
   ],
   "working": [
-    "Isolated Chrome: mobile onboarding, retry, Julia removal, conflict copies, project import recovery, input persistence, another course selected after reload, lesson retry with test session."
+    "Реальные задания через Production API. Информатика и JavaScript по 10 упражнений. Планы Zig и JS. Гостевой импорт, Python, два письма Gmail."
   ],
   "notWorking": [
-    "Pages has no execution cluster route for the full set of languages. Inbox copy action and sender avatar depend on the email client."
+    "Сервер для 20 изолированных сред отсутствует. Нет полного подтверждения OAuth или синхронизации с реальными устройствами."
   ],
   "bugs": [
-    "Legacy browser assertions still require removed onboarding meter/back and former group UI. Do not reintroduce these controls."
+    "Статусы 28 требований и границы проверок в BUGS.md."
   ],
   "limitations": [
-    "No physical mobile test, live OAuth or genuine second account/device sync. Local AI and mail checks used test doubles. Production testing is pending at snapshot context creation."
+    "Без доступа к почтовому клиенту нельзя подтвердить код, аватар или копирование в списке. Материалы модели подлежат дальнейшей оценке."
   ],
   "validationNotes": [
-    "TypeScript passed. Focused Vitest covered budget rollover, duplicate POST, model switch, email delivery contracts, sessions, project storage, generation, personalized activities, preferences and motion. Chrome checks are targeted only."
+    "Проверки модулей уроков, 17 проверок палитры, Chrome для выхода, рекомендаций, выбора курса, перетаскивания панели и реальных JS/TS. Полный e2e не запускался для этого этапа."
   ],
   "nextSteps": [
-    "Verify actual cpdth alias, real inference and device/account flows. Preserve previous Production c3356bfe-a7df-4853-8796-5f99bd451651 for code-only rollback."
+    "Проверить новую сборку на домене Pages. Реальный возврат OAuth, физические телефоны и межустройственная синхронизация требуют владельца."
   ],
   "handoff": [
-    "Use Git in the registered checkout. Do not overwrite user data, touch .vitest, or publish coordinator changes without checking its existing bindings. See AGENTS.md."
+    "Продолжать из Git beta/open-0.9. Сохранить .vitest, пользовательские базы и все привязки. Сверить текущий deployment с BUGS.md."
   ]
 }
