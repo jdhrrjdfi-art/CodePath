@@ -2649,7 +2649,6 @@ const translations: Readonly<Record<string, string>> = {
   "Почему нельзя начать заново?": "Why can’t I restart?",
   "Сервер не подтвердил отмену. Чтобы не запустить вторую задачу, проверь связь и повтори отмену.": "The server did not confirm cancellation. Check your connection and retry cancellation to avoid a duplicate request.",
   "Подготовка заняла слишком много времени. Попробуй ещё раз": "This lesson took too long. Try again",
-  "Остатка месячного бюджета ИИ не хватает для этого запроса.": "Not enough monthly AI budget for this request.",
   "Остатка часового бюджета ИИ не хватает для этого запроса.": "Not enough hourly AI budget for this request.",
   "Подключи ИИ, чтобы начать занятие": "Connect AI to start the lesson",
   "Персональная программа": "Personalized program",
