@@ -22,7 +22,10 @@ export function guidedWork(program: DynamicProgram, state: DynamicLearning, incl
   if (material && !next) return null;
   const key = (next ? 'next:' : 'material:') + nodeId;
   if (!includeRequested && guide.requested.includes(key)) return null;
-  const recentMaterials = next ? [] : Object.values(program.materials).slice(-2).flatMap(id => {
+  const recentMaterials = next ? [] : Object.values(program.materials)
+    .filter(id => state.materials[id])
+    .sort((a,b) => Date.parse(state.materials[a].createdAt) - Date.parse(state.materials[b].createdAt))
+    .slice(-2).flatMap(id => {
     const content = state.materials[id]?.content;
     if (!content) return [];
     const activities = content.activitySet?.items.slice(0, 15) ?? [];

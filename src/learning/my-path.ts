@@ -40,13 +40,11 @@ export function myPathModel(profile: Profile) {
   // Do not turn a selected interest without a published course into a fake
   // preparation card. Such interests remain visible in the selected list.
   const preparation: LearningInterest[] = [];
-  const selectedAvailableCourseIds = new Set(interests.flatMap(interest =>
-    getInterestCourses(interest).filter(hasLessons).map(course => course.id),
-  ));
   return {
     interests,
     activeCourse,
-    alternatives: available.filter(course => selectedAvailableCourseIds.has(course.id) && course.id !== activeCourse?.id),
+    alternatives: available.filter(course => selectedCourseIds.has(course.id) && course.id !== activeCourse?.id),
+    catalog: available.filter(course => !selectedCourseIds.has(course.id)),
     planned,
     preparation,
     activeCourseIsSelected: activeCourse ? selectedCourseIds.has(activeCourse.id) : false,

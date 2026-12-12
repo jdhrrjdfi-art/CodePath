@@ -49,7 +49,7 @@ export function generationTargetsMatch(job: GenerationJob, target: GenerationTar
   return generationTargetKey(job.target) === generationTargetKey(target);
 }
 export function generationEnvelope(input: GenerationInput) {
-  return { intent: input.intent, consent: true, question: 'Создай персональный учебный материал по подтверждённому запросу.', languageId: 'dynamic', completedLessonIds: [], learningRequest: input.request, curriculum: input.curriculum, nodeId: input.nodeId, revisionNote: input.revisionNote, ...(input.planFormat ? {planFormat:input.planFormat} : {}), ...(input.lessonFormat ? { lessonFormat: input.lessonFormat } : {}), ...(input.studyFacts ? { studyFacts: input.studyFacts } : {}), ...(input.guidance ? { guidance: input.guidance } : {}), ...(input.recentMaterials ? { recentMaterials: input.recentMaterials } : {}) };
+  return { intent: input.intent, consent: true, question: input.request.locale === 'en' ? 'Create personalized learning material for the approved request.' : 'Создай персональный учебный материал по подтверждённому запросу.', languageId: 'dynamic', completedLessonIds: [], learningRequest: input.request, curriculum: input.curriculum, nodeId: input.nodeId, revisionNote: input.revisionNote, ...(input.planFormat ? {planFormat:input.planFormat} : {}), ...(input.lessonFormat ? { lessonFormat: input.lessonFormat } : {}), ...(input.studyFacts ? { studyFacts: input.studyFacts } : {}), ...(input.guidance ? { guidance: input.guidance } : {}), ...(input.recentMaterials ? { recentMaterials: input.recentMaterials } : {}) };
 }
 export async function readGenerationRegistry(): Promise<GenerationRegistry> {
   const stored = await loadSourceDraft('generation', 'jobs-v1');

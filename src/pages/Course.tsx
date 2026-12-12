@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { BookOpen, Check, ChevronDown, Clock3, Play } from 'lucide-react';
 import { t } from '../i18n/locale';
-import { getCourseModules, languages } from '../content/catalog';
+import { getCourseModules } from '../content/catalog';
 import { describeInterest } from '../content/interests';
 import { courseProgress } from '../learning/course-progress';
 import { lastActiveCourseLesson, myPathModel } from '../learning/my-path';
@@ -41,7 +41,7 @@ function PathCourseCard({ course, profile, active, onActivate }: { course: Cours
               const done = Boolean(profile.completed[lesson.id]);
               const state = done ? t('Пройдено') : lesson.id === current?.id ? t('Текущий урок') : t('Предстоит');
               return <li className={'path-lesson' + (done ? ' is-complete' : lesson.id === current?.id ? ' is-current' : '')} key={lesson.id}>
-                <a href={'#/learn/' + lesson.id} aria-label={lesson.title + ' · ' + state} onClick={event => event.stopPropagation()}>
+                <a href={'#/learn/' + lesson.id} aria-label={lesson.title + ' · ' + state} onClick={event => { event.stopPropagation(); if (!active) onActivate(course); }}>
                   <span className="path-lesson-marker" aria-hidden="true">{done ? <Check size={14}/> : lesson.id === current?.id ? <Play size={12}/> : String(progress.lessons.indexOf(lesson) + 1)}</span>
                   <span className="path-lesson-copy"><strong>{lesson.title}</strong><small>{state}</small></span>
                   <span className="path-lesson-time"><Clock3 size={13}/>{lesson.duration}{t(' мин')}</span>
@@ -70,13 +70,11 @@ export function Course() {
 
   function activate(course: Course) {
     const preferred = course.languageIds.find(id => chosenLanguageIds.has(id));
-    const languageId = preferred ?? course.languageIds.find(id => languages.some(language => language.id === id && language.kind === 'programming')) ?? course.languageIds[0];
-    if (languageId && !chosenLanguageIds.has(languageId)) {
-      const current = profile.learningPreferences?.interests ?? [];
-      const next = [...current, {kind: 'language' as const, languageId}];
-      savePreferences(next, profile.learningPreferences?.dailyGoal ?? null);
+    if (preferred) updateSettings({forecastLanguage: preferred});
+    else if (!interests.some(item => item.kind === 'course' && item.courseId === course.id ||
+      item.kind === 'direction' && item.directionId === course.directionId)) {
+      savePreferences([...interests, {kind: 'course', courseId: course.id}], profile.learningPreferences?.dailyGoal ?? null);
     }
-    if (languageId) updateSettings({forecastLanguage: languageId});
     selectCourse(course.id);
   }
 
@@ -89,10 +87,14 @@ export function Course() {
       {path.activeCourse ? <div className="path-course-grid"><PathCourseCard course={path.activeCourse} profile={profile} active onActivate={activate}/></div> : <p className="path-empty-state">{t('Активный курс пока не выбран.')}</p>}
     </section>
 
-    <section className="path-branch" aria-labelledby="path-alternatives-heading">
+    {path.alternatives.length > 0 && <section className="path-branch" aria-labelledby="path-alternatives-heading">
       <div className="path-branch-heading"><div><p className="eyebrow">{t('Доступные курсы')}</p><h2 id="path-alternatives-heading">{t('Можно выбрать')}</h2></div></div>
-      {path.alternatives.length ? <div className="path-course-grid">{path.alternatives.map(course => <PathCourseCard key={course.id} course={course} profile={profile} active={false} onActivate={activate}/>)}</div> : <p className="path-empty-state">{t('Других готовых курсов пока нет.')}</p>}
-    </section>
+      <div className="path-course-grid">{path.alternatives.map(course => <PathCourseCard key={course.id} course={course} profile={profile} active={false} onActivate={activate}/>)}</div>
+    </section>}
+    {path.catalog.length > 0 && <section className="path-branch" aria-labelledby="path-catalog-heading">
+      <div className="path-branch-heading"><h2 id="path-catalog-heading">{t('Другие курсы')}</h2></div>
+      <div className="path-course-grid">{path.catalog.map(course => <PathCourseCard key={course.id} course={course} profile={profile} active={false} onActivate={activate}/>)}</div>
+    </section>}
 
     {path.planned.length > 0 && <section className="path-branch" aria-labelledby="path-planned-heading">
       <div className="path-branch-heading"><div><p className="eyebrow">{t('Каталог курсов')}</p><h2 id="path-planned-heading">{t('В разработке')}</h2></div></div>

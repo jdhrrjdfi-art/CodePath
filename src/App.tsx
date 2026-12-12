@@ -10,7 +10,8 @@ import { PersonalProgram } from './pages/PersonalProgram';
 import { ProgramPractice } from './pages/ProgramPractice';
 import { SkillPath } from './pages/SkillPath';
 import { Knowledge } from './pages/Knowledge';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { watchTutorStatus } from './ai/client';
 import { Shell } from './components/Shell';
 import { GoogleAccountPanel } from './components/GoogleAccountPanel';
 import { AndroidUpdateProvider } from './components/AndroidUpdateControls';
@@ -105,6 +106,13 @@ function Application() {
   } else if (page === 'playground') content = <Playground selection={segment} />;
   else if (page === 'progress') content = route === 'knowledge' ? <Knowledge /> : <Progress />;
   else content = <Settings initialSetup={onboardingSettings} />;
+  const activity = page === 'learn' && (lesson || route === 'prepared' || route === 'studio' ||
+    route === 'skills' || route === 'program' || route === 'screens');
+  if (ready && activity) {
+    const enabled = Boolean(profile.aiConsent?.enabled && profile.aiSetup?.mode !== 'none');
+    content = <ConnectedLesson key={hash + String(enabled) + (profile.settings.cloudSyncAccountId ?? '')}
+      enabled={enabled}>{content}</ConnectedLesson>;
+  }
   if (ready && onboardingSettings) return <>
     <div style={{ display: 'contents' }} inert={startupPhase !== 'hidden' || undefined} aria-hidden={startupPhase !== 'hidden' || undefined}>
       <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" aria-label={t('Назад')} title={t('Назад')}><ArrowLeft size={22} aria-hidden="true" /></a><GoogleAccountPanel profileAccess /></header>{storageError && <div className="setup-storage-error" role="alert">{storageError}</div>}<main className="setup-settings-layout" id="main">{content}</main></div>
@@ -120,3 +128,31 @@ function Application() {
   </>;
 }
 export default function App() { return <LearningProvider><AccountProvider><ApplicationBackground /><GenerationProvider><AndroidUpdateProvider><Application /></AndroidUpdateProvider></GenerationProvider></AccountProvider></LearningProvider>; }
+
+function ConnectedLesson({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+  const [attempt, retry] = useState(0);
+  const [state, setState] = useState<'checking' | 'ready' | 'offline'>(enabled ? 'checking' : 'offline');
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => { controller.abort(); setState('offline'); }, 15000);
+    void watchTutorStatus(status => {
+      if (status.state === 'model-loading') return;
+      window.clearTimeout(timeout);
+      setState(status.available && status.session ? 'ready' : 'offline');
+    }, controller.signal).catch(() => {
+      window.clearTimeout(timeout);
+      if (!controller.signal.aborted) setState('offline');
+    });
+    return () => { window.clearTimeout(timeout); controller.abort(); };
+  }, [enabled, attempt]);
+  if (state === 'ready') return children;
+  if (state === 'checking') return <Loading />;
+  return <section className="course-page"><div className="panel empty-state">
+    <h1>{t('Подключи ИИ, чтобы начать занятие')}</h1>
+    <div className="action-group">
+      {enabled && <Button onClick={() => { setState('checking'); retry(value => value + 1); }}>{t('Проверить снова')}</Button>}
+      <a className="button button-secondary" href="#/settings?section=ai">{t('Настройки ИИ')}</a>
+    </div>
+  </div></section>;
+}

@@ -34,8 +34,10 @@ export function learningContext(profile: Profile, settings: boolean) {
   const interests = chosenInterests(profile.learningPreferences?.interests ?? []);
   const activeCourseIds = new Set(interests.flatMap(interest => getInterestCourses(interest).map(course => course.id)));
   const selectedTitles = new Set(interests.map(item => describeInterest(item).title.toLocaleLowerCase()));
-  for (const program of Object.values(profile.dynamicLearning?.programs ?? {}).slice(-12)) {
-    if (!program.accepted || !selectedTitles.has(program.request.subject.title.toLocaleLowerCase())) continue;
+  for (const program of Object.values(profile.dynamicLearning?.programs ?? {})
+    .filter(item => item.accepted && selectedTitles.has(item.request.subject.title.toLocaleLowerCase()))
+    .sort((a,b) => Date.parse(a.accepted!.at) - Date.parse(b.accepted!.at)).slice(-12)) {
+    if (!program.accepted) continue;
     const topics = studyFacts(program).topics;
     for (const { title: topic, attempts, passed, independent, assisted, quizMistakes } of topics) {
       if (attempts || quizMistakes) facts.push({ title: title(program.request.subject.title + ': ' + topic),
