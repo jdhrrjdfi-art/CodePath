@@ -1,7 +1,8 @@
 {
-  "stage": "CP-056 CodePath web",
+  "stage": "CP-057 CodePath web",
   "implemented": [
-    "CP-049–056. Управление таймаутами и резервом, выбор курса, Welcome, рекомендации, палитра, мобильный индикатор, локальная консоль JS/TS и компактные уроки Cloudflare."
+    "CP-049–056. Управление таймаутами и резервом, выбор курса, Welcome, рекомендации, палитра, мобильный индикатор, локальная консоль JS/TS и компактные уроки Cloudflare.",
+    "Запуск основного файла JS/TS в сохранённых проектах, восстановление отмены при обрыве связи, локализация ошибок шрифтов, сохранение карточки курса при пропуске настройки."
   ],
   "changes": [
     "BUGS.md",
@@ -12,6 +13,7 @@
     "server/generated-material.test.mjs",
     "src/App.tsx",
     "src/accounts/account-context.tsx",
+    "src/accounts/avatar.tsx",
     "src/appearance/backgrounds.css",
     "src/appearance/color-wheel.ts",
     "src/appearance/onboarding.css",
@@ -34,11 +36,14 @@
     "src/i18n/en.ts",
     "src/pages/Course.tsx",
     "src/pages/Onboarding.tsx",
+    "src/pages/Projects.tsx",
     "src/pages/Settings.tsx",
     "src/runtime/browser-script.ts",
+    "src/runtime/useScriptExecution.ts",
     "src/state/generation-context.tsx",
     "tests/browser-script.spec.ts",
     "tests/connected-learning.spec.ts",
+    "tests/generation-jobs.spec.ts",
     "workers/ai-budget.mjs",
     "workers/ai-budget.test.mjs",
     "workers/pages-entry.mjs",
@@ -60,7 +65,8 @@
     "Без доступа к почтовому клиенту нельзя подтвердить код, аватар или копирование в списке. Материалы модели подлежат дальнейшей оценке."
   ],
   "validationNotes": [
-    "Проверки модулей уроков, 17 проверок палитры, Chrome для выхода, рекомендаций, выбора курса, перетаскивания панели и реальных JS/TS. Полный e2e не запускался для этого этапа."
+    "Проверки модулей уроков, 17 проверок палитры, Chrome для выхода, рекомендаций, выбора курса, перетаскивания панели и реальных JS/TS. Полный e2e не запускался для этого этапа.",
+    "Локально 7 сценариев запуска и выбора, 3 импорта и синхронизации, 4 отмены, tsc -b. Production d8bc5ed5 проверены консоли JS/TS, гостевой экран, TTF и WOFF2, предпочтения RU/EN, смена темы. OAuth до экрана провайдера."
   ],
   "nextSteps": [
     "Проверить новую сборку на домене Pages. Реальный возврат OAuth, физические телефоны и межустройственная синхронизация требуют владельца."

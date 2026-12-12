@@ -1,14 +1,13 @@
 import {isAndroidPreview} from '../platform/environment';
 import {useLearning} from '../state/learning-context';
 import { t } from '../i18n/locale';
-import { lazy, Suspense, useEffect, useState, useRef } from 'react';
+import { lazy, Suspense } from 'react';
 import { Download } from 'lucide-react';
 import { useSourceDraft } from '../editor/useSourceDraft';
 import { sourceFormats } from '../editor/languages';
 import { executionLanguages } from '../content/execution-contract.mjs';
 import { executionExamples } from '../content/execution-examples.mjs';
-import { executionCatalog, type RuntimeCatalog } from '../runtime/server-execution';
-import { runBrowserScript } from '../runtime/browser-script';
+import { useScriptExecution } from '../runtime/useScriptExecution';
 import { useServerExecution } from '../runtime/useServerExecution';
 import { downloadJson } from './Workspace';
 import { EditorSettingsAccess } from './EditorSettings';
@@ -23,42 +22,13 @@ export function SourceDraftWorkspace({languageId,title}:{languageId:string;title
   const syntax=extraSyntax[languageId.replace(/^custom:/,'').toLowerCase()];
   const format=sourceFormats[languageId]??{language:known?.id??syntax?.language??'plaintext',fileName:known?.entry??`main.${syntax?.extension??'txt'}`,starter:known?executionExamples[known.id as keyof typeof executionExamples]:''};
   const draft=useSourceDraft(languageId,'playground',known?executionExamples[known.id as keyof typeof executionExamples]:format.starter);
-  const [catalog,setCatalog]=useState<RuntimeCatalog|null>(null);
   const inputDraft=useSourceDraft(languageId,'playground-stdin','');
   const stdin=inputDraft.source;
   const server=useServerExecution(languageId+':'+draft.source+':'+stdin);
-  const [checked,setChecked]=useState(false);
-  const [local,setLocal]=useState<{busy:boolean;result?:Awaited<ReturnType<typeof runBrowserScript>>;error?:string}>({busy:false});
-  const running=useRef<AbortController|null>(null);
-  useEffect(()=>{
-    const controller=new AbortController();
-    void executionCatalog(AbortSignal.any([controller.signal,AbortSignal.timeout(6000)]))
-      .then(setCatalog).catch(()=>{}).finally(()=>{if(!controller.signal.aborted)setChecked(true);});
-    return()=>controller.abort();
-  },[]);
-  useEffect(()=>{
-    setLocal({busy:false});
-    return()=>{running.current?.abort();running.current=null;};
-  },[languageId,draft.source,stdin]);
-  const remote=Boolean(known&&catalog?.languages.some(item=>item.id===known.id&&item.available));
-  const browser=checked&&!remote&&(languageId==='javascript'||languageId==='typescript');
-  const ready=remote||browser;
-  const execution=browser?{...local,stop:()=>{running.current?.abort();running.current=null;setLocal({busy:false});}}:server;
-  const runLocal=async()=>{
-    if(running.current)return;
-    const controller=new AbortController();
-    running.current=controller;
-    setLocal({busy:true});
-    try{
-      const source=languageId==='typescript'?await (await import('../editor/CodeEditor')).compileScratchScript(draft.source):draft.source;
-      const result=await runBrowserScript(source,stdin,controller.signal);
-      if(!controller.signal.aborted)setLocal({busy:false,result});
-    }catch(error){
-      if(!controller.signal.aborted)setLocal({busy:false,error:error instanceof Error?error.message:t('Ошибка программы')});
-    }finally{if(running.current===controller)running.current=null;}
-  };
+  const {checked,remote,browser,ready,local}=useScriptExecution(languageId,draft.source,stdin);
+  const execution=browser?local:server;
   if(!draft.loaded||!inputDraft.loaded)return <Loading/>;
-  const run=()=>{if(browser)void runLocal();else if(remote&&!server.busy)void server.run({language:known!.id,files:{[format.fileName]:draft.source},entry:format.fileName,stdin});};
+  const run=()=>{if(browser)void local.run();else if(remote&&!server.busy)void server.run({language:known!.id,files:{[format.fileName]:draft.source},entry:format.fileName,stdin});};
   return <div className="learning-page free-workspace source-workspace">
     <div className="workspace-heading"><h1>{title}</h1>{!isAndroidPreview()&&<button className="icon-button" aria-label={t('Скачать код')} onClick={()=>downloadJson('codepath-source.json',{language:languageId,source:draft.source})}><Download size={18}/></button>}</div>
     <section className="code-panel" aria-label={t('Редактор черновика')}><div className="editor-toolbar source-editor-toolbar"><span className="source-editor-filename" title={format.fileName}>{format.fileName}</span><EditorSettingsAccess/></div>

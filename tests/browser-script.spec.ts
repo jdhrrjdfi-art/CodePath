@@ -25,3 +25,18 @@ test('browser runner blocks fetch, limits output and terminates loops',async({pa
   });
   expect(statuses).toEqual(['error','output-limit','timeout']);
 });
+
+test('imported TypeScript project runs with its saved stdin after reload',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.route('**/api/tutor/executions',route=>route.fulfill({status:404}));
+  await page.goto('/#/playground/projects');
+  const input=page.locator('.project-library-toolbar input[type=file]');
+  await expect(input).toBeEnabled();
+  const project={id:crypto.randomUUID(),name:'Typed project',language:'typescript',entry:'main.ts',files:{'main.ts':'const n:number=Number(stdin);console.log(n*2)'},folders:[],stdin:'21'};
+  await input.setInputFiles({name:'typed.json',buffer:Buffer.from(JSON.stringify(project)),mimeType:'application/json'});
+  await expect(page.locator('.project-heading h2')).toHaveText(project.name);
+  await expect(page.getByText('Все изменения сохранены',{exact:true}).first()).toBeVisible();
+  await page.reload();
+  await page.getByRole('button',{name:'Запустить проект'}).click();
+  await expect(page.locator('.project-output pre')).toContainText('42');
+});

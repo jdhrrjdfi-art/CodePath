@@ -45,6 +45,7 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
     const value = await readGenerationRegistry();
     const job = value.jobs.find(item => item.id === id);
     if (!job || job.phase === 'cancelled' || (!storageWritable() || resetPending())) return false;
+    if (changes.phase === 'cancelling' && !generationPending(job)) return false;
     // A poll started before Stop must not resurrect work or erase its cancellation error.
     if (job.phase === 'cancelling' && !cancellation && changes.phase !== 'cancelled') return false;
     Object.assign(job, changes); await writeGenerationRegistry(value); observe(value); return true;
@@ -53,8 +54,8 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
     active.current.get(id)?.abort();
     const value = registryRef.current;
     const job = value?.jobs.find(item => item.id === id);
-    if (!job || !value) return;
-    await patch(id, { phase: 'cancelling', error: undefined });
+    if (!job || !value || !generationPending(job)) return;
+    if (!await patch(id, { phase: 'cancelling', error: undefined }, true)) return;
     try {
       await generationRequest('DELETE', job, value.owner);
       await patch(id, { phase: 'cancelled', error: t("Генерация и проверка остановлены. Старая работа не изменена.") });
@@ -237,4 +238,4 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
   return <GenerationContext.Provider value={{ ready: registry !== null, jobs: registry?.jobs ?? [], error, start, cancel, reconnect, stopForModeChange }}>{children}</GenerationContext.Provider>;
 }
 
-export const generationLabels: Record<GenerationPhase, string> = { 'waiting-model': 'Ожидание модели', generating: 'Модель создаёт материал', validating: 'Проверка структуры и настоящего Python', saving: 'Сохранение в IndexedDB', done: 'Проверено и сохранено', cancelling: 'Останавливаем задачу', failed: 'Материал не опубликован', disconnected: 'Нужно проверить связь с задачей', cancelled: 'Остановлено' };
+export const generationLabels: Record<GenerationPhase, string> = { 'waiting-model': 'Ожидание модели', generating: 'Модель создаёт материал', validating: 'Проверяем занятие', saving: 'Сохраняем…', done: 'Проверено и сохранено', cancelling: 'Останавливаем задачу', failed: 'Материал не опубликован', disconnected: 'Нужно проверить связь с задачей', cancelled: 'Остановлено' };

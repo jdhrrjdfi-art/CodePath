@@ -1,0 +1,39 @@
+import {useState,useEffect,useRef} from 'react';
+import {executionCatalog,type RuntimeCatalog} from './server-execution';
+import {runBrowserScript} from './browser-script';
+import {t} from '../i18n/locale';
+
+export function useScriptExecution(languageId:string,sourceText:string,stdin:string,identity='') {
+  const [catalog,setCatalog]=useState<RuntimeCatalog|null>(null);
+  const [checked,setChecked]=useState(false);
+  const [local,setLocal]=useState<{busy:boolean;result?:Awaited<ReturnType<typeof runBrowserScript>>;error?:string}>({busy:false});
+  const running=useRef<AbortController|null>(null);
+  useEffect(()=>{
+    const controller=new AbortController();
+    void executionCatalog(AbortSignal.any([controller.signal,AbortSignal.timeout(6000)]))
+      .then(setCatalog).catch(()=>{}).finally(()=>{if(!controller.signal.aborted)setChecked(true);});
+    return()=>controller.abort();
+  },[]);
+  useEffect(()=>{
+    setLocal({busy:false});
+    return()=>{running.current?.abort();running.current=null;};
+  },[languageId,sourceText,stdin,identity]);
+  const remote=Boolean(catalog?.languages.some(item=>item.id===languageId&&item.available));
+  const browser=checked&&!remote&&(languageId==='javascript'||languageId==='typescript');
+  const ready=remote||browser;
+  const stop=()=>{running.current?.abort();running.current=null;setLocal({busy:false});};
+  const runLocal=async()=>{
+    if(running.current)return;
+    const controller=new AbortController();
+    running.current=controller;
+    setLocal({busy:true});
+    try{
+      const source=languageId==='typescript'?await (await import('../editor/CodeEditor')).compileScratchScript(sourceText):sourceText;
+      const result=await runBrowserScript(source,stdin,controller.signal);
+      if(!controller.signal.aborted)setLocal({busy:false,result});
+    }catch(error){
+      if(!controller.signal.aborted)setLocal({busy:false,error:error instanceof Error?error.message:t('Ошибка программы')});
+    }finally{if(running.current===controller)running.current=null;}
+  };
+  return {catalog,checked,remote,browser,ready,local:{...local,stop,run:runLocal}};
+}

@@ -264,3 +264,23 @@ test('reload during material preflight reconnects to the existing generated answ
     expect(new Set(submittedJobs).size).toBe(submittedJobs.length);
   } finally { await close(); }
 });
+
+test('retry cancellation confirms the same job without starting another generation',async({page,context})=>{
+  let count=0;
+  const close=await backend(context,async()=>{count++;return new Promise(()=>{});});
+  try{
+    await seedSyntheticProfile(page);
+    await begin(page);
+    await expect.poll(()=>count).toBe(1);
+    let dropped=false;
+    await context.route(/\/api\/tutor\/jobs\/[a-f0-9-]+$/,async route=>{
+      if(!dropped&&route.request().method()==='DELETE'){dropped=true;await route.abort();}
+      else await route.fallback();
+    });
+    await page.getByRole('button',{name:'Остановить',exact:true}).click();
+    await expect(page.getByRole('alert').filter({hasText:'Отмена пока не подтверждена'})).toBeVisible();
+    await page.getByRole('button',{name:'Повторить отмену',exact:true}).click();
+    await expect(page.getByRole('status').filter({hasText:'Подготовка остановлена'})).toBeVisible();
+    expect(count).toBe(1);
+  }finally{await close();}
+});

@@ -182,9 +182,6 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     interests: chosenInterests(profile.learningPreferences?.interests ?? []).map(interestKey).sort(),
     completed: Object.entries(profile.completed).sort(([a], [b]) => a.localeCompare(b)),
     completedNodes, nativeLesson: profile.settings.nativeLessonCompletedAt, locale,
-    dismissedSuggestions: profile.settings.dismissedSuggestions, exploredFeatures:profile.settings.exploredFeatures,
-    recommendationHistory:profile.settings.recommendationHistory, dismissedRecommendations:profile.settings.dismissedRecommendations,
-    customAccent: profile.settings.appearance?.customAccent, background: profile.settings.appearance?.background,
     mode: setup?.mode, model: setup?.modelId, provider: setup?.api?.provider,
     apiModel: setup?.api?.model, external: setup?.external });
   const loadKey = async () => {
@@ -295,8 +292,9 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     'feature:motion': t('Посмотри, как будут двигаться карточки и меню'),
   };
   const ranked = uniqueAdviceCandidates(visibleCandidates);
+  const fallback = study[0] ? [{id:study[0].id,reason:t('Следующий шаг по выбранной теме'),candidate:study[0]}] : [];
   const visible = settings ? ranked : [
-    ...ranked.slice(0, 1),
+    ...(ranked.length ? ranked.slice(0, 1) : fallback),
     ...preferences.slice(0, 2).map(candidate => ({ id: candidate.id, candidate, reason: reasons[candidate.id] })),
   ];
   function recordRecommendation(id: string, dismissed = false) {

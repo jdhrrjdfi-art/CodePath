@@ -14,8 +14,27 @@ export function GenerationProgress({ target }: { target: GenerationTarget }) {
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState('');
   const job = jobs.filter(item => generationTargetKey(item.target) === generationTargetKey(target)).at(-1);
+  const [stopping,setStopping] = useState(false);
   if(!job&&!error)return null;
-  const message=job?.phase==='cancelling'?'Отмена пока не подтверждена':job?.phase==='cancelled'?'Подготовка остановлена':job?.phase==='disconnected'?'Связь прервалась':job?.target.kind==='plan'?'Не удалось создать программу':'Не удалось подготовить занятие';
+  function message() {
+    if(!job?.error)return '';
+    if(job.phase==='cancelling')return <>
+      {t('Отмена пока не подтверждена')}
+      <details><summary>{t('Почему нельзя начать заново?')}</summary>{t('Сервер не подтвердил отмену. Чтобы не запустить вторую задачу, проверь связь и повтори отмену.')}</details>
+    </>;
+    if(job.phase==='cancelled')return t('Подготовка остановлена');
+    if(job.phase==='disconnected')return t('Связь прервалась');
+    const timeout=t('Подготовка заняла слишком много времени. Попробуй ещё раз');
+    if(job.error===timeout||/^(Истекло время|Модель не ответила вовремя|Подготовка заняла|This lesson took too long)/u.test(job.error))return timeout;
+    if(job.error.startsWith('Остатка '))return t(job.error);
+    return t(job.target.kind==='plan'?'Не удалось создать программу':'Не удалось подготовить занятие');
+  }
+  async function stop() {
+    if (!job || stopping) return;
+    setStopping(true);
+    try { await cancel(job.id); }
+    finally { setStopping(false); }
+  }
   async function retry() {
     if (!job || retrying) return;
     setRetrying(true); setRetryError('');
@@ -33,9 +52,9 @@ export function GenerationProgress({ target }: { target: GenerationTarget }) {
       {generationPending(job)&&<div className="lesson-progress-loading">
         {target.kind !== "plan" && ["waiting-model", "generating", "validating", "saving"].includes(job.phase) && <LessonProgressRing />}
         <p role="status">{t(job.phase==='validating'?(target.kind==='plan'?'Проверяем программу':'Проверяем занятие'):generationLabels[job.phase])}</p></div>}
-      {job.error&&<p role={job.phase==='cancelled'?'status':'alert'}>{job.error === t('Подготовка заняла слишком много времени. Попробуй ещё раз') || job.error.startsWith('Подготовка заняла') || job.error.startsWith('Остатка ') ? t(job.error) : t(message)}</p>}
+      {job.error&&<div role={job.phase==='cancelled'?'status':'alert'}>{message()}</div>}
       {job.phase==='failed'&&<Button variant="secondary" disabled={retrying||!profile.aiConsent?.enabled} onClick={()=>void retry()}>{retrying?t('Повторяем'):t('Повторить')}</Button>}
-      {generationPending(job)&&job.phase!=='cancelling'&&<Button variant="ghost" onClick={()=>void cancel(job.id)}>{t('Остановить')}</Button>}
+      {generationPending(job)&&<Button variant="ghost" disabled={stopping} onClick={()=>void stop()}>{t(job.phase==='cancelling'?'Повторить отмену':'Остановить')}</Button>}
       {job.phase==='disconnected'&&<Button variant="secondary" onClick={()=>void reconnect(job.id)}>{t('Восстановить связь')}</Button>}
     </>}
     {retryError&&<p role="alert">{t(retryError)}</p>}

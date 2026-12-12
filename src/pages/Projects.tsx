@@ -11,7 +11,7 @@ import { usePythonDiagnostics } from '../editor/usePythonDiagnostics';
 import { Button, Loading } from '../components/ui';
 import '../appearance/projects.css';
 import { executionLanguages } from '../content/execution-contract.mjs';
-import { executionCatalog, type RuntimeCatalog } from '../runtime/server-execution';
+import { useScriptExecution } from '../runtime/useScriptExecution';
 import { useServerExecution } from '../runtime/useServerExecution';
 import { useProjectSync } from '../accounts/useProjectSync';
 import { LiveDebuggerPanel } from '../components/LiveDebuggerPanel';
@@ -39,8 +39,6 @@ function ProjectDesk({ scope }: { scope: string }) {
   const initialLanguage=normalizedLanguage(new URLSearchParams(window.location.hash.split('?')[1]??'').get('language')??'python');
   const [newLanguage,setNewLanguage]=useState(initialLanguage.known?initialLanguage.id:'custom');
   const [customTitle,setCustomTitle]=useState(initialLanguage.known?'':initialLanguage.title),[creating,setCreating]=useState(false);
-  const [catalog, setCatalog] = useState<RuntimeCatalog | null>(null);
-  useEffect(() => { const controller = new AbortController(); void executionCatalog(controller.signal).then(setCatalog).catch(() => {}); return () => controller.abort(); }, []);
   useEffect(() => {
     mounted.current = true;
     void loadProjectLibrary(scope).then(saved => { if (mounted.current) { current.current = saved; setLibrary(saved); setSelected(saved.projects[0]?.id ?? ''); setStatus(t('Все изменения сохранены')); } }).catch(error => { if (mounted.current) { setProblem(error.message); setBlocked(true); } });
@@ -50,9 +48,12 @@ function ProjectDesk({ scope }: { scope: string }) {
   const language = project?.language ?? 'python';
   const format = projectLanguage(project??{});
   const server = useServerExecution(scope + ':' + JSON.stringify(project));
-  const serverMode = Boolean(catalog?.languages.find(item => item.id === language)?.available);
+  const {catalog,remote:serverMode,browser,local}=useScriptExecution(language,project?.files[project.entry]??'',project?.stdin??'',scope+':'+selected+':'+project?.entry);
+  const consoleRun=browser?local:server;
+  const output=consoleRun.result;
+  const outputText=output && (output.stdout+output.stderr+(output.status==='timeout'?t('Превышено время выполнения'):output.status==='output-limit'?t('Превышен лимит вывода'):''));
   const [debugging,setDebugging]=useState(false);
-  const busy = runtime.busy || server.busy || debugging || creating || readPercent !== null;
+  const busy = runtime.busy || consoleRun.busy || debugging || creating || readPercent !== null;
   const cloud = useProjectSync(scope, library, async (next, expectedRevision) => {
     let applied = false;
     queue.current = queue.current.then(async () => {
@@ -126,6 +127,7 @@ function ProjectDesk({ scope }: { scope: string }) {
   function run() {
     if (!project || busy) return;
     if (serverMode) { void server.run({ language, files: project.files, folders: project.folders, entry: project.entry, stdin: project.stdin }); return; }
+    if (browser) { void local.run(); return; }
     if (language !== 'python') return;
     void runtime.run(project.files[project.entry], [], { files: project.files, folders: project.folders, stdin: project.stdin, filename: project.entry });
   }
@@ -167,11 +169,11 @@ function ProjectDesk({ scope }: { scope: string }) {
         <div className="project-monaco"><Suspense fallback={<Loading />}><SourceEditor key={project.id + activeFile} path={'projects/' + scope + '/' + project.id + '/' + activeFile} language={activeFile.endsWith('.json') ? 'json' : format.custom ? 'plaintext' : language === 'c' ? 'cpp' : language} value={project.files[activeFile]} onChange={source => attempt(() => update({ ...project, files: { ...project.files, [activeFile]: source } }))} onRun={run} readOnly={blocked} diagnostics={syntax.diagnostics.filter(item => item.file === activeFile)} /></Suspense></div>
         <Select label={t('Входной файл')} value={project.entry} disabled={blocked||busy} onChange={entry=>attempt(()=>update({...project,entry}))} options={Object.keys(project.files).filter(path=>!format.extension||path.endsWith('.'+format.extension)).map(path=>({value:path,label:path}))}/>
         <label>{t("Строки для input()")}<textarea aria-label={t("Строки для input()")} maxLength={16000} value={project.stdin} disabled={blocked || busy} onChange={event => attempt(() => update({ ...project, stdin: event.target.value }))} /></label>
-        <div className="workspace-actions"><Button onClick={run} disabled={busy || (!serverMode && language !== "python")}>{t("Запустить проект")}</Button>{busy && <Button variant="secondary" onClick={() => { runtime.stop(); server.stop(); }}>{t("Остановить")}</Button>}</div>
-        <p>{t(serverMode ? "Выполнение на сервере: сеть отключена, файлы запуска временные" : language === "python" ? "Python выполняется в браузере; серверный исполнитель не подключён" : "Серверный исполнитель этого языка пока не установлен")}</p>
-        <div className="project-output" role="log" aria-label={t("Консоль проекта")}><pre>{serverMode ? server.result ? server.result.stdout + server.result.stderr : server.error || (server.busy ? t(server.state === 'queued' ? 'Ожидаем свободный исполнитель…' : 'Выполняем программу…') : t('Запусти проект, чтобы увидеть результат.')) : runtime.execution ? runtime.execution.stdout + runtime.execution.stderr + (runtime.execution.error ?? '') : busy ? t('Python выполняет программу…') : t('Запусти проект, чтобы увидеть результат.')}</pre></div>
+        <div className="workspace-actions"><Button onClick={run} disabled={busy || (!serverMode && !browser && language !== "python")}>{t("Запустить проект")}</Button>{busy && <Button variant="secondary" onClick={() => { runtime.stop(); consoleRun.stop(); }}>{t("Остановить")}</Button>}</div>
+        <p>{t(browser ? 'В браузере запускается только основной файл. Ввод доступен в строке stdin.' : serverMode ? "Выполнение на сервере: сеть отключена, файлы запуска временные" : language === "python" ? "Python выполняется в браузере; серверный исполнитель не подключён" : "Серверный исполнитель этого языка пока не установлен")}</p>
+        <div className="project-output" role="log" aria-label={t("Консоль проекта")}><pre>{(serverMode || browser) ? output ? outputText : consoleRun.error || (consoleRun.busy ? t(server.state === 'queued' ? 'Ожидаем свободный исполнитель…' : 'Выполняем программу…') : t('Запусти проект, чтобы увидеть результат.')) : runtime.execution ? runtime.execution.stdout + runtime.execution.stderr + (runtime.execution.error ?? '') : busy ? t('Python выполняет программу…') : t('Запусти проект, чтобы увидеть результат.')}</pre></div>
         {catalog?.languages.find(item => item.id === language)?.debugger && <LiveDebuggerPanel project={{language,files:project.files,folders:project.folders,entry:project.entry,stdin:project.stdin}} onSelectFile={setFile} disabled={runtime.busy||server.busy} onActiveChange={setDebugging}/>}
-        {profile.aiSetup?.mode!=='none'&&<TutorPanel languageId="dynamic" dynamicStudy={{subject:{kind:'language',key:language.slice(0,100),title:format.title},nodeId:'project',title:project.name.slice(0,150)}} exercise={{lessonId:'project',exerciseId:project.id+':'+Object.keys(project.files).indexOf(activeFile),task:format.title,code:project.files[activeFile],stdout:server.result?.stdout??'',error:server.result?.stderr??'',helpLevel:0,solutionViewed:false}} compact/>}
+        {profile.aiSetup?.mode!=='none'&&<TutorPanel languageId="dynamic" dynamicStudy={{subject:{kind:'language',key:language.slice(0,100),title:format.title},nodeId:'project',title:project.name.slice(0,150)}} exercise={{lessonId:'project',exerciseId:project.id+':'+Object.keys(project.files).indexOf(activeFile),task:format.title,code:project.files[activeFile],stdout:output?.stdout??'',error:output?.stderr??'',helpLevel:0,solutionViewed:false}} compact/>}
         {language === 'python' && <PythonTracePanel source={project.files[activeFile]} options={{ files: project.files, folders: project.folders, stdin: project.stdin, filename: activeFile }} disabled={!activeFile.endsWith('.py') || busy} />}
         {language === 'python' && <div className="python-input"><Button variant="secondary" disabled={syntax.busy || busy} onClick={() => void syntax.check()}>{t("Проверить синтаксис проекта")}</Button><p role="status">{syntax.status}</p>{syntax.diagnostics.map(item => <button className="button button-secondary" key={item.file} onClick={() => setFile(item.file)}>{item.file}:{item.line}:{item.column} · {item.message}</button>)}</div>}
       </section></div>
