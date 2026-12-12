@@ -3,23 +3,24 @@ import {executionCatalog,type RuntimeCatalog} from './server-execution';
 import {runBrowserScript} from './browser-script';
 import {t} from '../i18n/locale';
 
-export function useScriptExecution(languageId:string,sourceText:string,stdin:string,identity='') {
+export function useScriptExecution(languageId:string,sourceText:string,stdin:string,identity='',browserOnly=false) {
   const [catalog,setCatalog]=useState<RuntimeCatalog|null>(null);
   const [checked,setChecked]=useState(false);
   const [local,setLocal]=useState<{busy:boolean;result?:Awaited<ReturnType<typeof runBrowserScript>>;error?:string}>({busy:false});
   const running=useRef<AbortController|null>(null);
   useEffect(()=>{
+    if(browserOnly)return;
     const controller=new AbortController();
     void executionCatalog(AbortSignal.any([controller.signal,AbortSignal.timeout(6000)]))
       .then(setCatalog).catch(()=>{}).finally(()=>{if(!controller.signal.aborted)setChecked(true);});
     return()=>controller.abort();
-  },[]);
+  },[browserOnly]);
   useEffect(()=>{
     setLocal({busy:false});
     return()=>{running.current?.abort();running.current=null;};
   },[languageId,sourceText,stdin,identity]);
   const remote=Boolean(catalog?.languages.some(item=>item.id===languageId&&item.available));
-  const browser=checked&&!remote&&(languageId==='javascript'||languageId==='typescript');
+  const browser=(browserOnly||checked)&&!remote&&(languageId==='javascript'||languageId==='typescript');
   const ready=remote||browser;
   const stop=()=>{running.current?.abort();running.current=null;setLocal({busy:false});};
   const runLocal=async()=>{

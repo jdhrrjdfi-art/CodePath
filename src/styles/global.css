@@ -1550,3 +1550,8 @@ html[data-motion='off'] :is(.app-shell,.setup-screen) details > summary::before{
 @media (prefers-reduced-motion: reduce) { .path-course-card, .path-course-progress > span, .path-module-title svg, .path-lesson a { transition: none; } .path-module[open] .path-module-lessons { animation: none; } }
 html[data-motion="off"] .path-course-card, html[data-motion="off"] .path-course-progress > span, html[data-motion="off"] .path-module-title svg, html[data-motion="off"] .path-lesson a { transition: none; }
 html[data-motion="off"] .path-module[open] .path-module-lessons { animation: none; }
+
+.lesson-console {display:grid;gap:10px;min-width:0;margin-block:12px}
+.lesson-console summary {cursor:pointer;color:var(--text)}
+.lesson-console textarea,.lesson-console pre {box-sizing:border-box;width:100%;max-height:14rem;overflow:auto;background:var(--glass-control);color:var(--text);padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--border);border-radius:12px}
+.lesson-console .action-group span {font-size:var(--font-ui-small);color:var(--muted)}
