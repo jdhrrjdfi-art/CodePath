@@ -108,8 +108,15 @@ export function learningContext(profile: Profile, settings: boolean) {
     const dismissed = new Set(profile.settings.dismissedSuggestions ?? []);
     const explored = new Set(profile.settings.exploredFeatures ?? []);
     const appearance = profile.settings.appearance;
-    if (!appearance?.customAccent && !explored.has('custom-accent') && !dismissed.has('custom-accent')) candidates.set('feature:custom-accent', { id: 'feature:custom-accent', title: t('Попробовать свой цвет интерфейса'), href: '#/settings' });
-    if ((!appearance?.background || appearance.background === 'none') && !explored.has('custom-background') && !dismissed.has('custom-background')) candidates.set('feature:custom-background', { id: 'feature:custom-background', title: t('Выбрать фон рабочего пространства'), href: '#/settings' });
+    const suggest = (key: string, label: string) => {
+      if (explored.has(key) || dismissed.has(key)) return;
+      const id = 'feature:' + key;
+      candidates.set(id, { id, title: label, href: '#/settings?section=' + key });
+    };
+    if (!appearance?.customAccent) suggest('custom-accent', t('Попробовать свой цвет интерфейса'));
+    if (!appearance?.background || appearance.background === 'none') suggest('custom-background', t('Выбрать фон рабочего пространства'));
+    if (!appearance?.typography?.font || appearance.typography.font === 'system') suggest('fonts', t('Шрифты интерфейса'));
+    if (appearance?.motion !== false && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches && (!appearance?.motionStyle || appearance.motionStyle === 'smooth')) suggest('motion', t('Стиль анимаций'));
   }
   const history = new Set(profile.settings.recommendationHistory ?? []);
   const dismissedRecommendations = new Set(profile.settings.dismissedRecommendations ?? []);
@@ -160,7 +167,9 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   const running = useRef<AbortController | null>(null);
   const localRecommendationFor = useRef('');
   const { candidates, facts } = learningContext(profile, settings);
-  const request = { candidates: candidates.map(({ id, title }) => ({ id, title })), facts };
+  const preferences = settings ? [] : candidates.filter(item => item.href?.startsWith('#/settings?section='));
+  const study = candidates.filter(item => !preferences.includes(item));
+  const request = { candidates: study.map(({ id, title }) => ({ id, title })), facts };
   const locale = currentInterfaceLanguage(), setup = profile.aiSetup;
   const offline = isAndroidPreview() && !isAndroidSharedServer();
   const enabled = Boolean(setup && setup.mode !== 'none' && profile.aiConsent?.enabled &&
@@ -169,7 +178,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   const completedNodes = Object.values(profile.dynamicLearning?.programs ?? {}).flatMap(program =>
     Object.entries(program.progress).filter(([, progress]) => Boolean(progress.activities?.completedAt))
       .map(([node]) => program.id + ':' + node)).sort();
-  const signature = JSON.stringify({ version: 5, settings, facts,
+  const signature = JSON.stringify({ version: 6, settings, facts, choices: study.map(item => item.id),
     interests: chosenInterests(profile.learningPreferences?.interests ?? []).map(interestKey).sort(),
     completed: Object.entries(profile.completed).sort(([a], [b]) => a.localeCompare(b)),
     completedNodes, nativeLesson: profile.settings.nativeLessonCompletedAt, locale,
@@ -197,7 +206,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     const generationObserver = new MutationObserver(startLocal);
     generationObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-device-generating'] });
     document.addEventListener('visibilitychange', onVisibility);
-    if (candidates.length) void Promise.all([loadKey(), loadSourceDraft('home-advice', 'latest').catch(() => undefined)]).then(([key, stored]) => {
+    if (study.length) void Promise.all([loadKey(), loadSourceDraft('home-advice', 'latest').catch(() => undefined)]).then(([key, stored]) => {
       if (controller.signal.aborted || running.current) return;
       let entry: { key?: string; at?: number; advice?: unknown } | undefined;
       try { entry = stored ? JSON.parse(stored.source) : undefined; }
@@ -217,7 +226,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   }, [signature, enabled, block, profile.settings.cloudSyncAccountId]);
 
   async function recommend(allowAi = true) {
-    if (running.current || block || (allowAi && !enabled)) return;
+    if (!study.length || running.current || block || (allowAi && !enabled)) return;
     const controller = new AbortController();
     running.current = controller;
     setCached(undefined);
@@ -279,7 +288,17 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     const candidate = candidates.find(candidate => candidate.id === item.id);
     return candidate ? [{ ...item, candidate }] : [];
   });
-  const visible = uniqueAdviceCandidates(visibleCandidates);
+  const reasons: Record<string,string> = {
+    'feature:custom-accent': t('Подбери оттенок для кнопок и выделения текста'),
+    'feature:custom-background': t('Сейчас у тебя однотонный фон'),
+    'feature:fonts': t('Сравни шрифты с системным и выбери удобный для чтения'),
+    'feature:motion': t('Посмотри, как будут двигаться карточки и меню'),
+  };
+  const ranked = uniqueAdviceCandidates(visibleCandidates);
+  const visible = settings ? ranked : [
+    ...ranked.slice(0, 1),
+    ...preferences.slice(0, 2).map(candidate => ({ id: candidate.id, candidate, reason: reasons[candidate.id] })),
+  ];
   function recordRecommendation(id: string, dismissed = false) {
     const history = profile.settings.recommendationHistory ?? [];
     const hidden = profile.settings.dismissedRecommendations ?? [];
@@ -293,7 +312,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   if (!candidates.length) return settings ? <section className="settings-section"><h2>{heading}</h2><p>{enabled ? t('Выбери курс, чтобы получить рекомендации.') : t('Подключи помощника для персональных рекомендаций.')}</p></section> : null;
   return <section className="home-advice" aria-label={heading}>
     <header className="home-advice-header"><h2>{heading}</h2>
-      <button type="button" className="icon-button advice-refresh" disabled={busy || block} aria-busy={busy}
+      <button type="button" className="icon-button advice-refresh" disabled={busy || block || !study.length} aria-busy={busy}
         aria-label={t(visible.length ? 'Обновить рекомендации' : enabled ? 'Подобрать с ИИ' : 'Обновить рекомендации')} onClick={() => void recommend(enabled)}>
         <RefreshCw size={20} aria-hidden="true"/>
       </button>
@@ -301,7 +320,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     {busy && <p role="status">{t('Подбираем рекомендацию…')}</p>}
     {error && <p role="status">{t(error)}</p>}
     {!busy && !error && visible.length===0 && <p role="status">{t('Пока нет подходящих рекомендаций.')}</p>}
-    <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-motion-item key={id} data-advice-group={candidate.courseId ? 'course:' + candidate.courseId : candidate.href?.startsWith('#/settings') ? 'feature:settings' : candidate.href ?? id}>
+    <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-motion-item key={id} data-advice-group={candidate.courseId ? 'course:' + candidate.courseId : candidate.href ?? id}>
       <div className="home-advice-title"><h3>{candidate.title}</h3><button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button></div><p>{reason}</p>
       <div className="home-advice-action" onClickCapture={() => recordRecommendation(candidate.id)}>{candidate.href ? <a className="button button-secondary" href={candidate.href}>{t('Попробовать')}</a>
         : <ContinueLearning language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}</div>

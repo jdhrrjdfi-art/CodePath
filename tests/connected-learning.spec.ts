@@ -31,3 +31,25 @@ test('another course can be opened and remains selected after reload',async({pag
   await page.reload();
   await expect(page.locator('.path-course-card.is-active h3')).toHaveText(title);
 });
+
+test('home keeps a study suggestion and replaces a skipped setting with another preference',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.evaluate(async()=>{
+    const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+    const profile=(await loadProfile())!;
+    profile.learningPreferences!.interests=[{kind:'language',languageId:'javascript'},{kind:'language',languageId:'python'}];
+    await saveProfile(profile);
+  });
+  await page.goto('/#/');
+  await page.reload();
+  const cards=page.locator('.home-advice-card');
+  const settings=cards.locator('a[href^="#/settings?section="]');
+  await expect(cards).toHaveCount(3);
+  await expect(settings).toHaveCount(2);
+  const skipped=await settings.first().getAttribute('href');
+  await cards.filter({has:page.locator('a[href^="#/settings"]')}).first().getByRole('button',{name:'Скрыть рекомендацию'}).click();
+  await expect(cards.locator('a[href="'+skipped+'"]')).toHaveCount(0);
+  await expect(settings).toHaveCount(2);
+  await settings.first().click();
+  await expect(page.locator('#settings-'+new URLSearchParams(page.url().split('?').at(-1)).get('section'))).toBeInViewport();
+});

@@ -2,7 +2,7 @@ export interface HSVColor { h: number; s: number; v: number }
 export function hsvFromWheelPointer(x: number, y: number, rect: Pick<DOMRect,'left'|'top'|'width'|'height'>, current: HSVColor): HSVColor {
   const rx=Math.max(1,rect.width/2),ry=Math.max(1,rect.height/2),dx=(x-(rect.left+rx))/rx,dy=(y-(rect.top+ry))/ry,distance=Math.min(1,Math.hypot(dx,dy));
   const saturation = distance < .035 ? 0 : Math.min(1, distance);
-  return {...current,h:(Math.atan2(dy,dx)*180/Math.PI+450)%360,s:saturation};
+  return {...current,h:saturation===0?current.h:(Math.atan2(dy,dx)*180/Math.PI+450)%360,s:saturation};
 }
 export function brightnessFromWheelPointer(y: number, rect: Pick<DOMRect,'top'|'height'>) {
   // The marker's center travels between the first and last in-bounds pixels.

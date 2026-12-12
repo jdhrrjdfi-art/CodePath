@@ -59,11 +59,11 @@ const svgNamespace='http://www.w3.org/2000/svg';let maskId=0;
 function paletteMask(current:Layers,key:string){
   const existing=current.masks.get(key);if(existing)return existing;
   const id='codepath-palette-'+(++maskId),svg=document.createElementNS(svgNamespace,'svg');svg.classList.add('palette-mask-defs');svg.dataset.palette=key;svg.setAttribute('aria-hidden','true');svg.style.cssText='position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
-  const defs=document.createElementNS(svgNamespace,'defs'),filter=document.createElementNS(svgNamespace,'filter'),matrix=document.createElementNS(svgNamespace,'feColorMatrix');filter.id=id+'-alpha';
-  // Bound filter storage to the viewport, never to the growing circles' bounds.
-  filter.setAttribute('filterUnits','userSpaceOnUse');filter.setAttribute('x','0');filter.setAttribute('y','0');filter.setAttribute('width',String(innerWidth));filter.setAttribute('height',String(innerHeight));filter.setAttribute('color-interpolation-filters','sRGB');matrix.setAttribute('type','luminanceToAlpha');filter.append(matrix);
-  const mask=document.createElementNS(svgNamespace,'mask');mask.id=id;mask.setAttribute('mask-type','alpha');mask.style.maskType='alpha';mask.setAttribute('maskUnits','userSpaceOnUse');mask.setAttribute('maskContentUnits','userSpaceOnUse');mask.setAttribute('x','0');mask.setAttribute('y','0');mask.setAttribute('width',String(innerWidth));mask.setAttribute('height',String(innerHeight));
-  const group=document.createElementNS(svgNamespace,'g');group.setAttribute('filter','url(#'+filter.id+')');const base=document.createElementNS(svgNamespace,'rect');base.setAttribute('width',String(innerWidth));base.setAttribute('height',String(innerHeight));group.append(base);mask.append(group);defs.append(filter,mask);svg.append(defs);document.body.append(svg);
+  // White and black already encode the reveal. A luminance mask avoids a
+  // second viewport-sized filter pass for every palette on every frame.
+  const defs=document.createElementNS(svgNamespace,'defs');
+  const mask=document.createElementNS(svgNamespace,'mask');mask.id=id;mask.setAttribute('mask-type','luminance');mask.style.maskType='luminance';mask.setAttribute('maskUnits','userSpaceOnUse');mask.setAttribute('maskContentUnits','userSpaceOnUse');mask.setAttribute('x','0');mask.setAttribute('y','0');mask.setAttribute('width',String(innerWidth));mask.setAttribute('height',String(innerHeight));
+  const group=document.createElementNS(svgNamespace,'g');const base=document.createElementNS(svgNamespace,'rect');base.setAttribute('width',String(innerWidth));base.setAttribute('height',String(innerHeight));group.append(base);mask.append(group);defs.append(mask);svg.append(defs);document.body.append(svg);
   const value:PaletteMask={svg,mask,group,base,circles:new Map()};current.masks.set(key,value);return value;
 }
 function createSurface(current:Layers,key:string,background:boolean):Surface{
@@ -80,7 +80,7 @@ function createSurface(current:Layers,key:string,background:boolean):Surface{
   const body=document.createElement('div');body.className='palette-body';
   if(background){const backdrop=document.createElement('div');backdrop.className='app-backdrop';backdrop.dataset.background=current.backdrop.dataset.background;body.append(backdrop);}
   else body.append(key===current.model.base.key?cloneTemplate(current.template):visibleCopy(document.getElementById('root')!));
-  shadow.append(body);host.style.mixBlendMode='plus-lighter';host.style.maskImage='url("#'+paletteMask(current,key).mask.id+'")';host.style.maskMode='alpha';
+  shadow.append(body);host.style.mixBlendMode='plus-lighter';host.style.maskImage='url("#'+paletteMask(current,key).mask.id+'")';host.style.maskMode='match-source';
   (background?current.backgroundGroup:current.uiGroup).append(host);if(!background){body.scrollTop=window.scrollY;body.scrollLeft=window.scrollX;current.pendingScroll=true;}
   return {host,body,key};
 }

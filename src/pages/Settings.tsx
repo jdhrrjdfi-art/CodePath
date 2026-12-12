@@ -21,9 +21,11 @@ export function Settings(_: { initialSetup?: boolean }) {
     let first=0,second=0,release:undefined|(()=>void);
     const move=()=>{
       const section=new URLSearchParams(window.location.hash.split('?')[1]??'').get('section');
-      if(!['forecast','ai','learning'].includes(section??''))return;
+      const target=section==='ai'?'ai-settings':section==='learning'||section==='forecast'?'preferences-settings':
+        section && ['custom-accent','custom-background','fonts','motion'].includes(section)?'settings-'+section:null;
+      if(!target)return;
       cancelAnimationFrame(first);cancelAnimationFrame(second);release?.();
-      first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{release=revealNavigationTarget(document.getElementById(section==='ai'?'ai-settings':'preferences-settings'),{pageTop:true});});});
+      first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{release=revealNavigationTarget(document.getElementById(target),{pageTop:!target.startsWith('settings-')});});});
     };
     const repeat=(event:MouseEvent)=>{const anchor=(event.target as Element)?.closest<HTMLAnchorElement>('a[href]');if(anchor&&anchor.hash===window.location.hash)move();};
     move();window.addEventListener('hashchange',move);document.addEventListener('click',repeat);

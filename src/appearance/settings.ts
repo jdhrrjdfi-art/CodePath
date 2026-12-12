@@ -100,11 +100,15 @@ function contrastRatio(first: string, second: string) {
 function customAccentVariant(custom: NonNullable<ReturnType<typeof customColor>>, surface: string, preferredLightness: number) {
   const saturation = custom.saturation < 5 ? 0 : Math.min(custom.saturation, 76);
   let best: { hex: string; lightness: number; distance: number } | undefined;
-  for (let lightness = 0; lightness <= 100; lightness += 1) {
+  // Visit the nearest lightness first, preferring the lower value on ties.
+  const target = Math.max(0, Math.min(100, preferredLightness));
+  let low = Math.floor(target), high = low + 1;
+  while (low >= 0 || high <= 100) {
+    const lightness = high > 100 || (low >= 0 && target - low <= high - target) ? low-- : high++;
     const hex = tint(custom.hue, saturation, lightness);
     if (contrastRatio(hex, surface) < 4.5) continue;
-    const distance = Math.abs(lightness - preferredLightness);
-    if (!best || distance < best.distance) best = { hex, lightness, distance };
+    best = { hex, lightness, distance: Math.abs(lightness - preferredLightness) };
+    break;
   }
   const hex = best?.hex ?? (contrastRatio('#000000', surface) > contrastRatio('#ffffff', surface) ? '#000000' : '#ffffff');
   const text = contrastRatio(hex, '#ffffff') >= contrastRatio(hex, '#171717') ? '#ffffff' : '#171717';

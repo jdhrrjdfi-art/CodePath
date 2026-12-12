@@ -12,7 +12,7 @@ export function MotionSettings() {
   const [sample, setSample] = useState(0), preview = useRef<HTMLDivElement>(null);
   useSurfaceMotion(preview, sample, sample % 2 ? 'success' : 'lesson');
   const update = (patch: Partial<typeof value>) => updateSettings({ appearance: { ...value, ...patch } });
-  return <section className="settings-section motion-settings" aria-labelledby="motion-settings-title">
+  return <section id="settings-motion" className="settings-section motion-settings" aria-labelledby="motion-settings-title">
     <SectionTitle title={t("Анимации и нажатия")} />
     <div className="setting-row"><div><h3 id="motion-settings-title">{t("Характер движения")}</h3><p>{t("Один стиль для страниц, карточек, меню и результатов. Фон выбирается отдельно. Движение не мешает вводу кода; системное уменьшение движения имеет приоритет.")}</p></div><button className="toggle" role="switch" aria-label={t("Анимации интерфейса")} aria-checked={value.motion} onClick={() => update({ motion: !value.motion })}><span /></button></div>
     <div className="motion-style-options" role="group" aria-label={t("Стиль анимаций")}>

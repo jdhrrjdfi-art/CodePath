@@ -32,7 +32,9 @@ export function AppearanceSettings() {
   };
   const previewAccent=(hex:string)=>{
     const palette=appearanceTokens(resolvedTheme(profile.settings.theme),value.accent,false,hex);
-    for(const [key,color] of Object.entries(palette))document.documentElement.style.setProperty(key,color);
+    for(const [key,color] of Object.entries(palette)){
+      if(key.startsWith('--accent')||key.startsWith('--hero'))document.documentElement.style.setProperty(key,color);
+    }
     const canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
     if(canvas)previewBackgroundAccent(canvas,palette['--accent-original']);
   };
@@ -45,7 +47,7 @@ export function AppearanceSettings() {
     setAudioStatus(ready && playSound(previewKind, { preview: true }) ? "" : t("Не удалось воспроизвести звук"));
   }
   return <>
-    <section className="settings-section"><SectionTitle title={t("Цвета и тема")} />
+    <section id="settings-custom-accent" className="settings-section"><SectionTitle title={t("Цвета и тема")} />
       <div className="theme-options">{(['dark', 'light', 'system'] as const).map(theme => <button key={theme} className="theme-option" data-palette-value={'theme:'+theme} aria-pressed={profile.settings.theme === theme} onClick={() => updateSettings({ theme })}>
         <span className={'theme-preview preview-' + theme}><i /><span><b /><b /><b /></span></span>
         <span>{theme === 'dark' ? <Moon size={17} /> : theme === 'light' ? <Sun size={17} /> : <Monitor size={17} />} {theme === 'dark' ? t("Тёмная") : theme === 'light' ? t("Светлая") : t("Как в системе")}{profile.settings.theme === theme && <Check size={17} />}</span>
@@ -64,7 +66,7 @@ export function AppearanceSettings() {
       <div className="setting-row snow-setting-tile"><h3>{t('Падающий снег')}</h3><button className="toggle" role="switch" type="button" aria-label={t('Падающий снег')} aria-checked={value.snow === true} onClick={() => update({ snow: !value.snow })}><span /></button></div>
     </section>
     <BackgroundSettings />
-    <section className="settings-section"><SectionTitle title={t("Шрифты интерфейса")} />
+    <section id="settings-fonts" className="settings-section"><SectionTitle title={t("Шрифты интерфейса")} />
       <div className="interface-fonts" role="group" aria-label={t("Шрифт интерфейса")}>{(Object.entries(interfaceFonts) as [InterfaceFont, typeof interfaceFonts.system][]).filter(([id])=>id!=='custom'||customFontName).map(([id, font]) => <button type="button" className="interface-font-card" key={id} aria-pressed={value.typography.font === id} onClick={() => typography({ font: id })} style={{ fontFamily: font.stack }}><span>{t("Аа")}</span><strong>{id==='custom'?customFontName:font.title}</strong>{value.typography.font === id && <Check size={16} />}</button>)}<button type="button" className="interface-font-card custom-font-add" disabled={fontLoading} onClick={()=>fontInput.current?.click()}><span aria-hidden="true">+</span><strong>{t(fontLoading?'Загружаем шрифт…':'Добавить свой шрифт')}</strong></button></div>
       <input ref={fontInput} type="file" hidden accept=".woff,.woff2,.ttf,.otf,font/woff,font/woff2,font/ttf,font/otf" onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(!file)return;setFontLoading(true);setFontStatus('');void installCustomFont(file).then(name=>{setCustomFontName(name);typography({font:'custom'});setFontStatus(t('Шрифт добавлен'));}).catch(error=>setFontStatus(error instanceof Error?error.message:t('Не удалось добавить шрифт'))).finally(()=>setFontLoading(false));}}/>
       {fontStatus&&<p className="settings-small-print" role="status">{fontStatus}</p>}
@@ -94,14 +96,18 @@ function ColorWheel({color,onPreview,onChange}:{color:string;onPreview:(hex:stri
   const paint=(value:HSV,preview:boolean)=>{
     const hex=colorFromHsv(value.h,value.s,value.v),angle=(value.h-90)*Math.PI/180;
     marker.current?.style.setProperty('--wheel-hue',`hsl(${value.h} 100% 50%)`);
-    if(marker.current){marker.current.style.left=`${50+Math.cos(angle)*value.s*47}%`;marker.current.style.top=`${50+Math.sin(angle)*value.s*47}%`;}
+    if(marker.current){marker.current.style.left=`${50+Math.cos(angle)*value.s*50}%`;marker.current.style.top=`${50+Math.sin(angle)*value.s*50}%`;}
     if(wheel.current){wheel.current.setAttribute('aria-valuenow',String(Math.round(value.h)));wheel.current.setAttribute('aria-valuetext',`${hex.toUpperCase()}, ${Math.round(value.s*100)}% ${t('Насыщенность')}`);}
-    if(brightness.current){brightness.current.style.setProperty('--wheel-hue',`hsl(${value.h} 100% 50%)`);brightness.current.style.setProperty('--brightness-y',`${(1-value.v)*100}%`);brightness.current.setAttribute('aria-valuenow',String(Math.round(value.v*100)));}
+    if(brightness.current){brightness.current.style.setProperty('--wheel-hue',colorFromHsv(value.h,value.s,1));brightness.current.style.setProperty('--brightness-y',`${(1-value.v)*100}%`);brightness.current.setAttribute('aria-valuenow',String(Math.round(value.v*100)));}
     if(swatch.current)swatch.current.style.backgroundColor=hex;
     if(hexLabel.current)hexLabel.current.textContent=hex.toUpperCase();
     if(preview)callbacks.current.onPreview(hex);
   };
-  useEffect(()=>{if(pointer.current!==null||keyboard.current)return;committed.current=color;hsv.current=hsvFromColor(color);paint(hsv.current,false);},[color]);
+  useEffect(()=>{if(pointer.current!==null||keyboard.current)return;committed.current=color;
+    // A black or nearly black RGB value cannot reconstruct the chosen hue.
+    const {h,s,v}=hsv.current;
+    if(colorFromHsv(h,s,v).toLowerCase()!==color.toLowerCase())hsv.current=hsvFromColor(color);
+    paint(hsv.current,false);},[color]);
   useEffect(()=>{paint(hsv.current,false);},[]);
   const queue=(value:HSV)=>{hsv.current=value;if(frame.current)return;frame.current=requestAnimationFrame(()=>{frame.current=0;paint(hsv.current,true);});};
   const settleMarker=()=>{const root=document.documentElement;if(root.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches||!marker.current?.animate)return;const duration=parseFloat(getComputedStyle(root).getPropertyValue('--enter-duration'))||180,easing=getComputedStyle(root).getPropertyValue('--ease-surface').trim()||'cubic-bezier(.2,.8,.2,1)';for(const animation of marker.current.getAnimations())animation.cancel();marker.current.animate([{scale:1},{scale:1.2,offset:.56},{scale:1}],{duration:Math.min(420,Math.max(140,duration)),easing});};

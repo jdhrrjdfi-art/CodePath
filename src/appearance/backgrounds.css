@@ -1373,7 +1373,8 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
 
 /* CP-016–CP-025: one compact account capsule and shared interaction language. */
 .sidebar > .pro-sidebar-trigger { margin-top:10px; }
-.sidebar .pro-sidebar-trigger { box-sizing:border-box; border-width:1px; border-radius:17px; transition:color var(--surface-duration) var(--ease-surface),background-color var(--surface-duration) var(--ease-surface),border-color var(--surface-duration) var(--ease-surface),box-shadow var(--surface-duration) var(--ease-surface); }
+.sidebar .animated-navigation .nav-item.active { color: var(--text); }
+.sidebar .pro-sidebar-trigger { box-sizing:border-box; border:1px solid color-mix(in srgb,var(--text) 38%,var(--accent)); border-radius:17px; transition:color var(--surface-duration) var(--ease-surface),background-color var(--surface-duration) var(--ease-surface),border-color var(--surface-duration) var(--ease-surface),box-shadow var(--surface-duration) var(--ease-surface); }
 .topbar-actions { gap:8px; }
 .topbar-account-profile { min-width:0; }
 .topbar-account-profile .profile-identity { max-width:210px; min-height:44px; padding:5px 11px 5px 6px; gap:8px; border:0; border-radius:999px; background:var(--shell-island); backdrop-filter:blur(var(--shell-blur)); -webkit-backdrop-filter:blur(var(--shell-blur)); }
@@ -1476,7 +1477,7 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
 @property --wheel-hue { syntax:"<color>"; inherits:false; initial-value:#718096; }
 .accent-wheel-control {display:grid;gap:14px;width:min(420px,100%);max-width:100%;padding:14px;border:1px solid var(--border);border-radius:16px;background:var(--shell-island);}
 .color-wheel-row{display:flex;align-items:center;justify-content:center;gap:18px;}
-.color-wheel {position:relative;flex:none;width:clamp(150px,42vw,220px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at center,#fff 0%,transparent 100%),conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);touch-action:none;cursor:crosshair;}
+.color-wheel {position:relative;flex:none;width:clamp(150px,42vw,220px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle closest-side at center,#fff 0% 3.5%,transparent 100%),conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);touch-action:none;cursor:crosshair;}
 .color-wheel-marker {position:absolute;width:16px;height:16px;border:2px solid color-mix(in srgb,white 88%,var(--wheel-hue));border-radius:50%;background:color-mix(in srgb,var(--wheel-hue) 42%,transparent);box-shadow:0 0 0 1px #2228,0 0 10px color-mix(in srgb,var(--wheel-hue) 66%,transparent),inset 0 1px 2px #ffffffa8;backdrop-filter:blur(3px);transform:translate(-50%,-50%);scale:1;transition:left var(--enter-duration) var(--ease-surface),top var(--enter-duration) var(--ease-surface),scale var(--enter-duration) var(--ease-surface),box-shadow var(--enter-duration) var(--ease-surface);pointer-events:none;}
 .color-wheel:focus-visible .color-wheel-marker,.color-wheel:hover .color-wheel-marker {box-shadow:0 0 0 2px #2228,0 0 14px #ffffff;scale:1.08;}
 .color-wheel[data-dragging="true"] .color-wheel-marker {transition:none;scale:1.1;}
