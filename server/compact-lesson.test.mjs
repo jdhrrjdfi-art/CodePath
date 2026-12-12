@@ -66,3 +66,16 @@ it('keeps unknown languages exact and removes unrelated curriculum from the mode
  expect(compactLessonSpecification(custom).schema.properties.compactLesson.properties.writeCode.properties).not.toHaveProperty('reference');
  const sent=providerContext(custom);expect(sent.learningRequest.subject.title).toBe('Zig');expect(sent).not.toHaveProperty('curriculum');expect(sent.prerequisites).toEqual([{title:'Basics',outcome:'Types'}]);
 });
+
+it('preserves all three model steps and rejects missing Informatics actions',()=>{
+ const request={...context,runtimeLanguage:undefined,cloudLesson:true,learningRequest:{...context.learningRequest,subject:{kind:'topic',title:'Информатика',key:'course:computer-science'}}};
+ const output=sample();
+ output.compactLesson.repairCode={...exercise,starter:{input:'цены',process:'вычесть цены',output:'итог'}};
+ output.compactLesson.writeCode={...exercise};
+ const before=structuredClone(output);
+ const {lesson}=expandCompactLesson(output,request);
+ expect(lesson.practice.activitySet.items.find(item=>item.kind==='repair-code').starter).toBe('ВВОД цены\nОБРАБОТКА вычесть цены\nВЫВОД итог');
+ expect(output).toEqual(before);
+ delete output.compactLesson.repairCode.starter.process;
+ expect(()=>expandCompactLesson(output,request)).toThrow();
+});
