@@ -35,6 +35,7 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
   const selectedLanguages = selected.filter(interest => interest.kind === 'language');
   const activeGroup = languageGroups.find(group => group.id === filter);
   function showGroup(id: string) { setFilter(id); setLimit(4); }
+  const [editingLanguage, setEditingLanguage] = useState(false);
   const [customError, setCustomError] = useState('');
   const options = getInterestOptions();
   const knownKeys = new Set(options.map(option => option.key));
@@ -67,6 +68,7 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
     const catalogOption = options.find(option => option.interest.kind === 'language' && option.title.toLocaleLowerCase() === title.toLocaleLowerCase());
     if (catalogOption) {
       if (!selected.some(item => interestKey(item) === catalogOption.key)) onChange([...selected, catalogOption.interest]);
+      setEditingLanguage(false);
       setCustomTitle('');
       setCustomError('');
       return;
@@ -74,7 +76,7 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
     const existing = selected.find(interest => interest.kind === 'custom' && interest.subjectKind === 'language' && interest.title.toLocaleLowerCase() === title.toLocaleLowerCase());
     if (existing) { setCustomError(t("Это направление уже выбрано.")); return; }
     onChange([...selected, { kind: 'custom', id: crypto.randomUUID(), subjectKind: 'language', title }]);
-    setCustomTitle(''); setCustomError('');
+    setEditingLanguage(false); setCustomTitle(''); setCustomError('');
   }
   return <div ref={surface} className={'interest-picker choice-picker' + (variant === 'onboarding' ? ' interest-picker-tiles' : variant === 'compact' ? ' interest-picker-compact' : '')}>
     {groupId === undefined && <div className="interest-filter"><Select label={t("Показать языки")} value={filter} options={industries} onChange={showGroup} /></div>}
@@ -91,22 +93,23 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
             <span className="interest-status">{option.interest.kind === 'language' && option.interest.languageId === 'python' ? t("Вводный модуль") : option.interest.kind === 'language' && !option.hasAvailableCourse ? t("Экспериментальная программа ИИ · выполнение кода не подтверждено") : option.displayStatus}</span></>}
           </span>
         </button>;
-      })}</div> : <p role="status">{t("В этой группе пока нет языков.")}</p>}
+      })}
+      {variant === 'onboarding' && group.options === visibleLanguages && <button type="button" className="interest-option choice-card" aria-expanded={editingLanguage} onClick={() => setEditingLanguage(open => !open)}><Plus aria-hidden="true" size={20}/>{t("Любой язык")}</button>}
+      </div> : <p role="status">{t("В этой группе пока нет языков.")}</p>}
       {filter !== 'groups' && group.title === (activeGroup?.title ?? t("Языки программирования")) && visibleLanguages.length < languageOptions.length && <div className="language-list-actions">
         <Button type="button" variant="secondary" aria-controls={listId} aria-expanded={limit > 4} onClick={() => setLimit(previous => previous + 4)}>{t("Ещё языки · ")}{languageOptions.length - visibleLanguages.length}</Button>
         {!concise && limit > 4 && <Button type="button" variant="ghost" aria-controls={listId} aria-expanded="true" onClick={() => { setLimit(4); const title = surface.current?.querySelector<HTMLElement>('.interest-group legend'); title?.focus({ preventScroll: true }); revealNavigationTarget(title,{block:'center'}); }}><ChevronUp size={16} />{t("Свернуть список")}</Button>}
         {!concise && <span className="language-list-count">{t("Показано ")}{visibleLanguages.length}{t(" из ")}{languageOptions.length}</span>}
       </div>}
     </fieldset>)}
-    <SupplementaryCourses groupId={activeGroup?.id} concise={concise} onboarding selected={selected} onChange={onChange} />
-    <section className="custom-interest" aria-labelledby={'custom-interest-' + variant}>
+    {(variant !== 'onboarding' || editingLanguage || !visibleLanguages.length) && <section className="custom-interest" aria-labelledby={'custom-interest-' + variant}>
       <h2 id={'custom-interest-' + variant}>{t("Свой язык программирования")}</h2>
       <div className="custom-interest-fields">
-        <label>{t("Название")}<input value={customTitle} maxLength={150} onChange={event => { setCustomTitle(event.target.value); setCustomError(''); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addCustom(); } }} placeholder={t("Например, Zig")} /></label>
+        <label>{t("Название")}<input autoFocus={editingLanguage} value={customTitle} maxLength={150} onChange={event => { setCustomTitle(event.target.value); setCustomError(''); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addCustom(); } }} placeholder={t("Например, Zig")} /></label>
         <Button variant="secondary" type="button" onClick={addCustom} disabled={!customTitle.trim()}><Plus size={16} />{t("Добавить")}</Button>
       </div>
       {customError && <p role="alert">{customError}</p>}
-      {!concise && <p>{t("Программу можно создать с подключённым ИИ. Практика доступна не для всех тем.")}</p>}
-    </section>
+    </section>}
+    <SupplementaryCourses groupId={activeGroup?.id} concise={concise} onboarding selected={selected} onChange={onChange} />
   </div>;
 }

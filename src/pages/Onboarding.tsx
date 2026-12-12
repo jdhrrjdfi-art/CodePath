@@ -5,7 +5,7 @@ import { GoogleAccountPanel } from '../components/GoogleAccountPanel';
 import { t } from "../i18n/locale";
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowLeft, ArrowRight, BookOpenCheck, Moon, Rocket, Settings, ShieldCheck, Sprout, Sun } from 'lucide-react';
+import { ArrowRight, Moon, Settings, ShieldCheck, Sun } from 'lucide-react';
 import type { OnboardingDraft } from '../domain/preferences';
 import { restoreOnboardingDraft } from '../learning/preferences';
 import { useSurfaceMotion } from '../appearance/motion';
@@ -95,22 +95,16 @@ export function Onboarding() {
         <AndroidTesterAccess />
       </div>
       <div className="setup-surface" ref={surface}>
-        {step !== 'ai' && <div className="setup-stage-label"><span className="setup-step-count" role="status">{t("Шаг ")}{stepIndex + 1}{t(" из ")}{steps.length}</span><div className="onboarding-progress-track" role="progressbar" aria-label={t('Прогресс настройки')} aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={stepIndex + 1} aria-valuetext={`${t("Шаг ")}${stepIndex + 1}${t(" из ")}${steps.length}`}><span style={{ transform: `scaleX(${(stepIndex + 1) / steps.length})` }} /></div></div>}
         <div id="onboarding-form">
           {step === 'groups' && <LanguageGroupChoices selectedGroupId={draft.groupId} onChoose={id => change({ ...draft, groupId: draft.groupId === id ? undefined : id })} />}
-          {step === 'interests' && <div className="onboarding-interests-step"><InterestPicker groupId={draft.groupId ?? 'all'} variant="onboarding" selected={interests} onChange={interests => change({ ...draft, interests })} /><fieldset className="experience-picker" data-motion-item><legend>{t('Твой текущий уровень')}</legend><div role="radiogroup" aria-label={t('Твой текущий уровень')}>{[
-            {id:'beginner' as const,label:t('Начинаю с нуля'),icon:Sprout},
-            {id:'familiar' as const,label:t('Уже знаком с основами'),icon:BookOpenCheck},
-            {id:'experienced' as const,label:t('Есть опыт, хочу расти'),icon:Rocket},
-          ].map(({id,label,icon:Icon})=><button key={id} type="button" role="radio" aria-checked={(draft.level??'beginner')===id} onClick={()=>change({...draft,level:id})}><Icon size={20} aria-hidden="true"/><span>{label}</span><span className="choice-switch" aria-hidden="true" data-checked={(draft.level??'beginner')===id||undefined}><span/></span></button>)}</div></fieldset></div>}
+          {step === 'interests' && <div className="onboarding-interests-step"><InterestPicker groupId={draft.groupId ?? 'all'} variant="onboarding" selected={interests} onChange={interests => change({ ...draft, interests })} /></div>}
           {step === 'ai' && <><AiSettings onboarding onConnectionChange={setConnected} />{!connected && <p className="onboarding-ai-required" role="status">{t('Подключи ИИ, чтобы завершить настройку. Выбери способ выше и нажми «Подключить».')}</p>}</>}
           {error && <p role="alert" className="preference-error">{error}</p>}
         </div>
       </div>
-    </main>
     <div className="setup-actions"><div className="setup-utilities"><a className="setup-settings-link" href="#/settings?from=onboarding"><Settings size={18} aria-hidden="true" />{t('Настройки')}</a><GoogleAccountPanel /></div><div className="setup-actions-inner" data-step={step}>
-      {step !== 'groups' && <Button variant="ghost" type="button" onClick={() => change({ ...draft, step: step === 'ai' ? 'interests' : 'groups', ai: undefined }, 'back')}><ArrowLeft size={16} />{t('Назад')}</Button>}
       <Button type="button" disabled={step === 'interests' && interests.length===0 || step === 'ai' && !connected} onClick={() => step === 'ai' ? finish() : change({ ...draft, ai: undefined, step: step === 'groups' ? 'interests' : 'ai' })}>{step === 'ai' ? t('Завершить настройку') : t('Продолжить')}<ArrowRight size={16} /></Button>
     </div></div>
+    </main>
   </div>;
 }

@@ -118,13 +118,15 @@ test('Julia preference deletion survives isolated account sync, revision conflic
   const beforeSignOut=navigation.count;
   await page.locator('.profile-identity').click();
   await page.getByRole('button',{name:'Выйти из аккаунта',exact:true}).click();
-  await navigation.waitFor(beforeSignOut+1);
+  // The hash changes before IndexedDB commits the guest profile and reloads.
+  await navigation.waitFor(beforeSignOut+2);
+  await expect.poll(async()=>((await readRecords(page)).profile.local as Profile).settings.cloudSyncAccountId).toBeFalsy();
   await page.waitForLoadState('load');
   // Restore the synthetic server session as if the browser authenticated again.
   activeUser=user;
-  const beforeReauth=navigation.count;
-  await page.reload();
-  await navigation.waitFor(beforeReauth+2);
+  await page.reload({waitUntil:'commit'});
+  await expect.poll(async()=>((await readRecords(page)).profile.local as Profile).settings.cloudSyncAccountId).toBe(user.id);
+  await page.waitForLoadState('load');
   await page.goto('/#/');
   await expect(page.locator('.profile-identity > span:last-child')).toHaveText('CP036 Student');
   await expect.poll(()=>languageIds(page)).toEqual(['python']);
@@ -201,7 +203,7 @@ test('an equal-revision legacy cache cannot restore a removed language during ac
   await page.goto('/#/progress');
   await page.addInitScript(()=>Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'}));
   const navigation=watchMainNavigations(page);activeUser={...user,id:'cp036-legacy'};
-  await page.reload();await navigation.waitFor(2);
+  await page.reload({waitUntil:'commit'});await navigation.waitFor(2);
   await page.waitForLoadState('load');
   await expect.poll(()=>languageIds(page)).toEqual(['python']);
   const migrated=(await readRecords(page)).profile.local as Profile;

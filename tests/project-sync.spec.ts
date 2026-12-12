@@ -26,7 +26,7 @@ test('two devices retain both conflicting sources, restore copies and isolate an
      }
      return route.fulfill({json:{ok:true}});
    });
-   await page.goto('/#/playground/projects');await page.reload();
+   await page.goto('/#/playground/projects',{waitUntil:'commit'});await page.reload({waitUntil:'commit'});
    await expect(page.locator('.topbar .profile-identity')).toContainText(user);
    return {page,setOffline:(value:boolean)=>{offline=value;},switchUser:(value:string)=>{user=value;}};
  }

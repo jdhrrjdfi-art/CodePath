@@ -1,6 +1,7 @@
 {
-  "stage": "CP-041 stabilization checkpoint (incomplete; Production unchanged)",
+  "stage": "CP-042 onboarding and connection recovery, partial release work",
   "implemented": [
+    "Shared onboarding panel and compact actions. Language tile opens custom input. Cloud provider selection checks explicit API settings and offers retry after a failed status request.",
     "HSV wheel uses linear radial saturation with neutral center; marker coordinates, saturation, brightness and HEX use the same HSV state.",
     "Brightness maps its usable pointer span linearly from exact white (1) to exact black (0); pointer frames are coalesced and externally changed custom accents reset the selector.",
     "Light theme uses white panels, cool pale surfaces and dark text; dark and light tokens match between startup CSS and appearance settings. Pro shimmer and the distinct Pro border are restored.",
@@ -60,18 +61,21 @@
     "tests/cp040-visual-regressions.spec.ts",
     "docs/QA_AUDIT.md",
     "src/appearance/palette-transition.ts",
-    "src/state/learning-context.tsx",
     "tests/palette-waves.spec.ts",
     "tests/layout.spec.ts",
-    "tests/accounts.spec.ts",
     "src/accounts/integrations.tsx",
     "src/accounts/portable-state.js",
     "src/accounts/portable-state.test.ts",
-    "src/components/HomeAdvice.tsx",
     "workers/pages-entry.mjs",
-    "server/pages-entry-output.test.mjs"
+    "server/pages-entry-output.test.mjs",
+    "src/components/AiSettings.tsx",
+    "src/components/InterestPicker.tsx",
+    "src/appearance/onboarding.css",
+    "tests/cp041-onboarding-ai-step.spec.ts",
+    "tests/project-sync.spec.ts"
   ],
   "decisions": [
+    "Keep existing account providers, AI requirement, settings and IndexedDB generation barrier. Wait for actual account replacement in tests.",
     "Keep the existing profile, IndexedDB, theme, recommendation, and quota mechanisms; extend them instead of adding parallel stores or APIs.",
     "Do not charge quota for local recommendation ranking; explicit refresh remains the route for a model request.",
     "Keep all statistics and Pro analytics metrics; reduce visual competition through shared surfaces and spacing.",
@@ -81,6 +85,7 @@
     "Do not expose a no-AI onboarding choice: onboarding completion requires a successful local, external-server or API model connection."
   ],
   "working": [
+    "Existing server model selection and guest profile workflow retained.",
     "TypeScript project check passed after the final My Path cleanup.",
     "Focused Vitest: 8 files / 47 tests passed for color wheel, appearance, recommendations, preferences, AI budget, statistics and generation jobs.",
     "Playwright CP-034/035: 8/8 passed after replacing obsolete My Path chip assertions with persisted selection/course assertions and making the conflict fixture advance the server revision realistically.",
@@ -108,6 +113,7 @@
     "Snapshot infrastructure tests passed: 15/15. git diff --check passed. Staged audit passed with no findings."
   ],
   "notWorking": [
+    "Production release is pending. Cloudflare credentials are unavailable in this session.",
     "The full repository Playwright run was not completed. The official snapshot gate was stopped during sequential shard 2/4 after extended execution; an earlier broad run recorded failures in unrelated accessibility and automatic tutor tests. It must not be described as green.",
     "The official snapshot gate's full Playwright suite was stopped during sequential shard 2/4 after extended execution. The full suite remains incomplete and is not reported as green. Staged audit, commit, push and Production release remain pending.",
     "Full Playwright suite (401 scenarios across 86 files) was manually stopped after 14 minutes and approximately 73 processed scenarios; no full-suite result exists.",
@@ -117,12 +123,14 @@
     "The broad CP-041 product scope remains incomplete: several user-requested page, account, real AI, quota, synchronization, and motion behaviors still need direct targeted review and proof."
   ],
   "bugs": [
+    "Original account sync tests raced document replacement. Verify migration and project conflict handling on isolated data.",
     "The full Playwright suite remains incomplete, so the total number of remaining defects is unknown.",
     "Real Google OAuth, live quota/provider accounting, real-model generation quality and physical-device behavior were not verified.",
     "Full Playwright remains red at 264/402 failures; current root-cause classification is partial.",
     "Several target product areas and responsive states have not been individually verified during this checkpoint."
   ],
   "limitations": [
+    "No live OAuth, email delivery, AI inference or Production validation. Historical CP-041 notes below are separate.",
     "Browser tests used isolated synthetic profiles and mocked APIs; no real account data or paid AI requests were used.",
     "The broad full-repository Playwright suite is incomplete and has unrelated failures; CP-039 target scenarios listed in working passed.",
     "No Production release has been attempted.",
@@ -133,6 +141,7 @@
     "No changes were pushed, committed, or deployed."
   ],
   "validationNotes": [
+    "CP-042: npm run build passed. Five of six isolated Chrome cases passed together, including guest onboarding, RU/EN, AI unavailable/retry with mocks, 320px multiselect, legacy cache and two-device conflict. Julia reauth failed a navigation count; after switching to profile ID check it passed alone (50 s). No full release suite.",
     "After restoring AiSetup.tsx and adding StartupExperience: npx tsc -b --pretty false passed.",
     "Focused Vitest after AiSetup restoration: 2 files, 20/20 tests passed.",
     "AI setup Playwright after restoration: connected-AI onboarding and external local-server scenarios passed 2/2.",
@@ -158,6 +167,7 @@
     "Current continuation: npm run typecheck and git diff --check passed; tests/ai-setup.spec.ts passed 13/13, selected generation-jobs scenarios passed 3/3, and My Path/statistics regressions passed 2/2 with fresh screenshots. Production build passed in C:\\Users\\Лёша\\Documents\\Codex\\CodePathAI-builds\\cp041-path-20261212-03 with the existing large-chunk warning. Local preview: http://127.0.0.1:4176/. AI endpoints/provider and Android bridge were synthetic; no real model generation or cancellation was performed."
   ],
   "nextSteps": [
+    "Complete remaining 1.0 requirements and check cloud access before deployment.",
     "Continue the full web audit and fix confirmed product defects; do not treat unfinished Playwright as green.",
     "Complete full browser coverage and classify failures; test actual provider generation and quota only with a synthetic profile and approved non-paid setup.",
     "Verify mobile behavior on a physical device and inspect first-visit startup in Production only after release gates pass.",
@@ -167,6 +177,7 @@
     "Re-run affected Playwright tests after each focused fix; keep external integrations clearly mocked until real credentials/services are available."
   ],
   "handoff": [
+    "Review GitHub beta/open-0.9 before changing the local branch. Protected local Git directory cannot advance HEAD here.",
     "Use the primary checkout C:\\Users\\Лёша\\Documents\\Codex\\CodePath-recovered-20261127 on beta/open-0.9.",
     "Never inspect, stage, clean or modify .vitest/; it remains untracked.",
     "Keep the prior Production deployment ID bd380800-7ac9-4907-9351-8c54a459cfef available as the code rollback reference; do not roll back user data.",

@@ -53,8 +53,13 @@ test('AI setup has no outer tile or step meter; setup stays blocked until a conn
 });
 
 test('a successful mocked AI connection enables onboarding completion on mobile', async ({ page }, info) => {
-  await page.route('**/api/tutor/status', route => route.fulfill({ json: { available: true, busy: false } }));
+  let available = false;
+  await page.route('**/api/tutor/status', route => route.fulfill({ json: { available, busy: false } }));
   await openAiStep(page, 390);
+  await expect(page.getByRole('radio',{name:/На сервере/})).toBeChecked();
+  await expect(page.getByRole('button', {name:'Подключить',exact:true})).toBeDisabled();
+  available = true;
+  await page.getByRole('button', {name:'Проверить снова'}).click();
   await page.getByRole('radio', { name: /На сервере/ }).click();
   await page.getByRole('button', { name: 'Подключить', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Завершить настройку' })).toBeEnabled();
@@ -64,4 +69,21 @@ test('a successful mocked AI connection enables onboarding completion on mobile'
   await page.screenshot({ path: info.outputPath('cp041-onboarding-ai-mobile-connected.png'), fullPage: true });
   await page.getByRole('button', { name: 'Завершить настройку' }).click();
   await expect.poll(() => page.evaluate(async () => (await (await import('/src/storage/database.ts')).loadProfile())?.learningPreferences?.onboarding?.status)).toBe('completed');
+});
+
+test('multiple languages and custom choice persist across onboarding reload', async ({page})=>{
+  await page.setViewportSize({width:320,height:844});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Начать настройку'}).click();
+  await page.getByRole('button',{name:/Веб-разработка/}).click();
+  await page.getByRole('button',{name:'Продолжить'}).click();
+  await expect(page.locator('.setup-stage-label, .experience-picker, .custom-interest')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Назад',exact:true})).toHaveCount(0);
+  for(const name of ['JavaScript','Python','Любой язык']) await page.getByRole('button',{name,exact:true}).click();
+  await page.getByPlaceholder('Например, Zig').fill('Gleam');
+  await page.getByRole('button',{name:'Добавить',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Gleam'})).toHaveAttribute('aria-pressed','true');
+  await page.reload();
+  for(const name of ['JavaScript','Python','Gleam']) await expect(page.getByRole('button',{name,exact:true})).toHaveAttribute('aria-pressed','true');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
