@@ -911,3 +911,19 @@ it('repairs a repeated language exercise without a server runtime and validates 
   expect(calls).toBe(1);
   expect(result.activitySet.items[1].prompt).toBe(original.prompt);
 });
+
+it('repairs an English instruction in a Russian lesson without replacing its other activities',async()=>{
+ const draft=lesson();
+ const item=draft.lesson.practice.activitySet.items.find(item=>item.kind==='single-choice');
+ const original=structuredClone(item);
+ item.prompt='Which answer is correct?';
+ let calls=0;
+ const result=await correctedMaterial(draft,context,{respond:async request=>{
+  calls++;
+  expect(request.activityDraft.id).toBe(original.id);
+  expect(request.activityDraft.reason).toContain('по-русски');
+  return {activity:original,verification:null};
+ }},AbortSignal.timeout(1000));
+ expect(calls).toBe(1);
+ expect(result.activitySet.items.find(item=>item.id===original.id)).toEqual(original);
+});
