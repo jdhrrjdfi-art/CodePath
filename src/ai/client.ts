@@ -10,6 +10,7 @@ import {loadProfile} from '../storage/database';
 import {askBrowserModel,loadBrowserModel,localModelStatus,browserModels} from './browser-model';
 export const tutorApi: TutorProvider & { generateProgram(request: Record<string, unknown>, languageSkills: Skill[], session: string, signal: AbortSignal): Promise<{ proposal: ProgramProposal; providerKind: ModelLocation }>; generateVariant(request: Record<string, unknown>, session: string, signal: AbortSignal): Promise<{ spec: VariantSpec; providerKind: ModelLocation }> } = {
   async status(signal) {
+    let expected:{provider:string;model:string}|undefined;
     let statusUrl='/api/tutor/status';
     if(typeof window!=='undefined' && (window.location.hostname==='cpdth.pages.dev'||window.location.hostname.endsWith('.cpdth.pages.dev'))){
       const profile=await loadProfile();const model=profile?.aiSetup?.browserModel;
@@ -19,12 +20,16 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
         return state.ready?{available:true,configured:true,providerKind:'local',engine:'embedded',state:'configured',session:'browser-local',model}:{available:false,configured:true,providerKind:'local',engine:'embedded',state:state.error?'engine-failed':'model-loading',session:null,model};
       }
       if(profile?.aiSetup?.mode==='local')return {available:false,configured:false,providerKind:'local',engine:'embedded',state:'model-missing',session:null};
+      if(profile?.aiSetup?.mode==='api'&&profile.aiSetup.api?.model)expected=profile.aiSetup.api;
       if(profile?.aiSetup?.mode==='api'&&profile.aiSetup.api?.provider==='cloudflare'&&profile.aiSetup.api.model)statusUrl+='?model='+encodeURIComponent(profile.aiSetup.api.model);
     }
     const response = await fetch(statusUrl, { signal, cache: 'no-store' });
     if (!response.ok) throw new Error('Наставник недоступен');
     const body = await response.json();
     if (typeof body.available !== 'boolean' || (body.available && (!['local','cloud'].includes(body.providerKind) || typeof body.session !== 'string' || !/^[a-zA-Z0-9_.-]{1,200}$/.test(body.session))) || (body.session !== null && typeof body.session !== 'string') || (body.providerKind != null && !['local','cloud'].includes(body.providerKind))) throw new Error('Не удалось прочитать статус наставника');
+    if(expected && body.available && (body.engine!==expected.provider||body.model!==expected.model)){
+      return {available:false,configured:false,session:null,state:'invalid-configuration'};
+    }
     return body as TutorStatus;
   },
   async generateProgram(request, languageSkills, session, signal) {

@@ -202,7 +202,9 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
         if (!permission?.aiConsent?.enabled || permission.aiSetup?.mode==='none' || resetPending()) throw new Error(t("Согласие отозвано или не сохранено. Обнови страницу перед новым запросом."));
         const value = await readGenerationRegistry();
         if(resetPending()) return;
-        if (value.jobs.some(job => generationPending(job) && generationTargetsMatch(job, target))) { observe(value); return; }
+        const matchTarget=target.kind==='plan'&&!target.parentId&&!target.requestKey
+          ? {...target,requestKey:input.request.subject.kind+':'+input.request.subject.key} : target;
+        if (value.jobs.some(job => generationPending(job) && generationTargetsMatch(job, matchTarget))) { observe(value); return; }
         if (target.kind !== 'plan' && target.automatic) {
           const stored = await loadProfile();
           const state = stored?.dynamicLearning;

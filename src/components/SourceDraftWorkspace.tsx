@@ -1,3 +1,5 @@
+import {LastRun} from './LastRun';
+import {useState} from 'react';
 import {isAndroidPreview} from '../platform/environment';
 import {useLearning} from '../state/learning-context';
 import { t } from '../i18n/locale';
@@ -27,15 +29,17 @@ export function SourceDraftWorkspace({languageId,title}:{languageId:string;title
   const server=useServerExecution(languageId+':'+draft.source+':'+stdin);
   const {checked,remote,browser,ready,local}=useScriptExecution(languageId,draft.source,stdin);
   const execution=browser?local:server;
+  const [unavailable,setUnavailable]=useState(false);
   if(!draft.loaded||!inputDraft.loaded)return <Loading/>;
-  const run=()=>{if(browser)void local.run();else if(remote&&!server.busy)void server.run({language:known!.id,files:{[format.fileName]:draft.source},entry:format.fileName,stdin});};
+  const run=()=>{if(!ready){setUnavailable(checked);return;}setUnavailable(false);if(browser)void local.run();else if(remote&&!server.busy)void server.run({language:known!.id,files:{[format.fileName]:draft.source},entry:format.fileName,stdin});};
   return <div className="learning-page free-workspace source-workspace">
     <div className="workspace-heading"><h1>{title}</h1>{!isAndroidPreview()&&<button className="icon-button" aria-label={t('Скачать код')} onClick={()=>downloadJson('codepath-source.json',{language:languageId,source:draft.source})}><Download size={18}/></button>}</div>
     <section className="code-panel" aria-label={t('Редактор черновика')}><div className="editor-toolbar source-editor-toolbar"><span className="source-editor-filename" title={format.fileName}>{format.fileName}</span><EditorSettingsAccess/></div>
       <div className="monaco-container"><Suspense fallback={<Loading/>}><SourceEditor language={format.language} path={encodeURIComponent(languageId)+'/playground/'+format.fileName} value={draft.source} onChange={draft.update} onRun={run}/></Suspense></div>
       {draft.status !== t('Все изменения сохранены') && <div className="editor-status" role="status">{draft.status}</div>}
-      <div className="action-group"><Button disabled={!ready||execution.busy} onClick={run}>{t('Запустить')}</Button>{execution.busy&&<Button variant="secondary" onClick={execution.stop}>{t('Остановить')}</Button>}{browser&&<span>{t('В браузере без Node.js. Ввод доступен в строке stdin.')}</span>}{checked&&!ready&&<span>{t('Для этого языка среда выполнения пока недоступна. Проверка ИИ не является запуском программы.')}</span>}</div>
-      <details><summary>{t('Ввод программы')}</summary><textarea aria-label={t('Ввод программы')} maxLength={16000} value={stdin} onChange={event=>inputDraft.update(event.target.value)}/>{inputDraft.status !== t('Все изменения сохранены') && <span role="status">{inputDraft.status}</span>}</details>
+      <div className="action-group"><Button disabled={!checked||execution.busy} onClick={run}>{t('Запустить')}</Button>{execution.busy&&<Button variant="secondary" onClick={execution.stop}>{t('Остановить')}</Button>}{unavailable&&!ready&&<span role="status">{t('Запуск этого языка пока недоступен')}</span>}</div>
+      <details><summary>{t('Ввод программы')}</summary>{browser&&<span>{t('Ввод доступен в строке stdin')}</span>}<textarea aria-label={t('Ввод программы')} maxLength={16000} value={stdin} onChange={event=>inputDraft.update(event.target.value)}/>{inputDraft.status !== t('Все изменения сохранены') && <span role="status">{inputDraft.status}</span>}</details>
+      <LastRun language={languageId} busy={execution.busy} result={execution.result}/>
       {execution.error&&<p role="alert">{execution.error}</p>}
       {execution.result&&<div role="log" aria-label={t('Вывод программы')}><pre>{execution.result.stdout}</pre>{execution.result.stderr&&<pre>{execution.result.stderr}</pre>}<p>{t(({success:'Программа выполнена',error:'Ошибка программы',canceled:'Выполнение остановлено',timeout:'Превышено время выполнения','output-limit':'Превышен лимит вывода',unavailable:'Исполнитель не подключён'})[execution.result.status])}</p></div>}
     </section>

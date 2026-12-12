@@ -44,7 +44,8 @@ export function generationTargetsMatch(job: GenerationJob, target: GenerationTar
   if (job.target.kind === 'plan' && target.kind === 'plan' && !job.target.parentId && !target.parentId) {
     if (!target.requestKey) return generationTargetKey(job.target) === generationTargetKey(target);
     const jobKey = job.target.requestKey ?? job.input.request.subject.kind + ':' + job.input.request.subject.key;
-    return jobKey === target.requestKey;
+    const canonical = (key:string) => key.replace(/^language:language:/,'language:').replace(/^language:custom-([0-9a-f-]{36})$/i,'language:custom:$1');
+    return canonical(jobKey) === canonical(target.requestKey);
   }
   return generationTargetKey(job.target) === generationTargetKey(target);
 }

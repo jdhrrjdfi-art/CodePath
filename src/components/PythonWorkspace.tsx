@@ -20,6 +20,7 @@ import { rawPythonProblem } from '../learning/exercise-feedback';
 import { courseHref } from '../content/catalog';
 import { Button, Loading } from './ui';
 import { TaskPanel } from './TaskPanel';
+import {LastRun} from './LastRun';
 import { PythonResult } from './PythonResult';
 import { usePythonGuide } from './PythonGuide';
 import { downloadJson } from './Workspace';
@@ -35,10 +36,16 @@ interface WorkspaceProps { onBusyChange?: (busy: boolean) => void; variantId?: s
 
 export function PythonWorkspace({ id, starter, ...props }: WorkspaceProps) {
   const draft = useSourceDraft('python', id, starter);
+  if(id==='playground')return <PythonPlayground draft={draft} id={id} {...props}/>;
   return draft.loaded ? <PythonEditor draft={draft} id={id} {...props} /> : <Loading text={t("Открываем код…")} />;
 }
 
-function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcementOf, variantId, onBusyChange }: Omit<WorkspaceProps, 'starter'> & { draft: ReturnType<typeof useSourceDraft> }) {
+function PythonPlayground(props:Omit<WorkspaceProps,'starter'> & {draft:ReturnType<typeof useSourceDraft>}){
+  const input=useSourceDraft('python','playground-stdin','');
+  return input.loaded&&props.draft.loaded?<PythonEditor {...props} input={input}/>:<Loading text={t("Открываем код…")}/>;
+}
+
+function PythonEditor({ draft, input, id, lesson, exercise, next, nextLabel, reinforcementOf, variantId, onBusyChange }: Omit<WorkspaceProps, 'starter'> & { draft: ReturnType<typeof useSourceDraft>;input?:ReturnType<typeof useSourceDraft> }) {
   const { checkExercise, checkVariant, requestVariantHelp, profile, requestExerciseHelp } = useLearning();
   const surface = useRef<HTMLDivElement>(null);
   const workbenchLayout = useWorkbenchLayout();
@@ -49,7 +56,8 @@ function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcem
   const saveStatus = draft.status;
   const [mobileView, setMobileView] = useState<'task' | 'code' | 'preview' | 'mentor'>('code');
   const [failure, setFailure] = useState<TutorFailure | null>(null);
-  const [stdin, setStdin] = useState('');
+  const [lessonInput, setStdin] = useState('');
+  const stdin=input?.source??lessonInput;
   const runtime = useExerciseRuntime(assessment => {
     if (variantId) checkVariant(variantId, assessment); else checkExercise(assessment);
     setFailure(failureFromAssessment(assessment, crypto.randomUUID()));
@@ -105,8 +113,8 @@ function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcem
         {runtime.busy ? <Button variant="secondary" onClick={runtime.stop}><Square size={14} />{t("Остановить")}</Button> : <Button data-feedback="run" data-guide-target="run" variant="secondary" onClick={() => execute()}><Play size={15} />{t("Запустить")}</Button>}
         {exercise && <Button data-feedback="check" data-guide-target="check" onClick={() => execute(true)} disabled={runtime.busy}><CheckCheck size={16} />{t("Проверить")}</Button>}
       </div></div>
-        <details className="python-input"><summary>{t('Ввод программы · input()')}</summary><label>{t('Строки для input()')}<textarea aria-label={t('Строки для input()')} maxLength={16000} value={stdin} onChange={event => { setStdin(event.target.value); runtime.invalidate(); }} /></label><p>{t('Каждый input() читает следующую строку. После последней строки — конец ввода.')}</p></details>
-        <p>{t(runtimes?.languages.find(item=>item.id==='python')?.available?'Код выполняется на изолированном сервере':'Python выполняется в браузере; серверный исполнитель не подключён')}</p>
+        <details className="python-input"><summary>{t('Ввод программы · input()')}</summary><label>{t('Строки для input()')}<textarea aria-label={t('Строки для input()')} maxLength={16000} value={stdin} onChange={event => { if(input)input.update(event.target.value);else setStdin(event.target.value); runtime.invalidate(); }} /></label><p>{t('Каждый input() читает следующую строку. После последней строки — конец ввода.')}</p></details>
+        {input&&<LastRun language="python" busy={runtime.busy} result={runtime.execution}/>}
         {runtimes?.languages.find(item=>item.id==='python')?.debugger&&<LiveDebuggerPanel project={{language:'python',entry:'main.py',files:{'main.py':source},stdin}}/>}
         <PythonTracePanel source={source} options={{ stdin }} disabled={runtime.busy} />
         <details className="python-input"><summary>{t('Диагностика Python')}</summary><Button variant="secondary" disabled={syntax.busy || runtime.busy} onClick={() => void syntax.check()}>{t('Проверить синтаксис')}</Button><p role="status">{syntax.status}</p>{syntax.diagnostics.map(item => <p key={item.file}>{item.file}:{item.line}:{item.column} · {item.message}</p>)}</details>

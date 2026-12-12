@@ -22,6 +22,6 @@ export function MotionSettings() {
       <button type="button" className="motion-style-option" data-style="none" aria-label={t("Анимации: Без анимаций. Мгновенные переходы и неподвижный фон.")} aria-pressed={!value.motion} onClick={() => update({ motion: false })}><span className="motion-style-art motion-style-off" aria-hidden="true"><Pause size={28} /></span><span className="motion-style-title"><strong>{t("Без анимаций")}</strong>{!value.motion && <Check size={16} />}</span><span className="motion-style-description">{t("Мгновенные переходы и неподвижный фон.")}</span></button>
     </div>
     <Button variant="secondary" onClick={() => setSample(previous => previous + 1)}><Sparkles size={16} />{t("Предпросмотр анимаций")}</Button>
-    <div ref={preview} key={sample} className="motion-sample" aria-label={t("Пример анимации")}><CircleCheck size={28} /><div><strong>{sample % 2 ? t("Упражнение проверено") : t("Следующее упражнение")}</strong><p>{t("Это только пример, учебный прогресс не меняется.")}</p><span className="motion-sample-track"><span /></span></div></div>
+    <div ref={preview} key={sample} className="motion-sample" aria-label={t("Пример анимации")}><CircleCheck size={28} /><div><strong>{sample % 2 ? t("Упражнение проверено") : t("Следующее упражнение")}</strong><span className="motion-sample-track"><span /></span></div></div>
   </section>;
 }

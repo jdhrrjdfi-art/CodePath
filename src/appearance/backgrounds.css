@@ -1477,7 +1477,7 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
 @property --wheel-hue { syntax:"<color>"; inherits:false; initial-value:#718096; }
 .accent-wheel-control {display:grid;gap:14px;width:min(420px,100%);max-width:100%;padding:14px;border:1px solid var(--border);border-radius:16px;background:var(--shell-island);}
 .color-wheel-row{display:flex;align-items:center;justify-content:center;gap:18px;}
-.color-wheel {position:relative;flex:none;width:clamp(150px,42vw,220px);aspect-ratio:1;border-radius:50%;background:linear-gradient(rgb(0 0 0 / var(--wheel-shade,0)) 0 100%),radial-gradient(circle closest-side at center,#fff 0% 3.5%,transparent 100%),conic-gradient(in srgb,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);touch-action:none;cursor:crosshair;}
+.color-wheel {position:relative;flex:none;width:clamp(150px,42vw,220px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle closest-side at center,#fff 0% 3.5%,transparent 100%),conic-gradient(in srgb,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);touch-action:none;cursor:crosshair;}
 .color-wheel-marker {position:absolute;width:16px;height:16px;border:2px solid color-mix(in srgb,white 88%,var(--wheel-hue));border-radius:50%;background:var(--wheel-hue);box-shadow:0 0 0 1px #2228,0 0 10px color-mix(in srgb,var(--wheel-hue) 66%,transparent),inset 0 1px 2px #ffffffa8;backdrop-filter:blur(3px);transform:translate(-50%,-50%);scale:1;transition:left var(--enter-duration) var(--ease-surface),top var(--enter-duration) var(--ease-surface),scale var(--enter-duration) var(--ease-surface),box-shadow var(--enter-duration) var(--ease-surface);pointer-events:none;}
 .color-wheel:focus-visible .color-wheel-marker,.color-wheel:hover .color-wheel-marker {box-shadow:0 0 0 2px #2228,0 0 14px #ffffff;scale:1.08;}
 .color-wheel[data-dragging="true"] .color-wheel-marker {transition:none;scale:1.1;}
@@ -1563,4 +1563,50 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
   .app-shell .interest-home .home-advice-card {gap:9px;padding:14px}
   .home-advice-card .home-advice-action .button {width:100%}
   .onboarding-welcome-main {padding:36px 12px}
+}
+
+/* Native light surfaces use a single translucent paint. Blur is reserved for overlays. */
+:root[data-theme="light"] {
+  --shell-island:color-mix(in srgb,#fff 89%,transparent);
+  --glass-control:color-mix(in srgb,var(--surface) 86%,transparent);
+  --shell-blur:5px;
+}
+:root[data-theme="light"] :is(.app-shell,.setup-screen) :is(.settings-section,.interest-home-card,.home-advice-card,.language-group-card,.playground-choice,.native-lesson-panel,.daily-card,.course-card,.progress-summary,.progress-empty,.task-panel,.theory-content,.python-guide,.account-providers,.path-course-card,.statistics-chart,.statistics-section,.statistics-card) {
+  background:linear-gradient(140deg,#fff9,transparent 57%),var(--shell-island);
+  box-shadow:inset 0 1px 0 #fff,0 5px 18px #273b5509;
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+:root[data-theme="light"] .app-shell .interest-home .home-advice-card[data-kind="course"],
+:root[data-theme] .my-path-page .path-personal-program {
+  background:linear-gradient(126deg,var(--tile-paint),var(--shell-island) 78%);
+  border:1px solid var(--tile-line);
+}
+.path-personal-program .path-waiting {display:block;padding:12px;color:var(--muted);overflow-wrap:anywhere}
+.path-personal-program :is(h3,strong) {overflow-wrap:anywhere}
+.my-path-page .path-personal-program {padding:20px;border-radius:22px;display:grid;align-content:start;gap:12px;min-width:0}
+.path-personal-program .path-course-heading {display:flex;align-items:center;justify-content:space-between}
+.my-path-page .path-course-progress,.statistics-page :is(.bar-track,.accuracy-track,.statistics-topic-track) {overflow:hidden;isolation:isolate;max-width:100%}
+.statistics-page .statistics-line-plot {overflow:clip}
+.statistics-page .statistics-bars {max-width:100%;overscroll-behavior-inline:contain}
+.statistics-page .bar-value {font-variant-numeric:tabular-nums;white-space:nowrap}
+.statistics-page .statistics-bar-cell {flex-basis:32px;min-width:32px}
+.statistics-page .statistics-topic>span,.statistics-page .statistics-topic>div>span {overflow-wrap:anywhere;min-width:0}
+.playground-page .add-language,.interest-picker .add-language {width:44px;min-height:44px;border-radius:16px;font-size:24px;padding:0}
+.last-run pre {max-height:14rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.color-wheel-marker,.color-brightness>span {backdrop-filter:none;-webkit-backdrop-filter:none}
+.color-wheel-marker {border-color:white;box-shadow:0 0 0 1px #151515aa,inset 0 0 0 1px #16161650}
+@keyframes palette-reveal {from{opacity:.25;translate:0 7px}to{opacity:1;translate:none}}
+@keyframes palette-light {from{opacity:0;transform:translateX(-32%)}55%{opacity:.45}to{opacity:0;transform:translateX(32%)}}
+@media(prefers-reduced-motion:no-preference){
+  html[data-motion=on]:not([data-motion-level=minimal]) .custom-theme-palette-disclosure[data-open=true] .color-wheel-row {
+    animation:palette-reveal calc(var(--enter-duration)*2) var(--ease-surface) backwards;
+  }
+  html[data-motion=on]:not([data-motion-level=minimal]) .custom-theme-palette-disclosure[data-open=true] .accent-wheel-current {
+    animation:stage-settle calc(var(--enter-duration)*1.8) var(--ease-surface) calc(var(--enter-duration)*.45) backwards;
+  }
+  html[data-motion=on]:not([data-motion-level=minimal]) .welcome-emblem .brand-symbol {position:relative;overflow:hidden;border-radius:24px}
+  html[data-motion=on]:not([data-motion-level=minimal]) .welcome-emblem .brand-symbol::after {content:"";position:absolute;inset:0;opacity:0;background:linear-gradient(115deg,transparent 32%,#fff8,transparent 66%);animation:palette-light calc(var(--stage-beat)*4) ease-in-out calc(var(--stage-beat)*1.8) backwards}
+  html:has(.startup-experience[data-phase=opening]) .onboarding-welcome .welcome-emblem .brand-symbol::after {animation-play-state:paused}
+  html[data-motion=on]:not([data-motion-level=minimal]) .path-personal-program .path-course-heading {animation:stage-settle calc(var(--stage-beat)*2.2) var(--ease-surface) backwards}
+  html[data-motion=on]:not([data-motion-level=minimal]) .playground-page .custom-interest {animation:stage-settle calc(var(--stage-beat)*1.7) var(--ease-surface) backwards}
 }

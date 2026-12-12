@@ -79,7 +79,7 @@ export function GuidedCourseStatus({ program }: { program: DynamicProgram }) {
   async function retry() {
     if (!work || work.target.kind === 'plan') return;
     try {
-      const status = await tutorApi.status();
+      const status = await tutorApi.status(AbortSignal.timeout(12000));
       if (!status.available || !status.session) throw new Error(t("Помощник не подключён"));
       await generation.start(work.input, { ...work.target, automatic: false }, status.session);
     } catch (problem) { setError((problem as Error).message); }

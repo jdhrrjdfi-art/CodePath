@@ -22,7 +22,7 @@ import type { ConsoleExecution, ExecutionPhase } from '../runtime/contracts';
 import { PythonSession } from '../runtime/python/session';
 import { useLearning } from '../state/learning-context';
 import { DynamicActivities } from '../components/DynamicActivities';
-import { studyFacts } from '../learning/dynamic-memory';
+import { practicePace, studyFacts } from '../learning/dynamic-memory';
 import { GuidedCourseStatus } from '../components/GuidedLearning';
 import { WorkbenchOptions, useWorkbenchLayout } from '../components/WorkbenchOptions';
 import { TheoryVisualization } from '../components/TheoryVisualization';
@@ -38,7 +38,7 @@ export function DynamicStudy({ program, nodeId, status, mode }: { program: Dynam
   const busy = generation.jobs.some(job => generationPending(job) && generationTargetKey(job.target) === generationTargetKey(target));
   async function generate() {
     if (!node || !program.accepted || !status.session || !profile.aiConsent?.enabled || busy) return;
-    await generation.start({ intent: 'curriculum-material', request: program.request, curriculum: program.accepted.curriculum, nodeId, revisionNote: '', lessonFormat: 'activities-v2', ...(program.personalization?.enabled ? { studyFacts: studyFacts(program) } : {}) }, target, status.session);
+    await generation.start({ intent: 'curriculum-material', request: program.request, curriculum: program.accepted.curriculum, nodeId, revisionNote: practicePace(program), lessonFormat: 'activities-v2', ...(program.personalization?.enabled ? { studyFacts: studyFacts(program,state) } : {}) }, target, status.session);
   }
   return <div className="course-page dynamic-page animate-in">
     <a className="subtle-link" href={'#/studio/' + program.id}><ArrowLeft size={15} />{t("К программе")}</a>

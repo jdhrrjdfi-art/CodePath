@@ -32,7 +32,7 @@ export function CourseDetails({ course }: { course: Course }) {
         {progress.lessons.filter((lesson) => lesson.moduleId === module.id).map((lesson) => <button className={'chapter-row ' + (profile.completed[lesson.id] ? 'chapter-complete' : '')} onClick={() => openLesson(lesson)} key={lesson.id}>
           <span className="chapter-number">{profile.completed[lesson.id] ? <Check size={20} /> : String(progress.lessons.indexOf(lesson) + 1).padStart(2, '0')}</span>
           <TopicIcon topic={lesson.topic} size="large" />
-          <div><span className="chapter-type">{lesson.topic} <i>·</i> {taskTypes[lesson.taskType].title}</span><h3>{lesson.title}</h3><p>{lesson.subtitle}</p></div>
+          <div><span className="chapter-type">{lesson.topic} <i>·</i> {t(taskTypes[lesson.taskType].title)}</span><h3>{lesson.title}</h3><p>{lesson.subtitle}</p></div>
           <span className="chapter-time"><Clock3 size={14} />{lesson.duration}{t(" мин")}</span><span className="chapter-open-label">{t("Открыть")}</span>
         </button>)}
       </section>)}</div>

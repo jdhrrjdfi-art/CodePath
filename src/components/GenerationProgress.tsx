@@ -26,6 +26,7 @@ export function GenerationProgress({ target }: { target: GenerationTarget }) {
     if(job.phase==='disconnected')return t('Связь прервалась');
     const timeout=t('Подготовка заняла слишком много времени. Попробуй ещё раз');
     if(job.error===timeout||/^(Истекло время|Модель не ответила вовремя|Подготовка заняла|This lesson took too long)/u.test(job.error))return timeout;
+    if(job.error.startsWith('Модель не ответила или материал'))return t('Модель не ответила или занятие не прошло проверку');
     if(job.error.startsWith('Остатка '))return t(job.error);
     return t(job.target.kind==='plan'?'Не удалось создать программу':'Не удалось подготовить занятие');
   }
@@ -39,7 +40,7 @@ export function GenerationProgress({ target }: { target: GenerationTarget }) {
     if (!job || retrying) return;
     setRetrying(true); setRetryError('');
     try {
-      const status = await tutorApi.status();
+      const status = await tutorApi.status(AbortSignal.timeout(12000));
       if (!status.available || !status.session) throw new Error(t('Помощник не подключён'));
       const retryTarget = job.target.kind === 'plan' ? job.target : { ...job.target, automatic: false };
       await start(job.input, retryTarget, status.session);

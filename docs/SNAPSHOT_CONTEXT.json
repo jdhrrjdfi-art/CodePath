@@ -1,61 +1,68 @@
 {
-  "stage": "CP-065 · мобильная палитра после CP-064",
+  "stage": "CP-066 · персональное обучение и интерфейс",
   "implemented": [
-    "Непрерывные оттенки и отдельный контраст текста, новый Welcome, оформление рекомендаций, учебного пути и прогресса, короткие надписи, настройка скорости капли.",
-    "При раскрытии сдвиг палитры выше мобильной навигации. Высота ползунка совпадает с диаметром круга."
+    "Вход из пути, канонические языки, учёт попыток и интервалов, ошибки рекомендаций, EN, ввод и результаты песочницы, палитра, светлая тема и анимации."
   ],
   "changes": [
     "BUGS.md",
     "docs/ANIMATIONS.md",
     "docs/SNAPSHOT_CONTEXT.json",
-    "index.html",
-    "src/appearance/animation-system.css",
-    "src/appearance/background-renderer.ts",
+    "src/ai/client.ts",
+    "src/ai/generation-jobs.ts",
     "src/appearance/backgrounds.css",
-    "src/appearance/motion-presets.ts",
-    "src/appearance/motion-surfaces.ts",
-    "src/appearance/palette-transition.ts",
-    "src/appearance/settings.test.ts",
-    "src/appearance/settings.ts",
-    "src/appearance/statistics.css",
-    "src/components/AiSettings.tsx",
     "src/components/AppearanceSettings.tsx",
+    "src/components/ContinueLearning.tsx",
+    "src/components/GenerationProgress.tsx",
+    "src/components/GuidedLearning.tsx",
     "src/components/HomeAdvice.tsx",
-    "src/components/HomeGreeting.tsx",
-    "src/components/MobileNavigation.tsx",
-    "src/components/startup-experience.css",
-    "src/components/ui.tsx",
+    "src/components/InterestPicker.tsx",
+    "src/components/LanguageSwitch.tsx",
+    "src/components/MotionSettings.tsx",
+    "src/components/PythonWorkspace.tsx",
+    "src/components/SourceDraftWorkspace.tsx",
+    "src/components/TaskPanel.tsx",
+    "src/content/home-advice.mjs",
     "src/i18n/en.ts",
+    "src/i18n/locale.ts",
+    "src/learning/dynamic-memory.ts",
+    "src/learning/guided-learning.ts",
     "src/pages/Course.tsx",
-    "src/pages/Onboarding.tsx",
-    "src/pages/Progress.tsx",
-    "src/styles/global.css",
-    "tests/palette-waves.spec.ts"
+    "src/pages/CourseDetails.tsx",
+    "src/pages/DynamicLearning.tsx",
+    "src/pages/DynamicStudy.tsx",
+    "src/pages/Home.tsx",
+    "src/pages/InterestHome.tsx",
+    "src/pages/Playground.tsx",
+    "src/state/generation-context.tsx",
+    "tests/palette-waves.spec.ts",
+    "workers/pages-entry.mjs",
+    "src/components/LastRun.tsx",
+    "src/learning/learning-request.test.ts",
+    "src/learning/learning-request.ts",
+    "tests/learning-entry.spec.ts"
   ],
   "decisions": [
-    "Не менять сервер, контроль согласия и учебные данные. Полноэкранные маски фона оставлены только для перекрывающихся волн. Сохранён контроллер motion."
+    "Отдельно хранить предыдущий вывод, не использовать для проверки. Сохранять одну задачу для одного языка."
   ],
   "working": [
-    "В Chrome семь значений заливки для каждого из четырёх цветовых рядов на двух темах. Графики проверены на подготовленной истории."
+    "Локальные целевые тесты запуска, обработки сбоя и восстановления."
   ],
   "notWorking": [
-    "Нет изолированного исполнения остальных 17 языков на Production."
+    "Для 17 языков на Pages нет отдельного сервера исполнения."
   ],
   "bugs": [
-    "См. BUGS.md. Замеры Chrome при эмуляции мобильного экрана не подтверждают производительность смартфона."
+    "Требуется проверка реальной генерации на Production."
   ],
   "limitations": [
-    "Нет интерактивного входа у провайдеров, второго физического устройства, подтверждения получения кода вне Gmail или всех 20 реальных генераций.",
-    "Локальный DNS не разрешал cpdth.pages.dev. Для проверки использован IP Cloudflare при сохранении имени сайта и TLS."
+    "Нет внешнего контейнерного хоста. Не проверены все модели."
   ],
   "validationNotes": [
-    "TypeScript прошёл. 23 теста цвета и движения, затем 31 тест палитры и фона с частичным пересечением. 6 целевых Playwright прошли. Область графика 148 и 168 пикселей без переполнения на 390 и 1280.",
-    "CP-064 Pages 8595902d-1059-42ae-96f9-82a089d8a086, 45deab25f64f133e7e56f7dbfaf94dde006ad0f4. Production 390 и 1280, сохранение #056606, 7 значений на 4 шкалах в обеих темах, reduced motion, пропуск, раскрытие. CP-065 новый тест мобильной палитры прошёл локально."
+    "tsc -b, целевые Vitest и Chrome с контролируемыми ответами."
   ],
   "nextSteps": [
-    "Проверить возврат OAuth, сессию, аватар, синхронизацию и файлы на двух устройствах. Проверить оставшиеся программы с реальным провайдером в пределах бюджета."
+    "Проверить сборку и опубликованную версию."
   ],
   "handoff": [
-    "Начать с BUGS.md. Исходная сборка CP-063 7ab8c25, deployment 2ad5cc14-a7e4-4d90-b0ef-c608a9fc1e7d. Worker оставлен без изменений."
+    "Код из Git. Предыдущий Production 8595902d-1059-42ae-96f9-82a089d8a086. Не менять Worker и данные."
   ]
 }

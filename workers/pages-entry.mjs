@@ -646,7 +646,7 @@ async function tutor(request, env) {
     else modelResult = await env.AI.run(serverModel, {
       max_tokens: generationTokens(context), temperature: 0.3, stream: false,
       chat_template_kwargs: { enable_thinking: false },
-      response_format: dynamic ? { type: 'json_schema', json_schema: schema } : { type: 'json_object' },
+      response_format: dynamic || homeAdvice ? { type: 'json_schema', json_schema: schema } : { type: 'json_object' },
       messages: [{ role: 'system', content: instructions + '\nReturn only the requested DATA object, not the JSON schema itself. Never add schema metadata such as type, properties, required, additionalProperties or $defs to the answer. Do not wrap it in Markdown. Validation schema:\n' + JSON.stringify(schema) }, { role: 'user', content: JSON.stringify(providerContext(context)) }],
     });
   } catch { if(!saved)await settleBudget(env.DB,usageId,serverModel,0,0);throw fail(503, 'Workers AI сейчас недоступен'); }

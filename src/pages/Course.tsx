@@ -1,3 +1,5 @@
+import { ContinueLearning } from '../components/ContinueLearning';
+import { dynamicReady, topicFacts } from '../learning/dynamic';
 import { useMemo } from 'react';
 import { BookOpen, Check, ChevronDown, Clock3, Play } from 'lucide-react';
 import { t } from '../i18n/locale';
@@ -20,7 +22,7 @@ function PathCourseCard({ course, profile, active, onActivate }: { course: Cours
     if (!(event.target as Element).closest('button,a,summary,details')) onActivate(course);
   }}>
     <button type="button" className="path-course-select" aria-pressed={active} aria-label={course.title + (active ? ' · ' + t('Изучаю') : ' · ' + t('Можно выбрать'))} onClick={() => onActivate(course)}>
-      <header className="path-course-heading"><div><h3>{course.title}</h3><p>{course.description}</p></div><span className="path-course-status" aria-hidden="true">{active ? <Check size={17}/> : <BookOpen size={17}/>}</span></header>
+      <header className="path-course-heading"><div><h3>{course.title}</h3></div><span className="path-course-status" aria-hidden="true">{active ? <Check size={17}/> : <BookOpen size={17}/>}</span></header>
       <div className="path-course-counts"><span>{t('Уроки')} {progress.completed.length}/{progress.lessons.length}</span><strong>{Math.round(progress.percent)}%</strong></div>
       <div className="path-course-progress" aria-hidden="true"><span style={{width: progress.percent + '%'}}/></div>
     </button>
@@ -80,22 +82,48 @@ export function useCourseSelection() {
 export function Course() {
   const {profile,path,activate}=useCourseSelection();
   const interests=path.interests;
-  const acceptedPrograms = profile.aiSetup ? interests.flatMap(interest => {
-    const item = describeInterest(interest);
-    const language = interest.kind === 'language' ? interest.languageId : interest.kind === 'custom' ? 'custom-language' : item.key;
-    const kind = interest.kind === 'language' ? 'language' : interest.kind === 'custom' ? interest.subjectKind : 'topic';
-    const program = activeLearningProgram(profile, language, item.title, kind);
-    return program?.accepted ? [{item, language, kind, program}] : [];
-  }) : [];
+  const paths=interests.map(interest=>{
+    const item=describeInterest(interest);
+    const language=interest.kind==='language'?interest.languageId:item.key;
+    const kind:'language'|'topic'=interest.kind==='language'?'language':interest.kind==='custom'?interest.subjectKind:'topic';
+    const program=activeLearningProgram(profile,language,item.title,kind);
+    return {item,language,kind,program};
+  });
 
   return <div className="course-page my-path-page">
     <header className="my-path-heading">
       <div className="page-intro"><h1>{t('Мой путь')}</h1></div>
     </header>
-    <section className="path-branch" aria-labelledby="path-active-heading">
-      <div className="path-branch-heading"><div><h2 id="path-active-heading">{t('Изучаю')}</h2></div></div>
-      {path.activeCourse ? <div className="path-course-grid"><PathCourseCard course={path.activeCourse} profile={profile} active onActivate={activate}/></div> : <p className="path-empty-state">{t('Активный курс пока не выбран.')}</p>}
-    </section>
+    {paths.length>0&&<section className="path-course-grid" aria-label={t('Изучаю')}>
+      {paths.map(({item,language,kind,program})=>{
+        const nodes=program?.accepted?.curriculum.nodes??[];
+        const next=program&&nextPersonalNodeId(program);
+        const done=(id:string)=>{const progress=program?.progress[id];return Boolean(progress&&topicFacts(progress).completed);};
+        const count=nodes.filter(node=>done(node.id)).length;
+        const current=nodes.find(node=>node.id===next);
+        const href=program?.providerKind==='prepared'?'#/prepared/'+preparedCourseId:'#/studio/'+program?.id;
+        return <article key={item.key} className="path-personal-program panel">
+          <header className="path-course-heading"><h2>{item.title}</h2>{nodes.length>0&&<span>{count}/{nodes.length}</span>}</header>
+          {current&&<><div className="path-course-progress"><span style={{width:100*count/nodes.length+'%'}}/></div>
+            <p className="eyebrow">{t(count===nodes.length?'Пройдено':'Текущий урок')}</p><h3>{current.title}</h3></>}
+          {program?.providerKind==='prepared'?<a className="button button-primary" href={href+(next?'/'+next:'')}>{t('Продолжить')}</a>:
+            <ContinueLearning language={language} subjectKey={item.key} title={item.title} subjectKind={kind}/>}
+          {program&&nodes.length>0&&<details className="path-module"><summary>{t('Все уроки')}<ChevronDown size={16}/></summary>
+            <ol className="path-module-lessons">{nodes.map((node,index)=>{
+              const available=dynamicReady(program,node.id)&&(program.providerKind==='prepared'||!program.guide?.enabled||node.id===next||Boolean(program.materials[node.id]));
+              return <li key={node.id} className={'path-lesson'+(node.id===next?' is-current':'')}>
+                {available?<a href={href+'/'+node.id} aria-current={node.id===next?'step':undefined}>
+                  <span className="path-lesson-marker">{done(node.id)?<Check size={14}/>:index+1}</span><strong>{node.title}</strong>
+                </a>:<span className="path-waiting">{index+1}. {node.title}</span>}
+              </li>;
+            })}</ol>
+          </details>}
+        </article>;
+      })}
+    </section>}
+    {path.activeCourse&&<section className="path-branch" aria-label={t('Активное направление')}>
+      <div className="path-course-grid"><PathCourseCard course={path.activeCourse} profile={profile} active onActivate={activate}/></div>
+    </section>}
 
     {path.alternatives.length > 0 && <section className="path-branch" aria-labelledby="path-alternatives-heading">
       <div className="path-branch-heading"><div><p className="eyebrow">{t('Доступные курсы')}</p><h2 id="path-alternatives-heading">{t('Можно выбрать')}</h2></div></div>
@@ -106,14 +134,5 @@ export function Course() {
       <div className="path-course-grid">{path.catalog.map(course => <PathCourseCard key={course.id} course={course} profile={profile} active={false} onActivate={activate}/>)}</div>
     </section>}
 
-    {path.planned.length > 0 && <section className="path-branch" aria-labelledby="path-planned-heading">
-      <div className="path-branch-heading"><div><p className="eyebrow">{t('Каталог курсов')}</p><h2 id="path-planned-heading">{t('В разработке')}</h2></div></div>
-      <div className="path-interest-grid">{path.planned.map(course => <article className="path-interest-card" key={course.id}><h3>{course.title}</h3><p>{course.description}</p><span>{t('Уроки пока недоступны. Прогресс и рекомендации появятся, когда курс будет готов.')}</span></article>)}</div>
-    </section>}
-
-    {acceptedPrograms.length > 0 && <section className="path-branch" aria-labelledby="path-programs-heading">
-      <div className="path-branch-heading"><div><p className="eyebrow">{t('Сохранённые программы')}</p><h2 id="path-programs-heading">{t('Учебная программа')}</h2></div></div>
-      <div className="path-course-grid">{acceptedPrograms.map(({item,language,kind,program}) => {const next=nextPersonalNodeId(program);return <article className="path-interest-card path-personal-program" key={program.id}><p className="eyebrow">{item.title}</p><h3>{program.accepted!.curriculum.title}</h3><ol>{program.accepted!.curriculum.nodes.map((node,index)=><li key={node.id}><a href={program.providerKind==='prepared'?'#/prepared/'+preparedCourseId+'/'+node.id:'#/studio/'+program.id+'/'+node.id}>{index+1}. {node.title}</a></li>)}</ol><a className="button button-primary" href={program.providerKind==='prepared'?'#/prepared/'+preparedCourseId+(next?'/'+next:''):'#/studio/'+program.id+(next?'/'+next:'')}>{t('Продолжить')}</a><span className="visually-hidden">{language} · {kind}</span></article>;})}</div>
-    </section>}
   </div>;
 }

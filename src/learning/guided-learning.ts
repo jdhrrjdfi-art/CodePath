@@ -2,7 +2,7 @@ import { activityComparisonKey, validateGuidance } from '../content/dynamic-guid
 import type { DynamicLearning, DynamicProgram, GuidanceDecision } from '../domain/dynamic';
 import type { GenerationInput, GenerationTarget } from '../ai/generation-jobs';
 import { dynamicMaterial, dynamicProgress, topicFacts } from './dynamic';
-import { studyFacts } from './dynamic-memory';
+import { practicePace, studyFacts } from './dynamic-memory';
 
 export function guidanceContext(program: DynamicProgram) {
   return { completedNodeIds: program.accepted?.curriculum.nodes.filter(node => topicFacts(dynamicProgress(program, node.id)).completed).map(node => node.id) ?? [],
@@ -38,7 +38,7 @@ export function guidedWork(program: DynamicProgram, state: DynamicLearning, incl
   });
   return { key, target: { kind: next ? 'guidance' : 'material', programId: program.id, nodeId, automatic: true }, input: {
     intent: next ? 'curriculum-next' : 'curriculum-material', request: program.request, curriculum: program.accepted.curriculum, nodeId,
-    revisionNote: '', lessonFormat: 'activities-v2', studyFacts: studyFacts({ ...program, personalization: { enabled: true, at: '' } }, state),
+    revisionNote: practicePace(program), lessonFormat: 'activities-v2', studyFacts: studyFacts({ ...program, personalization: { enabled: true, at: '' } }, state),
     ...(next ? { guidance: guidanceContext(program) } : { recentMaterials }),
   } };
 }

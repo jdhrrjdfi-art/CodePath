@@ -14,6 +14,7 @@ import { languages } from '../content/catalog';
 import { normalizedLanguage } from '../content/execution-contract.mjs';
 import { groupProgramSeed } from '../content/language-groups';
 import { studyDomains } from '../content/study-domains';
+import { learningSubject, planContext } from '../learning/learning-request';
 import { validateCurriculum, validateLearningRequest } from '../content/dynamic-contract.mjs';
 import type { Curriculum, DynamicProgram, LearningRequest } from '../domain/dynamic';
 import { dynamicMaterial, dynamicProgress, dynamicReady, emptyDynamic, topicFacts } from '../learning/dynamic';
@@ -58,10 +59,12 @@ export function DynamicLearning({ programId, nodeId, mode }: { programId?: strin
 
   async function generate(input: LearningRequest, note: string, includeProgress: boolean, guided: boolean) {
     if (!status.available || !status.session || !profile.aiConsent?.enabled || busy) return;
+    const subject=learningSubject(input.subject);
+    const adaptive=planContext(profile,subject);
     const facts = includeProgress && revisionOf ? Object.entries(revisionOf.progress).map(([id, progress]) => id + t(": вопрос=") + Boolean(progress.quizPassedAt) + t(", попыток=") + progress.attempts.length + t(", успешных=") + progress.attempts.filter(attempt => attempt.check.passed).length + t(", без помощи=") + progress.attempts.filter(attempt => attempt.check.passed && !attempt.assisted).length).join('; ') : '';
     try {
-      await generation.start({ intent: 'curriculum-plan', planFormat:'ten-lessons-v1', request: validateLearningRequest(input), curriculum: revisionOf?.accepted?.curriculum ?? null, nodeId: null,
-        revisionNote: [note, facts].filter(Boolean).join('\n').slice(0, 1000), lessonFormat: 'activities-v2', ...(includeProgress && revisionOf ? { studyFacts: studyFacts({ ...revisionOf, personalization: { enabled: true, at: '' } }) } : {}) }, { ...target, guided }, status.session);
+      await generation.start({ intent: 'curriculum-plan', planFormat:'ten-lessons-v1', request: validateLearningRequest({...input,subject,...(!revisionOf?{level:adaptive.level,style:adaptive.style,goal:input.goal.trim()||adaptive.goal}:{})}), curriculum: revisionOf?.accepted?.curriculum ?? null, nodeId: null,
+        revisionNote: [note, revisionOf?facts:adaptive.revisionNote].filter(Boolean).join('\n').slice(0, 1000), lessonFormat: 'activities-v2', ...(includeProgress && revisionOf ? { studyFacts: studyFacts({ ...revisionOf, personalization: { enabled: true, at: '' } },profile.dynamicLearning) } : {}) }, { ...target, guided }, status.session);
     } catch (problem) { setError((problem as Error).message); }
   }
   return <div className="course-page dynamic-page animate-in">

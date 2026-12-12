@@ -107,7 +107,8 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
 
       </div> : <p role="status">{t("В этой группе пока нет языков.")}</p>}
     </fieldset>)}
-    {(variant !== 'onboarding' || editingLanguage || !visibleLanguages.length) && <section className="custom-interest" aria-labelledby={'custom-interest-' + variant}>
+    {variant!=='onboarding'&&<button type="button" className="button button-secondary add-language" aria-label={t('Любой язык')} aria-expanded={editingLanguage} onClick={()=>setEditingLanguage(open=>!open)}>+</button>}
+    {(editingLanguage || !visibleLanguages.length) && <section className="custom-interest" aria-labelledby={'custom-interest-' + variant}>
       <h2 id={'custom-interest-' + variant}>{t("Свой язык программирования")}</h2>
       <div className="custom-interest-fields">
         <label>{t("Название")}<input autoFocus={editingLanguage} value={customTitle} maxLength={150} onChange={event => { setCustomTitle(event.target.value); setCustomError(''); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addCustom(); } }} placeholder={t("Например, Zig")} /></label>
@@ -115,6 +116,6 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
       </div>
       {customError && <p role="alert">{customError}</p>}
     </section>}
-    <SupplementaryCourses groupId={activeGroup?.id} concise={concise} onboarding selected={selected} onChange={onChange} />
+    {(editingLanguage||!visibleLanguages.length)&&<SupplementaryCourses groupId={activeGroup?.id} concise={concise} onboarding selected={selected} onChange={onChange} />}
   </div>;
 }

@@ -16,6 +16,16 @@ function lastPractice(progress: MaterialProgress) {
   return latest;
 }
 
+// Only aggregate consecutive attempts within a practice session. Never send timestamps.
+export function practicePace(program: DynamicProgram) {
+  if (!program.personalization?.enabled) return '';
+  const times = Object.values(program.progress).flatMap(progress => [
+    ...progress.attempts, ...Object.values(progress.activities?.entries ?? {}).flatMap(entry => entry.attempts),
+  ]).map(attempt => Date.parse(attempt.at)).filter(Number.isFinite).sort((a,b) => a-b).slice(-13);
+  const gaps = times.slice(1).map((at,i) => at-times[i]).filter(ms => ms>=1000 && ms<=600000).sort((a,b)=>a-b);
+  return gaps.length < 3 ? '' : JSON.stringify({medianSecondsBetweenAttempts:Math.round(gaps[Math.floor(gaps.length/2)]/1000),intervals:gaps.length});
+}
+
 export function studyFacts(program: DynamicProgram, state?: DynamicLearning): StudyFacts {
   if (!program.personalization?.enabled) return { version: 1, topics: [] };
   const nodes = new Map(program.accepted?.curriculum.nodes.map(node => [node.id, node]));
