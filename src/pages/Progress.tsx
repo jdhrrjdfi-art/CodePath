@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, BookOpen, CheckCheck, Clock3, Gauge, Target } from 'lucide-react';
 import { useLearning } from '../state/learning-context';
 import { useAccounts } from '../accounts/account-context';
 import { languages } from '../content/catalog';
 import { learningStatistics, type StatisticsPeriod } from '../learning/statistics';
-import { useSurfaceMotion } from '../appearance/motion';
+import { surfaceMotion } from '../appearance/motion';
 import { t, useInterfaceLanguage } from '../i18n/locale';
 
 const periods: {id:StatisticsPeriod;label:string}[] = [{id:'week',label:'Неделя'},{id:'month',label:'Месяц'},{id:'year',label:'Год'},{id:'all',label:'Всё время'}];
@@ -17,7 +17,13 @@ export function Progress({knowledge=false}:{knowledge?:boolean}) {
   const [metric,setMetric]=useState<'tasks'|'minutes'>('tasks');
   const language=useInterfaceLanguage();
   const chart=useRef<HTMLElement>(null);
-  useSurfaceMotion(chart,period+metric,'progress');
+  useLayoutEffect(() => {
+    const bars = chart.current?.querySelectorAll('.statistics-bar');
+    if (!bars) return;
+    const motion = Array.from(bars, (bar, index) =>
+      surfaceMotion(bar, 'chart-bar', Math.min(index * 28, 180)));
+    return () => motion.forEach(cancel => cancel());
+  }, [period, metric]);
   const stats=useMemo(()=>learningStatistics(profile,period,Date.now(),language),[profile,period,language]);
   const answerBuckets=stats.timeline.filter(item=>item.attempts>0);
   const max=Math.max(1,...stats.timeline.map(item=>metric==='tasks'?item.tasks:item.minutes));

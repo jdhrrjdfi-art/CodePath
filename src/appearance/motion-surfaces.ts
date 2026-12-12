@@ -2,7 +2,7 @@ import { motionTiming } from './motion-presets';
 import { surfaceMotion } from './motion';
 
 // Observe product surfaces, never editor mutations or individual keystrokes.
-const surfaces = '[data-motion-item], .settings-section, .interest-home-card, .course-card, .skill-card, .stat-card, .progress-summary, .attempt-row, .empty-state, .dynamic-entry, .chapter-row, .playground-choice, .learning-overview-card, .program-outline > li';
+const surfaces = '[data-motion-item], .settings-section, .interest-home-heading, .interest-home-card, .daily-card, .path-course-card, .statistics-card, .statistics-section, .course-card, .skill-card, .stat-card, .progress-summary, .attempt-row, .empty-state, .dynamic-entry, .chapter-row, .playground-choice, .learning-overview-card, .program-outline > li';
 const excluded = '.monaco-editor, .monaco-container, .interaction-feedback-layer, .app-backdrop, [data-motion-ignore]';
 export function installMotionSurfaces() {
   const pending = new Set<Element>(), seen = new WeakSet<Element>();
@@ -15,7 +15,11 @@ export function installMotionSurfaces() {
       if (!entry.isIntersecting) continue;
       intersection.unobserve(entry.target); pending.delete(entry.target);
       if (!eligible()) continue;
-      surfaceMotion(entry.target, 'item', document.documentElement.dataset.motionLevel === 'rich' ? Math.min(index++ * 24, 96) : 0);
+      const level = document.documentElement.dataset.motionLevel;
+      const delay = level === 'minimal' ? 0 : Math.min(index++ * (level === 'rich' ? 68 : 42), 240);
+      surfaceMotion(entry.target, 'item', delay);
+      const fill = entry.target.querySelector('.path-course-progress > span');
+      if (fill) surfaceMotion(fill, 'progress', delay + 90);
     }
   }, { threshold: 0, rootMargin: "0px 0px -28px 0px" });
   function scan(node: Element) {

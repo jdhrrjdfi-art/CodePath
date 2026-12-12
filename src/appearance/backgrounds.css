@@ -371,12 +371,15 @@ html[data-platform="android-preview"] .setup-screen { padding-top: var(--native-
   100% { transform: none; }
 }
 .animated-title-word { display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere; }
-html[data-motion="on"] .animated-title .animated-title-letter {
-  animation: title-letter-reveal 360ms cubic-bezier(.2,.72,.24,1) both;
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion="on"]:not([data-motion-level="minimal"]) .animated-title .animated-title-letter {
+    animation: title-letter-reveal calc(var(--enter-duration) * 1.9) var(--ease-surface) both;
+    animation-delay: calc(var(--enter-duration) * var(--word) * .17);
+  }
 }
 @keyframes title-letter-reveal {
-  from { opacity: .08; filter: blur(2px); }
-  to { opacity: 1; filter: blur(0); }
+  from { transform: translateY(.32em); }
+  to { transform: none; }
 }
 html[data-platform="android-preview"] .app-shell .page-main,
 html[data-platform="android-preview"] .app-shell .course-page,
@@ -1000,7 +1003,7 @@ html[data-motion="off"] .lesson-progress-ring:not([aria-valuenow]) svg { animati
 :is(.setup-screen,.app-shell) .language-switch button { width: 40px; height: 40px; min-width: 0; padding: 0; border-radius: 8px; }
 :is(.setup-screen,.app-shell) .language-switch button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 :is(.setup-screen,.app-shell) .language-switch button[aria-pressed='true']::after { display: none; }
-.animated-title-word { overflow-wrap: normal; word-break: normal; white-space: nowrap; }
+.animated-title-word { overflow-wrap: anywhere; word-break: normal; white-space: normal; }
 :is(.setup-screen,.app-shell) :is(.language-choice-card,.language-group-card,.preferences-course,.interest-option) :is(h2,h3,h4,strong) { min-width: 0; word-break: normal; overflow-wrap: normal; }
 .supplementary-choice-heading { min-width: 0; display: flex; align-items: center; gap: 12px; }
 .supplementary-choice-heading h4 { flex: 1; font-size: clamp(16px,4vw,22px); }
@@ -1213,8 +1216,8 @@ html[data-palette-transition] :is(.app-shell,.setup-screen) * { backdrop-filter:
   --glass-tile:var(--glass-control);
   --glass-tile-hover:color-mix(in srgb,var(--accent) 7%,var(--glass-control));
 }
-:root[data-theme="light"] :is(.app-shell,.setup-screen) :is(.settings-section,.interest-home-card,.home-advice-card,.language-group-card,.playground-choice,.native-lesson-panel,.daily-card,.course-card,.progress-summary,.progress-empty,.task-panel,.theory-content,.python-guide,.account-providers) {
-  background:linear-gradient(145deg,#ffffff16,transparent 44%,#ffffff06),color-mix(in srgb,var(--panel) 96%,transparent);
+:root[data-theme="light"] :is(.app-shell,.setup-screen) :is(.settings-section,.interest-home-card,.home-advice-card,.language-group-card,.playground-choice,.native-lesson-panel,.daily-card,.course-card,.progress-summary,.progress-empty,.task-panel,.theory-content,.python-guide,.account-providers,.path-course-card,.statistics-chart,.statistics-section,.statistics-card) {
+  background:linear-gradient(145deg,#ffffff94,transparent 43%,#ffffff26),color-mix(in srgb,var(--panel) 84%,transparent);
   border:1px solid var(--border);
   color:var(--text);
   box-shadow:inset 0 1px 0 #ffffff70,inset 0 -1px 0 color-mix(in srgb,var(--border) 36%,transparent),0 10px 30px #35465509;

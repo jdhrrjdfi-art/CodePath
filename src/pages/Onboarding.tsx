@@ -74,8 +74,20 @@ export function Onboarding() {
   }
   function finish() {
     if (preview) { window.location.hash = '/'; return; }
-    try { finishOnboarding(interests, goalFromDraft(draft.goal)); window.location.hash = '/'; }
-    catch (problem) { setError(problem instanceof Error ? problem.message : t("Не удалось сохранить настройки")); }
+    const enterHome = () => {
+      try { finishOnboarding(interests, goalFromDraft(draft.goal)); window.location.hash = '/'; }
+      catch (problem) { setError(problem instanceof Error ? problem.message : t("Не удалось сохранить настройки")); }
+    };
+    const root = document.documentElement;
+    if (!supportsStepSnapshot || root.dataset.motion !== 'on' || root.dataset.motionLevel === 'minimal'
+      || matchMedia('(prefers-reduced-motion: reduce)').matches) return enterHome();
+    if (root.dataset.enteringHome) return;
+    root.dataset.enteringHome = 'true';
+    const clear = () => { delete root.dataset.enteringHome; };
+    try {
+      const transition = transitionDocument.startViewTransition!(() => flushSync(enterHome));
+      void transition.finished.then(clear, clear);
+    } catch { clear(); enterHome(); }
   }
   if (welcome) {
     const messages = [t('Здесь можно начать с нуля и двигаться в своём ритме.'), t('Короткие занятия, настоящая практика и сохранённый прогресс.'), t('Выбери направление — CodePath поможет сделать первый понятный шаг.')];

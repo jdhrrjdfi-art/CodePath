@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
+import { motionTiming } from '../appearance/motion-presets';
 import type { LucideIcon } from 'lucide-react';
 import type { Page } from '../domain/types';
 import { t } from '../i18n/locale';
@@ -35,21 +36,22 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const start = from ?? fromIndex * step;
     const target = toIndex * step;
     const distance = target - start;
-    const impulse = Math.min(.14, Math.abs(velocity) * .09);
+    const settings = document.documentElement.dataset;
+    const timing = motionTiming(settings.motionLevel, settings.motionStyle, settings.motionSpeed);
+    const impulse = timing.minimal ? 0 : Math.min(timing.preset === 'spring' ? .14 : .065, Math.abs(velocity) * .09);
     const overshoot = Math.max(0, Math.min((tabs.length - 1) * step, target + Math.sign(distance) * width * impulse));
     const frame = (x: number, sx: number, sy: number, offset: number, easing: string): Keyframe => {
       const stretch = Math.max(0, width * (sx - 1) / 2);
       const inset = Math.max(stretch, Math.min(last - stretch, x));
       return { transform: 'translate3d(' + inset + 'px, 0, 0) scale(' + sx + ', ' + sy + ')', offset, easing };
     };
-    const stretch = Math.min(.19, Math.abs(velocity) * .12);
-    const settleScale = 1 + stretch * .3;
+    const stretch = timing.minimal ? 0 : Math.min(.16, Math.abs(velocity) * .12 + Math.abs(distance) / step * .035);
     animation.current = lens.animate([
-      frame(start, 1 + stretch, 1 - stretch * .58, 0, 'cubic-bezier(.22,.6,.34,1)'),
-      frame(start + distance * .66, settleScale, 1 - stretch * .2, .40, 'cubic-bezier(.2,.55,.4,1)'),
+      frame(start, 1, 1, 0, 'cubic-bezier(.26,0,.42,.55)'),
+      frame(start + distance * .48, 1 + stretch, 1 - stretch * .58, .38, 'cubic-bezier(.25,.55,.55,1)'),
       frame(overshoot, 1 - impulse * .08, 1 + impulse * .06, .78, 'ease-out'),
       frame(target, 1, 1, 1, 'linear'),
-    ], { id: 'codepath-dock-travel', duration: velocity ? 230 : 185 });
+    ], { id: 'codepath-dock-travel', duration: timing.duration * (timing.minimal ? 1 : velocity ? 1.35 : 1.55) });
   }
 
   useLayoutEffect(() => {
@@ -94,7 +96,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const finger = event.clientX - current.grab;
     const dock = event.currentTarget;
     const now = event.timeStamp;
-    current.velocity = current.velocity * .25 + .75 * (event.clientX - current.lastX) / Math.max(8, now - current.lastTime);
+    current.velocity = current.velocity * .58 + .42 * (event.clientX - current.lastX) / Math.max(8, now - current.lastTime);
     current.lastX = event.clientX;
     current.lastTime = now;
     const moving = motionEnabled();
@@ -125,7 +127,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     press.current = null;
     if (current.relaxFrame) cancelAnimationFrame(current.relaxFrame);
     const dock = event.currentTarget;
-    if (current.dragging) current.offset = Math.max(0, Math.min(current.centers.at(-1)! - current.centers[0], event.clientX - current.grab - current.centers[0]));
+    if (current.dragging && navigate) current.offset = Math.max(0, Math.min(current.centers.at(-1)! - current.centers[0], event.clientX - current.grab - current.centers[0]));
     delete dock.dataset.press;
     delete dock.dataset.dragging;
     for (const property of ['--dock-drag-x', '--dock-pull', '--dock-reflection']) dock.style.removeProperty(property);
