@@ -1517,7 +1517,20 @@ html[data-motion='off'] :is(.app-shell,.setup-screen) details > summary::before{
 .path-module-title { display: flex; align-items: center; gap: 8px; }
 .path-module-title svg { color: var(--accent); transition: transform var(--enter-duration) var(--ease-surface); }
 .path-module[open] .path-module-title svg { transform: rotate(180deg); }
-.path-module[open] .path-module-lessons { animation: path-module-reveal var(--enter-duration) var(--ease-surface) both; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion="on"] .path-module[open] .path-module-lessons {
+    animation: path-module-reveal var(--enter-duration) var(--ease-surface) both;
+  }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    html[data-motion="on"] .path-module::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      transition: block-size var(--enter-duration) var(--ease-surface), content-visibility var(--enter-duration) allow-discrete;
+    }
+    html[data-motion="on"] .path-module[open]::details-content { block-size: auto; }
+  }
+}
 .path-module-lessons { list-style: none; margin: 0; padding: 0 10px 10px; }
 .path-lesson a { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 6px; border-top: 1px solid var(--border); color: var(--text); text-decoration: none; transition: color var(--enter-duration) var(--ease-surface), background-color var(--enter-duration) var(--ease-surface); }
 .path-lesson a:hover, .path-lesson a:focus-visible { color: var(--accent); background: var(--accent-soft); }
@@ -1532,7 +1545,7 @@ html[data-motion='off'] :is(.app-shell,.setup-screen) details > summary::before{
 .path-personal-program ol { margin: 4px 0; padding-left: 22px; }
 .path-personal-program li { margin: 7px 0; }
 .path-empty-state { padding: 16px; border: 1px dashed var(--border); border-radius: 12px; color: var(--muted); }
-@keyframes path-module-reveal { from { opacity: .45; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes path-module-reveal { from { transform: translateY(-6px); } to { transform: translateY(0); } }
 @media (max-width: 760px) { .my-path-heading { align-items: flex-start; flex-direction: column; } .path-course-grid, .path-interest-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .path-course-card, .path-course-progress > span, .path-module-title svg, .path-lesson a { transition: none; } .path-module[open] .path-module-lessons { animation: none; } }
 html[data-motion="off"] .path-course-card, html[data-motion="off"] .path-course-progress > span, html[data-motion="off"] .path-module-title svg, html[data-motion="off"] .path-lesson a { transition: none; }

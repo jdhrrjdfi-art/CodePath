@@ -2785,6 +2785,7 @@ const translations: Readonly<Record<string, string>> = {
   "Уроки": "Lessons",
   "Текущий урок": "Current lesson",
   "Предстоит": "Up next",
+  "Обзор курса": "Course overview",
   "Изучать": "Start learning",
   "Все уроки": "All lessons",
   "Повторить курс": "Review course",

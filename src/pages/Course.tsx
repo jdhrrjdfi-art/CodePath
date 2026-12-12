@@ -55,19 +55,11 @@ function PathCourseCard({ course, profile, active, onActivate }: { course: Cours
   </article>;
 }
 
-export function Course() {
+export function useCourseSelection() {
   const { profile, savePreferences, selectCourse, updateSettings } = useLearning();
   const path = useMemo(() => myPathModel(profile), [profile]);
   const interests = path.interests;
   const chosenLanguageIds = new Set(interests.flatMap(interest => interest.kind === 'language' ? [interest.languageId] : []));
-  const acceptedPrograms = profile.aiSetup ? interests.flatMap(interest => {
-    const item = describeInterest(interest);
-    const language = interest.kind === 'language' ? interest.languageId : interest.kind === 'custom' ? 'custom-language' : item.key;
-    const kind = interest.kind === 'language' ? 'language' : interest.kind === 'custom' ? interest.subjectKind : 'topic';
-    const program = activeLearningProgram(profile, language, item.title, kind);
-    return program?.accepted ? [{item, language, kind, program}] : [];
-  }) : [];
-
   function activate(course: Course) {
     const preferred = course.languageIds.find(id => chosenLanguageIds.has(id));
     if (preferred) updateSettings({forecastLanguage: preferred});
@@ -77,6 +69,20 @@ export function Course() {
     }
     selectCourse(course.id);
   }
+
+  return {profile,path,activate};
+}
+
+export function Course() {
+  const {profile,path,activate}=useCourseSelection();
+  const interests=path.interests;
+  const acceptedPrograms = profile.aiSetup ? interests.flatMap(interest => {
+    const item = describeInterest(interest);
+    const language = interest.kind === 'language' ? interest.languageId : interest.kind === 'custom' ? 'custom-language' : item.key;
+    const kind = interest.kind === 'language' ? 'language' : interest.kind === 'custom' ? interest.subjectKind : 'topic';
+    const program = activeLearningProgram(profile, language, item.title, kind);
+    return program?.accepted ? [{item, language, kind, program}] : [];
+  }) : [];
 
   return <div className="course-page my-path-page">
     <header className="my-path-heading">

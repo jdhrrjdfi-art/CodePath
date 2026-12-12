@@ -7,24 +7,25 @@ import { courseProgress } from '../learning/course-progress';
 import { openLesson } from '../learning/navigation';
 import { getCourseModules, getLanguageTitles } from '../content/catalog';
 import { recommendLesson } from '../adaptive/recommendation';
-import { useLearning } from '../state/learning-context';
+import { useCourseSelection } from './Course';
 import { Button, ProgressBar, TopicIcon } from '../components/ui';
 
 export function CourseDetails({ course }: { course: Course }) {
-  const { profile } = useLearning();
+  const { profile,path,activate } = useCourseSelection();
+  const active = path.activeCourse?.id === course.id;
   const progress = courseProgress(profile, course.id);
   const next = recommendLesson(profile, course.id);
   const modules = getCourseModules(course.id);
   const duration = progress.lessons.reduce((total, lesson) => total + lesson.duration, 0);
   return <div className="course-page course-details">
     <a href="#/learn" className="course-back"><ArrowLeft size={15} />{t("Все направления")}</a>
-    <div className="page-intro"><p className="eyebrow">{course.status === 'available' ? t("ВАШ КУРС") : t("ТВОЯ ПРОГРАММА")}</p><h1>{course.title}</h1><p>{course.description}</p></div>
+    <div className="page-intro"><p className="eyebrow">{active ? t('Изучаю') : t('Обзор курса')}</p><h1>{course.title}</h1><p>{course.description}</p></div>
     {course.status === 'planned' ? <section className="planned-course-note"><ContinueLearning courseId={course.id} language={course.languageIds.length===1?course.languageIds[0]:"custom-language"} title={course.title} subjectKind={course.languageIds.length===1?"language":"topic"} subjectKey={course.languageIds.length===1?course.languageIds[0]:"course:"+course.id}/></section> : <>
       {course.id === 'python-basics' && <a className="button button-secondary" href="#/skills/python">{t("Выбрать самому · дерево навыков")}</a>}
       <section className="course-header-card">
         <span className="course-large-icon"><CodeXml size={34} /></span>
         <div><div className="lesson-tags"><span>{t("ДОСТУПЕН")}</span><span>{t("Для начинающих")}</span></div><h2>{t("Практика в вашем ритме")}</h2><p>{getLanguageTitles(course).join(', ')} · {progress.lessons.length}{t(" занятий · ")}{duration}{t(" минуты практики")}</p><ProgressBar label={t("Завершение курса")} value={progress.percent} /><small>{progress.completed.length}{t(" из ")}{progress.lessons.length}{t(" занятий завершено")}</small></div>
-        {next && <Button onClick={() => openLesson(next)}>{progress.completed.length ? t("Продолжить") : t("Сделать первый шаг")}</Button>}
+        {!active ? <Button onClick={() => activate(course)}>{t('Изучать')}</Button> : next && <Button onClick={() => openLesson(next)}>{progress.completed.length ? t("Продолжить") : t("Сделать первый шаг")}</Button>}
       </section>
       <div className="course-modules">{modules.map((module, moduleIndex) => <section key={module.id} aria-labelledby={'module-' + module.id}>
         <div className="module-heading"><p className="eyebrow">{t("МОДУЛЬ ")}{moduleIndex + 1}</p><h2 id={'module-' + module.id}>{module.title}</h2><p>{module.description}</p></div>

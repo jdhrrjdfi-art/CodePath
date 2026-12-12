@@ -12,9 +12,9 @@ import { tutorApi } from '../ai/client';
 import { askDeviceAssistant, hasDeviceAssistant } from '../ai/android-assistant';
 import { adviceResponse, uniqueAdviceCandidates } from '../content/home-advice.mjs';
 import { ContinueLearning } from './ContinueLearning';
-import { chosenInterests } from '../content/supplementary-courses';
+import { chosenInterests, groupSupplements } from '../content/supplementary-courses';
 import { describeInterest, getInterestCourses } from '../content/interests';
-import { getCourse, getCourseLessons, getLesson } from '../content/catalog';
+import { getCourse, getCourseLessons, getLesson, languages } from '../content/catalog';
 import { getLanguageExecutor } from '../runtime/executors';
 import { onResetIntent } from '../accounts/reset-session';
 import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment';
@@ -96,7 +96,7 @@ export function learningContext(profile: Profile, settings: boolean) {
   if (selected && activeCourseIds.has(selected.id) && !Array.from(candidates.values()).some(candidate => candidate.title === selected.title)) {
     const id = 'course:' + selected.id;
     candidates.set(id, { id, title: title(selected.title), language: selected.languageIds[0] ?? 'custom-language',
-      subjectKind: selected.languageIds.length ? 'language' : 'topic', courseId: selected.id });
+      subjectKind: selected.languageIds.length ? 'language' : 'topic', courseId: selected.id, href:'#/learn/courses/'+selected.id });
   }
   if (settings && facts.some(fact => fact.quizMistakes || fact.attempts > fact.passed)) {
     candidates.set('feature:progress', { id: 'feature:progress', title: t('Разобрать ошибки в прогрессе'), href: '#/progress' });
@@ -121,6 +121,23 @@ export function learningContext(profile: Profile, settings: boolean) {
   const history = new Set(profile.settings.recommendationHistory ?? []);
   const dismissedRecommendations = new Set(profile.settings.dismissedRecommendations ?? []);
   for (const id of candidates.keys()) if (history.has(id) || dismissedRecommendations.has(id)) candidates.delete(id);
+  if (!settings && !Array.from(candidates.keys()).some(id => !id.startsWith('feature:'))) {
+    for (const interest of interests) {
+      if (interest.kind !== 'language' || !dismissedRecommendations.has('interest:' + interestKey(interest))) continue;
+      const groups = languages.find(language => language.id === interest.languageId)?.industries ?? [];
+      for (const group of groups) {
+        const supplement = groupSupplements.find(item => item.id === group);
+        const id = 'supplement:' + group;
+        if (!supplement || history.has(id) || dismissedRecommendations.has(id) || selectedTitles.has(supplement.title.toLocaleLowerCase())) continue;
+        const courseId = 'courseId' in supplement ? supplement.courseId : undefined;
+        if (courseId && (history.has('course:'+courseId) || dismissedRecommendations.has('course:'+courseId) || getCourseLessons(courseId).every(lesson => profile.completed[lesson.id]))) continue;
+        candidates.set(id, { id, title:supplement.title, courseId, language:'custom-language', subjectKind:'topic',
+          subjectKey:id, href:courseId ? '#/learn/courses/' + courseId : undefined });
+        break;
+      }
+      if (Array.from(candidates.keys()).some(id => id.startsWith('supplement:'))) break;
+    }
+  }
   return { candidates: Array.from(candidates.values()).slice(-30), facts: facts.slice(-24) };
 }
 
