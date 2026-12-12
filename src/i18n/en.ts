@@ -2171,7 +2171,7 @@ const translations: Readonly<Record<string, string>> = {
   "Завершить настройку": "Finish setup",
   "Изучить": "Learn",
   "Попрактиковаться": "Practice",
-  "Повторить": "Review",
+  "Повторить": "Retry",
   "Проверить знания": "Test knowledge",
   "Пошаговые объяснения": "Step-by-step explanations",
   "Краткие объяснения": "Concise explanations",
