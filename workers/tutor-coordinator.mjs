@@ -5,6 +5,7 @@ import {DurableObject} from 'cloudflare:workers';
 import {httpServerHandler} from 'cloudflare:node';
 import {createTutorServer} from '../server/app.mjs';
 import {providerContext,providerSpecification} from '../server/provider-contract.mjs';
+import {usesCompactLesson,expandCompactLesson} from '../server/compact-lesson.mjs';
 import {generationTokens} from '../src/content/dynamic-contract.mjs';
 import {sealAiKey,openAiKey,requestUserAi} from './user-ai.mjs';
 const encoder=new TextEncoder();
@@ -82,18 +83,29 @@ export class TutorJob extends DurableObject {
    await this.ctx.storage.setAlarm(Date.now()+240000);
    this.session=crypto.randomUUID();
    const provider={kind:'cloud',engine:'cloudflare',status:async()=>({available:true,state:'configured'}),respond:async(context,signal)=>{
-    signal?.throwIfAborted();const {schema,instructions}=providerSpecification(context);
+    signal?.throwIfAborted();
+    const compact={...context,lessonTransport:'compact-v1',cloudLesson:true};
+    const useCompact=!providerConfig&&!context.runtimeLanguage&&usesCompactLesson(compact);
+    if(useCompact)context=compact;
+    const {schema,instructions}=providerSpecification(context);
     const args={max_tokens:generationTokens(context),temperature:0.3,stream:false,chat_template_kwargs:{enable_thinking:false},response_format:{type:'json_schema',json_schema:compatibleSchema(schema)},messages:[{role:'system',content:instructions+'\nReturn only the requested DATA object, not the schema. Output JSON only. For Python, every example must contain only complete executable Python source, with no JSON fragments or Markdown. Schema: '+JSON.stringify(schema)},{role:'user',content:JSON.stringify(providerContext(context))}]};
+    if(useCompact){
+     // Keep semantic answer roles in the schema, without paying for a second
+     // serialized copy of every constraint in the model's input.
+     const shape=field=>field.properties?Object.fromEntries(Object.entries(field.properties).map(([k,v])=>[k,shape(v)])):field.anyOf?'string or null':'string';
+     args.messages[0].content=instructions+'\nJSON only. Keep titles under six words, each explanation one sentence. Vary every prompt. Required fields: '+JSON.stringify(shape(schema));
+    }
     let result;
     if(providerConfig){
      result=await requestUserAi({provider:providerConfig.provider,model:providerConfig.model,key:providerConfig.key,instructions:args.messages[0].content,context:providerContext(context),maxTokens:args.max_tokens,signal,timeoutMs:120000});
     }else try{result=await this.env.AI.run(pending.model,args);}catch(error){if(!/schema.*(not supported|unsupported)|unsupported.*schema/i.test(String(error?.message??'')))throw error;result=await this.env.AI.run(pending.model,{...args,response_format:{type:'json_object'}});}
     if(!providerConfig){const usage=result?.usage??result?.response?.usage;const previous=(await this.ctx.storage.get('request'))?.usage??{input:0,output:0};const input=Number.isFinite(usage?.prompt_tokens)?usage.prompt_tokens:Math.ceil(JSON.stringify(args.messages).length/3),output=Number.isFinite(usage?.completion_tokens)?usage.completion_tokens:Math.ceil(JSON.stringify(result).length/3);const current=await this.ctx.storage.get('request');if(current)await this.ctx.storage.put('request',{...current,usage:{input:previous.input+input,output:previous.output+output}});}
     signal?.throwIfAborted();const content=result?.choices?.[0]?.message?.content??result?.response??result;
-    if(content&&typeof content==='object'&&!Array.isArray(content))return content;
+    const decode=value=>useCompact?expandCompactLesson(value,context):value;
+    if(content&&typeof content==='object'&&!Array.isArray(content))return decode(content);
     if(typeof content!=='string')throw Error('Invalid model output');
     const output=JSON.parse(content.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
-    if(!output||typeof output!=='object'||Array.isArray(output))throw Error('Invalid model output');return output;
+    if(!output||typeof output!=='object'||Array.isArray(output))throw Error('Invalid model output');return decode(output);
    }};
    const sql=this.ctx.storage.sql;
    const store={load:()=>sql.exec('SELECT id,record FROM jobs').toArray().map(row=>decryptRecord(secret,row.id,row.record)),save:record=>sql.exec('INSERT OR REPLACE INTO jobs (id,record) VALUES (?,?)',record.id,encryptRecord(secret,record.id,record)),remove:id=>sql.exec('DELETE FROM jobs WHERE id=?',id)};
