@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RefreshCw, X } from 'lucide-react';
+import { BookOpen, Palette, Image, SlidersHorizontal, RefreshCw, X } from 'lucide-react';
 import { useLearning } from '../state/learning-context';
 import { useGeneration } from '../state/generation-context';
 import { generationPending } from '../ai/generation-jobs';
@@ -113,8 +113,8 @@ export function learningContext(profile: Profile, settings: boolean) {
       const id = 'feature:' + key;
       candidates.set(id, { id, title: label, href: '#/settings?section=' + key });
     };
-    if (!appearance?.customAccent) suggest('custom-accent', t('Попробовать свой цвет интерфейса'));
-    if (!appearance?.background || appearance.background === 'none') suggest('custom-background', t('Выбрать фон рабочего пространства'));
+    if (!appearance?.customAccent) suggest('custom-accent', t('Свой цвет'));
+    if (!appearance?.background || appearance.background === 'none') suggest('custom-background', t('Фон приложения'));
     if (!appearance?.typography?.font || appearance.typography.font === 'system') suggest('fonts', t('Шрифты интерфейса'));
     if (appearance?.motion !== false && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches && (!appearance?.motionStyle || appearance.motionStyle === 'smooth')) suggest('motion', t('Стиль анимаций'));
   }
@@ -303,7 +303,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     return candidate ? [{ ...item, candidate }] : [];
   });
   const reasons: Record<string,string> = {
-    'feature:custom-accent': t('Подбери оттенок для кнопок и выделения текста'),
+    'feature:custom-accent': t('Выбери оттенок кнопок и выделения'),
     'feature:custom-background': t('Сейчас у тебя однотонный фон'),
     'feature:fonts': t('Сравни шрифты с системным и выбери удобный для чтения'),
     'feature:motion': t('Посмотри, как будут двигаться карточки и меню'),
@@ -335,8 +335,8 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     {busy && <p role="status">{t('Подбираем рекомендацию…')}</p>}
     {error && <p role="status">{t(error)}</p>}
     {!busy && !error && visible.length===0 && <p role="status">{t('Пока нет подходящих рекомендаций.')}</p>}
-    <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-motion-item key={id} data-advice-group={candidate.courseId ? 'course:' + candidate.courseId : candidate.href ?? id}>
-      <div className="home-advice-title"><h3>{candidate.title}</h3><button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button></div><p>{reason}</p>
+    <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-kind={candidate.href?"setting":"course"} data-motion-item key={id} data-advice-group={candidate.courseId ? 'course:' + candidate.courseId : candidate.href ?? id}>
+      <div className="home-advice-title"><span aria-hidden="true" className="advice-symbol">{!candidate.href?<BookOpen/>:id==='feature:custom-accent'?<Palette/>:id==='feature:custom-background'?<Image/>:<SlidersHorizontal/>}</span><h3>{candidate.title}</h3><button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button></div><p>{reason}</p>
       <div className="home-advice-action" onClickCapture={() => recordRecommendation(candidate.id)}>{candidate.href ? <a className="button button-secondary" href={candidate.href}>{t('Попробовать')}</a>
         : <ContinueLearning language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}</div>
     </article>)}</div>

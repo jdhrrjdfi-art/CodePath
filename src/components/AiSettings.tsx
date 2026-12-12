@@ -52,7 +52,7 @@ export function AiSettings({ onboarding = false, onConnectionChange }: { onboard
  const webEnabled=profile.aiConsent?.enabled===true&&profile.aiSetup?.mode!=='none';
  const consentControl = !onboarding && profile.aiSetup ? <label className="tutor-choice ai-settings-consent"><input type="checkbox" checked={webEnabled} disabled={webBusy || !webEnabled} onChange={() => {
    if(webEnabled){setWebBusy(true);setWebError('');void beforeDisable().catch(reason=>setWebError(reason instanceof Error?reason.message:t('Не удалось применить настройку'))).finally(()=>setWebBusy(false));}
- }}/>{t('Разрешаю ИИ-обработку отправляемых мной запросов. Можно отключить в любое время.')}</label> : null;
+ }}/>{t('Разрешаю ИИ обрабатывать мои запросы')}</label> : null;
  const applyWeb=async()=>{if(webBusy)return;setWebBusy(true);setWebError('');try{
    if(webChoice==='api'){
     const a=await auth();const reuse=!apiKey.trim()&&savedApi?.provider===provider&&savedApi.model===model.trim();await accountRequest('ai/select',reuse?{action:'use'}:{action:'connect',provider,model:model.trim(),key:apiKey.trim()},a.csrf,a.id);

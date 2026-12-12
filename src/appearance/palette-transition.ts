@@ -81,7 +81,7 @@ function createSurface(current:Layers,key:string,background:boolean):Surface{
   if(background){const backdrop=document.createElement('div');backdrop.className='app-backdrop';backdrop.dataset.background=current.backdrop.dataset.background;body.append(backdrop);}
   else body.append(key===current.model.base.key?cloneTemplate(current.template):visibleCopy(document.getElementById('root')!));
   shadow.append(body);host.style.mixBlendMode='plus-lighter';host.style.maskImage='url("#'+paletteMask(current,key).mask.id+'")';host.style.maskMode='match-source';
-  (background?current.backgroundGroup:current.uiGroup).append(host);if(!background){body.scrollTop=window.scrollY;body.scrollLeft=window.scrollX;current.pendingScroll=true;}
+  (background?current.backgroundGroup:current.uiGroup).append(host);if(!background)current.pendingScroll=true;
   return {host,body,key};
 }
 function refreshMasks(current:Layers){
@@ -94,7 +94,10 @@ function refreshMasks(current:Layers){
   }
 }
 function drawMasks(current:Layers,now:number){
-  for(const definition of current.masks.values())for(const [wave,circle]of definition.circles)circle.setAttribute('r',paletteRadius(wave,now).toFixed(2));
+  for(const wave of current.model.waves){
+    const radius=paletteRadius(wave,now).toFixed(2);
+    for(const definition of current.masks.values())definition.circles.get(wave)?.setAttribute('r',radius);
+  }
 }
 function syncControls(current:Layers,themeChanged:boolean){
   const originals=Array.from(document.querySelectorAll<HTMLElement>('.theme-option,.accent-option'));
@@ -127,7 +130,7 @@ window.addEventListener('blur',stop);
 document.addEventListener('pointerdown',event=>{
   if(!layers||!(event.target instanceof Element)||event.target.closest('[data-palette-control],.theme-option,.accent-option'))return;
   // An imprecise tap in a palette gutter is not a new action: keep every front.
-  if(event.target.closest('button,a[href],input,textarea,select,[role="button"],[role="switch"],[contenteditable="true"]'))stop();
+  if(event.target.closest('button,a[href],input,textarea,select,[role="button"],[role="switch"],[role="slider"],[contenteditable="true"]'))stop();
 },true);
 document.addEventListener('focusin',event=>{
   if(layers&&event.target instanceof Element&&!event.target.closest('[data-palette-control],.theme-option,.accent-option')&&event.target.closest('button,a[href],input,textarea,select,[role="button"],[role="switch"],[contenteditable="true"]'))stop();

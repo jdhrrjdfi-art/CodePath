@@ -2,6 +2,18 @@ import { practiceEnglish } from './practice-en';
 import { screenEnglish } from './screen-en';
 import { projectsEnglish } from './projects-en';
 const translations: Readonly<Record<string, string>> = {
+  "Пока нет проверенных ответов": "No answers checked yet",
+  "График появится после второго дня занятий": "The chart will appear after two days of practice",
+  "С чего начнём?": "Where shall we start?",
+  "Учись в своём ритме": "Learn at your own pace",
+  "Попробуй написать первую программу": "Try writing your first program",
+  "Выбери интересное направление": "Choose a topic you like",
+  "Свой цвет": "Custom colour",
+  "Выбери оттенок кнопок и выделения": "Pick a colour for buttons and highlights",
+  "Разрешаю ИИ обрабатывать мои запросы": "Allow AI to process my requests",
+  "Время появится после первого занятия": "Time will appear after your first lesson",
+  "За этот период занятий пока нет": "No lessons in this period yet",
+  "Доля верных ответов": "Correct answer rate",
   'Подключи ИИ, чтобы завершить настройку. Выбери способ выше и нажми «Подключить».': 'Connect AI to finish setup. Choose a method above and select Connect.',
   'Скачивание локальных моделей доступно только в приложении Android. Выбери локальный сервер или API.': 'Downloading local models is available only in the Android app. Choose a local server or API instead.',
   'Время ожидания ответа истекло. Попробуй ещё раз.': 'The response timed out. Please try again.',

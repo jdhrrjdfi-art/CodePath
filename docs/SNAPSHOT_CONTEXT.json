@@ -1,90 +1,58 @@
 {
-  "stage": "CP-063 · CodePath 1.0 · проверка перед релизом",
+  "stage": "CP-064 · Визуальная стабилизация",
   "implemented": [
-    "CP-049–063. Сроки задач, возврат резерва, восстановление урока, замена отдельных упражнений, язык объяснений.",
-    "Выбор курса и языков, рекомендации, палитра, переходы, OAuth, файлы, консоль JS/TS/Python."
+    "Непрерывные оттенки и отдельный контраст текста, новый Welcome, оформление рекомендаций, учебного пути и прогресса, короткие надписи, настройка скорости капли."
   ],
   "changes": [
     "BUGS.md",
+    "docs/ANIMATIONS.md",
     "docs/SNAPSHOT_CONTEXT.json",
-    "server/compact-lesson.mjs",
-    "server/compact-lesson.test.mjs",
-    "server/generated-material.mjs",
-    "server/generated-material.test.mjs",
-    "src/App.tsx",
-    "src/accounts/account-context.tsx",
-    "src/accounts/avatar.tsx",
-    "src/accounts/google-login.ts",
-    "src/accounts/providers.tsx",
+    "index.html",
+    "src/appearance/animation-system.css",
+    "src/appearance/background-renderer.ts",
     "src/appearance/backgrounds.css",
-    "src/appearance/color-wheel.ts",
     "src/appearance/motion-presets.ts",
-    "src/appearance/onboarding.css",
+    "src/appearance/motion-surfaces.ts",
     "src/appearance/palette-transition.ts",
+    "src/appearance/settings.test.ts",
     "src/appearance/settings.ts",
-    "src/components/AiSetup.tsx",
+    "src/appearance/statistics.css",
+    "src/components/AiSettings.tsx",
     "src/components/AppearanceSettings.tsx",
-    "src/components/BackgroundSettings.tsx",
-    "src/components/GenerationProgress.tsx",
-    "src/components/GuidedLearning.tsx",
     "src/components/HomeAdvice.tsx",
-    "src/components/InterestPicker.tsx",
-    "src/components/LanguageGroups.tsx",
+    "src/components/HomeGreeting.tsx",
     "src/components/MobileNavigation.tsx",
-    "src/components/MotionSettings.tsx",
-    "src/components/ProfileTransferControls.tsx",
-    "src/components/ReviewedCodeActivity.tsx",
-    "src/components/Shell.tsx",
-    "src/components/SourceDraftWorkspace.tsx",
-    "src/components/StartupExperience.tsx",
     "src/components/startup-experience.css",
-    "src/content/dynamic-contract.mjs",
-    "src/editor/CodeEditor.tsx",
+    "src/components/ui.tsx",
     "src/i18n/en.ts",
     "src/pages/Course.tsx",
-    "src/pages/CourseDetails.tsx",
     "src/pages/Onboarding.tsx",
-    "src/pages/Projects.tsx",
-    "src/pages/Settings.tsx",
-    "src/runtime/browser-script.ts",
-    "src/runtime/useScriptExecution.ts",
-    "src/state/generation-context.tsx",
-    "src/styles/global.css",
-    "tests/browser-script.spec.ts",
-    "tests/connected-learning.spec.ts",
-    "tests/generation-jobs.spec.ts",
-    "tests/universal-learning.spec.ts",
-    "workers/ai-budget.mjs",
-    "workers/ai-budget.test.mjs",
-    "workers/pages-entry.mjs",
-    "workers/tutor-coordinator.mjs"
+    "src/pages/Progress.tsx",
+    "src/styles/global.css"
   ],
   "decisions": [
-    "Сохранить часовой учёт и расходы без месячной блокировки. Использовать существующие Pages и Worker. Вывод программы и оценка решения разделены."
+    "Не менять сервер, контроль согласия и учебные данные. Полноэкранные маски фона оставлены только для перекрывающихся волн. Сохранён контроллер motion."
   ],
   "working": [
-    "Реальная Qwen на cpdth, планы JS и Zig, уроки JS и информатики. Отмена и повтор без двойного расхода.",
-    "Гостевой импорт и экспорт, сохранение тем, проекты и ввод, 20 редакторов."
+    "В Chrome семь значений заливки для каждого из четырёх цветовых рядов на двух темах. Графики проверены на подготовленной истории."
   ],
   "notWorking": [
     "Нет изолированного исполнения остальных 17 языков на Production."
   ],
   "bugs": [
-    "Открытые проверки по 28 пунктам перечислены в BUGS.md."
+    "См. BUGS.md. Замеры Chrome при эмуляции мобильного экрана не подтверждают производительность смартфона."
   ],
   "limitations": [
     "Нет интерактивного входа у провайдеров, второго физического устройства, подтверждения получения кода вне Gmail или всех 20 реальных генераций.",
     "Локальный DNS не разрешал cpdth.pages.dev. Для проверки использован IP Cloudflare при сохранении имени сайта и TLS."
   ],
   "validationNotes": [
-    "5bb2cd05 Chrome 390 и ПК. Настоящая генерация JS пережила reload. Python и JS 42, TS 48. Проверены импорт файлов и сохранение настроек.",
-    "CP-062 83 целевых теста. Worker 0ff7aa73, повтор и отмена на cpdth, расход 0.",
-    "CP-063 typecheck, 3 теста консоли с подготовленным уроком и настоящими исполнителями. Сборка 7ab8c25, Pages 2ad5cc14-a7e4-4d90-b0ef-c608a9fc1e7d, предыдущий 5bb2cd05-88fa-4c1f-8564-9112202032df. JS 42, TS 48, ввод сохранён на cpdth. Реальная Qwen создала план и урок «Первая программа на TypeScript». После перезагрузки во время генерации открылись теория и практика из 10 заданий, по одному POST на план и урок."
+    "TypeScript прошёл. 23 теста цвета и движения, затем 31 тест палитры и фона с частичным пересечением. 6 целевых Playwright прошли. Область графика 148 и 168 пикселей без переполнения на 390 и 1280."
   ],
   "nextSteps": [
     "Проверить возврат OAuth, сессию, аватар, синхронизацию и файлы на двух устройствах. Проверить оставшиеся программы с реальным провайдером в пределах бюджета."
   ],
   "handoff": [
-    "Начать с BUGS.md. Не менять Julia и .vitest/. Не объявлять 1.0 до подтверждения незавершённых сценариев."
+    "Начать с BUGS.md. Исходная сборка CP-063 7ab8c25, deployment 2ad5cc14-a7e4-4d90-b0ef-c608a9fc1e7d. Worker оставлен без изменений."
   ]
 }

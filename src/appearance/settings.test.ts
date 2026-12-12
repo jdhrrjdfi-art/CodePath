@@ -165,3 +165,20 @@ describe('complete appearance palettes and compatible preferences', () => {
 it('uses a medium heading weight for Golos Text while preserving its body font',()=>{
  expect(typographyTokens({font:'golos'})).toMatchObject({'--font-heading-weight':'650','--font-body-weight':'400','--font-heading':'"CodePath Golos Text", sans-serif'});
 });
+
+it('keeps paint separate from legible foregrounds across RGB and neutral ramps', () => {
+  for (const theme of ['light','dark'] as const) {
+    for (const channels of [[1,0,0],[0,1,0],[0,0,1],[1,1,1]]) {
+      const surfaces = new Set<string>();
+      for (const v of [0,1,8,32,64,128,160,192,224,254,255]) {
+        const hex = '#' + channels.map(c=>(c*v).toString(16).padStart(2,'0')).join('');
+        const tokens = appearanceTokens(theme,'sage',false,hex);
+        expect(tokens['--accent-original']).toBe(hex);
+        expect(contrast(tokens['--accent'],tokens['--panel']),theme+hex).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(tokens['--text'],tokens['--sidebar']),theme+hex).toBeGreaterThanOrEqual(4.5);
+        surfaces.add(tokens['--accent-surface']);
+      }
+      expect(surfaces.size).toBe(11);
+    }
+  }
+});

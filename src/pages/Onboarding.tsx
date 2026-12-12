@@ -27,8 +27,7 @@ export function Onboarding() {
   useEffect(() => {
     if (welcomeAfterLogout) history.replaceState(history.state, '', '#/onboarding');
   }, [welcomeAfterLogout]);
-  const [welcomePhrase,setWelcomePhrase]=useState(()=>new Date().getDay()%3);
-  useEffect(()=>{if(!welcome)return;const timer=window.setInterval(()=>setWelcomePhrase(value=>(value+1)%3),5200);return()=>window.clearInterval(timer);},[welcome]);
+  const welcomePhrase=new Date().getDay()%3;
   const [draft, setDraft] = useState<OnboardingDraft>(() => {
     const restored = preview || welcomeAfterLogout ? undefined : restoreOnboardingDraft(profile.onboardingDraft);
     return { ...(restored ?? { version: 1, step: 'groups', goal: goalDraft(profile.learningPreferences?.dailyGoal), level: profile.learningPreferences?.experience ?? 'beginner' }),
@@ -94,9 +93,9 @@ export function Onboarding() {
     } catch { clear(); enterHome(); }
   }
   if (welcome) {
-    const messages = [t('Здесь можно начать с нуля и двигаться в своём ритме.'), t('Короткие занятия, настоящая практика и сохранённый прогресс.'), t('Выбери направление — CodePath поможет сделать первый понятный шаг.')];
+    const messages = [t('Учись в своём ритме'), t('Попробуй написать первую программу'), t('Выбери интересное направление')];
     const message = messages[welcomePhrase];
-    return <div className="setup-screen onboarding-welcome"><header className="setup-header"><div className="setup-header-actions"><LanguageSwitch/></div></header><main className="onboarding-welcome-main"><p className="eyebrow">{t('Добро пожаловать в CodePath')}</p><h1><AnimatedTitle text={t('Научиться программировать — реально. Начнём с того, что интересно тебе.')} /></h1><p key={welcomePhrase} className="onboarding-welcome-phrase">{message}</p><Button type="button" onClick={()=>setWelcome(false)}>{t('Начать настройку')}<ArrowRight size={16}/></Button></main></div>;
+    return <div className="setup-screen onboarding-welcome"><header className="setup-header"><div className="setup-header-actions"><LanguageSwitch/></div></header><main className="onboarding-welcome-main"><div className="welcome-emblem" aria-hidden="true"><Logo compact/></div><p className="eyebrow">{t('Добро пожаловать в CodePath')}</p><h1><AnimatedTitle text={t('С чего начнём?')} /></h1><p key={welcomePhrase} className="onboarding-welcome-phrase">{message}</p><Button type="button" onClick={()=>setWelcome(false)}>{t('Начать настройку')}<ArrowRight size={16}/></Button></main></div>;
   }
   return <div className="setup-screen">
     <a className="setup-skip-link" href="#setup-main" onClick={event => { event.preventDefault(); document.getElementById('setup-main')?.focus(); }}>{t("К выбору направлений")}</a>

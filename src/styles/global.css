@@ -1521,15 +1521,7 @@ html[data-motion='off'] :is(.app-shell,.setup-screen) details > summary::before{
   html[data-motion="on"] .path-module[open] .path-module-lessons {
     animation: path-module-reveal var(--enter-duration) var(--ease-surface) both;
   }
-  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
-    html[data-motion="on"] .path-module::details-content {
-      interpolate-size: allow-keywords;
-      block-size: 0;
-      overflow: clip;
-      transition: block-size var(--enter-duration) var(--ease-surface), content-visibility var(--enter-duration) allow-discrete;
-    }
-    html[data-motion="on"] .path-module[open]::details-content { block-size: auto; }
-  }
+
 }
 .path-module-lessons { list-style: none; margin: 0; padding: 0 10px 10px; }
 .path-lesson a { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 6px; border-top: 1px solid var(--border); color: var(--text); text-decoration: none; transition: color var(--enter-duration) var(--ease-surface), background-color var(--enter-duration) var(--ease-surface); }

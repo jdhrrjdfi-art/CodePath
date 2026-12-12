@@ -20,8 +20,8 @@ function PathCourseCard({ course, profile, active, onActivate }: { course: Cours
     if (!(event.target as Element).closest('button,a,summary,details')) onActivate(course);
   }}>
     <button type="button" className="path-course-select" aria-pressed={active} aria-label={course.title + (active ? ' · ' + t('Изучаю') : ' · ' + t('Можно выбрать'))} onClick={() => onActivate(course)}>
-      <header className="path-course-heading"><div><p className="eyebrow">{active ? t('Изучаю') : t('Можно выбрать')}</p><h3>{course.title}</h3><p>{course.description}</p></div><span className="path-course-status" aria-hidden="true">{active ? <Check size={17}/> : <BookOpen size={17}/>}</span></header>
-      <div className="path-course-counts"><span>{modules.length} · {t('Модули')}</span><span>{progress.lessons.length} · {t('Уроки')}</span><span>{progress.completed.length} · {t('Пройдено')}</span></div>
+      <header className="path-course-heading"><div><h3>{course.title}</h3><p>{course.description}</p></div><span className="path-course-status" aria-hidden="true">{active ? <Check size={17}/> : <BookOpen size={17}/>}</span></header>
+      <div className="path-course-counts"><span>{t('Уроки')} {progress.completed.length}/{progress.lessons.length}</span><strong>{Math.round(progress.percent)}%</strong></div>
       <div className="path-course-progress" aria-hidden="true"><span style={{width: progress.percent + '%'}}/></div>
     </button>
     <div className="path-course-actions">
@@ -33,9 +33,13 @@ function PathCourseCard({ course, profile, active, onActivate }: { course: Cours
     <div className="path-course-modules">
       {modules.map((module, moduleIndex) => {
         const lessons = progress.lessons.filter(lesson => lesson.moduleId === module.id);
-        const moduleDone = lessons.length > 0 && lessons.every(lesson => Boolean(profile.completed[lesson.id]));
-        return <details className="path-module" key={module.id} open={moduleIndex === 0 && lessons.some(lesson => lesson.id === current?.id)}>
-          <summary><span className="path-module-title"><ChevronDown size={16}/><strong>{module.title}</strong></span><span>{lessons.filter(lesson => profile.completed[lesson.id]).length}/{lessons.length} · {moduleDone ? t('Пройдено') : t('Уроки')}</span></summary>
+        const doneCount = lessons.filter(lesson => profile.completed[lesson.id]).length;
+        const moduleDone = lessons.length > 0 && doneCount === lessons.length;
+        const isCurrent = active && lessons.some(lesson => lesson.id === current?.id);
+        return <details className="path-module" key={module.id} data-current={isCurrent} data-complete={moduleDone} open={isCurrent}>
+          <summary><span className="path-module-title"><span className="module-index" aria-hidden="true">{moduleDone?<Check size={16}/>:String(moduleIndex+1).padStart(2,'0')}</span><strong>{module.title}</strong></span>
+            <span className="module-total" aria-label={moduleDone?t('Пройдено'):undefined}>{doneCount}/{lessons.length}<ChevronDown size={15}/></span>
+            <span className="module-track" aria-hidden="true"><span style={{width:(lessons.length?100*doneCount/lessons.length:0)+'%'}}/></span></summary>
           <ol className="path-module-lessons">
             {lessons.map(lesson => {
               const done = Boolean(profile.completed[lesson.id]);
@@ -86,10 +90,10 @@ export function Course() {
 
   return <div className="course-page my-path-page">
     <header className="my-path-heading">
-      <div className="page-intro"><p className="eyebrow">{t('ВАШ ПУТЬ В КОД')}</p><h1>{t('Мой путь')}</h1></div>
+      <div className="page-intro"><h1>{t('Мой путь')}</h1></div>
     </header>
     <section className="path-branch" aria-labelledby="path-active-heading">
-      <div className="path-branch-heading"><div><p className="eyebrow">{t('Активное направление')}</p><h2 id="path-active-heading">{t('Изучаю')}</h2></div></div>
+      <div className="path-branch-heading"><div><h2 id="path-active-heading">{t('Изучаю')}</h2></div></div>
       {path.activeCourse ? <div className="path-course-grid"><PathCourseCard course={path.activeCourse} profile={profile} active onActivate={activate}/></div> : <p className="path-empty-state">{t('Активный курс пока не выбран.')}</p>}
     </section>
 

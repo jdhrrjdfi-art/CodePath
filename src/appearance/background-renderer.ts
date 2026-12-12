@@ -242,6 +242,20 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const started = performance.now();
     const appearance=resolvePalette(now);
+    // A single reveal needs only one clip on the live canvas. drawBackground
+    // clears inside the clip, so the previous palette cannot bleed through.
+    if(renderer.waves?.waves.length===1){
+      const {base,waves:[wave]}=renderer.waves;
+      drawBackground(context,width,height,time,base.options,particles,compact);
+      context.save();
+      context.beginPath();
+      context.arc(wave.x,wave.y,paletteRadius(wave),0,Math.PI*2);
+      context.clip();
+      drawBackground(context,width,height,time,wave.paint.options,particles,compact);
+      context.restore();
+      paintCost=paintCost*.85+(performance.now()-started)*.15;
+      return;
+    }
     if(renderer.waves?.waves.length){
       const model=renderer.waves,paints=activePaints(model),keys=new Set(paints.map(paint=>paint.key));
       for(const [key,buffers]of waveBuffers)if(!keys.has(key)){recycleBuffers(buffers);waveBuffers.delete(key);}

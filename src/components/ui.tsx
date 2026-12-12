@@ -10,8 +10,8 @@ export function Button({ children, variant = 'primary', className = '', ...props
 export function Logo({ compact = false, accentPath = false }: { compact?: boolean; accentPath?: boolean }) {
   return <span className={`brand${accentPath ? ' brand-accent-path' : ''}`} role="img" aria-label={displayName}>
     <span className="brand-symbol"><svg className="codepath-emblem" viewBox="0 0 56 56" width="34" height="34" fill="none" aria-hidden="true" focusable="false">
-      <path d="M24 21h-7a9 9 0 0 0 0 18h7" stroke="#f7fbff" strokeWidth="5.5" strokeLinecap="round" />
-      <path d="M30 46V21h8a9 9 0 0 1 0 18h-8" stroke={accentPath ? 'var(--accent)' : '#69baff'} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M24 21h-7a9 9 0 0 0 0 18h7" stroke="var(--emblem-text, var(--text))" strokeWidth="5.5" strokeLinecap="round" />
+      <path d="M30 46V21h8a9 9 0 0 1 0 18h-8" stroke={accentPath ? 'var(--accent)' : 'var(--emblem-ink, var(--accent))'} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M8 20c1-9 8-14 15-13l3 6c-6 0-8 3-9 7Z" fill="#e63b50" />
       <path d="M8 20h13" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
       <circle cx="27" cy="13" r="3" fill="#fff" />

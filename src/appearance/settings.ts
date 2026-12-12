@@ -85,7 +85,9 @@ function customColor(hex?: string) {
   let hue = 0;
   if (delta) hue = max === r ? 60 * (((g - b) / delta) % 6) : max === g ? 60 * ((b - r) / delta + 2) : 60 * ((r - g) / delta + 4);
   const lightness = (max + min) / 2;
-  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * lightness - 1));
+  // HSL saturation alone is 100% even for #feffff. Weight near-white
+  // colours by their actual chroma so a single RGB step cannot recolour the UI.
+  const saturation = delta === 0 ? 0 : Math.min(delta / (1 - Math.abs(2 * lightness - 1)), delta / max);
   return { hex, hue: (hue + 360) % 360, saturation: saturation * 100, lightness: lightness * 100 };
 }
 function relativeLuminance(hex: string) {
@@ -98,7 +100,7 @@ function contrastRatio(first: string, second: string) {
   return (values[0] + .05) / (values[1] + .05);
 }
 function customAccentVariant(custom: NonNullable<ReturnType<typeof customColor>>, surface: string, preferredLightness: number) {
-  const saturation = custom.saturation < 5 ? 0 : Math.min(custom.saturation, 76);
+  const saturation = Math.min(custom.saturation, 86);
   let best: { hex: string; lightness: number; distance: number } | undefined;
   // Visit the nearest lightness first, preferring the lower value on ties.
   const target = Math.max(0, Math.min(100, preferredLightness));
@@ -119,7 +121,12 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
   const custom = customColor(customAccent), hue = custom?.hue ?? palette.hue;
   const shade = (saturation: number, lightness: number) => tint(hue, custom ? Math.min(saturation, custom.saturation) : accent === 'white' ? 0 : saturation, lightness);
   const panel = dark ? shade(13, 11) : '#ffffff';
-  const customPrimary = custom ? customAccentVariant(custom, panel, custom.lightness) : undefined;
+  // Use the exact RGB for paint. Map the full brightness range onto the
+  // readable half of the palette for foregrounds, without clipping every dark
+  // selection to the same AA boundary.
+  const brightness = custom ? Math.max(...custom.hex.slice(1).match(/../g)!.map(c => parseInt(c,16))) / 255 : 0;
+  const inkLevel = dark ? 48 + brightness * (52 - (custom?.saturation ?? 0) * .24) : brightness * 44;
+  const customPrimary = custom ? customAccentVariant(custom, panel, inkLevel) : undefined;
   const primary = customPrimary?.hex ?? color;
   const primaryText = customPrimary?.text ?? text;
   const customHover = custom ? customAccentVariant(custom, panel, customPrimary!.lightness + (dark ? 7 : -6)).hex : primary;
@@ -128,8 +135,8 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
     '--accent': primary, '--accent-original': custom?.hex ?? color, '--accent-text': primaryText,
     '--accent-hover': customHover, '--accent-active': customActive, '--accent-focus': primary,
     '--accent-border': mixHex(primary, dark ? shade(13, 22) : '#b9c5d1', .54),
-    '--accent-surface': 'color-mix(in srgb, ' + primary + ' ' + (dark ? 17 : 8) + '%, ' + panel + ')',
-    '--accent-soft': 'color-mix(in srgb, ' + primary + ' 12%, transparent)',
+    '--accent-surface': 'color-mix(in srgb, ' + (custom?.hex ?? primary) + ' ' + (dark ? 17 : 8) + '%, ' + panel + ')',
+    '--accent-soft': 'color-mix(in srgb, ' + (custom?.hex ?? primary) + ' 12%, transparent)',
     '--hero': holiday ? dark ? '#253650' : '#e1eefc' : custom ? shade(dark ? 24 : 38, dark ? 25 : 92) : hero,
     '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : custom ? shade(dark ? 20 : 32, dark ? 20 : 96) : end,
     '--accent-selection': 'color-mix(in srgb, ' + primary + ' 34%, transparent)',

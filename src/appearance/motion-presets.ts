@@ -19,7 +19,7 @@ export function motionTiming(level: string | undefined, style: unknown, speed: u
 export function motionPlan(event: MotionEvent, level: string | undefined, style: unknown, speed: unknown, editor = false) {
   const timing = motionTiming(level, style, speed, event === 'success' || event === 'lesson');
   const { minimal, rich, preset } = timing;
-  const duration = Math.round((event === 'press' ? 110 : event === 'release' ? 460 : event === 'page' && !minimal ? (rich ? 460 : 360) : event === 'chart-bar' && !minimal ? 560 : event === 'item' && !minimal ? Math.round(timing.duration / motionSpeedMultiplier(speed) * 1.85) : timing.duration / motionSpeedMultiplier(speed)) * motionSpeedMultiplier(speed));
+  const duration = Math.round((event === 'press' ? 110 : event === 'release' ? 460 : event === 'page' && !minimal ? (rich ? 460 : 360) : event === 'chart-bar' && !minimal ? 680 : event === 'item' && !minimal ? Math.round(timing.duration / motionSpeedMultiplier(speed) * 1.85) : timing.duration / motionSpeedMultiplier(speed)) * motionSpeedMultiplier(speed));
   const distance = rich ? 9 : 4, scale = rich ? .99 : .995;
   let frames: Keyframe[];
   if (editor || minimal) frames = [{ opacity: 1, outlineStyle: 'solid', outlineWidth: '1px', outlineOffset: '-1px', outlineColor: 'var(--accent-soft)' }, { opacity: 1, outlineStyle: 'solid', outlineWidth: '1px', outlineOffset: '-1px', outlineColor: 'transparent' }];
@@ -46,9 +46,9 @@ export function motionPlan(event: MotionEvent, level: string | undefined, style:
   else if (event === 'onboarding-forward' || event === 'onboarding-back') {
     const direction = event === 'onboarding-forward' ? 1 : -1;
     frames = preset === 'spring'
-      ? [{ opacity: 1, transform: `translate3d(${direction * (rich ? 20 : 12)}px, 0, 0) scale(.99)` }, { opacity: 1, transform: `translate3d(${direction * -2}px, 0, 0) scale(1.004)`, offset: .76 }, { opacity: 1, transform: 'none' }]
+      ? [{ opacity: 1, transform: `translate3d(${direction * (rich ? 20 : 12)}px, 0, 0)` }, { opacity: 1, transform: `translate3d(${direction * -2}px, 0, 0)`, offset: .76 }, { opacity: 1, transform: 'none' }]
       : preset === 'airy'
-        ? [{ opacity: 1, transform: `translate3d(${direction * (rich ? 18 : 11)}px, 7px, 0) scale(.99)` }, { opacity: 1, transform: 'none' }]
+        ? [{ opacity: 1, transform: `translate3d(${direction * (rich ? 18 : 11)}px, 5px, 0)` }, { opacity: 1, transform: 'none' }]
         : [{ opacity: 1, transform: `translate3d(${direction * (rich ? 18 : 11)}px, 0, 0)` }, { opacity: 1, transform: `translate3d(${direction * -1}px, 0, 0)`, offset: .78 }, { opacity: 1, transform: 'none' }];
   }
   else if (event === 'select') frames = preset === 'spring'

@@ -54,11 +54,11 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     };
     const stretch = timing.minimal ? 0 : Math.min(.16, Math.abs(velocity) * .12 + Math.abs(distance) / step * .035);
     animation.current = lens.animate([
-      frame(start, startScaleX, startScaleY, 0, 'cubic-bezier(.26,0,.42,.55)'),
-      frame(start + distance * .48, 1 + stretch, 1 - stretch * .58, .38, 'cubic-bezier(.25,.55,.55,1)'),
+      frame(start, startScaleX, startScaleY, 0, 'cubic-bezier(.18,.25,.38,.72)'),
+      frame(start + distance * .6, 1 + stretch, 1 - stretch * .58, .36, 'cubic-bezier(.25,.55,.55,1)'),
       frame(overshoot, 1 - impulse * .08, 1 + impulse * .06, .78, 'ease-out'),
       frame(target, 1, 1, 1, 'linear'),
-    ], { id: 'codepath-dock-travel', duration: timing.duration * (timing.minimal ? 1 : velocity ? 1.35 : 1.85) });
+    ], { id: 'codepath-dock-travel', duration: timing.duration * (timing.minimal ? 1 : velocity ? 1.08 : 1.26) });
   }
 
   useLayoutEffect(() => {

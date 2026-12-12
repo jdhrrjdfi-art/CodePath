@@ -16,30 +16,26 @@ export function greetingText(profile: Profile, username: string | undefined, at 
   const preferences = profile.learningPreferences;
   const weekday = at.getDay();
   const choices = english ? [
-    `${timeGreeting}! Ready to sharpen your skills?`, 'A new day brings new possibilities.',
-    'How about one more step toward mastery?', 'Today is a great day to learn something new.',
-    'A little practice today builds confidence for tomorrow.', 'Your next idea starts with practice.',
-    hour >= 18 ? 'Evening is a good time for a short lesson.' : 'One small step already matters.',
-    weekday === 0 || weekday === 6 ? 'Learn at your own pace — even a short lesson counts.' : 'Continue where you left off?',
+    timeGreeting, 'What will you learn today?', 'Ready to practise?', 'Time to code',
+    'Try a new exercise', 'What shall we build?', hour>=18?'Evening practice':'A little practice?',
+    weekday===0||weekday===6?'Learn at your pace':'Ready to continue?',
   ] : [
-    `${timeGreeting}! Готов немного прокачать свои навыки?`, 'Новый день — новые возможности.',
-    'Как насчёт ещё одного шага к мастерству?', 'Сегодня отличный день, чтобы освоить что-то новое.',
-    'Небольшая практика сегодня помогает двигаться увереннее завтра.', 'Твоя следующая идея начинается с практики.',
-    hour >= 18 ? 'Вечер — хорошее время для небольшого занятия.' : 'Один небольшой шаг уже имеет значение.',
-    weekday === 0 || weekday === 6 ? 'Можно учиться в своём ритме — даже короткое занятие считается.' : 'Продолжим с того же места?',
+    timeGreeting, 'Что изучим сегодня?', 'Попрактикуемся?', 'Время писать код',
+    'Попробуй новую задачу', 'Что создадим?', hour>=18?'Вечерняя практика':'Немного практики?',
+    weekday===0||weekday===6?'Учись в своём ритме':'Продолжим?',
   ];
   if (name) choices.push(`${timeGreeting}, ${name}!`, english ? `Welcome back, ${name}!` : `С возвращением, ${name}!`);
-  if (completedTasks > 0) choices.push(english ? `${completedTasks} ${completedTasks === 1 ? 'task' : 'tasks'} completed. Keep going!` : `Уже ${completedTasks} ${completedTasks === 1 ? 'задание' : completedTasks < 5 ? 'задания' : 'заданий'} позади. Продолжай!`);
-  if (passed >= 3) choices.push(english ? `${passed} successful solutions. Ready for the next step?` : `Успешных решений: ${passed}. Как насчёт следующего шага?`);
-  if (preferences?.experience === 'beginner') choices.push(english ? 'Start with one clear, manageable step.' : 'Начни с одного понятного шага — можно двигаться спокойно.');
+  if (completedTasks > 0) choices.push(english ? `${completedTasks} ${completedTasks === 1 ? 'task' : 'tasks'} completed. Keep going!` : `Выполнено заданий · ${completedTasks}`);
+  if (passed >= 3) choices.push(english ? `${passed} successful solutions. Ready for the next step?` : `Верных решений · ${passed}`);
+  if (preferences?.experience === 'beginner') choices.push(english ? 'Start with one clear, manageable step.' : 'Начнём с основ?');
   if (preferences?.experience === 'familiar') choices.push(english ? 'Build on what you already know with a little practice.' : 'Закрепи знакомые основы небольшой практикой.');
   if (preferences?.experience === 'experienced') choices.push(english ? 'Put your experience to work on a more challenging exercise.' : 'Примени свой опыт в задаче посложнее.');
   if (preferences?.dailyGoal) {
     const minutes = preferences.dailyGoal.kind === 'custom' ? preferences.dailyGoal.minutes
       : preferences.dailyGoal.id === 'five' ? 5 : preferences.dailyGoal.id === 'ten-fifteen' ? 10 : 20;
-    choices.push(english ? `Your daily goal starts with ${minutes} focused minutes.` : `Твоя ежедневная цель начинается с ${minutes} минут практики.`);
+    choices.push(english ? `Your daily goal starts with ${minutes} focused minutes.` : `Цель на сегодня · ${minutes} мин`);
   }
-  if (preferences?.interests.length) choices.push(english ? 'Continue with one of the topics you chose.' : 'Продолжим с одной из выбранных тобой тем.');
+  if (preferences?.interests.length) choices.push(english ? 'Continue with one of the topics you chose.' : 'Продолжим занятие?');
   const day = `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`;
   const seed = [...(day + (name ?? 'guest'))].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 0);
   return choices[seed % choices.length];

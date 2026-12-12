@@ -79,3 +79,49 @@ html[data-motion-level="minimal"] .motion-sample-track > span { animation: motio
   .motion-style-title strong { font-size: 14px; overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) { .motion-style-option:hover, .background-option:hover, .icon-button:hover, .button:hover { transform: none !important; } }
+
+/* Let the welcome sequence start when the startup cover begins to leave. */
+@keyframes welcome-halo {
+  from {opacity:0;transform:translateY(12px) scale(.94)}
+  60% {opacity:.85}
+  to {transform:none}
+}
+@keyframes stage-settle {
+  0% {opacity:0;translate:0 10px}
+  58% {opacity:1;translate:0 2px}
+  100% {opacity:1;translate:none}
+}
+@keyframes tile-light {
+  from {opacity:0;transform:scaleX(.55);transform-origin:left}
+  42% {opacity:.72}
+  to {opacity:0;transform:scaleX(1);transform-origin:left}
+}
+@media(prefers-reduced-motion:no-preference) {
+  html[data-motion="on"]:not([data-motion-level="minimal"]) {
+    --stage-beat:clamp(150ms,var(--enter-duration),310ms);
+    & .onboarding-welcome-main > * {animation:stage-settle calc(var(--stage-beat)*2.6) var(--ease-surface) backwards}
+    & .onboarding-welcome-main > .eyebrow {animation-delay:calc(var(--stage-beat)*.65)}
+    & .onboarding-welcome-main > h1 {animation-delay:var(--stage-beat)}
+    & .onboarding-welcome-main > .onboarding-welcome-phrase {animation-delay:calc(var(--stage-beat)*1.4)}
+    & .onboarding-welcome-main > .button {animation-delay:calc(var(--stage-beat)*1.9)}
+    & .welcome-emblem::before,& .welcome-emblem::after {animation:welcome-halo calc(var(--stage-beat)*5) var(--ease-surface) backwards}
+    & .welcome-emblem::after {animation-delay:var(--stage-beat)}
+    &:has(.startup-experience[data-phase="opening"]) .onboarding-welcome-main > *,
+    &:has(.startup-experience[data-phase="opening"]) .welcome-emblem::before,
+    &:has(.startup-experience[data-phase="opening"]) .welcome-emblem::after {animation-play-state:paused}
+    & .setup-screen:not(.onboarding-welcome) .setup-intro,
+    & .interest-home-heading .interest-hero-title {animation:stage-settle calc(var(--stage-beat)*2.4) var(--ease-surface) backwards}
+    & .setup-main .setup-surface > .choice-picker,
+    & .interest-home .home-advice-grid {animation:stage-settle calc(var(--stage-beat)*2.6) var(--ease-surface) calc(var(--stage-beat)*.6) backwards}
+    & .interest-home .interest-home-grid {animation:stage-settle calc(var(--stage-beat)*2.8) var(--ease-surface) var(--stage-beat) backwards}
+    & .module-total svg {transition:transform var(--enter-duration) var(--ease-surface)}
+    & .path-module[open] .module-track > span {animation:module-fill calc(var(--stage-beat)*2.5) var(--ease-surface) backwards;transform-origin:left}
+    & :is(.theme-option,.choice-card,.language-group-card,.home-advice-card) {isolation:isolate;position:relative}
+    & :is(.theme-option[aria-pressed="true"],.choice-card.chosen,.language-group-card[aria-pressed="true"],.home-advice-card)::after {
+      content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;opacity:0;
+      background:radial-gradient(ellipse at center,var(--accent-soft),transparent 65%);
+      animation:tile-light calc(var(--stage-beat)*3) var(--ease-surface) both
+    }
+  }
+}
+@keyframes module-fill {from{transform:scaleX(0)}to{transform:scaleX(1)}}

@@ -33,7 +33,7 @@ export function AppearanceSettings() {
   const previewAccent=(hex:string)=>{
     const palette=appearanceTokens(resolvedTheme(profile.settings.theme),value.accent,false,hex);
     for(const [key,color] of Object.entries(palette)){
-      if(key.startsWith('--accent')||key.startsWith('--hero'))document.documentElement.style.setProperty(key,color);
+      document.documentElement.style.setProperty(key,color);
     }
     const canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
     if(canvas)previewBackgroundAccent(canvas,palette['--accent-original']);
@@ -95,7 +95,8 @@ function ColorWheel({color,onPreview,onChange}:{color:string;onPreview:(hex:stri
   useEffect(()=>{callbacks.current={onPreview,onChange};},[onPreview,onChange]);
   const paint=(value:HSV,preview:boolean)=>{
     const hex=colorFromHsv(value.h,value.s,value.v),angle=(value.h-90)*Math.PI/180;
-    marker.current?.style.setProperty('--wheel-hue',`hsl(${value.h} 100% 50%)`);
+    marker.current?.style.setProperty('--wheel-hue',hex);
+    wheel.current?.style.setProperty('--wheel-shade',String(1-value.v));
     if(marker.current){marker.current.style.left=`${50+Math.cos(angle)*value.s*50}%`;marker.current.style.top=`${50+Math.sin(angle)*value.s*50}%`;}
     if(wheel.current){wheel.current.setAttribute('aria-valuenow',String(Math.round(value.h)));wheel.current.setAttribute('aria-valuetext',`${hex.toUpperCase()}, ${Math.round(value.s*100)}% ${t('Насыщенность')}`);}
     if(brightness.current){brightness.current.style.setProperty('--wheel-hue',colorFromHsv(value.h,value.s,1));brightness.current.style.setProperty('--brightness-y',`${(1-value.v)*100}%`);brightness.current.setAttribute('aria-valuenow',String(Math.round(value.v*100)));}
