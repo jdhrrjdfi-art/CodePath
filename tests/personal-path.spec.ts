@@ -1,0 +1,77 @@
+import {expect, test} from '@playwright/test';
+import {seedSyntheticProfile} from './controls-helpers';
+import {readStoredProfile} from './onboarding-helpers';
+import {learningRequest, tenLessonCurriculum, material} from './dynamic-fixtures.mjs';
+
+test('all twenty languages remain visible when editing a custom language', async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Начать настройку'}).click();
+  await page.getByRole('button',{name:/Веб-разработка/}).click();
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  const options=page.locator('button[data-interest^="language:"]:visible');
+  await expect(options).toHaveCount(20);
+  await page.getByRole('button',{name:'JavaScript',exact:true}).click();
+  await page.getByRole('button',{name:'Любой язык',exact:true}).click();
+  await expect(options).toHaveCount(20);
+  await page.getByPlaceholder('Например, Zig').fill('Gleam');
+  await page.getByRole('button',{name:'Добавить',exact:true}).click();
+  await expect(options).toHaveCount(20);
+  await expect(page.getByRole('button',{name:'JavaScript',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:'Gleam',exact:true})).toHaveAttribute('aria-pressed','true');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('JavaScript leaves web practice in the catalogue until explicit enrollment',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.evaluate(async()=>{
+    const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+    const profile=(await loadProfile())!;
+    profile.learningPreferences!.interests=[{kind:'language',languageId:'javascript'}];
+    profile.selectedCourseId='web-workshop';
+    await saveProfile(profile);
+  });
+  await page.goto('/#/learn');
+  await page.reload();
+  const personal=page.locator('.path-personal-program');
+  await expect(personal).toHaveCount(1);
+  await expect(personal.locator('h2')).toHaveText('JavaScript');
+  const web=page.locator('.path-course-card').filter({hasText:'Веб-практикум'});
+  await expect(web.getByRole('button',{name:'Изучать',exact:true})).toBeVisible();
+  await web.getByRole('link',{name:'Все уроки'}).click();
+  expect((await readStoredProfile(page)).learningPreferences?.interests).toHaveLength(1);
+  await page.getByRole('button',{name:'Изучать',exact:true}).click();
+  await expect.poll(async()=>(await readStoredProfile(page)).learningPreferences?.interests).toContainEqual({kind:'course',courseId:'web-workshop'});
+  await page.goto('/#/learn');
+  await page.reload();
+  await expect(web).toHaveClass(/is-active/);
+  await expect(personal).toHaveCount(1);
+  await expect(web).toContainText('1/6');
+});
+
+test('legacy quiz completion counts and resumes the next available personal step after reload', async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await seedSyntheticProfile(page);
+  await page.evaluate(async({request,plan,content})=>{
+    const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+    const profile=(await loadProfile())!;
+    const id=crypto.randomUUID(),at=new Date().toISOString();
+    profile.aiSetup={mode:'api',modelId:'qwen3-4b-q4km'};
+    const materialId=crypto.randomUUID();
+    profile.dynamicLearning={version:1,materials:{[materialId]:{
+      id:materialId,createdAt:at,providerKind:'cloud',content,validation:{version:1,at,referencePassed:true,negativeRejected:true}
+    }},programs:{[id]:{
+      id,createdAt:at,providerKind:'cloud',request,proposal:plan,accepted:{at,curriculum:plan},
+      materials:{'rectangle-area':materialId},progress:{'rectangle-area':{quizPassedAt:at,hintLevel:0,attempts:[]}}
+    }}};
+    await saveProfile(profile);
+  },{request:learningRequest,plan:tenLessonCurriculum,content:material});
+  await page.goto('/#/learn');
+  await page.reload();
+  const card=page.locator('.path-personal-program');
+  await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow','1');
+  await expect(card.locator('.path-now h3')).toHaveText('Составные фигуры');
+  await card.locator('summary').click();
+  await expect(card.locator('[aria-current=step]')).toHaveAttribute('href',/compound-area$/);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

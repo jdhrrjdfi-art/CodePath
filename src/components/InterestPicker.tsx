@@ -1,7 +1,7 @@
 import { t } from "../i18n/locale";
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSurfaceMotion } from '../appearance/motion';
-import { ArrowLeft, Plus, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Plus } from 'lucide-react';
 import type { LearningInterest } from '../domain/preferences';
 import { describeInterest, getInterestOptions } from '../content/interests';
 import { languages } from '../content/catalog';
@@ -12,6 +12,7 @@ import { Button } from './ui';
 import { languageGroups } from '../content/language-groups';
 import { LanguageGroupChoices } from './LanguageGroupChoices';
 import { chosenInterests, supplementaryForGroup } from '../content/supplementary-courses';
+import './interest-picker.css';
 import { SupplementaryCourses } from './SupplementaryCourses';
 
 const industries = [
@@ -26,9 +27,7 @@ function languageDetails(interest: LearningInterest) {
 }
 export function InterestPicker({ selected: storedSelection, onChange, variant = 'settings', groupId, concise = false }: { selected: LearningInterest[]; onChange: (interests: LearningInterest[]) => void; variant?: 'settings' | 'onboarding' | 'compact'; groupId?: string; concise?: boolean }) {
   const selected = chosenInterests(storedSelection);
-  const [filter, setFilter] = useState(groupId ?? 'groups'), [customTitle, setCustomTitle] = useState('');
-  const listId = useId();
-  const [expanded,setExpanded]=useState(true);
+  const [filter, setFilter] = useState(groupId ?? (variant === 'onboarding' ? 'all' : 'groups')), [customTitle, setCustomTitle] = useState('');
   const surface = useRef<HTMLDivElement>(null);
   useSurfaceMotion(surface, filter);
   const selectedLanguages = selected.filter(interest => interest.kind === 'language');
@@ -61,7 +60,7 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
   });
   const visibleLanguages = languageOptions;
   const groups = [
-    ...(['groups', 'custom'].includes(filter) ? [] : [{ title: activeGroup?.title ?? t("Языки программирования"), options: visibleLanguages }]),
+    ...(variant!=='onboarding' && ['groups', 'custom'].includes(filter) ? [] : [{ title: activeGroup?.title ?? t("Языки программирования"), options: visibleLanguages }]),
     ...(unknown.length ? [{ title: t("Твои направления"), options: unknown }] : []),
   ];
   function addCustom() {
@@ -70,7 +69,7 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
     const catalogOption = options.find(option => option.interest.kind === 'language' && option.title.toLocaleLowerCase() === title.toLocaleLowerCase());
     if (catalogOption) {
       if (!selected.some(item => interestKey(item) === catalogOption.key)) onChange([...selected, catalogOption.interest]);
-      setEditingLanguage(false); setExpanded(true);
+      setEditingLanguage(false);
       setCustomTitle('');
       setCustomError('');
       return;
@@ -78,22 +77,31 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
     const existing = selected.find(interest => interest.kind === 'custom' && interest.subjectKind === 'language' && interest.title.toLocaleLowerCase() === title.toLocaleLowerCase());
     if (existing) { setCustomError(t("Это направление уже выбрано.")); return; }
     onChange([...selected, { kind: 'custom', id: crypto.randomUUID(), subjectKind: 'language', title }]);
-    setEditingLanguage(false); setExpanded(true); setCustomTitle(''); setCustomError('');
+    setEditingLanguage(false); setCustomTitle(''); setCustomError('');
   }
+  const languageForm = (editingLanguage || !visibleLanguages.length) && <section className="custom-interest" aria-labelledby={'custom-interest-' + variant}>
+      <h2 id={'custom-interest-' + variant}>{t("Свой язык программирования")}</h2>
+      <div className="custom-interest-fields">
+        <label>{t("Название")}<input autoFocus={editingLanguage} value={customTitle} maxLength={150} onChange={event => { setCustomTitle(event.target.value); setCustomError(''); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addCustom(); } }} placeholder={t("Например, Zig")} /></label>
+        <Button variant="secondary" type="button" onClick={addCustom} disabled={!customTitle.trim()}><Plus size={16} />{t("Добавить")}</Button>
+      </div>
+      {customError && <p role="alert">{customError}</p>}
+    </section>;
+  const supplementary=(editingLanguage || !visibleLanguages.length || selected.some(item=>supplementalIds.has(interestKey(item)))) &&
+    <SupplementaryCourses groupId={activeGroup?.id} concise={variant==='onboarding'||concise} onboarding selected={selected} onChange={onChange} />;
   return <div ref={surface} className={'interest-picker choice-picker' + (variant === 'onboarding' ? ' interest-picker-tiles' : variant === 'compact' ? ' interest-picker-compact' : '')}>
-    {groupId === undefined && <div className="interest-filter"><Select label={t("Показать языки")} value={filter} options={industries} onChange={showGroup} /></div>}
-    {groupId === undefined && (filter === 'groups' ? <LanguageGroupChoices onChoose={showGroup} selectedLanguageIds={selectedLanguages.map(interest => interest.languageId)} /> : <div className="interest-group-back"><Button type="button" variant="ghost" onClick={() => showGroup('groups')}><ArrowLeft size={16} />{t("Все группы")}</Button></div>)}
+    {variant !== 'onboarding' && groupId === undefined && <div className="interest-filter"><Select label={t("Показать языки")} value={filter} options={industries} onChange={showGroup} /></div>}
+    {variant !== 'onboarding' && groupId === undefined && (filter === 'groups' ? <LanguageGroupChoices onChoose={showGroup} selectedLanguageIds={selectedLanguages.map(interest => interest.languageId)} /> : <div className="interest-group-back"><Button type="button" variant="ghost" onClick={() => showGroup('groups')}><ArrowLeft size={16} />{t("Все группы")}</Button></div>)}
     {groups.map(group => <fieldset key={group.title} className="interest-group">
       {variant==='onboarding'&&group.options===visibleLanguages
-        ? <legend className="language-picker-legend"><button type="button" aria-expanded={expanded} aria-controls={listId}
-            onClick={()=>{setExpanded(open=>!open);setEditingLanguage(false);}}><span>{t('Языки программирования')}</span>
-            <strong>{selectedLanguages.length ? selectedLanguages.map(item=>describeInterest(item).title).join(', ') : group.title}</strong>
-            <ChevronDown size={17} aria-hidden="true"/></button>
+        ? <legend className="language-picker-legend language-picker-open">
+            <span>{t('Языки программирования')}</span>
             <button className="language-picker-add" type="button" aria-label={t('Любой язык')} title={t('Любой язык')} aria-expanded={editingLanguage}
-              onClick={()=>{setEditingLanguage(open=>!open);setExpanded(false);}}><Plus aria-hidden="true" size={20}/></button>
+              onClick={()=>setEditingLanguage(open=>!open)}><Plus aria-hidden="true" size={20}/></button>
           </legend>
         : <legend tabIndex={-1}>{group.title}</legend>}
-      {group.options.length ? <div className="interest-options" hidden={variant==='onboarding'&&group.options===visibleLanguages&&!expanded} id={group.title === (activeGroup?.title ?? t("Языки программирования")) ? listId : undefined}>{group.options.map(option => {
+      {variant==='onboarding' && group.options===visibleLanguages && <>{languageForm}{supplementary}</>}
+      {group.options.length ? <div className="interest-options">{group.options.map(option => {
         const checked = selected.some(interest => interestKey(interest) === option.key);
         return <button type="button" key={option.key} data-motion-item className={'interest-option choice-card' + (checked ? ' chosen' : '')} data-interest={option.key}
           aria-pressed={checked} aria-label={option.title} onClick={() => onChange(checked ? selected.filter(item => interestKey(item) !== option.key) : [option.interest, ...selected])}>
@@ -108,14 +116,7 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
       </div> : <p role="status">{t("В этой группе пока нет языков.")}</p>}
     </fieldset>)}
     {variant!=='onboarding'&&<button type="button" className="button button-secondary add-language" aria-label={t('Любой язык')} aria-expanded={editingLanguage} onClick={()=>setEditingLanguage(open=>!open)}>+</button>}
-    {(editingLanguage || !visibleLanguages.length) && <section className="custom-interest" aria-labelledby={'custom-interest-' + variant}>
-      <h2 id={'custom-interest-' + variant}>{t("Свой язык программирования")}</h2>
-      <div className="custom-interest-fields">
-        <label>{t("Название")}<input autoFocus={editingLanguage} value={customTitle} maxLength={150} onChange={event => { setCustomTitle(event.target.value); setCustomError(''); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addCustom(); } }} placeholder={t("Например, Zig")} /></label>
-        <Button variant="secondary" type="button" onClick={addCustom} disabled={!customTitle.trim()}><Plus size={16} />{t("Добавить")}</Button>
-      </div>
-      {customError && <p role="alert">{customError}</p>}
-    </section>}
-    {(editingLanguage||!visibleLanguages.length)&&<SupplementaryCourses groupId={activeGroup?.id} concise={concise} onboarding selected={selected} onChange={onChange} />}
+    {variant!=='onboarding' && languageForm}
+    {variant!=='onboarding' && supplementary}
   </div>;
 }

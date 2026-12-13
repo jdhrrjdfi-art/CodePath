@@ -62,3 +62,23 @@ test('Ruby runs a restored project with only virtual files',async({page})=>{
   await page.getByRole('button',{name:'Запустить проект'}).click();
   await expect(page.locator('.project-output pre')).toHaveText('42\nfalse\ntrue');
 });
+
+test('unavailable runtime is reported only after Run and leaves its draft intact',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.route('**/api/tutor/executions',route=>route.fulfill({status:404}));
+  await page.goto('/#/playground/projects');
+  const input=page.locator('.project-library-toolbar input[type=file]');
+  await expect(input).toBeEnabled();
+  const project={id:crypto.randomUUID(),name:'C file',language:'c',entry:'main.c',
+    files:{'main.c':'int main(void) {return 0;}'},folders:[],stdin:''};
+  await input.setInputFiles({name:'c.json',buffer:Buffer.from(JSON.stringify(project)),mimeType:'application/json'});
+  await expect(page.locator('.project-heading h2')).toHaveText(project.name);
+  const notice=page.getByText('Запуск этого языка пока недоступен',{exact:true});
+  await expect(notice).toHaveCount(0);
+  await page.getByRole('button',{name:'Запустить проект'}).click();
+  await expect(notice).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.project-heading h2')).toHaveText(project.name);
+  await expect(notice).toHaveCount(0);
+  await expect(page.locator('.monaco-editor .view-lines')).toContainText('main(void)');
+});

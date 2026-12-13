@@ -1,0 +1,38 @@
+.setup-main[data-step] .language-picker-legend.language-picker-open {
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.language-picker-open > span { min-width: 0; overflow-wrap: anywhere; }
+.language-picker-open .language-picker-add { flex: none; }
+.setup-main[data-step] .interest-picker-tiles .interest-group .interest-options {
+  max-height: none;
+  overflow: visible;
+}
+.setup-main[data-step] .language-picker-open + .custom-interest {
+  margin-block: 8px 16px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion="on"]:not([data-motion-level="minimal"]) .language-picker-open + .custom-interest {
+    animation: picker-open var(--enter-duration) var(--ease-surface) backwards;
+  }
+}
+
+.language-picker-open ~ .language-groups .preferences-course-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 8px;
+}
+.language-picker-open ~ .language-groups .preferences-course {
+  min-height: 48px;
+  padding: 8px 12px;
+  text-align: left;
+}
+.language-picker-open ~ .language-groups .preferences-course[aria-pressed=true] {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+:root[data-theme="dark"] .interest-option[data-interest="language:rust"] .choice-card-icon {
+  background: #fff;
+  border-radius: 50%;
+}
