@@ -1075,7 +1075,7 @@ html[data-platform='android-preview']::-webkit-scrollbar, html[data-platform='an
 .app-shell .animated-navigation .nav-item.active { background:transparent; box-shadow:none; }
 .app-shell .sidebar .animated-navigation .nav-item.active { background: transparent; border-color: transparent; box-shadow: none; }
 .app-shell .sidebar .animated-navigation .navigation-indicator { opacity: 0; background: color-mix(in srgb,var(--accent) 16%,var(--shell-island)); box-shadow: none; }
-.app-shell .sidebar .animated-navigation .nav-item { border:0; background:color-mix(in srgb,var(--shell-island) 72%,transparent); transition:background-color var(--surface-duration) var(--ease-surface),color var(--surface-duration) var(--ease-surface); }
+.app-shell .sidebar .animated-navigation .nav-item { border:0; background:color-mix(in srgb,var(--shell-island) 72%,transparent); transition:color var(--surface-duration) var(--ease-surface),transform var(--surface-duration) var(--ease-surface); }
 .app-shell .sidebar .animated-navigation .nav-item.active { background:transparent; }
 .app-shell .sidebar .animated-navigation .nav-item:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .app-shell .sidebar .animated-navigation .navigation-indicator[data-visible="true"] { opacity: 1; }
