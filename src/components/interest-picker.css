@@ -36,3 +36,54 @@
   background: #fff;
   border-radius: 50%;
 }
+
+.interest-picker.choice-picker .custom-interest {
+  margin: 4px 0 10px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.interest-picker .custom-interest .custom-interest-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.interest-picker .custom-interest-fields > :is(input, button) {
+  min-height: 44px;
+  height: 44px;
+  border-radius: 14px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.interest-picker .custom-interest-fields > input {font-size: 16px}
+.interest-picker .custom-interest-fields > button {font-size: 14px; grid-column: 2}
+.chosen-custom-languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 4px 10px;
+  min-width: 0;
+}
+.chosen-custom-languages > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  max-width: 100%;
+  padding: 8px 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: 14px;
+  color: var(--text);
+  font-size: var(--font-ui-small);
+  text-align: start;
+}
+.chosen-custom-languages span {min-width: 0; white-space: normal; overflow-wrap: anywhere;}
+.chosen-custom-languages svg {flex: none;}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion="on"]:not([data-motion-level="minimal"]) .chosen-custom-languages > button {
+    animation: picker-open var(--enter-duration) var(--ease-surface) backwards;
+  }
+}
