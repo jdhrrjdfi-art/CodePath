@@ -2,6 +2,7 @@ import { accountProgress, mergeAccountProgress } from '../src/accounts/progress.
 import { portableState } from '../src/accounts/portable-state.js';
 import { checkedProjectLibrary } from '../src/content/project-sync.mjs';
 import { providerSpecification, providerContext } from '../server/provider-contract.mjs';
+import {feedback} from './feedback.mjs';
 import { dailyLimit, dailyAllocationError } from '../src/content/provider-limit.mjs';
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
 import { adviceRequest, adviceResponse } from '../src/content/home-advice.mjs';
@@ -707,6 +708,7 @@ export default {
   async fetch(request, env) {
     const pathname = new URL(request.url).pathname;
     try {
+      if (pathname.startsWith('/api/feedback/')) return await feedback(request,env);
       if (pathname.startsWith('/api/accounts/')) return await accounts(request, env, pathname);
       if (pathname.startsWith('/api/tutor/jobs/')) return await tutorJob(request,env,pathname);
       if (pathname === '/api/tutor' || pathname === '/api/tutor/status') return await tutor(request, env);

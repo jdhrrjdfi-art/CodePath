@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { watchTutorStatus } from './ai/client';
 import { Shell } from './components/Shell';
 import { GoogleAccountPanel } from './components/GoogleAccountPanel';
+import {FeedbackButton} from './components/FeedbackButton';
 import { AndroidUpdateProvider } from './components/AndroidUpdateControls';
 import { Loading, Button } from './components/ui';
 import { Playground } from './pages/Playground';
@@ -134,7 +135,7 @@ function Application() {
     {startupPhase !== 'hidden' && <StartupExperience phase={startupPhase} minimal={startupMinimal} />}
   </>;
 }
-export default function App() { return <LearningProvider><AccountProvider><ApplicationBackground /><GenerationProvider><AndroidUpdateProvider><Application /></AndroidUpdateProvider></GenerationProvider></AccountProvider></LearningProvider>; }
+export default function App() { return <LearningProvider><AccountProvider><ApplicationBackground /><GenerationProvider><AndroidUpdateProvider><Application /><FeedbackButton/></AndroidUpdateProvider></GenerationProvider></AccountProvider></LearningProvider>; }
 
 function ConnectedLesson({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const [attempt, retry] = useState(0);
