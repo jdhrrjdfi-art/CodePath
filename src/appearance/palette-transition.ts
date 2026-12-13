@@ -9,7 +9,7 @@ const cssSources=new Map<string,string>();
 
 interface Surface {host:HTMLDivElement;body:HTMLDivElement;key:string}
 interface PaletteMask {svg:SVGSVGElement;mask:SVGMaskElement;group:SVGGElement;base:SVGRectElement;circles:Map<PaletteWave,SVGCircleElement>}
-interface Layers {width:number;height:number;masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
+interface Layers {pending?:{paint:PalettePaint;x:number;y:number};width:number;height:number;masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
 let layers:Layers|undefined;
 export function rememberPaletteOrigin(element:Element,event:MouseEvent){
   const box=element.getBoundingClientRect();origin={x:event.detail?event.clientX:box.x+box.width/2,y:event.detail?event.clientY:box.y+box.height/2,at:performance.now()};
@@ -127,7 +127,7 @@ function syncControls(current:Layers,themeChanged:boolean){
       try{
         // getAnimations() forces pending layout on each cloned surface.
         tileAnimations.get(target)?.cancel();
-        const animation=target.animate([{scale:.96},{scale:1.035,offset:.55},{scale:.995,offset:.82},{scale:1}],{duration,easing:'cubic-bezier(.22,1,.36,1)'});tileAnimations.set(target,animation);animation.id='codepath-palette-tile';if(typeof start==='number')animation.startTime=start;
+        const animation=target.animate([{opacity:.78},{opacity:1}],{duration,easing:'cubic-bezier(.22,1,.36,1)'});tileAnimations.set(target,animation);animation.id='codepath-palette-tile';if(typeof start==='number')animation.startTime=start;
       }catch{/* Optional tile feedback must never interrupt a palette change. */}
     });
   }
@@ -150,7 +150,11 @@ document.addEventListener('focusin',event=>{
 document.addEventListener('keydown',event=>{if(event.key==='Escape')stop();},true);
 function update(current:Layers,now:number){
   if(layers!==current)return;
-  if(settleCoveredWaves(current.model,now))refreshMasks(current);
+  if(settleCoveredWaves(current.model,now)){
+    const pending=current.pending;current.pending=undefined;
+    if(pending&&pending.paint.key!==current.model.base.key)startWave(current,pending.paint,pending.x,pending.y,now);
+    else refreshMasks(current);
+  }
   if(!current.model.waves.length){clear(current);return;}
   if(current.pendingScroll){
     // Keep viewport-fixed controls anchored. Relative positioning here, unlike a
@@ -179,14 +183,36 @@ export function transitionPalette(commit:()=>void,apply:()=>void){
     current.surfaces.set(model.base.key,[createSurface(current,model.base.key,false),createSurface(current,model.base.key,true)]);
     content.style.opacity='0';observer.observe(root,{attributes:true,attributeFilter:['data-motion']});root.dataset.paletteTransition='true';
   }
-  const current=layers;change();const target=paint();
-  if(!current.surfaces.has(target.key))current.surfaces.set(target.key,[createSurface(current,target.key,false),createSurface(current,target.key,true)]);
-  const previous=current.model.waves.at(-1)?.paint.key??current.model.base.key;if(previous===target.key){if(!current.model.waves.length)clear(current);return;}
-  const previousTheme=(current.model.waves.at(-1)?.paint??current.model.base).options.theme;syncControls(current,previousTheme!==target.options.theme);
+  const current=layers;change();const target=paint(),now=performance.now();
   const {width,height}=current;
-  const point=origin&&performance.now()-origin.at<1500?origin:{x:width-48,y:32},x=Math.max(0,Math.min(width,point.x)),y=Math.max(0,Math.min(height,point.y));
-  const wave:PaletteWave={paint:target,x,y,radius:Math.hypot(Math.max(x,width-x),Math.max(y,height-y)),start:performance.now(),duration:Math.round(1200*motionSpeedMultiplier(root.dataset.motionSpeed))};current.model.waves.push(wave);refreshMasks(current);
-  cancelAnimationFrame(current.frame);update(current,performance.now());
+  const point=origin&&now-origin.at<1500?origin:{x:width-48,y:32},x=Math.max(0,Math.min(width,point.x)),y=Math.max(0,Math.min(height,point.y));
+  const active=current.model.waves[0];
+  if(active){
+    if(active.paint.key===target.key)current.pending=undefined;
+    else{
+      // Coalesce rapid choices to the latest request. Never blend several
+      // expanding fronts, and preserve the current radius when accelerating.
+      current.pending={paint:target,x,y};
+      const progress=Math.max(0,Math.min(.999,(now-active.start)/active.duration));
+      const remaining=180*motionSpeedMultiplier(root.dataset.motionSpeed);
+      if(active.duration*(1-progress)>remaining){
+        active.duration=remaining/(1-progress);active.start=now-progress*active.duration;
+      }
+    }
+    syncControls(current,active.paint.options.theme!==target.options.theme);
+    return;
+  }
+  if(current.model.base.key===target.key){clear(current);return;}
+  startWave(current,target,x,y,now);
+  cancelAnimationFrame(current.frame);update(current,now);
+}
+
+function startWave(current:Layers,target:PalettePaint,x:number,y:number,now:number){
+  const previousTheme=current.model.base.options.theme;
+  if(!current.surfaces.has(target.key))current.surfaces.set(target.key,[createSurface(current,target.key,false),createSurface(current,target.key,true)]);
+  const {width,height}=current;
+  const wave:PaletteWave={paint:target,x,y,radius:Math.hypot(Math.max(x,width-x),Math.max(y,height-y)),start:now,duration:Math.round(1200*motionSpeedMultiplier(document.documentElement.dataset.motionSpeed))};
+  current.model.waves.push(wave);refreshMasks(current);syncControls(current,previousTheme!==target.options.theme);
 }
 
 export function applyPaletteSmoothly(commit:()=>void,apply:()=>void){

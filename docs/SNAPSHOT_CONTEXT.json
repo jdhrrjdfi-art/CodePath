@@ -1,12 +1,17 @@
 {
-  "stage": "CP-071 · завершение доступного этапа",
+  "stage": "CP-071 · выбор курсов, locale и визуальная стабилизация",
   "implemented": [
     "Автоматический сервисный диспетчер, привязка API-сессий к аккаунту, фактическое списание бюджета",
     "Сохранение customAccent и атомарные ревизии настроек",
     "Ротация старых рекомендаций, ограниченная проверка соединения",
     "Компактный собственный язык, полезная статистика, оптимизация motion",
     "Сохранены CP-070 и последующие Feedback/WASI/Path изменения",
-    "Восстановление готового результата при ошибке метрик, отмена при завершении, сохранение качества и cooldown между пересозданиями диспетчера"
+    "Восстановление готового результата при ошибке метрик, отмена при завершении, сохранение качества и cooldown между пересозданиями диспетчера",
+    "Строго выбранные курсы, отдельный каталог, восстановимая очередь рекомендаций",
+    "Гостевой popover с входом и регистрацией, компактный порядок языков, центрирование настроек",
+    "Один фронт смены темы, Welcome без линий и с паузой Canvas, читаемые главы теории",
+    "Locale-aware повторное использование программ; старый оригинал и история сохранены",
+    "Скрыты ненастроенные Telegram и платежи, проверены бесплатные лимиты webhook/D1"
   ],
   "changes": [
     "BUGS.md",
@@ -30,18 +35,24 @@
     "src/accounts/portable-state.js",
     "src/accounts/portable-state.test.ts",
     "src/ai/client.ts",
+    "src/appearance/background-renderer.ts",
     "src/appearance/backgrounds.css",
+    "src/appearance/lesson.css",
     "src/appearance/motion-presets.ts",
     "src/appearance/motion-surfaces.ts",
     "src/appearance/motion.ts",
+    "src/appearance/onboarding.css",
     "src/appearance/palette-transition.ts",
     "src/appearance/settings.ts",
     "src/components/AiSettings.tsx",
+    "src/components/ContinueLearning.tsx",
     "src/components/FeedbackButton.tsx",
     "src/components/GuidedLearning.tsx",
     "src/components/HomeAdvice.tsx",
     "src/components/InterestPicker.tsx",
+    "src/components/ProPromotion.tsx",
     "src/components/ReviewedCodeActivity.tsx",
+    "src/components/Shell.tsx",
     "src/components/SourceDraftWorkspace.tsx",
     "src/components/StartupExperience.tsx",
     "src/components/feedback.css",
@@ -51,8 +62,12 @@
     "src/learning/statistics-period.test.ts",
     "src/learning/statistics.ts",
     "src/pages/Course.tsx",
+    "src/pages/DynamicLearning.tsx",
+    "src/pages/DynamicStudy.tsx",
+    "src/pages/Onboarding.tsx",
     "src/pages/Progress.tsx",
     "src/pages/Projects.tsx",
+    "src/pages/Settings.tsx",
     "src/pages/personal-path.css",
     "src/pages/progress-layout.css",
     "src/runtime/useScriptExecution.ts",
@@ -63,10 +78,13 @@
     "src/state/learning-context.tsx",
     "src/storage/database.ts",
     "tests/account-accent.spec.ts",
+    "tests/adaptive-activities.spec.ts",
     "tests/advice-cycle.spec.ts",
     "tests/compact-study.spec.ts",
+    "tests/cp071-interface.spec.ts",
     "tests/feedback.spec.ts",
     "tests/guided-recovery.spec.ts",
+    "tests/palette-waves.spec.ts",
     "tests/personal-path.spec.ts",
     "tests/wasi-sandbox.spec.ts",
     "vite.config.ts",
@@ -82,7 +100,9 @@
   ],
   "decisions": [
     "Использован существующий Worker и TUTOR_JOBS. Независимые бесплатные провайдеры без ключей не имитируются.",
-    "Личный API не перенаправляется на сервис. Согласие даётся через подключение, отключение сохранено."
+    "Личный API не перенаправляется на сервис. Согласие даётся через подключение, отключение сохранено.",
+    "Не добавлять бесплатные провайдеры без настоящих серверных ключей; личные API не используются как резерв",
+    "При смене locale не тратить квоту автоматически: новая подготовка только по нажатию, оригинал остаётся доступен"
   ],
   "working": [
     "20 целевых тестов маршрутизации, бюджета и API, 1 тест конфликта настроек, TypeScript",
@@ -119,7 +139,12 @@
     "Существующий тестовый аккаунт проверен через два настоящих почтовых кода на Production. HEX синхронизирован, reload и первые кадры зелёные, выход на Welcome, повторный вход сохраняет цвет. Исходный цвет возвращён.",
     "Production 16 комбинаций четырёх размеров, двух тем и двух локалей прошли без горизонтального переполнения.",
     "Production 6 реальных исполнителей и честная недоступность остальных 14, таймаут Lua, PHP JSON импорт/экспорт/восстановление и пример настоящего урока выполнены.",
-    ".vitest и Julia не изменялись. Непройденные старые e2e не засчитаны как успешные."
+    ".vitest и Julia не изменялись. Непройденные старые e2e не засчитаны как успешные.",
+    "В этом продолжении: 11 router и 6 private-API mock-тестов прошли; дорогие реальные генерации не повторялись",
+    "Скриншоты локальной вёрстки используют только mock status, не mock-уроки; baseline снят с опубликованного 917f998",
+    "Старые pixel-тесты требовали три независимых фронта, что противоречит новому запросу. Проверки токенов, геометрии и пикселей сохранены; добавлен финальный тёмный пиксель",
+    "Окончательные browser counts, сборка и canonical Production подтверждаются receipt и внешним snapshot context после публикации",
+    "Финальный локальный набор: 31 уникальный целевой браузерный сценарий прошёл, включая EN/RU, выбранные курсы, 14 закрытий, центрирование, guest menu, главы, реальные пиксели, single-front очередь и viewport resize. Не является полной проверкой всех требований 1.0."
   ],
   "nextSteps": [
     "Продолжать по открытой матрице BUGS.md. Не повторять уже выполненные проверки без изменения кода.",
@@ -128,6 +153,7 @@
     "Новые реальные генерации запускать только для непроверенных сценариев и с учётом общей квоты."
   ],
   "handoff": [
+    "Предыдущий Production для отката кода: Pages 8e7b7353-c3c2-451f-b9d2-9638159285b8, commit 917f99884feb6772c5f1e182b939a30ed0c8b969; Worker ca12fd10-ffe4-42d9-ad29-8d2bb7b88220. БД и namespace не откатывать.",
     "Сохранены основная папка, beta/open-0.9, CP-070 bcc5a3a и предшествующие исправления.",
     "Проверенный код реального урока 55a8e6b, Pages dc709fd9-548a-4a54-a2a7-755481735322, Worker 0d1b74e0-2812-41ff-bdfe-a126cbcd7f2f. После этого добавлено сохранение метрик без изменения фронтенда, последний deployment записывается в dist/deployment-receipt.json.",
     "Предыдущая исходная Production-точка 507141df-b3be-4c6b-9fe4-0c0d06469321, 777f6f5e516341328704b16141537d7e4d120d95. Никогда не откатывать БД вместе с кодом.",

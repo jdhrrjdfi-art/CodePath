@@ -21,12 +21,17 @@ export function Onboarding() {
   const parameters = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
   const welcomeAfterLogout = parameters.get('welcome') === '1';
   const preview = parameters.get('step') === 'ai' || parameters.get('preview') === 'ai';
-  const { profile, finishOnboarding, updateSettings, saveOnboardingDraft, storageError } = useLearning();
+  const { profile, saveAiSetup, finishOnboarding, updateSettings, saveOnboardingDraft, storageError } = useLearning();
   const [connected, setConnected] = useState(false);
   const [welcome, setWelcome] = useState(() => welcomeAfterLogout || (!preview && !profile.onboardingDraft && profile.learningPreferences?.onboarding === null));
   useEffect(() => {
     if (welcomeAfterLogout) history.replaceState(history.state, '', '#/onboarding');
   }, [welcomeAfterLogout]);
+  useEffect(()=>{
+    const root=document.documentElement;
+    if(welcome)root.dataset.welcomeScene='true';else delete root.dataset.welcomeScene;
+    return()=>{delete root.dataset.welcomeScene;};
+  },[welcome]);
   const welcomePhrase=new Date().getDay()%3;
   const [draft, setDraft] = useState<OnboardingDraft>(() => {
     const restored = preview || welcomeAfterLogout ? undefined : restoreOnboardingDraft(profile.onboardingDraft);
@@ -75,11 +80,21 @@ export function Onboarding() {
     }
     if (!preview) saveOnboardingDraft(next);
   }
-  function finish() {
+  const finishing = useRef(false);
+  async function finish() {
+    if (finishing.current) return;
     if (preview) { window.location.hash = '/'; return; }
+    finishing.current = true;
+    try {
+      if (!profile.aiSetup && connected) await saveAiSetup({mode:'api',modelId:'qwen3-4b-q4km',api:{provider:'cloudflare',model:'auto',apiBase:'',accountId:''}},false);
+    } catch (problem) {
+      finishing.current = false;
+      setError(problem instanceof Error ? problem.message : t('Не удалось сохранить настройки'));
+      return;
+    }
     const enterHome = () => {
       try { finishOnboarding(interests, goalFromDraft(draft.goal)); window.location.hash = '/'; }
-      catch (problem) { setError(problem instanceof Error ? problem.message : t("Не удалось сохранить настройки")); }
+      catch (problem) { finishing.current = false; setError(problem instanceof Error ? problem.message : t("Не удалось сохранить настройки")); }
     };
     const root = document.documentElement;
     if (!supportsStepSnapshot || root.dataset.motion !== 'on' || root.dataset.motionLevel === 'minimal'
@@ -92,10 +107,22 @@ export function Onboarding() {
       void transition.finished.then(clear, clear);
     } catch { clear(); enterHome(); }
   }
+  function beginSetup() {
+    const root=document.documentElement;
+    if(!supportsStepSnapshot||root.dataset.motion!=='on'||root.dataset.motionLevel==='minimal'||matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setWelcome(false); return;
+    }
+    root.dataset.welcomeTransition='true';
+    const clear=()=>{delete root.dataset.welcomeTransition;};
+    try {
+      const transition=transitionDocument.startViewTransition!(()=>flushSync(()=>setWelcome(false)));
+      void transition.finished.then(clear,clear);
+    } catch {clear();setWelcome(false);}
+  }
   if (welcome) {
     const messages = [t('Учись в своём ритме'), t('Попробуй написать первую программу'), t('Выбери интересное направление')];
     const message = messages[welcomePhrase];
-    return <div className="setup-screen onboarding-welcome"><header className="setup-header"><div className="setup-header-actions"><LanguageSwitch/></div></header><main className="onboarding-welcome-main"><div className="welcome-emblem" aria-hidden="true"><Logo compact/></div><p className="eyebrow">{t('Добро пожаловать в CodePath')}</p><h1><AnimatedTitle text={t('С чего начнём?')} /></h1><p key={welcomePhrase} className="onboarding-welcome-phrase">{message}</p><Button type="button" onClick={()=>setWelcome(false)}>{t('Начать настройку')}<ArrowRight size={16}/></Button></main></div>;
+    return <div className="setup-screen onboarding-welcome"><div className="welcome-space" aria-hidden="true"><span/><span/><span/></div><header className="setup-header"><div className="setup-header-actions"><LanguageSwitch/></div></header><main className="onboarding-welcome-main"><div className="welcome-emblem" aria-hidden="true"><Logo compact/></div><p className="eyebrow">{t('Добро пожаловать в CodePath')}</p><h1><AnimatedTitle text={t('С чего начнём?')} /></h1><p key={welcomePhrase} className="onboarding-welcome-phrase">{message}</p><Button type="button" onClick={beginSetup}>{t('Начать настройку')}<ArrowRight size={16}/></Button></main></div>;
   }
   return <div className="setup-screen">
     <a className="setup-skip-link" href="#setup-main" onClick={event => { event.preventDefault(); document.getElementById('setup-main')?.focus(); }}>{t("К выбору направлений")}</a>
@@ -118,7 +145,7 @@ export function Onboarding() {
         </div>
       </div>
     <div className="setup-actions"><div className="setup-utilities"><a className="setup-settings-link" href="#/settings?from=onboarding"><Settings size={18} aria-hidden="true" />{t('Настройки')}</a><GoogleAccountPanel /></div><div className="setup-actions-inner" data-step={step}>
-      <Button type="button" disabled={step === 'interests' && interests.length===0 || step === 'ai' && !connected} onClick={() => step === 'ai' ? finish() : change({ ...draft, ai: undefined, step: step === 'groups' ? 'interests' : 'ai' })}>{step === 'ai' ? t('Завершить настройку') : t('Продолжить')}<ArrowRight size={16} /></Button>
+      <Button type="button" disabled={step === 'interests' && interests.length===0 || step === 'ai' && !connected} onClick={() => step === 'ai' ? void finish() : change({ ...draft, ai: undefined, step: step === 'groups' ? 'interests' : 'ai' })}>{step === 'ai' ? t('Завершить настройку') : t('Продолжить')}<ArrowRight size={16} /></Button>
     </div></div>
     </main>
   </div>;

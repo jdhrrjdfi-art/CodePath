@@ -57,6 +57,13 @@ export function MaterialStudy({ material, program, nodeId, mode }: { material: G
   const workbenchLayout = useWorkbenchLayout();
   const content = material.content;
   const progress = dynamicProgress(program, nodeId);
+  const [theoryIndex, setTheoryIndex] = useState(0);
+  const theorySection = useRef<HTMLElement>(null);
+  useSurfaceMotion(theorySection, theoryIndex, 'reveal');
+  function showTheorySection(index: number) {
+    setTheoryIndex(index);
+    requestAnimationFrame(() => theorySection.current?.focus({preventScroll:true}));
+  }
   const [answer, setAnswer] = useState(-1);
   const [answered, setAnswered] = useState(false);
   const [tab, setTab] = useState<'theory' | 'code' | 'result'>('theory');
@@ -80,7 +87,11 @@ export function MaterialStudy({ material, program, nodeId, mode }: { material: G
       <p className="learning-source-label">{t(material.providerKind === 'prepared' ? 'Готовый курс' : 'Теория занятия')}</p>
       <article className="dynamic-theory panel" aria-label={t('Теория персональной темы')}>
         {content.title !== program.accepted?.curriculum.nodes.find(item => item.id === nodeId)?.title && <h2>{t(content.title)}</h2>}
-        {content.sections.map(section => <section key={section.id} id={'dynamic-' + section.id} data-motion-item>
+        {content.sections.length > 1 && <nav className="theory-chapters" aria-label={t('Содержание теории')}>
+          {content.sections.map((section,index)=><button type="button" key={section.id} aria-label={section.title}
+            aria-current={index===theoryIndex?'step':undefined} onClick={()=>showTheorySection(index)}>{index+1}</button>)}
+        </nav>}
+        {content.sections.slice(theoryIndex,theoryIndex+1).map(section => <section ref={theorySection} tabIndex={-1} key={section.id} id={'dynamic-' + section.id} data-motion-item>
           <h3>{t(section.title)}</h3><p>{t(section.body)}</p>
           {section.example && <HighlightedCode code={section.example} />}
           {section.stdin && <><p>{t('Входные данные примера')}</p><pre aria-label={t('Входные данные примера')}><code>{section.stdin}</code></pre></>}
@@ -90,7 +101,11 @@ export function MaterialStudy({ material, program, nodeId, mode }: { material: G
       </article>
       {content.practice.kind === 'unavailable' && !content.activitySet && <p className="dynamic-availability"><strong>{t('Практика пока недоступна.')}</strong> {content.practice.reason}{t(' Для этой темы не будет фиктивной проверки кода.')}</p>}
       {content.practice.kind === 'unavailable' && content.activitySet && <p className="dynamic-availability"><strong>{t('Только теория и самопроверка')}</strong> {content.practice.reason}{t(' Запустить код для этой темы нельзя, а ответы на вопросы не подтверждают выполнение программы.')}</p>}
-      <a className="button button-primary dynamic-theory-next" href={theoryHref + '/practice'}>{t('Перейти к заданиям')}</a>
+      <div className="theory-chapter-actions">
+        {theoryIndex>0&&<Button variant="secondary" onClick={()=>showTheorySection(theoryIndex-1)}>{t('Назад')}</Button>}
+        {theoryIndex<content.sections.length-1?<Button onClick={()=>showTheorySection(theoryIndex+1)}>{t('Продолжить')}</Button>:
+          <a className="button button-primary dynamic-theory-next" href={theoryHref + '/practice'}>{t('Перейти к заданиям')}</a>}
+      </div>
     </div>;
   }
   return <>

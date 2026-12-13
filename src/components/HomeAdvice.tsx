@@ -13,9 +13,9 @@ import { tutorApi } from '../ai/client';
 import { askDeviceAssistant, hasDeviceAssistant } from '../ai/android-assistant';
 import { adviceResponse, uniqueAdviceCandidates } from '../content/home-advice.mjs';
 import { ContinueLearning } from './ContinueLearning';
-import { chosenInterests, commonSupplement, groupSupplements } from '../content/supplementary-courses';
+import { chosenInterests, isSupplementaryCourse } from '../content/supplementary-courses';
 import { describeInterest, getInterestCourses } from '../content/interests';
-import { getCourse, getCourseLessons, getLesson, languages } from '../content/catalog';
+import { getCourse, getCourseLessons, getLesson } from '../content/catalog';
 import { getLanguageExecutor } from '../runtime/executors';
 import { onResetIntent } from '../accounts/reset-session';
 import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment';
@@ -33,7 +33,7 @@ export function learningContext(profile: Profile, settings: boolean) {
   const candidates = new Map<string, Candidate>();
   const facts: Facts[] = [];
   const interests = chosenInterests(profile.learningPreferences?.interests ?? []);
-  const activeCourseIds = new Set(interests.flatMap(interest => getInterestCourses(interest).map(course => course.id)));
+  const activeCourseIds = new Set(interests.flatMap(interest => getInterestCourses(interest).filter(course => !isSupplementaryCourse(course.id) || interests.some(item => item.kind === 'course' && item.courseId === course.id)).map(course => course.id)));
   const selectedTitles = new Set(interests.map(item => describeInterest(item).title.toLocaleLowerCase()));
   for (const program of Object.values(profile.dynamicLearning?.programs ?? {})
     .filter(item => item.accepted && selectedTitles.has(item.request.subject.title.toLocaleLowerCase()))
@@ -45,7 +45,7 @@ export function learningContext(profile: Profile, settings: boolean) {
         attempts: Math.min(attempts, 1000), passed: Math.min(passed, 1000), independent: Math.min(independent, 1000),
         assisted: Math.min(assisted, 1000), quizMistakes: Math.min(quizMistakes, 1000) });
     }
-    if (program.providerKind === 'prepared') continue;
+    if (program.providerKind === 'prepared' || program.request.locale !== currentInterfaceLanguage()) continue;
     const review = topics.filter(topic => topic.quizMistakes || topic.attempts > topic.passed).at(-1);
     for (const nodeId of [nextPersonalNodeId(program), review?.nodeId]) {
       const node = program.accepted.curriculum.nodes.find(node => node.id === nodeId);
@@ -94,7 +94,7 @@ export function learningContext(profile: Profile, settings: boolean) {
       subjectKey: interest.kind === 'custom' ? 'custom:' + interest.id : item.key });
   }
   const selected = profile.selectedCourseId && getCourse(profile.selectedCourseId);
-  if (selected && activeCourseIds.has(selected.id) && !Array.from(candidates.values()).some(candidate => candidate.title === selected.title)) {
+  if (selected && activeCourseIds.has(selected.id) && !Array.from(candidates.values()).some(candidate => candidate.courseId === selected.id || candidate.title.toLocaleLowerCase() === selected.title.toLocaleLowerCase())) {
     const id = 'course:' + selected.id;
     candidates.set(id, { id, title: title(selected.title), language: selected.languageIds[0] ?? 'custom-language',
       subjectKind: selected.languageIds.length ? 'language' : 'topic', courseId: selected.id, href:'#/learn/courses/'+selected.id });
@@ -130,31 +130,9 @@ export function learningContext(profile: Profile, settings: boolean) {
       if(!candidates.has(id))candidates.set(id,{id,title:label,href:'#/settings?section='+key});
     }
   }
-  // Seen actions move to the back of their own queue. Only completed courses
-  // and settings that no longer apply are excluded permanently.
-  if (!settings) {
-    for (const interest of interests) {
-      if (interest.kind!=='language') continue;
-      const groups=languages.find(language=>language.id===interest.languageId)?.industries??[];
-      for(const group of groups) {
-        const supplement=groupSupplements.find(item=>item.id===group);
-        if(!supplement || selectedTitles.has(supplement.title.toLocaleLowerCase()))continue;
-        const courseId='courseId' in supplement?supplement.courseId:undefined;
-        const id=courseId?'course:'+courseId:'supplement:'+group;
-        if(candidates.has(id)||courseId&&getCourseLessons(courseId).every(lesson=>profile.completed[lesson.id]))continue;
-        candidates.set(id,{id,title:supplement.title,courseId,language:'custom-language',subjectKind:'topic',
-          subjectKey:id,href:courseId?'#/learn/courses/'+courseId:undefined});
-      }
-    }
-  }
-  if(!settings && interests.length && !activeCourseIds.has(commonSupplement.courseId)
-      && !Array.from(candidates.values()).some(item=>item.courseId===commonSupplement.courseId)
-      && getCourseLessons(commonSupplement.courseId).some(lesson=>!profile.completed[lesson.id])) {
-    const id='course:'+commonSupplement.courseId;
-    candidates.set(id,{id,title:commonSupplement.title,courseId:commonSupplement.courseId,href:'#/learn/courses/'+commonSupplement.courseId});
-  }
+  if (!settings && interests.length) candidates.set('feature:my-path', {id:'feature:my-path',title:t('Мой путь'),href:'#/learn'});
   if(!Array.from(candidates.values()).some(item=>!item.href?.startsWith('#/settings?section='))){
-    candidates.set('choose-course',{id:'choose-course',title:t('Выбрать курс'),href:'#/learn'});
+    candidates.set('choose-course',{id:'choose-course',title:t('Выбрать курс'),href:'#/learn?catalog=1'});
   }
   const seen=new Set<string>();
   for(const id of [...(profile.settings.exploredFeatures??[]).map(key=>'feature:'+key),...(profile.settings.dismissedSuggestions??[]).map(key=>'feature:'+key),
@@ -178,8 +156,7 @@ function localAdvice(request: Request): Advice[] {
     const score = (item: typeof a) => { const fact = evidence(item); return fact ? fact.quizMistakes * 3 + Math.max(0, fact.attempts - fact.passed) * 2 + fact.independent : 0; };
     return score(b) - score(a);
   });
-  const hasStudyEvidence = request.facts.some(fact => fact.attempts || fact.quizMistakes);
-  const choice = !hasStudyEvidence ? ranked.find(item => item.id.startsWith('feature:')) ?? ranked[0] : ranked[0];
+  const choice = ranked[0];
   if (!choice) throw new Error('No recommendation');
   const evidence = [...request.facts].reverse().find(fact => fact.title === choice.title || fact.title.startsWith(choice.title + ': '));
   const reason = evidence?.quizMistakes ? t('В проверке по этой теме были ошибки') : evidence && evidence.attempts > evidence.passed ? t('Эту тему стоит повторить после неудачных попыток') : t('Следующий шаг по выбранной теме');
@@ -240,7 +217,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   const completedNodes = Object.values(profile.dynamicLearning?.programs ?? {}).flatMap(program =>
     Object.entries(program.progress).filter(([, progress]) => Boolean(progress.activities?.completedAt))
       .map(([node]) => program.id + ':' + node)).sort();
-  const signature = JSON.stringify({ version: 8, settings, facts, choices: study.map(item => item.id),
+  const signature = JSON.stringify({ version: 9, settings, facts, choices: study.map(item => item.id),
     interests: chosenInterests(profile.learningPreferences?.interests ?? []).map(interestKey).sort(),
     completed: Object.entries(profile.completed).sort(([a], [b]) => a.localeCompare(b)),
     completedNodes, nativeLesson: profile.settings.nativeLessonCompletedAt, locale,
@@ -336,7 +313,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
         if (storageWritable()) void saveSourceDraft('home-advice', 'latest', JSON.stringify({ key, advice, at: Date.now() })).catch(() => {});
       }
     } catch (problem) {
-      if (!controller.signal.aborted && request.facts.some(fact=>fact.attempts||fact.quizMistakes)) {
+      if (!controller.signal.aborted && request.candidates.length > 0) {
         setCached({signature,advice:localAdvice(request)});
         setRevision(value=>value+1);
         setError('');

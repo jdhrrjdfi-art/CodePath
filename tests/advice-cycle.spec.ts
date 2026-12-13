@@ -40,6 +40,10 @@ test('learning recommendations persist preferences and affect the next request',
     await page.locator('.home-advice-card a[href="#/settings?section='+key+'"]').click();
     const section=page.locator('#settings-'+key);
     await expect(section).toBeInViewport();
+    await expect.poll(async()=>{
+      const box=await section.boundingBox();
+      return Math.abs(box!.y+box!.height/2-(await page.evaluate(()=>innerHeight))/2);
+    }).toBeLessThan(100);
     await section.getByRole('combobox').click();
     await page.locator('[role=option][data-value="'+value+'"]').click();
     await expect.poll(async()=>{const p=await readStoredProfile(page);return String(key==='study-style'?p.settings.studyStyle:p.settings.lessonMinutes)}).toBe(value);

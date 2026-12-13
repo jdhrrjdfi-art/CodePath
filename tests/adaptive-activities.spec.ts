@@ -41,6 +41,31 @@ async function savedProgram(page: Page, content?: ReturnType<typeof activityMate
  },{curriculum,learningRequest,content});
 }
 
+test('theory opens one readable chapter at a time and keeps practice intact',async({page})=>{
+  await page.setViewportSize({width:360,height:800});
+  await page.route('**/api/tutor/status*',r=>r.fulfill({json:{available:true,session:'mock-session',providerKind:'cloud'}}));
+  await seedSyntheticProfile(page);
+  await page.evaluate(async()=>{
+    const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+    const p=(await loadProfile())!;
+    p.aiSetup={mode:'api',modelId:'qwen3-4b-q4km',api:{provider:'cloudflare',model:'auto',accountId:'',apiBase:''}};
+    await saveProfile(p);
+  });
+  await savedProgram(page,activityMaterial());
+  await page.goto('/#/studio/saved-adaptive/rectangle-area');
+  const theory=page.locator('.dynamic-theory');
+  await expect(theory.getByRole('heading',{name:'Что такое площадь'})).toBeVisible();
+  await expect(theory.getByRole('heading',{name:'Как вернуть число'})).toHaveCount(0);
+  await expect(theory.locator('.theory-chapters button')).toHaveCount(2);
+  await page.locator('.theory-chapter-actions').getByRole('button',{name:'Продолжить',exact:true}).click();
+  await expect(theory.getByRole('heading',{name:'Как вернуть число'})).toBeVisible();
+  await expect(theory.getByRole('heading',{name:'Что такое площадь'})).toHaveCount(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole('link',{name:'Перейти к заданиям'}).click();
+  await expect(page.getByRole('heading',{name:'Зачем return'})).toBeVisible();
+  expect((await readStoredProfile(page)).dynamicLearning!.programs['saved-adaptive'].progress['rectangle-area']?.activities?.completedAt).toBeFalsy();
+});
+
 test('saved lesson advances once and restores its completed count after reload', async ({page}) => {
   await seedSyntheticProfile(page);
   await savedProgram(page,activityMaterial());

@@ -56,8 +56,9 @@ export function AccountProvider({children}:{children:ReactNode}) {
   const syncError=useRef<string|null>(null);
   const bootstrapping=useRef(false),lastState=useRef<string|null>(null),lastStateAccountId=useRef<string|null>(null);
   const show=useCallback(()=>{setMenuMode(false);setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
-  const showMenu=useCallback((anchor:HTMLElement)=>{setMenuAnchor(anchor);setMenuMode(Boolean(userRef.current));setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
-  const showEmail=useCallback(()=>{setMenuMode(false);setError('');setMethod('email');setEmailCsrf('');setCode('');setEmail(rememberedEmail);setEditEmail(!rememberedEmail);setOpen(true);},[rememberedEmail]);
+  const showMenu=useCallback((anchor:HTMLElement)=>{setMenuAnchor(anchor);setMenuMode(true);setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
+  const [registering,setRegistering]=useState(false);
+  const showEmail=useCallback(()=>{setRegistering(false);setMenuMode(false);setError('');setMethod('email');setEmailCsrf('');setCode('');setEmail(rememberedEmail);setEditEmail(!rememberedEmail);setOpen(true);},[rememberedEmail]);
   useEffect(()=>{if(!open||method!=='email'||!emailCsrf)return;const timer=window.setInterval(()=>setClock(Date.now()),1000);return()=>window.clearInterval(timer);},[open,method,emailCsrf]);
   useEffect(()=>{
     setMode('loading');
@@ -308,10 +309,16 @@ export function AccountProvider({children}:{children:ReactNode}) {
     catch(reason){setError(reason instanceof Error?reason.message:'Не удалось переключить аккаунт');setBusy(false);}
   };
   return <Context.Provider value={{mode,user,emailConfigured,googleConfigured:Boolean(clientId),githubConfigured,discordConfigured,linkingConfigured,startLink,resetSession,open:show,openMenu:showMenu,openEmail:showEmail,openDirectory:()=>{setOpen(false);setDirectoryOpen(true);},google,projects}}>{children}
-    <Sheet open={open} mode={menuMode&&method==='options'?'popover':'modal'} anchorElement={menuAnchor} className={'account-profile-sheet'+(!user?' account-guest-screen':'')+(menuMode&&method==='options'?' account-profile-popover':'')} headerless={Boolean(user)&&method!=='email'} iconClose title={user?(method==='email'?t('Привязать почту'):(user.username??t('Выбери свой ник'))):t(method==='email'?'Войти по почте':'Войти через')} onClose={()=>setOpen(false)}>
+    <Sheet open={open} mode={menuMode&&method==='options'?'popover':'modal'} anchorElement={menuAnchor} className={'account-profile-sheet'+(!user&&!menuMode?' account-guest-screen':'')+(menuMode&&method==='options'?' account-profile-popover':'')} headerless={Boolean(user)&&method!=='email'} iconClose title={user?(method==='email'?t('Привязать почту'):(user.username??t('Выбери свой ник'))):t(method==='email'?(registering?'Регистрация':'Войти по почте'):'Вход и регистрация')} onClose={()=>setOpen(false)}>
       {mode==='error'&&<><p role="alert">{t('Сервис аккаунтов временно недоступен')}</p><Button type="button" variant="secondary" onClick={()=>setBootstrapRetry(value=>value+1)}>{t('Повторить подключение')}</Button></>}
       {mode==='loading'&&open&&<p role="status">{t('Подключаем аккаунт')}</p>}
-      {!user&&mode==='real'&&method==='options'&&<AccountProviders/>}
+      {!user&&mode==='real'&&method==='options'&&<>
+        <AccountProviders/>
+        {menuMode&&<div className="guest-account-actions">
+          <Button type="button" onClick={showEmail}>{t('Войти')}</Button>
+          <Button type="button" variant="secondary" onClick={()=>{showEmail();setRegistering(true);setEmail('');setEditEmail(true);}}>{t('Регистрация')}</Button>
+        </div>}
+      </>}
       {mode==='real'&&method==='email'&&<form data-private onSubmit={event=>{
         event.preventDefault();setError('');
         if(emailCsrf){

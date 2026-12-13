@@ -1,31 +1,16 @@
 import {test,expect} from '@playwright/test';
 import {seedSyntheticProfile} from './controls-helpers';
 
-test('offline feedback on Welcome stays local and the dialog restores focus',async({page,context})=>{
-  await page.setViewportSize({width:390,height:844});
-  await context.grantPermissions(['clipboard-write','clipboard-read']);
+test('unconfigured feedback has no placeholder or network submission on Welcome',async({page})=>{
   const posts:string[]=[];
   await page.route('**/api/feedback/**',route=>{
     if (route.request().method()!=='GET')posts.push(route.request().url());
     return route.fulfill({json:{bot:null}});
   });
   await page.goto('/');
-  const launcher=page.locator('button.feedback-launcher');
-  await launcher.click();
-  const dialog=page.locator('dialog.feedback-dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.locator('select').selectOption('2');
-  await dialog.locator('textarea').fill('Включить поиск');
-  await dialog.getByRole('button',{name:'Скопировать обращение'}).click();
-  await expect(dialog.getByRole('status')).toHaveText('Скопировано');
-  // Native Windows clipboards use CRLF.
-  expect((await page.evaluate(()=>navigator.clipboard.readText())).replaceAll('\r\n','\n')).toBe('Идея функции\n\nВключить поиск');
+  await expect(page.getByRole('button',{name:'Начать настройку'})).toBeVisible();
+  await expect(page.locator('.feedback-launcher,.feedback-dialog')).toHaveCount(0);
   expect(posts).toHaveLength(0);
-  await page.keyboard.press('Escape');
-  await expect(launcher).toBeFocused();
-  await launcher.click();
-  await expect(dialog.locator('textarea')).toHaveValue('');
-  expect(await dialog.evaluate(dialog=>dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
 });
 
 test('configured feedback only links to the validated bot across routes',async({page})=>{
@@ -55,8 +40,6 @@ test('an invalid bot value cannot redirect a user to another origin',async({page
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.route('**/api/feedback/config',route=>route.fulfill({json:{bot:'example.invalid/bot'}}));
   await page.goto('/');
-  await page.locator('button.feedback-launcher').click();
-  await expect(page.locator('dialog.feedback-dialog')).toBeVisible();
-  await expect(page.locator('a.feedback-launcher')).toHaveCount(0);
-  expect(await page.locator('dialog.feedback-dialog').evaluate(e=>getComputedStyle(e).animationName)).toBe('none');
+  await expect(page.getByRole('button',{name:'Начать настройку'})).toBeVisible();
+  await expect(page.locator('.feedback-launcher,.feedback-dialog')).toHaveCount(0);
 });

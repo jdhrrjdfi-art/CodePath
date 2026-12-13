@@ -26,7 +26,7 @@ export function Settings(_: { initialSetup?: boolean }) {
         section && ['custom-accent','custom-background','fonts','motion','study-style','lesson-length'].includes(section)?'settings-'+section:null;
       if(!target)return;
       cancelAnimationFrame(first);cancelAnimationFrame(second);release?.();
-      first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{release=revealNavigationTarget(document.getElementById(target),{pageTop:!target.startsWith('settings-')});});});
+      first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{release=revealNavigationTarget(document.getElementById(target),{block:'center'});});});
     };
     const repeat=(event:MouseEvent)=>{const anchor=(event.target as Element)?.closest<HTMLAnchorElement>('a[href]');if(anchor&&anchor.hash===window.location.hash)move();};
     move();window.addEventListener('hashchange',move);document.addEventListener('click',repeat);

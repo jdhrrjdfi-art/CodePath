@@ -1,3 +1,4 @@
+import {ContinueLearning} from '../components/ContinueLearning';
 import {nextPersonalNodeId} from '../learning/navigation';
 import { interfaceLanguage, t } from "../i18n/locale";
 import { useEffect, useRef, useState } from 'react';
@@ -55,6 +56,19 @@ export function DynamicLearning({ programId, nodeId, mode }: { programId?: strin
   }, []);
   useEffect(() => { setError(''); setRevisionOf(null); }, [programId, nodeId]);
   if(program?.providerKind==='prepared')return <PreparedCourse courseId={preparedCourseId} nodeId={nodeId}/>;
+  if(program&&program.request.locale!==interfaceLanguage(profile.settings.interfaceLanguage)&&query.get('original')!=='1'){
+    const original=new URLSearchParams(query);original.set('original','1');
+    const originalHref=window.location.hash.split('?')[0]+'?'+original.toString();
+    return <div className="course-page dynamic-page">
+      <header className="page-intro"><h1>{t('Язык занятия')}</h1></header>
+      <section className="panel">
+        <p>{t('Этот материал сохранён на другом языке. Можно подготовить занятия на языке интерфейса или открыть оригинал')}</p>
+        <ContinueLearning language={program.request.subject.key} title={program.request.subject.title}
+          subjectKind={program.request.subject.kind==='language'?'language':'topic'} subjectKey={program.request.subject.key}/>
+        <a className="button button-secondary" href={originalHref}>{t('Открыть оригинал')}</a>
+      </section>
+    </div>;
+  }
   if (program && nodeId) return <DynamicStudy key={program.id + ':' + nodeId} program={program} nodeId={nodeId} status={status} mode={mode} />;
 
   async function generate(input: LearningRequest, note: string, includeProgress: boolean, guided: boolean) {

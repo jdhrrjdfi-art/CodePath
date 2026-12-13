@@ -283,3 +283,33 @@ html[data-theme] dialog.sheet.account-guest-screen[open] {
   .setup-main[data-step] .account-providers>strong {display:none}
   .setup-main[data-step] .account-provider-icons {display:flex;gap:4px;flex-wrap:wrap}
 }
+
+/* Welcome has its own light scene. Static gradients are composited as surfaces;
+   only their transforms and opacity move, including in the light theme. */
+.onboarding-welcome {isolation:isolate;overflow-x:clip}
+.welcome-space {position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;contain:strict}
+.welcome-space>span {position:absolute;inline-size:min(85vw,740px);aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent-original) 20%,transparent),transparent 90%);opacity:.6}
+.welcome-space>span:nth-child(1) {left:-25%;top:-20%}
+.welcome-space>span:nth-child(2) {right:-30%;bottom:-10%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent-original) 13%,transparent),transparent 90%)}
+.welcome-space>span:nth-child(3) {left:calc(50% - 160px);top:calc(45% - 160px);width:320px;opacity:.35;background:radial-gradient(closest-side,var(--accent-soft),transparent)}
+@media(prefers-reduced-motion:no-preference) {
+  html[data-motion=on]:not([data-motion-level=minimal]) .welcome-space>span {
+    animation:welcome-space-arrive calc(var(--enter-duration)*11) var(--ease-surface) backwards;
+  }
+  html[data-motion=on]:not([data-motion-level=minimal]) .welcome-space>span:nth-child(2) {animation-delay:calc(var(--enter-duration)*1.5)}
+  html[data-motion=on]:not([data-motion-level=minimal]) .welcome-space>span:nth-child(3) {animation-name:welcome-space-light;animation-delay:calc(var(--enter-duration)*2)}
+  html:has(.startup-experience[data-phase=opening]) .welcome-space>span {animation-play-state:paused}
+  :root[data-welcome-transition][data-motion=on]::view-transition-old(root) {
+    animation:welcome-scene-leave calc(var(--enter-duration)*2.7) var(--ease-surface) both;mix-blend-mode:normal;
+  }
+  :root[data-welcome-transition][data-motion=on]::view-transition-new(root) {
+    animation:welcome-scene-enter calc(var(--enter-duration)*3.5) var(--ease-surface) both;mix-blend-mode:normal;
+  }
+}
+@keyframes welcome-space-arrive {from{opacity:0;transform:translate3d(0,36px,0)}55%{opacity:.8}to{transform:none}}
+@keyframes welcome-space-light {from{opacity:0;transform:translate3d(-45px,18px,0)}55%{opacity:.8}to{transform:none;opacity:.35}}
+@keyframes welcome-scene-leave {to{opacity:0;transform:translateY(-5px)}}
+@keyframes welcome-scene-enter {from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+html:has(.onboarding-welcome) .app-backdrop {visibility:hidden}
+html:has(.onboarding-welcome) .winter-snow i {animation-play-state:paused}

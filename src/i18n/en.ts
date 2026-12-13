@@ -2838,6 +2838,12 @@ const translations: Readonly<Record<string, string>> = {
   "Исполнитель сейчас недоступен, поэтому проверить урок не удалось. Материал не опубликован, прежняя работа сохранена": "The code runner is unavailable, so the lesson could not be checked. The material was not published and your previous work is saved",
   "Обработка прервалась после перезапуска. Повтори запрос вручную.": "Processing stopped after a restart. Retry manually.",
   "Не удалось обработать задачу": "Could not process the task",
+  "Конфиденциальность": "Privacy",
+  "Вход и регистрация": "Sign in or register",
+  "Язык занятия": "Lesson language",
+  "Этот материал сохранён на другом языке. Можно подготовить занятия на языке интерфейса или открыть оригинал": "This lesson was saved in another language. You can prepare lessons in your interface language or read the original",
+  "Открыть оригинал": "Read original",
+  "Сохранённые занятия": "Saved lessons",
 };
 
 // Lookup trims interface labels; normalize legacy fragments the same way.

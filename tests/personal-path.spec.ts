@@ -36,6 +36,8 @@ test('JavaScript leaves web practice in the catalogue until explicit enrollment'
   const personal=page.locator('.path-personal-program');
   await expect(personal).toHaveCount(1);
   await expect(personal.locator('h2')).toHaveText('JavaScript');
+  await expect(page.locator('.my-path-page')).not.toContainText('Веб-практикум');
+  await page.getByRole('link',{name:'Каталог курсов',exact:true}).click();
   const web=page.locator('.path-course-card').filter({hasText:'Веб-практикум'});
   await expect(web.getByRole('button',{name:'Изучать',exact:true})).toBeVisible();
   await web.getByRole('link',{name:'Все уроки'}).click();
@@ -74,4 +76,20 @@ test('legacy quiz completion counts and resumes the next available personal step
   await card.locator('summary').click();
   await expect(card.locator('[aria-current=step]')).toHaveAttribute('href',/compound-area$/);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('all explicitly chosen courses remain in My Path without the unchosen catalogue',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.evaluate(async()=>{
+    const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+    const p=(await loadProfile())!;
+    p.learningPreferences!.interests=[{kind:'course',courseId:'python-basics'},{kind:'course',courseId:'web-workshop'}];
+    p.selectedCourseId='web-workshop';
+    await saveProfile(p);
+  });
+  await page.goto('/#/learn');
+  await expect(page.locator('.path-course-card')).toHaveCount(2);
+  await expect(page.locator('.path-course-card').filter({hasText:'Веб-практикум'})).toHaveCount(1);
+  await expect(page.getByRole('link',{name:'Каталог курсов',exact:true})).toBeVisible();
+  expect((await readStoredProfile(page)).learningPreferences!.interests).toHaveLength(2);
 });

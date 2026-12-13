@@ -1668,3 +1668,16 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
 }
 
 .home-advice .advice-manual {display:flex;margin-top:12px;min-height:44px}
+
+@media(prefers-reduced-motion:no-preference){
+  html[data-motion=on]:not([data-motion-level=minimal]) .color-wheel[data-dragging=true] .color-wheel-marker {
+    transition:left 60ms linear,top 60ms linear,background-color 80ms linear;
+  }
+  html[data-motion=on]:not([data-motion-level=minimal]) .accent-wheel-control[data-dragging=true] .color-brightness>span {
+    transition:top 60ms linear,background-color 80ms linear;
+  }
+}
+
+.account-profile-popover .account-providers>strong {display:none}
+.guest-account-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.guest-account-actions .button {min-width:0;padding-inline:10px}

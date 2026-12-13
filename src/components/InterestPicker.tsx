@@ -46,10 +46,6 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
     variant==='onboarding' || (filter === 'all' || filter === 'available' ? filter === 'all' || option.hasAvailableCourse :
     languageDetails(option.interest)?.industries?.includes(filter))
   ).sort((first, second) => {
-    if(variant==='onboarding'){
-      const relevant=(item:typeof first)=>Number(languageDetails(item.interest)?.industries?.includes(filter)??false);
-      return relevant(second)-relevant(first)||first.title.localeCompare(second.title,'en');
-    }
     const firstId = first.interest.kind === 'language' ? first.interest.languageId : '';
     const secondId = second.interest.kind === 'language' ? second.interest.languageId : '';
     const firstOrder = selectedLanguageOrder.get(firstId), secondOrder = selectedLanguageOrder.get(secondId);
@@ -57,6 +53,10 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
       if (firstOrder === undefined) return 1;
       if (secondOrder === undefined) return -1;
       return firstOrder - secondOrder;
+    }
+    if(variant==='onboarding'){
+      const relevant=(item:typeof first)=>Number(languageDetails(item.interest)?.industries?.includes(filter)??false);
+      return relevant(second)-relevant(first)||first.title.localeCompare(second.title,'en');
     }
     return Number(second.hasAvailableCourse) - Number(first.hasAvailableCourse) || first.title.localeCompare(second.title, 'en');
   });
@@ -99,6 +99,8 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
   return <div ref={surface} className={'interest-picker choice-picker' + (variant === 'onboarding' ? ' interest-picker-tiles' : variant === 'compact' ? ' interest-picker-compact' : '')}>
     {variant !== 'onboarding' && groupId === undefined && <div className="interest-filter"><Select label={t("Показать языки")} value={filter} options={industries} onChange={showGroup} /></div>}
     {variant !== 'onboarding' && groupId === undefined && (filter === 'groups' ? <LanguageGroupChoices onChoose={showGroup} selectedLanguageIds={selectedLanguages.map(interest => interest.languageId)} /> : <div className="interest-group-back"><Button type="button" variant="ghost" onClick={() => showGroup('groups')}><ArrowLeft size={16} />{t("Все группы")}</Button></div>)}
+    {variant!=='onboarding'&&<button type="button" className="button button-secondary add-language" aria-label={t('Любой язык')} aria-expanded={editingLanguage} onClick={()=>setEditingLanguage(open=>!open)}>+</button>}
+    {variant!=='onboarding' && <>{languageForm}{customChoices}</>}
     {groups.map(group => <fieldset key={group.title} className="interest-group">
       {variant==='onboarding'&&group.options===visibleLanguages
         ? <legend className="language-picker-legend language-picker-open">
@@ -107,7 +109,7 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
               onClick={()=>setEditingLanguage(open=>!open)}><Plus aria-hidden="true" size={20}/></button>
           </legend>
         : <legend tabIndex={-1}>{group.title}</legend>}
-      {variant==='onboarding' && group.options===visibleLanguages && <>{languageForm}{customChoices}{supplementary}</>}
+      {variant==='onboarding' && group.options===visibleLanguages && <>{languageForm}{customChoices}</>}
       {group.options.length ? <div className="interest-options">{group.options.map(option => {
         const checked = selected.some(interest => interestKey(interest) === option.key);
         return <button type="button" key={option.key} data-motion-item className={'interest-option choice-card' + (checked ? ' chosen' : '')} data-interest={option.key}
@@ -121,9 +123,8 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
       })}
 
       </div> : <p role="status">{t("В этой группе пока нет языков.")}</p>}
+      {variant==='onboarding' && group.options===visibleLanguages && supplementary}
     </fieldset>)}
-    {variant!=='onboarding'&&<button type="button" className="button button-secondary add-language" aria-label={t('Любой язык')} aria-expanded={editingLanguage} onClick={()=>setEditingLanguage(open=>!open)}>+</button>}
-    {variant!=='onboarding' && <>{languageForm}{customChoices}</>}
     {variant!=='onboarding' && supplementary}
   </div>;
 }

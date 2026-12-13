@@ -23,29 +23,6 @@
   cursor:pointer;
 }
 .feedback-launcher:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
-.feedback-dialog {
-  width:min(410px,calc(100vw - 32px));
-  box-sizing:border-box;
-  max-height:calc(100dvh - 40px);
-  padding:22px;
-  margin:auto;
-  overflow:auto;
-  overscroll-behavior:contain;
-  color:var(--text);
-  border:1px solid color-mix(in srgb,var(--text) 16%,transparent);
-  border-radius:24px;
-  background:linear-gradient(150deg,var(--accent-soft),transparent 42%),var(--bg);
-  box-shadow:inset 0 1px #ffffff2b,0 18px 60px #0003;
-}
-.feedback-dialog::backdrop {background:#11182766}
-.feedback-dialog header {display:flex;align-items:center;justify-content:space-between;gap:12px}
-.feedback-dialog h2 {margin:0;font-size:1.25rem}
-.feedback-dialog p,.feedback-dialog [role=status] {color:var(--muted);font-size:.92rem;line-height:1.45}
-.feedback-dialog label {display:grid;gap:8px;margin-top:14px}
-.feedback-dialog :is(textarea,select) {font:inherit;color:var(--text);padding:10px 12px;background:var(--panel);border:1px solid color-mix(in srgb,var(--text) 20%,transparent);border-radius:14px;width:100%;min-width:0;box-sizing:border-box}
-.feedback-dialog textarea {resize:vertical}
-.feedback-dialog [role=status]:not(:empty) {display:block;margin-block:10px}
-.feedback-dialog .button {width:100%}
 @media (max-width:760px),(orientation:landscape) and (max-height:500px) {
   .feedback-launcher {right:calc(12px + env(safe-area-inset-right));bottom:calc(90px + env(safe-area-inset-bottom));width:44px;height:44px}
 }
@@ -57,5 +34,4 @@
   }
   html[data-motion=on]:not([data-motion-level=minimal]) .feedback-launcher:hover {translate:0 -2px}
   html[data-motion=on]:not([data-motion-level=minimal]) .feedback-launcher:active {scale:.95}
-  html[data-motion=on]:not([data-motion-level=minimal]) .feedback-dialog[open] {animation:feedback-arrive var(--enter-duration) var(--ease-surface) backwards}
 }

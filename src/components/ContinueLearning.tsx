@@ -19,12 +19,13 @@ export function ContinueLearning({language,title,subjectKind='language',subjectK
  const subject=learningSubject({kind:subjectKind,key:subjectKey??(language==='custom-language'?'custom-language:'+normalizedLanguage(title).id:language),title});
  const target={kind:'plan' as const,requestKey:subject.kind+':'+subject.key,guided:true};
  const programs=Object.values(profile.dynamicLearning?.programs??{}).filter(program=>program.providerKind!=='prepared'&&program.request.subject.kind===subjectKind&&(learningSubject(program.request.subject).key===subject.key||program.request.subject.title===subject.title)&&program.accepted).sort((a,b)=>b.accepted!.at.localeCompare(a.accepted!.at)||b.createdAt.localeCompare(a.createdAt));
- const program=programs[0];
+ const locale=currentInterfaceLanguage();
+ const program=programs.find(program=>program.request.locale===locale);
  const disabledAI=!profile.aiConsent?.enabled || profile.aiSetup?.mode==='none';
  const offlineAndroid=isAndroidPreview()&&!isAndroidSharedServer();
  const active=generation.jobs.find(job=>generationTargetsMatch(job,target)&&generationPending(job));
  const latestJob=generation.jobs.filter(job=>generationTargetsMatch(job,target)).sort((a,b)=>b.createdAt-a.createdAt)[0];
- const failed=latestJob?.phase==='failed'&&!active&&(!program||Date.parse(program.accepted!.at)<latestJob.createdAt);
+ const failed=latestJob?.input.request.locale===locale&&latestJob?.phase==='failed'&&!active&&(!program||Date.parse(program.accepted!.at)<latestJob.createdAt);
  async function start(){
    if(starting.current||active||!generation.ready)return;
    starting.current=true;setInitiated(true);setRequested(true);setError('');
@@ -36,7 +37,7 @@ export function ContinueLearning({language,title,subjectKind='language',subjectK
    }catch{setError(t('Не удалось проверить подключение.'));}
    finally{starting.current=false;setRequested(false);}
  }
- useEffect(()=>{if(active)jobId.current=active.id;const generated=jobId.current?profile.dynamicLearning?.programs[jobId.current]:undefined;if(generated?.guide)window.location.hash='/studio/'+generated.id+'/'+generated.guide.currentNodeId;},[active,profile.dynamicLearning]);
+ useEffect(()=>{if(active)jobId.current=active.id;const generated=jobId.current?profile.dynamicLearning?.programs[jobId.current]:undefined;if(generated?.guide&&generated.request.locale===locale)window.location.hash='/studio/'+generated.id+'/'+generated.guide.currentNodeId;},[active,profile.dynamicLearning,locale]);
  return <div className={'interest-course-progress'+(cardAction?' card-progress':'')}><Button aria-label={cardAction?t('Продолжить обучение'):undefined} disabled={(!disabledAI&&Boolean(active))||requested||!generation.ready||saveState!=='saved'} onClick={()=>{
   if (disabledAI) { window.location.hash = '/settings?section=ai'; return; }
   if (offlineAndroid) {

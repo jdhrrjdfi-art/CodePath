@@ -82,3 +82,13 @@
 .dynamic-activities .lesson-reveal p {margin:8px 0;color:var(--muted)}
 @media (hover:hover) and (prefers-reduced-motion:no-preference){html[data-motion='on'] .dynamic-activities .dynamic-question fieldset label:hover{transform:translateY(-2px);border-color:var(--accent)}html[data-motion='on'] .dynamic-activities .dynamic-question fieldset label:active{transform:translateY(1px) scale(.995)}}
 @media (max-width:600px){.dynamic-page > .page-intro{margin:8px 0 12px}.dynamic-theory-page,.dynamic-practice-page{gap:12px}}
+
+.theory-chapters {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.theory-chapters button {display:grid;place-items:center;min-width:36px;min-height:36px;border-radius:12px;border:1px solid var(--border);background:var(--glass-control);color:var(--text);font:inherit;font-variant-numeric:tabular-nums;cursor:pointer}
+.theory-chapters button[aria-current=step] {border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
+.theory-chapter-actions {display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.dynamic-theory-page .dynamic-theory {min-width:0}
+.dynamic-theory-page .dynamic-theory>section:focus {outline:none}
+.dynamic-theory-page .dynamic-theory :is(p,h2,h3) {overflow-wrap:anywhere;text-wrap:pretty}
+.dynamic-theory-page .dynamic-theory p {white-space:pre-line}
+.dynamic-theory-page .dynamic-theory pre {min-width:0;max-width:100%;overflow:auto;white-space:pre}

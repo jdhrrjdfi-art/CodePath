@@ -216,7 +216,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
   const renderer:RunningBackground={options};running.set(canvas,renderer);
   // Compact devices use the lower frame rate and pixel budget from
   // backgroundQuality, so the wallpaper can move without full-screen redraws.
-  const canAnimate = () => options.preset !== 'none' && options.motion && options.level !== 'minimal' && document.documentElement?.dataset.motion !== 'off' && document.documentElement?.dataset.motionLevel !== 'minimal' && !media.matches && !document.hidden;
+  const canAnimate = () => !document.documentElement?.hasAttribute('data-welcome-scene') && options.preset !== 'none' && options.motion && options.level !== 'minimal' && document.documentElement?.dataset.motion !== 'off' && document.documentElement?.dataset.motionLevel !== 'minimal' && !media.matches && !document.hidden;
   renderer.canAnimate=canAnimate;
   let paletteSignature=`${options.accent}:${options.theme}`;
   let paletteFrom=dynamicBackgroundPalette(options.accent,options.theme),paletteTo=paletteFrom;
@@ -312,7 +312,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
   };
   const observer = new ResizeObserver(resize); observer.observe(canvas);
   const appearanceObserver = document.documentElement ? new MutationObserver(synchronize) : undefined;
-  appearanceObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level', 'data-platform','data-accent','data-custom-accent','data-theme','data-background'] });
+  appearanceObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level', 'data-platform','data-accent','data-custom-accent','data-theme','data-background','data-welcome-scene'] });
   media.addEventListener('change', synchronize); document.addEventListener('visibilitychange', synchronize);
   resize();
   return () => {
