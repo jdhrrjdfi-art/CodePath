@@ -16,7 +16,7 @@ it('detects simultaneous preference writes and preserves the winning account col
   const send=(colour,baseStateRevision)=>worker.fetch(new Request('https://cpdth.pages.dev/api/accounts/progress',{
     method:'POST',headers:{'Content-Type':'application/json',Origin:'https://cpdth.pages.dev',Cookie:'cp_session='+token,
       'X-CodePath-CSRF':csrf,'X-CodePath-Account-Id':'one'},
-    body:JSON.stringify({action:'merge',progress:{version:1,completed:{},attempts:[]},baseStateRevision,
+    body:JSON.stringify({action:'merge',progress:{version:1,completed:{[colour.slice(1)]:new Date(now).toISOString()},attempts:[]},baseStateRevision,
       state:{settings:{theme:'light',fontSize:18,wordWrap:true,appearance:{customAccent:colour}}}})
   }),{DB});
   for(const revision of [0,1]){
@@ -27,6 +27,8 @@ it('detects simultaneous preference writes and preserves the winning account col
     const winner=bodies.find(b=>!b.conflict);
     const row=sql.prepare('SELECT * FROM account_preferences').get();
     expect(row.revision).toBe(revision+1);
+    const progress=JSON.parse(sql.prepare('SELECT data FROM account_progress').get().data);
+    expect(Object.keys(progress.completed)).toHaveLength(2*(revision+1));
     expect(JSON.parse(row.data).settings.appearance.customAccent).toBe(winner.state.settings.appearance.customAccent);
   }
   sql.close();
