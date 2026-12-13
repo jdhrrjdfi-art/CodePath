@@ -73,6 +73,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
       const result=await request<{user:AccountUser|null;csrf:string|null}>('me',undefined,undefined,undefined,abort.signal);
       if(resetPending())return;
       setUser(result.user);setCsrf(result.csrf??'');setMode('real');
+      if(result.user&&window.location.hash.startsWith('#/onboarding'))window.location.hash='#/';
       if(result.user&&!result.user.username)setOpen(true);
       if(result.user&&new URLSearchParams(window.location.hash.split('?')[1]??'').get('profile')==='open')setOpen(true);
       if (!result.user && new URLSearchParams(window.location.search).get('auth') === 'error') {
@@ -219,6 +220,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
     if(resetPending())return;
     setUser(result.user);userRef.current=result.user;setCsrf(result.csrf);csrfRef.current=result.csrf;
     setEmailCsrf('');setCode('');setMethod('options');setOpen(!result.user.username);
+    if(window.location.hash.startsWith('#/onboarding'))window.location.hash='#/';
   };
   const login=async(credential:string,challengeCsrf:string)=>{
     setBusy(true);setError('');
@@ -314,10 +316,6 @@ export function AccountProvider({children}:{children:ReactNode}) {
       {mode==='loading'&&open&&<p role="status">{t('Подключаем аккаунт')}</p>}
       {!user&&mode==='real'&&method==='options'&&<>
         <AccountProviders/>
-        {menuMode&&<div className="guest-account-actions">
-          <Button type="button" onClick={showEmail}>{t('Войти')}</Button>
-          <Button type="button" variant="secondary" onClick={()=>{showEmail();setRegistering(true);setEmail('');setEditEmail(true);}}>{t('Регистрация')}</Button>
-        </div>}
       </>}
       {mode==='real'&&method==='email'&&<form data-private onSubmit={event=>{
         event.preventDefault();setError('');

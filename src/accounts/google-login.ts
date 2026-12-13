@@ -64,10 +64,10 @@ export function useGoogleLogin({enabled,clientId,onLogin}:{enabled:boolean;clien
       };
       for(const target of targets.current.keys())renderer.current(target);
       setReady(true);
-    }).catch(()=>{
+    }).catch(reason=>{
       if(!active)return;
       failed=true;
-      setError('Google не ответил - попробуй позже');
+      setError(reason instanceof Error ? reason.message : 'Google не ответил - попробуй позже');
     });
     // The login challenge expires after 15 minutes. Closing a popup without
     // choosing an account must not permanently suppress refresh on this tab.

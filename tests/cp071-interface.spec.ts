@@ -16,12 +16,27 @@ for (const width of [360,1280]) test('guest identity opens an anchored menu at '
   const bounds=await menu.boundingBox();
   expect(bounds!.width).toBeLessThanOrEqual(Math.min(420,width));
   expect(bounds!.y).toBeGreaterThanOrEqual(0);
-  await expect(menu.getByRole('button',{name:'Войти',exact:true})).toBeVisible();
-  await menu.getByRole('button',{name:'Регистрация',exact:true}).click();
-  await expect(page.getByRole('dialog').getByRole('heading',{name:'Регистрация',exact:true})).toBeVisible();
+  await expect(menu.getByRole('button',{name:'Войти',exact:true})).toHaveCount(0);
+  await expect(menu.getByRole('button',{name:'Регистрация',exact:true})).toHaveCount(0);
+  await menu.getByRole('button',{name:'Войти по почте',exact:true}).click();
+  await expect(page.getByRole('dialog').getByRole('heading',{name:'Войти по почте',exact:true})).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('textbox',{name:'Твоя почта'})).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).not.toBeVisible();
+});
+
+test('onboarding back returns to the previous step with choices intact',async({page})=>{
+  await page.goto('/#/onboarding?welcome=1');
+  await page.locator('.startup-experience').waitFor({state:'detached'});
+  await page.getByRole('button',{name:'Начать настройку'}).click();
+  await page.getByRole('button',{name:/Группа: Веб-разработка/}).click();
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await page.getByRole('button',{name:'JavaScript',exact:true}).click();
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await page.getByRole('button',{name:'Назад',exact:true}).click();
+  await expect(page.getByRole('button',{name:'JavaScript',exact:true})).toHaveAttribute('aria-pressed','true');
+  await page.getByRole('button',{name:'Назад',exact:true}).click();
+  await expect(page.getByRole('button',{name:/Группа: Веб-разработка/})).toHaveAttribute('aria-pressed','true');
 });
 
 test('unconfigured feedback and billing do not advertise unavailable actions',async({page})=>{

@@ -1,6 +1,16 @@
 import {test,expect} from '@playwright/test';
 import {seedSyntheticProfile} from './controls-helpers';
 
+test('verified account session leaves Welcome on restoration',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.route('**/api/accounts/config',route=>route.fulfill({json:{configured:true,clientId:'',emailConfigured:true}}));
+  await page.route('**/api/accounts/me',route=>route.fulfill({json:{user:{id:'returning-user',username:'Returning',admin:false,provider:'google'},csrf:'synthetic-csrf'}}));
+  await page.route('**/api/accounts/progress',route=>route.fulfill({json:{progress:{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:null,stateRevision:0}}));
+  await page.goto('/#/onboarding?welcome=1');
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.locator('.interest-home')).toBeVisible();
+});
+
 test('owner can inspect accounts and upload a cropped profile photo',async({page})=>{
   let avatar:string|null=null;
   await page.route('**/api/accounts/**',route=>{

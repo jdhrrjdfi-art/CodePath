@@ -5,7 +5,7 @@ import { GoogleAccountPanel } from '../components/GoogleAccountPanel';
 import { t } from "../i18n/locale";
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowRight, Moon, Settings, ShieldCheck, Sun } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Moon, Settings, ShieldCheck, Sun } from 'lucide-react';
 import type { OnboardingDraft } from '../domain/preferences';
 import { restoreOnboardingDraft } from '../learning/preferences';
 import { useSurfaceMotion } from '../appearance/motion';
@@ -144,7 +144,7 @@ export function Onboarding() {
           {error && <p role="alert" className="preference-error">{error}</p>}
         </div>
       </div>
-    <div className="setup-actions"><div className="setup-utilities"><a className="setup-settings-link" href="#/settings?from=onboarding"><Settings size={18} aria-hidden="true" />{t('Настройки')}</a><GoogleAccountPanel /></div><div className="setup-actions-inner" data-step={step}>
+    <div className="setup-actions"><div className="setup-utilities"><button type="button" className="setup-settings-link" onClick={()=>{if(step==='groups')setWelcome(true);else change({...draft,step:step==='ai'?'interests':'groups'},'back');}}><ArrowLeft size={18} aria-hidden="true" />{t('Назад')}</button><a className="setup-settings-link" href="#/settings?from=onboarding" aria-label={t('Настройки')} title={t('Настройки')}><Settings size={18} aria-hidden="true" /></a><GoogleAccountPanel /></div><div className="setup-actions-inner" data-step={step}>
       <Button type="button" disabled={step === 'interests' && interests.length===0 || step === 'ai' && !connected} onClick={() => step === 'ai' ? void finish() : change({ ...draft, ai: undefined, step: step === 'groups' ? 'interests' : 'ai' })}>{step === 'ai' ? t('Завершить настройку') : t('Продолжить')}<ArrowRight size={16} /></Button>
     </div></div>
     </main>
