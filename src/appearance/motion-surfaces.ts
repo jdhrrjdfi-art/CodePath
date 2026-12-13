@@ -21,7 +21,9 @@ export function installMotionSurfaces() {
       const fill = entry.target.querySelector('.path-course-progress > span, .accuracy-track > span');
       if (fill) surfaceMotion(fill, 'progress', delay + 90);
     }
-  }, { threshold: 0, rootMargin: "0px 0px -28px 0px" });
+  // Start just outside the viewport, including the area revealed as mobile
+  // browser chrome retracts. A negative bottom margin made visible tiles jump.
+  }, { threshold: 0, rootMargin: "72px 0px 140px 0px" });
   function scan(node: Element) {
     if (node.closest(excluded)) return;
     const elements = [...(node.matches(surfaces) ? [node] : []), ...node.querySelectorAll(surfaces)];

@@ -9,7 +9,7 @@ const cssSources=new Map<string,string>();
 
 interface Surface {host:HTMLDivElement;body:HTMLDivElement;key:string}
 interface PaletteMask {svg:SVGSVGElement;mask:SVGMaskElement;group:SVGGElement;base:SVGRectElement;circles:Map<PaletteWave,SVGCircleElement>}
-interface Layers {masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
+interface Layers {width:number;height:number;masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
 let layers:Layers|undefined;
 export function rememberPaletteOrigin(element:Element,event:MouseEvent){
   const box=element.getBoundingClientRect();origin={x:event.detail?event.clientX:box.x+box.width/2,y:event.detail?event.clientY:box.y+box.height/2,at:performance.now()};
@@ -25,6 +25,7 @@ function surfaceSheet(){
     :host{position:fixed!important;inset:0!important;display:block!important;z-index:2147483000!important;pointer-events:none!important;overflow:hidden!important;background:transparent!important;contain:strict!important;}
     :host(.palette-background){position:absolute!important;z-index:0!important;}
     .palette-body{position:absolute!important;inset:0!important;margin:0!important;overflow:hidden!important;background:transparent!important;}
+    .palette-body>#root{position:relative;top:var(--palette-top,0px);left:var(--palette-left,0px)}
     .palette-body>.app-backdrop{position:absolute!important;inset:0!important;z-index:0!important;}
     .palette-body :is(.app-shell,.setup-screen){opacity:1!important;}
     *,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
@@ -36,10 +37,10 @@ window.addEventListener('load',warm,{once:true});
 
 // One pruned template is reused by palette, not cloned once per press.
 function visibleCopy(source:HTMLElement):HTMLElement{
-  if(source.matches('script,iframe,video,audio,object,embed,.app-backdrop,.winter-snow')){const spacer=document.createElement('span');spacer.hidden=true;return spacer;}
+  if(source.matches('script,iframe,video,audio,object,embed,.app-backdrop,.winter-snow,.feedback-launcher,.feedback-dialog')){const spacer=document.createElement('span');spacer.hidden=true;return spacer;}
   const copy=source.cloneNode(false) as HTMLElement;
   const box=source.getBoundingClientRect();
-  if(box.width&&box.height&&(box.bottom< -80||box.top>innerHeight+80)){
+  if(box.width&&box.height&&(box.bottom< -300||box.top>innerHeight+300)){
     copy.style.setProperty('height',box.height+'px','important');copy.style.setProperty('min-height',box.height+'px','important');copy.style.setProperty('box-sizing','border-box','important');copy.style.setProperty('visibility','hidden','important');return copy;
   }
   for(const child of source.childNodes)copy.append(child instanceof HTMLElement?visibleCopy(child):child.cloneNode(true));
@@ -62,8 +63,8 @@ function paletteMask(current:Layers,key:string){
   // White and black already encode the reveal. A luminance mask avoids a
   // second viewport-sized filter pass for every palette on every frame.
   const defs=document.createElementNS(svgNamespace,'defs');
-  const mask=document.createElementNS(svgNamespace,'mask');mask.id=id;mask.setAttribute('mask-type','luminance');mask.style.maskType='luminance';mask.setAttribute('maskUnits','userSpaceOnUse');mask.setAttribute('maskContentUnits','userSpaceOnUse');mask.setAttribute('x','0');mask.setAttribute('y','0');mask.setAttribute('width',String(innerWidth));mask.setAttribute('height',String(innerHeight));
-  const group=document.createElementNS(svgNamespace,'g');const base=document.createElementNS(svgNamespace,'rect');base.setAttribute('width',String(innerWidth));base.setAttribute('height',String(innerHeight));group.append(base);mask.append(group);defs.append(mask);svg.append(defs);document.body.append(svg);
+  const mask=document.createElementNS(svgNamespace,'mask');mask.id=id;mask.setAttribute('mask-type','luminance');mask.style.maskType='luminance';mask.setAttribute('maskUnits','userSpaceOnUse');mask.setAttribute('maskContentUnits','userSpaceOnUse');mask.setAttribute('x','0');mask.setAttribute('y','0');mask.setAttribute('width',String(current.width));mask.setAttribute('height',String(current.height));
+  const group=document.createElementNS(svgNamespace,'g');const base=document.createElementNS(svgNamespace,'rect');base.setAttribute('width',String(current.width));base.setAttribute('height',String(current.height));group.append(base);mask.append(group);defs.append(mask);svg.append(defs);document.body.append(svg);
   const value:PaletteMask={svg,mask,group,base,circles:new Map()};current.masks.set(key,value);return value;
 }
 function createSurface(current:Layers,key:string,background:boolean):Surface{
@@ -151,26 +152,30 @@ function update(current:Layers,now:number){
   if(layers!==current)return;
   if(settleCoveredWaves(current.model,now))refreshMasks(current);
   if(!current.model.waves.length){clear(current);return;}
-  if(current.pendingScroll||current.scrollX!==window.scrollX||current.scrollY!==window.scrollY){
-    current.scrollX=window.scrollX;current.scrollY=window.scrollY;const initial=current.pendingScroll;current.pendingScroll=false;
-    for(const surfaces of current.surfaces.values())for(const surface of surfaces)if(!surface.host.classList.contains('palette-background')){
-      if(initial && current.scrollY===0 && current.scrollX===0 && !surface.body.dataset.scrolled)continue;
-      surface.body.dataset.scrolled='true';
-      surface.body.scrollTop=current.scrollY;surface.body.scrollLeft=current.scrollX;
-      // WebKit can defer the first scroll assignment while a new mask is empty.
-      if(Math.abs(surface.body.scrollTop-current.scrollY)>.5||Math.abs(surface.body.scrollLeft-current.scrollX)>.5)current.pendingScroll=true;
-    }
+  if(current.pendingScroll){
+    // Keep viewport-fixed controls anchored. Relative positioning here, unlike a
+    // transform, doesn't introduce a new containing block for the dock.
+    current.uiGroup.style.setProperty('--palette-top',-current.scrollY+'px');
+    current.uiGroup.style.setProperty('--palette-left',-current.scrollX+'px');
+    current.pendingScroll=false;
   }
   drawMasks(current,now);
   current.frame=requestAnimationFrame(time=>update(current,time));
 }
+window.addEventListener('scroll',()=>{
+  if(!layers)return;
+  layers.scrollX=window.scrollX;
+  layers.scrollY=window.scrollY;
+  layers.pendingScroll=true;
+},{passive:true});
 export function transitionPalette(commit:()=>void,apply:()=>void){
   const root=document.documentElement,change=()=>{flushSync(commit);apply();},content=document.querySelector<HTMLElement>('.app-shell,.setup-screen'),backdrop=document.querySelector<HTMLElement>('.app-backdrop'),canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
   if(!content||!backdrop||!canvas||!CSS.supports('mask-composite','intersect')||!('adoptedStyleSheets' in ShadowRoot.prototype)||document.querySelector('.monaco-editor,.iframe-container,.theory-example iframe')||root.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches){stop();change();return;}
   if(!layers){
+    const width=innerWidth,height=innerHeight,scrollX=window.scrollX,scrollY=window.scrollY;
     const model:PaletteWaves={base:paint(),waves:[]},template=visibleCopy(document.getElementById('root')!),observer=new MutationObserver(()=>{if(root.dataset.motion!=='on')stop();});
     const uiGroup=document.createElement('div'),backgroundGroup=document.createElement('div');uiGroup.className='palette-ui-group';backgroundGroup.className='palette-background-group';uiGroup.style.cssText='position:fixed;inset:0;z-index:2147483000;pointer-events:none;isolation:isolate';backgroundGroup.style.cssText='position:absolute;inset:0;z-index:0;pointer-events:none;isolation:isolate';document.body.append(uiGroup);backdrop.append(backgroundGroup);
-    const current:Layers={masks:new Map(),model,template,sheet:surfaceSheet(),content,backdrop,uiGroup,backgroundGroup,scrollX:window.scrollX,scrollY:window.scrollY,pendingScroll:true,opacity:content.style.opacity,surfaces:new Map(),frame:0,observer,finishBackground:beginBackgroundWaves(canvas,model)};layers=current;
+    const current:Layers={masks:new Map(),model,template,sheet:surfaceSheet(),content,backdrop,uiGroup,backgroundGroup,width,height,scrollX,scrollY,pendingScroll:true,opacity:content.style.opacity,surfaces:new Map(),frame:0,observer,finishBackground:beginBackgroundWaves(canvas,model)};layers=current;
     current.surfaces.set(model.base.key,[createSurface(current,model.base.key,false),createSurface(current,model.base.key,true)]);
     content.style.opacity='0';observer.observe(root,{attributes:true,attributeFilter:['data-motion']});root.dataset.paletteTransition='true';
   }
@@ -178,8 +183,9 @@ export function transitionPalette(commit:()=>void,apply:()=>void){
   if(!current.surfaces.has(target.key))current.surfaces.set(target.key,[createSurface(current,target.key,false),createSurface(current,target.key,true)]);
   const previous=current.model.waves.at(-1)?.paint.key??current.model.base.key;if(previous===target.key){if(!current.model.waves.length)clear(current);return;}
   const previousTheme=(current.model.waves.at(-1)?.paint??current.model.base).options.theme;syncControls(current,previousTheme!==target.options.theme);
-  const point=origin&&performance.now()-origin.at<1500?origin:{x:innerWidth-48,y:32},x=Math.max(0,Math.min(innerWidth,point.x)),y=Math.max(0,Math.min(innerHeight,point.y));
-  const wave:PaletteWave={paint:target,x,y,radius:Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)),start:performance.now(),duration:Math.round(1200*motionSpeedMultiplier(root.dataset.motionSpeed))};current.model.waves.push(wave);refreshMasks(current);
+  const {width,height}=current;
+  const point=origin&&performance.now()-origin.at<1500?origin:{x:width-48,y:32},x=Math.max(0,Math.min(width,point.x)),y=Math.max(0,Math.min(height,point.y));
+  const wave:PaletteWave={paint:target,x,y,radius:Math.hypot(Math.max(x,width-x),Math.max(y,height-y)),start:performance.now(),duration:Math.round(1200*motionSpeedMultiplier(root.dataset.motionSpeed))};current.model.waves.push(wave);refreshMasks(current);
   cancelAnimationFrame(current.frame);update(current,performance.now());
 }
 

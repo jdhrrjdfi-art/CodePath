@@ -4,22 +4,13 @@
   position:fixed; inset:0; z-index:10000; overflow:hidden; isolation:isolate;
   display:grid; place-items:center; color:var(--text); background:var(--bg); outline:none;
 }
-.startup-curtain {
-  position:absolute; inset:0; z-index:-2; pointer-events:none;
-  background:radial-gradient(ellipse 54% 58% at var(--x) var(--y),color-mix(in srgb,var(--glow) 19%,transparent),transparent 95%);
+.startup-glow {
+  position:absolute; width:min(95vw,900px); height:min(77vh,720px); z-index:-2; pointer-events:none;
+  background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--glow) 21%,transparent),transparent);
   animation:startup-bloom calc(var(--beat)*9) var(--curve) both;
 }
-.startup-curtain-nw { --x:14%; --y:12%; --glow:var(--accent); }
-.startup-curtain-se { --x:89%; --y:94%; --glow:var(--accent); animation-delay:var(--beat); }
-.startup-curtain-ne { --x:84%; --y:6%; --glow:var(--accent-original); animation-delay:calc(var(--beat)*.6); }
-.startup-curtain-sw { --x:8%; --y:94%; --glow:var(--accent); animation-delay:calc(var(--beat)*1.2); }
-.startup-orbit {
-  position:absolute; aspect-ratio:1; width:min(80vmin,630px); pointer-events:none;
-  border-radius:50%; border:1px solid color-mix(in srgb,var(--accent) 20%,transparent);
-  mask-image:linear-gradient(150deg,#000 4%,transparent 43% 57%,#000 96%);
-  animation:startup-orbit-in calc(var(--beat)*9) var(--curve) both;
-}
-.startup-orbit-two {width:min(106vmin,810px);animation-delay:calc(var(--beat)*1.4)}
+.startup-glow-near {top:-14%;left:-18%;--glow:var(--accent);--drift:14%}
+.startup-glow-far {bottom:-14%;right:-18%;--glow:var(--accent-original);--drift:-14%;animation-delay:var(--beat)}
 .startup-light-sweep {
   position:absolute; width:min(100vmin,780px); aspect-ratio:1; border-radius:50%; z-index:-1;
   background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 22%,transparent),transparent);
@@ -37,16 +28,12 @@
 .startup-mark .codepath-emblem path:nth-child(-n+2){stroke-dasharray:80;stroke-dashoffset:80;animation:startup-draw calc(var(--beat)*3.3) var(--curve) calc(var(--beat)*1.4) forwards}
 .startup-mark .codepath-emblem path:nth-child(2){animation-delay:calc(var(--beat)*2)}
 .startup-title{margin:0;line-height:1.16;font-size:clamp(26px,4.1vw,46px);font-weight:660;letter-spacing:-.04em;text-wrap:balance;animation:startup-lift calc(var(--beat)*2.5) var(--curve) calc(var(--beat)*3.6) both}
-.startup-rule{width:74px;height:3px;border-radius:6px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:startup-rule calc(var(--beat)*3) var(--curve) calc(var(--beat)*5) both}
 .startup-experience[data-phase="leaving"]{opacity:0;transition:opacity calc(var(--beat)*3) ease-in-out;pointer-events:none}
 .startup-experience[data-phase="leaving"] .startup-core{transform:translateY(-6px);transition:transform calc(var(--beat)*2.6) var(--curve)}
-@keyframes startup-bloom{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes startup-bloom{from{opacity:0;transform:none}to{opacity:1;transform:translate3d(var(--drift),var(--drift),0)}}
 @keyframes startup-lift{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes startup-rule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes startup-draw{to{stroke-dashoffset:0}}
-@keyframes startup-orbit-in{from{opacity:0;transform:scale(.91)}65%{opacity:1}to{opacity:.58;transform:scale(1)}}
 @keyframes startup-glow{from{opacity:0;transform:translate(-6%,3%)}55%{opacity:1}to{opacity:.45;transform:translate(6%,-3%)}}
-@media(max-width:600px){.startup-curtain-ne,.startup-curtain-sw{display:none}}
 @media(prefers-reduced-motion:reduce){.startup-experience{display:none}}
 html[data-motion="off"] .startup-experience{display:none}
 .startup-experience[data-motion-level="minimal"] *{animation:none!important}

@@ -46,7 +46,12 @@ function Application() {
   const [startupPhase, setStartupPhase] = useState<'hidden' | 'opening' | 'leaving'>('hidden');
   const startupDone = useRef(false);
   useEffect(() => {
-    const changed = () => { setHash(window.location.hash); window.scrollTo({top:0,behavior:"instant"}); };
+    const changed = (event:HashChangeEvent) => {
+      const path = (url:string) => new URL(url || location.href).hash.split('?')[0];
+      setHash(window.location.hash);
+      // Section links within settings have their own reveal and focus target.
+      if(path(event.oldURL)!==path(event.newURL))window.scrollTo({top:0,behavior:'instant'});
+    };
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
   }, []);
@@ -130,7 +135,7 @@ function Application() {
   return <>
     <div style={{ display: 'contents' }} inert={startupPhase !== 'hidden' || undefined} aria-hidden={startupPhase !== 'hidden' || undefined}>
       <GuidedLearningDriver programId={route === 'studio' ? segment : undefined} />
-      {!ready ? <div className="app-loading">{content}</div> : onboarding ? content : <Shell page={page} routeKey={hash}>{content}</Shell>}
+      {!ready ? <div className="app-loading">{content}</div> : onboarding ? content : <Shell page={page} routeKey={hash.split('?')[0]}>{content}</Shell>}
     </div>
     {startupPhase !== 'hidden' && <StartupExperience phase={startupPhase} minimal={startupMinimal} />}
   </>;

@@ -1,85 +1,46 @@
 {
-  "stage": "CP-069 · английские действия и ошибки",
+  "stage": "CP-071 · интеграционная стабилизация",
   "implemented": [
-    "Вход из пути, канонические языки, учёт попыток и интервалов, ошибки рекомендаций, EN, ввод и результаты песочницы, палитра, светлая тема и анимации.",
-    "Отдельное сообщение о дневной квоте, ручной подбор по прогрессу, краткое кэширование отказа Cloudflare 4006.",
-    "Переиспользование дерева для заливки, устранение повторного показа ошибки в карточках.",
-    "Переводы действий, уровня и стиля объяснения, различение Retry и Review topic."
+    "Автоматический сервисный диспетчер, привязка API-сессий к аккаунту, фактическое списание бюджета",
+    "Сохранение customAccent и атомарные ревизии настроек",
+    "Ротация старых рекомендаций, ограниченная проверка соединения",
+    "Компактный собственный язык, полезная статистика, оптимизация motion",
+    "Сохранены CP-070 и последующие Feedback/WASI/Path изменения"
   ],
   "changes": [
-    "BUGS.md",
-    "docs/ANIMATIONS.md",
-    "docs/SNAPSHOT_CONTEXT.json",
-    "src/ai/client.ts",
-    "src/ai/generation-jobs.ts",
-    "src/appearance/backgrounds.css",
-    "src/components/AppearanceSettings.tsx",
-    "src/components/ContinueLearning.tsx",
-    "src/components/GenerationProgress.tsx",
-    "src/components/GuidedLearning.tsx",
-    "src/components/HomeAdvice.tsx",
-    "src/components/InterestPicker.tsx",
-    "src/components/LanguageSwitch.tsx",
-    "src/components/MotionSettings.tsx",
-    "src/components/PythonWorkspace.tsx",
-    "src/components/SourceDraftWorkspace.tsx",
-    "src/components/TaskPanel.tsx",
-    "src/content/home-advice.mjs",
-    "src/i18n/en.ts",
-    "src/i18n/locale.ts",
-    "src/learning/dynamic-memory.ts",
-    "src/learning/guided-learning.ts",
-    "src/pages/Course.tsx",
-    "src/pages/CourseDetails.tsx",
-    "src/pages/DynamicLearning.tsx",
-    "src/pages/DynamicStudy.tsx",
-    "src/pages/Home.tsx",
-    "src/pages/InterestHome.tsx",
-    "src/pages/Playground.tsx",
-    "src/state/generation-context.tsx",
-    "tests/palette-waves.spec.ts",
-    "workers/pages-entry.mjs",
-    "src/components/LastRun.tsx",
-    "src/learning/learning-request.test.ts",
-    "src/learning/learning-request.ts",
-    "tests/learning-entry.spec.ts",
-    "server/generation-jobs.mjs",
-    "server/grounded-generation-jobs.test.mjs",
-    "src/content/provider-limit.mjs",
-    "workers/tutor-coordinator.mjs",
-    "src/appearance/palette-transition.ts",
-    "src/pages/PersonalProgram.tsx"
+    "См. git diff bcc5a3a..HEAD и текущий индекс перед сборкой."
   ],
   "decisions": [
-    "Отдельно хранить предыдущий вывод, не использовать для проверки. Сохранять одну задачу для одного языка."
+    "Использован существующий Worker и TUTOR_JOBS. Независимые бесплатные провайдеры без ключей не имитируются.",
+    "Личный API не перенаправляется на сервис. Согласие даётся через подключение, отключение сохранено."
   ],
   "working": [
-    "Локальные целевые тесты запуска, обработки сбоя и восстановления.",
-    "CP-067 на Production: отказ 4006, ручной подбор 3 карточек, восстановление без повторного POST, расход 0/60000."
+    "20 целевых тестов маршрутизации, бюджета и API, 1 тест конфликта настроек, TypeScript",
+    "27 модульных и 2 Chrome проверки сохранения цвета с изолированными аккаунтами",
+    "3 проверки статистики, 4 Chrome компактного интерфейса, 10 Chrome палитры и переходов",
+    "Chrome восстановления соединения и отдельные сценарии рекомендаций"
   ],
   "notWorking": [
-    "Для 17 языков на Pages нет отдельного сервера исполнения.",
-    "Реальный Workers AI исчерпал дневной лимит."
+    "Нет изолированного исполнителя для 14 языков",
+    "Нет независимых серверных API-ключей и Telegram-бота"
   ],
   "bugs": [
-    "Требуется проверка реальной генерации на Production."
+    "Не подтверждён реальный вход Google/GitHub и цвет существующего аккаунта владельца",
+    "Старые guided-learning/motion-menus сценарии содержат прежние элементы и не проходят, не переписывались",
+    "Пики кадров до 121 мс, физический мобильный браузер не измерен"
   ],
   "limitations": [
-    "Нет внешнего контейнерного хоста. Не проверены все модели.",
-    "CP-068, Chrome 390 p95 6,7 мс, пик 131 мс. Отсутствие рывков не доказано."
+    "Доступная бесплатная квота Workers AI общая для моделей, 10000 нейронов в сутки",
+    "Нагрузка проверена на mock, реальная генерация и Production будут проверены после публикации"
   ],
   "validationNotes": [
-    "tsc -b, целевые Vitest и Chrome с контролируемыми ответами.",
-    "CP-066 Production: 20 языков в редакторе, 3 реальных запуска с восстановлением вывода, 10 маршрутов EN, палитра. CP-067: 16 целевых тестов, tsc -b.",
-    "CP-068: tsc -b и 5 целевых браузерных проверок заливки и рекомендаций прошли. Еще 2 теста пути и статистики прошли на CP-067."
+    "Полные дорогостоящие генерации и полный набор тестов не запускались. .vitest и Julia не изменялись."
   ],
   "nextSteps": [
-    "Проверить сборку и опубликованную версию."
+    "Сборка, публикация существующего Worker/Pages, проверка опубликованного коммита и пользовательских сценариев",
+    "Одна контролируемая генерация при доступности квоты; записать результат, возврат резерва и ограничения"
   ],
   "handoff": [
-    "Код из Git. Предыдущий Production 8595902d-1059-42ae-96f9-82a089d8a086. Не менять Worker и данные.",
-    "Откат Pages на 67ebac3f-5296-47c3-8002-b591e0172b12, Worker на 0ff7aa73-8226-4172-b790-237f8204145b. Не откатывать БД.",
-    "CP-067 Pages 94a52254-b0ce-4348-a8e0-8511f76def8a. Действующий Worker 277be650-51c1-4310-abd0-18aecd5aa9f1.",
-    "Предыдущая Pages 5a8ea47d-2784-48ea-9bfb-723ad47bb8c6."
+    "Основная рабочая копия и beta/open-0.9 сохраняются. Старый Production Pages 507141df-b3be-4c6b-9fe4-0c0d06469321. Старый Worker 277be650-51c1-4310-abd0-18aecd5aa9f1. Не откатывать пользовательскую БД."
   ]
 }

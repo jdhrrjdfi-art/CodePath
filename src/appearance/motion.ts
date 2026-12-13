@@ -54,6 +54,9 @@ export function useSelectionMotion(reference: RefObject<HTMLElement | null>, sel
 export function useSurfaceMotion(reference: RefObject<HTMLElement | null>, trigger: unknown, event: MotionEvent = 'reveal', enabled = true) {
   useLayoutEffect(() => {
     if (!enabled) return;
+    // Start the incoming section before paint. Waiting for the next frame here
+    // exposed its final position briefly before the first motion keyframe.
+    if (event === 'page') return surfaceMotion(reference.current, event);
     const cleanups: (() => void)[] = [];
     const frame = requestAnimationFrame(() => {
       const element = reference.current;
