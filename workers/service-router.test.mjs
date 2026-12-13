@@ -92,3 +92,14 @@ it('records consumed service quota even when returned JSON is rejected',async()=
   expect(router.observed).toBe(run.mock.calls.reduce((sum,[model])=>sum+modelCost(model,100,40),0));
   expect(router.observed).toBeGreaterThan(0);
 });
+
+it('uses independent lesson validation in language quality and prefers the structured lesson route',async()=>{
+  const router=new ServiceRouter({AI:{run:vi.fn(async()=>ok)}});
+  const first=await router.infer(input('one'),signal());
+  router.recordOutcome({models:[first.routed.model],language:'javascript',intent:'curriculum-plan',locale:'ru',passed:false,reason:'duplicate-options'});
+  expect(router.snapshot().find(r=>r.model===first.routed.model).lastValidation).toEqual({passed:false,reason:'duplicate-options'});
+  const second=await router.infer(input('two'),signal());
+  expect(second.routed.model).not.toBe(first.routed.model);
+  expect(compatibility('javascript','curriculum-material').preferred).toBe('@cf/google/gemma-4-26b-a4b-it');
+  expect(router.evidence(router.routes[0],'ruby','curriculum-plan-ru').samples).toBe(0);
+});

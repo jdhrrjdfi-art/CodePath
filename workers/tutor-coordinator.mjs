@@ -33,6 +33,7 @@ export class TutorJob extends DurableObject {
    if(request.method!=='POST')return json(405,{});
    try{
     const input=await request.json();
+    if(input.feedback){this.router.recordOutcome(input.feedback);return json(200,{ok:true});}
     const signal=AbortSignal.any([request.signal,AbortSignal.timeout(120000)]);
     return json(200,await this.router.infer(input,signal));
    }catch(error){return json(error?.code==='DAILY_ALLOCATION'?429:503,{});}
@@ -147,6 +148,7 @@ export class TutorJob extends DurableObject {
     if(!providerConfig){const usage=result?.usage??result?.response?.usage;const previous=(await this.ctx.storage.get('request'))?.usage??{input:0,output:0};const input=Number.isFinite(usage?.prompt_tokens)?usage.prompt_tokens:Math.ceil(JSON.stringify(args.messages).length/3),output=Number.isFinite(usage?.completion_tokens)?usage.completion_tokens:Math.ceil(JSON.stringify(result).length/3);const current=await this.ctx.storage.get('request');if(current)await this.ctx.storage.put('request',{...current,usage:{input:previous.input+input,output:previous.output+output,
       ...(result?.routed&&pending.model==='auto'?{routed:{
        units:(previous.routed?.units??0)+result.routed.units,
+       models:[...new Set([...(previous.routed?.models??[]),result.routed.model])].slice(0,6),
        model:previous.routed&&previous.routed.model!==result.routed.model?'auto:mixed':result.routed.model
       }}:{})}});}
     signal?.throwIfAborted();const content=result?.response?.choices?.[0]?.message?.content??result?.choices?.[0]?.message?.content??result?.response??result;
@@ -167,6 +169,19 @@ export class TutorJob extends DurableObject {
    if(work)await work;
    server.emit('close');this.handler=undefined;server=undefined;
    const latest=await this.ctx.storage.get('request');
+   if(pending.model==='auto' && latest?.state!=='cancelled'){
+    const completed=store.load().find(job=>job.id===pending.id);
+    if(completed?.state==='generated'||(completed?.state==='failed'&&completed.validationReason)){
+     const context=JSON.parse(body);
+     const feedback={models:latest?.usage?.routed?.models??[],language:context.learningRequest?.subject?.key,
+      intent:context.intent,locale:context.learningRequest?.locale,passed:completed.state==='generated',
+      ...(completed.validationReason?{reason:completed.validationReason}:{})};
+     // Only fixed validation codes and model names leave the job object.
+     // A metrics failure must never change a completed job or replay inference.
+     try{await this.env.TUTOR_JOBS.get(this.env.TUTOR_JOBS.idFromName('service-dispatch-v1')).fetch(
+      new Request('https://internal'+dispatcherPath,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({feedback})}));}catch{}
+    }
+   }
    if(latest?.state!=='cancelled')await this.ctx.storage.put('request',{...latest,state:'finished',sealed:null});
    await this.ctx.storage.setAlarm(pending.expiresAt);
   } catch {

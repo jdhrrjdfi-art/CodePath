@@ -20,7 +20,7 @@ const textRequestsPerMinute=300;
 const codeTasks=new Set(['exercise-variant','activity-review']);
 export function compatibility(language,task){
   const id=normalizedLanguage(language).id;
-  return {id:langIds.includes(id)?id:'other',preferred:task==='home-advice'?gemma:langIds.includes(id)&&codeTasks.has(task)?coder:qwen,
+  return {id:langIds.includes(id)?id:'other',preferred:['home-advice','curriculum-material'].includes(task)?gemma:langIds.includes(id)&&codeTasks.has(task)?coder:qwen,
     executionVerified:false};
 }
 const langIds=executionLanguages.map(item=>item.id);
@@ -103,6 +103,7 @@ export class ServiceRouter {
     this.routes=routes(env);
     this.health=new Map();
     this.failures=new Map();
+    this.validations=new Map();
     this.loads=new Map();
     this.storage=storage;
     this.minute=[];
@@ -115,8 +116,23 @@ export class ServiceRouter {
     return this.routes.map(route=>({
       provider:route.provider,model:route.model,contextWindow:route.window,
       cooldownUntil:Math.max(this.cooldown.get(route)??0,route.provider==='cloudflare'?this.quotaUntil:0),
+      ...(this.validations.has(route)?{lastValidation:this.validations.get(route)}:{}),
       ...(this.failures.has(route)?{lastFailure:this.failures.get(route)}:{}),
     }));
+  }
+  recordOutcome({models,language,intent,locale,passed,reason}){
+    if(!Array.isArray(models)||models.length>6||typeof passed!=='boolean'||
+       (!passed&&(!/^[a-z-]{1,80}$/.test(reason??''))))return;
+    const {id:lang}=compatibility(language,intent);
+    const task=intent+'-'+(locale==='en'?'en':'ru');
+    for(const route of this.routes){
+      const model=route.provider==='cloudflare'?route.model:route.provider+':'+route.model;
+      if(!models.includes(model))continue;
+      const evidence=this.evidence(route,lang,task);
+      evidence.samples++;evidence.ok+=passed?1:0;
+      if(!passed)evidence.until=Date.now()+30000;
+      this.validations.set(route,{passed,...(!passed?{reason}:{})});
+    }
   }
   // Evidence is per language and task, never inferred from a different language.
   evidence(route,lang,task){
