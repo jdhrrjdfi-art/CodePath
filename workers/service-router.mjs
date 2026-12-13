@@ -188,6 +188,10 @@ export class ServiceRouter {
               instructions:args.messages[0].content,context:JSON.parse(args.messages[1].content),maxTokens:args.max_tokens,signal,timeoutMs:60000});
           }
           signal.throwIfAborted();
+          // Provider quota is consumed even when the returned JSON is unusable.
+          // Learner budget settlement still waits for content validation.
+          const tokens=measuredTokens(result,input,estimateTokens(result?.response??result));
+          if(route.provider==='cloudflare')await this.recordCost(usageCost(route.rates,tokens.input,tokens.output));
           const value=extract(result);
           this.failures.delete(route);
           const required=args.response_format?.json_schema?.required??[];
@@ -197,8 +201,6 @@ export class ServiceRouter {
           const mismatch=locale==='ru'&&/[a-z]{4,} [a-z]{4,}/i.test(prose)&&!/[а-яё]/i.test(prose);
           health.samples++;health.ok+=mismatch?0:coverage;
           health.latency=health.samples===1?Date.now()-started:health.latency*.8+(Date.now()-started)*.2;
-          const tokens=measuredTokens(result,input,estimateTokens(value));
-          if(route.provider==='cloudflare')await this.recordCost(usageCost(route.rates,tokens.input,tokens.output));
           const model=route.provider==='cloudflare'?route.model:route.provider+':'+route.model;
           return {response:value,usage:{prompt_tokens:tokens.input,completion_tokens:tokens.output},
             routed:{model,units:usageCost(route.rates,tokens.input,tokens.output)}};

@@ -84,3 +84,11 @@ it('diagnoses failed routes without retaining provider text, credentials or lear
   expect(snapshot.find(r=>r.lastFailure).lastFailure).toEqual({kind:'schema',status:400,code:3003});
   expect(serialized).not.toContain(secret);expect(serialized).not.toContain('private-owner');expect(serialized).not.toContain('JSON');
 });
+
+it('records consumed service quota even when returned JSON is rejected',async()=>{
+  const run=vi.fn(async()=>({response:'not JSON',usage:{prompt_tokens:100,completion_tokens:40}}));
+  const router=new ServiceRouter({AI:{run}});
+  await expect(router.infer(input('one'),signal())).rejects.toMatchObject({status:503});
+  expect(router.observed).toBe(run.mock.calls.reduce((sum,[model])=>sum+modelCost(model,100,40),0));
+  expect(router.observed).toBeGreaterThan(0);
+});
