@@ -20,6 +20,31 @@ async function tutorSession(env) {
 }
 
 describe('server AI budget settlement', () => {
+  it('settles the actual automatic route once across a repeated request', async () => {
+    const { db, sqlite } = database();
+    const model = '@cf/google/gemma-4-26b-a4b-it';
+    let calls = 0;
+    const env = {
+      DB: db, CODEPATH_TUTOR_SESSION_SECRET: crypto.randomUUID()+crypto.randomUUID(),
+      AI: {run: async () => {throw new Error('unexpected direct call');}},
+      TUTOR_JOBS: {idFromName: name => name, get: () => ({fetch: async () => {
+        calls++;
+        return Response.json({response:{text:'OK',recommendations:[]},usage:{prompt_tokens:40,completion_tokens:20},routed:{model,units:10}});
+      }})},
+    };
+    const {session} = await (await worker.fetch(new Request('https://codepath.test/api/tutor/status?model=auto'),env)).json();
+    const headers = {'content-type':'application/json','x-codepath-session':session,'x-codepath-request-id':crypto.randomUUID()};
+    const send = () => worker.fetch(new Request('https://codepath.test/api/tutor',{
+      method:'POST',headers,body:JSON.stringify({consent:true,intent:'help',interfaceLanguage:'ru'}),
+    }),env);
+    expect((await send()).status).toBe(200);
+    expect((await send()).status).toBe(409);
+    expect(calls).toBe(1);
+    expect(sqlite.prepare('SELECT model,charged_units,settled FROM account_ai_usage').all()).toEqual([
+      {model:'auto:'+model,charged_units:10,settled:1}
+    ]);
+  });
+
   it('refunds the reservation when the model answer fails validation', async () => {
     const { db, sqlite } = database();
     const env = {

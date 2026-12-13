@@ -1,3 +1,4 @@
+import {inferService} from './service-router.mjs';
 import { accountProgress, mergeAccountProgress } from '../src/accounts/progress.js';
 import { portableState } from '../src/accounts/portable-state.js';
 import { checkedProjectLibrary } from '../src/content/project-sync.mjs';
@@ -491,7 +492,12 @@ async function progress(request, env, session, input) {
     try { state = JSON.stringify(portableState(input.state)); } catch { throw fail(400, 'Некорректные настройки'); }
     if (input.baseStateRevision !== (prefs?.revision ?? 0)) conflict = true;
     else if (state !== prefs?.data) {
-      await env.DB.prepare('INSERT INTO account_preferences(user_id,data,revision) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,revision=excluded.revision').bind(session.id, state, (prefs?.revision ?? 0) + 1).run();
+      // Compare-and-set in the write itself. Concurrent tabs can both read the
+      // same revision, so checking only the earlier SELECT loses preferences.
+      const written = prefs
+        ? await env.DB.prepare('UPDATE account_preferences SET data=?,revision=revision+1 WHERE user_id=? AND revision=? RETURNING revision').bind(state,session.id,input.baseStateRevision).first()
+        : await env.DB.prepare('INSERT INTO account_preferences(user_id,data,revision) VALUES(?,?,1) ON CONFLICT(user_id) DO NOTHING RETURNING revision').bind(session.id,state).first();
+      if (!written) conflict = true;
       prefs = await env.DB.prepare('SELECT * FROM account_preferences WHERE user_id=?').bind(session.id).first();
     }
   }
@@ -526,7 +532,7 @@ async function projects(env, session, input) {
   return json(200, { revision, library: { ...library, revision }, history: (await read(undefined)).history, conflict: false });
 }
 
-const serverModels = ['@cf/qwen/qwen3.8-27b','@cf/qwen/qwen2.5-coder-32b-instruct','@cf/meta/llama-3.3-70b-instruct-fp8-fast','@cf/google/gemma-4-26b-a4b-it','@cf/ibm-granite/granite-4.0-h-micro','@cf/openai/gpt-oss-20b'];
+const serverModels = ['@cf/qwen/qwen3.8-27b','@cf/qwen/qwen2.5-coder-32b-instruct','@cf/meta/llama-3.3-70b-instruct-fp8-fast','@cf/google/gemma-4-26b-a4b-it','@cf/ibm-granite/granite-4.0-h-micro','@cf/openai/gpt-oss-20b','auto'];
 // Cache only a confirmed service-wide exhaustion, never account or API-key errors.
 // An unavailable cache cannot prevent settlement or access to an existing job.
 const quotaMarker='https://cpdth.pages.dev/api/tutor/internal/daily-limit';
@@ -547,26 +553,40 @@ async function tutorStatus(env, request) {
   const nonce = random();
   const requested=new URL(request.url).searchParams.get('model'), modelIndex=Math.max(0,serverModels.indexOf(requested));
   const modelCode=String(modelIndex);
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(sessionSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const signature = b64url(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${timestamp}.${nonce}.${modelCode}`)));
-  const user=await sessionForToken(cookie(request,'cp_execution'),env);
-  const saved=user?await env.DB.prepare('SELECT provider,model FROM account_ai_credentials WHERE user_id=? AND active=1').bind(user.id).first():null;
+  const {user,saved}=await tutorAccount(request,env);
+  // A signed choice binds both account and key generation. A stale window
+  // cannot silently dispatch a BYOK prompt to the service after sign-out.
+  const selection=await selectionDigest(saved);
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(sessionSecret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const data=[timestamp,nonce,modelCode,selection].join('.');
+  const signature=b64url(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(data+'.'+(user?.id??'guest'))));
   const ip=request.headers.get('cf-connecting-ip')||'unknown';
   const hourly=saved?null:await budgetStatus(env.DB,user?`user:${user.id}`:`ip:${await hash(ip)}`,Date.now());
-  return json(200, { available: true, configured: true, providerKind: 'cloud', engine: saved?.provider??'cloudflare', model:saved?.model??serverModels[modelIndex], state: 'configured', session: `${timestamp}.${nonce}.${modelCode}.${signature}`, hourly, budgetApplies:!saved, serverNow: Date.now() });
+  return json(200, { available: true, configured: true, providerKind: 'cloud', engine: saved?.provider??'cloudflare', model:saved?.model??serverModels[modelIndex], state: 'configured', session: data+'.'+signature, hourly, budgetApplies:!saved, serverNow: Date.now() });
 }
 
-async function verifyTutorSession(value, env) {
-  const sessionSecret = env.CODEPATH_TUTOR_SESSION_SECRET || env.CLOUDFLARE_API_TOKEN;
-  if (typeof value !== 'string' || value.length > 300) return false;
-  const parts=value.split('.'), [timestamp, nonce] = parts, legacy=parts.length===3, modelCode=legacy?'0':parts[2], signature=legacy?parts[2]:parts[3];
-  if ((!legacy&&parts.length!==4)||!/^\d{10}$/u.test(timestamp ?? '') || !/^[A-Za-z0-9_-]{43}$/u.test(nonce ?? '') || !/^[0-5]$/u.test(modelCode??'') || !/^[A-Za-z0-9_-]{43}$/u.test(signature ?? '')) return null;
-  const seconds = Math.floor(Date.now() / 1000);
-  if (Number(timestamp) > seconds + 60 || seconds - Number(timestamp) > 1800) return false;
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(sessionSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
-  const bytes = Uint8Array.from(atob(signature.replaceAll('-', '+').replaceAll('_', '/').padEnd(Math.ceil(signature.length / 4) * 4, '=')), c => c.charCodeAt(0));
-  const valid=await crypto.subtle.verify('HMAC', key, bytes, new TextEncoder().encode(legacy?`${timestamp}.${nonce}`:`${timestamp}.${nonce}.${modelCode}`));
-  return valid?serverModels[Number(modelCode)]:null;
+async function tutorAccount(request,env){
+  const user=await sessionForToken(cookie(request,'cp_execution'),env);
+  const saved=user?await env.DB.prepare('SELECT provider,model,sealed_key FROM account_ai_credentials WHERE user_id=? AND active=1').bind(user.id).first():null;
+  return {user,saved};
+}
+const selectionDigest=saved=>hash(saved?JSON.stringify([saved.provider,saved.model,saved.sealed_key]):'service');
+
+async function verifyTutorSession(value,env,{user,saved},readOnly=false) {
+  const sessionSecret=env.CODEPATH_TUTOR_SESSION_SECRET||env.CLOUDFLARE_API_TOKEN;
+  if(typeof value!=='string'||value.length>200||!sessionSecret)return null;
+  const parts=value.split('.'),signature=parts.pop();
+  const [timestamp,nonce,code='0',selection]=parts;
+  if(!/^\d{10}$/u.test(timestamp)||!/^[A-Za-z0-9_-]{43}$/u.test(nonce)||!/^[0-6]$/u.test(code)||!/^[A-Za-z0-9_-]{43}$/u.test(signature))return null;
+  const seconds=Math.floor(Date.now()/1000);
+  if(Number(timestamp)>seconds+60||seconds-Number(timestamp)>1800)return null;
+  // Legacy tokens may finish polling their existing jobs, never start new ones.
+  if(parts.length!==4&&(!readOnly||![2,3].includes(parts.length)))return null;
+  if(!readOnly&&selection!==await selectionDigest(saved))return null;
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(sessionSecret),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+  const bytes=Uint8Array.from(atob(signature.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0));
+  const data=parts.join('.')+(selection?'.'+(user?.id??'guest'):'');
+  return await crypto.subtle.verify('HMAC',key,bytes,new TextEncoder().encode(data))?serverModels[Number(code)]:null;
 }
 
 async function tutorJob(request,env,pathname){
@@ -575,25 +595,26 @@ async function tutorJob(request,env,pathname){
   if(!uuid.test(id)||!uuid.test(owner??''))throw fail(400,'Некорректный номер задачи');
   if(!['POST','GET','DELETE'].includes(request.method))throw fail(405,'Метод не поддерживается');
   requestOrigin(request);
-  const model=await verifyTutorSession(request.headers.get('x-codepath-session'),env);
+  const account=await tutorAccount(request,env);
+  const model=await verifyTutorSession(request.headers.get('x-codepath-session'),env,account,request.method!=='POST');
   if(!model)throw fail(403,'Обнови статус наставника');
   if(!env.TUTOR_JOBS)throw fail(503,'Подготовка занятий пока недоступна');
-  const user=await sessionForToken(cookie(request,'cp_execution'),env);
-  let payload;
+  const {user,saved:active}=account;
+  let principal,payload;
   let providerConfig;
   let createdReservation = false;
   if(request.method==='POST'){
     payload=await bodyJson(request,131072);
-    const active=user?await env.DB.prepare('SELECT provider,model,sealed_key FROM account_ai_credentials WHERE user_id=? AND active=1').bind(user.id).first():null;
     if(active){
       if(!env.CODEPATH_AI_KEY_SECRET)throw fail(503,'Ключ ИИ недоступен');
       const key=await openAiKey(env.CODEPATH_AI_KEY_SECRET,user.id,active.sealed_key);
-      providerConfig=b64url(new TextEncoder().encode(JSON.stringify({provider:active.provider,model:active.model,key})));
+      providerConfig={provider:active.provider,model:active.model,key};
     }
     if(!active){
       const ip=request.headers.get('cf-connecting-ip')||'unknown';
       const subject=user?`user:${user.id}`:`ip:${await hash(ip)}`;
-      if(await dailyLimitKnown()){
+      principal=await hash(subject);
+      if(model!=='auto'&&await dailyLimitKnown()){
         const existing=await env.DB.prepare('SELECT id FROM account_ai_usage WHERE id=? AND subject=? AND model=?').bind(id,subject,model).first();
         if(!existing)throw fail(429,dailyLimit);
       }
@@ -605,11 +626,12 @@ async function tutorJob(request,env,pathname){
     }
   }
   const headers=new Headers({'Content-Type':'application/json','X-CodePath-Job-Owner':owner,'X-CodePath-Server-Model':model});
-  if(providerConfig)headers.set('X-CodePath-Provider-Config',providerConfig);
+  if(providerConfig)headers.set('X-CodePath-Private-Request','1');
+  if(principal)headers.set('X-CodePath-Service-Principal',principal);
   const stub=env.TUTOR_JOBS.get(env.TUTOR_JOBS.idFromName(id));
   let response;
   try {
-    response=await stub.fetch(new Request('https://internal/api/tutor/jobs/'+id,{method:request.method,headers,...(payload?{body:JSON.stringify(payload)}:{})}));
+    response=await stub.fetch(new Request('https://internal/api/tutor/jobs/'+id,{method:request.method,headers,...(payload?{body:providerConfig?JSON.stringify({providerConfig,body:JSON.stringify(payload)}):JSON.stringify(payload)}:{})}));
   } catch (error) {
     if(createdReservation)await settleBudget(env.DB,id,model,0,0);
     throw error;
@@ -626,7 +648,7 @@ async function tutorJob(request,env,pathname){
     if(['generated','failed','cancelled'].includes(data?.state)){
       if(data.state==='failed' && data.error===dailyLimit)await rememberDailyLimit();
       const usage=data.state==='generated'?data.usage:null;
-      await settleBudget(env.DB,id,model,usage?.input??0,usage?.output??0);
+      await settleBudget(env.DB,id,model,usage?.input??0,usage?.output??0,usage?.routed);
     }
   }
   if(createdReservation&&!response.ok)await settleBudget(env.DB,id,model,0,0);
@@ -637,12 +659,13 @@ async function tutor(request, env) {
   if (request.method === 'GET' && new URL(request.url).pathname === '/api/tutor/status') return tutorStatus(env,request);
   if (request.method !== 'POST') throw fail(405, 'Метод не поддерживается');
   if (!(env.CODEPATH_TUTOR_SESSION_SECRET || env.CLOUDFLARE_API_TOKEN) || typeof env.AI?.run !== 'function') throw fail(503, 'ИИ пока не настроен');
-  const serverModel=await verifyTutorSession(request.headers.get('x-codepath-session'), env);
+  const account=await tutorAccount(request,env);
+  const serverModel=await verifyTutorSession(request.headers.get('x-codepath-session'),env,account);
   if (!serverModel) throw fail(403, 'Обнови статус наставника');
   const input = await bodyJson(request, 131_072);
   if (input.consent !== true || !text(input.intent, 80) || !['ru','en'].includes(input.interfaceLanguage ?? 'ru')) throw fail(400, 'Проверь согласие и поля запроса');
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-  const tutorUser=await sessionForToken(cookie(request,'cp_execution'),env);
+  const {user:tutorUser,saved}=account;
   let homeAdvice;
   if(input.intent==='home-advice'){
     try { homeAdvice=adviceRequest(input.adviceRequest); }
@@ -653,24 +676,35 @@ async function tutor(request, env) {
   delete context.interfaceLanguage;
   const { instructions, schema } = providerSpecification(context);
   const dynamic = input.intent?.startsWith('curriculum-');
-  const saved=tutorUser?await env.DB.prepare('SELECT provider,model,sealed_key FROM account_ai_credentials WHERE user_id=? AND active=1').bind(tutorUser.id).first():null;
-  if(!saved && await dailyLimitKnown())throw fail(429,dailyLimit);
+  if(!saved && serverModel!=='auto' && await dailyLimitKnown())throw fail(429,dailyLimit);
   const inputTokens=estimateTokens({instructions,schema,context:providerContext(context)});
-  const usageId=crypto.randomUUID();
-  if(!saved){const reservation=await reserveBudget(env.DB,{id:usageId,subject:tutorUser?`user:${tutorUser.id}`:`ip:${await hash(ip)}`,model:serverModel,inputTokens,maxOutputTokens:generationTokens(context)});if(!reservation.reserved)throw budgetExceeded();}
+  const subject=tutorUser?'user:'+tutorUser.id:'ip:'+await hash(ip);
+  const requestId=request.headers.get('x-codepath-request-id');
+  if(requestId&&!/^[0-9a-f-]{36}$/i.test(requestId))throw fail(400,'Некорректный номер запроса');
+  const usageId=requestId?'direct:'+await hash(subject+':'+requestId):crypto.randomUUID();
+  if(!saved){
+    const reservation=await reserveBudget(env.DB,{id:usageId,subject,model:serverModel,inputTokens,maxOutputTokens:generationTokens(context)});
+    if(!reservation.reserved)throw budgetExceeded();
+    if(reservation.duplicate)throw fail(409,'Запрос уже отправлен');
+  }
   let modelResult;
   try {
     if(saved){const key=await openAiKey(env.CODEPATH_AI_KEY_SECRET,tutorUser.id,saved.sealed_key);modelResult=await requestUserAi({provider:saved.provider,model:saved.model,key,instructions:instructions+'\nReturn only JSON matching this schema: '+JSON.stringify(schema),context:providerContext(context),maxTokens:generationTokens(context)});}
-    else modelResult = await env.AI.run(serverModel, {
+    else {
+      const args={
       max_tokens: generationTokens(context), temperature: 0.3, stream: false,
       chat_template_kwargs: { enable_thinking: false },
       response_format: dynamic || homeAdvice ? { type: 'json_schema', json_schema: schema } : { type: 'json_object' },
       messages: [{ role: 'system', content: instructions + '\nReturn only the requested DATA object, not the JSON schema itself. Never add schema metadata such as type, properties, required, additionalProperties or $defs to the answer. Do not wrap it in Markdown. Validation schema:\n' + JSON.stringify(schema) }, { role: 'user', content: JSON.stringify(providerContext(context)) }],
-    });
+      };
+      modelResult=serverModel==='auto'
+        ?await inferService(env,await hash(subject),context,args,request.signal)
+        :await env.AI.run(serverModel,args);
+    }
     if(!saved && modelResult?.success===false)throw modelResult;
   } catch(error) {
     if(!saved)await settleBudget(env.DB,usageId,serverModel,0,0);
-    if(!saved && dailyAllocationError(error)){await rememberDailyLimit();throw fail(429,dailyLimit);}
+    if(!saved && (error?.code==='DAILY_ALLOCATION'||dailyAllocationError(error))){await rememberDailyLimit();throw fail(429,dailyLimit);}
     throw fail(503, 'Workers AI сейчас недоступен');
   }
   const tokens=saved?null:measuredTokens(modelResult,inputTokens,estimateTokens(modelResult));
@@ -696,7 +730,7 @@ async function tutor(request, env) {
     result.text = output.text;
     result.recommendations = output.recommendations;
   }
-  if(tokens)await settleBudget(env.DB,usageId,serverModel,tokens.input,tokens.output);
+  if(tokens)await settleBudget(env.DB,usageId,serverModel,tokens.input,tokens.output,serverModel==='auto'?modelResult.routed:undefined);
   return json(200, result);
   } catch(error) {
     if(!saved)await settleBudget(env.DB,usageId,serverModel,0,0);

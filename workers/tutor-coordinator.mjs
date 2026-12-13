@@ -1,5 +1,6 @@
 // Durable background generation for one job per object.
 // Each Durable Object handles one job; the only HTTP entry is a service binding.
+import {ServiceRouter,dispatcherPath,inferService} from './service-router.mjs';
 import {dailyAllocationError} from '../src/content/provider-limit.mjs';
 import {createCipheriv,createDecipheriv,createHash,randomBytes} from 'node:crypto';
 import {DurableObject} from 'cloudflare:workers';
@@ -24,12 +25,22 @@ export class TutorJob extends DurableObject {
   return {id,owner,ownerHash:await hash(owner)};
  }
  async fetch(request){
+  if(new URL(request.url).pathname===dispatcherPath){
+   // No public route forwards here. Never hold the storage lock across inference.
+   if(request.method!=='POST'||!this.ctx.id.equals(this.env.TUTOR_JOBS.idFromName('service-dispatch-v1')))return json(404,{});
+   this.router??=new ServiceRouter(this.env,this.ctx.storage);
+   try{
+    const input=await request.json();
+    const signal=AbortSignal.any([request.signal,AbortSignal.timeout(120000)]);
+    return json(200,await this.router.infer(input,signal));
+   }catch(error){return json(error?.code==='DAILY_ALLOCATION'?429:503,{});}
+  }
   return this.ctx.blockConcurrencyWhile(async()=>{try{
    const {id,owner,ownerHash}=await this.requestIdentity(request);
    const record=await this.ctx.storage.get('request');
    if(request.method==='POST'){
     const model=request.headers.get('x-codepath-server-model');
-    if(!/^@cf\/[a-z0-9.\/-]+$/i.test(model??''))return json(400,{error:'Модель не выбрана'});
+    if(model!=='auto'&&!/^@cf\/[a-z0-9.\/-]+$/i.test(model??''))return json(400,{error:'Модель не выбрана'});
     let providerConfig=null;
     const encoded=request.headers.get('x-codepath-provider-config');
     if(encoded){
@@ -37,12 +48,20 @@ export class TutorJob extends DurableObject {
      try{providerConfig=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded.replaceAll('-','+').replaceAll('_','/').padEnd(Math.ceil(encoded.length/4)*4,'=')),c=>c.charCodeAt(0))));}catch{return json(400,{error:'Некорректный провайдер'});}
      if(!['openai','openrouter','google','anthropic'].includes(providerConfig?.provider)||typeof providerConfig.model!=='string'||!/^[A-Za-z0-9._:/-]{1,120}$/u.test(providerConfig.model)||typeof providerConfig.key!=='string'||providerConfig.key.length<10||providerConfig.key.length>512)return json(400,{error:'Некорректный провайдер'});
     }
-    const body=await request.text();if(body.length>131072)return json(413,{error:'Запрос слишком большой'});
+    const principal=request.headers.get('x-codepath-service-principal')??ownerHash;
+    let body=await request.text();
+    if(request.headers.get('x-codepath-private-request')==='1'){
+     const wrapped=JSON.parse(body);
+     providerConfig=wrapped.providerConfig;
+     if(!['openai','openrouter','google','anthropic'].includes(providerConfig?.provider)||typeof providerConfig.key!=='string'||!providerConfig.key||typeof wrapped.body!=='string')return json(400,{error:'Некорректный провайдер'});
+     body=wrapped.body;
+    }
+    if(body.length>131072)return json(413,{error:'Запрос слишком большой'});
     const fingerprint=await hash(model+'\n'+body+'\n'+JSON.stringify(providerConfig));
     if(record){if(record.ownerHash!==ownerHash||record.fingerprint!==fingerprint)return json(409,{error:'Задача уже существует'});return this.status(id,owner,record);}
     const secret=this.env.CODEPATH_JOB_SECRET;if(typeof secret!=='string'||secret.length<32)return json(503,{error:'Сервис задач не настроен'});
     const sealed=await sealAiKey(secret,id,JSON.stringify({body,owner,providerConfig}));const now=Date.now();
-    await this.ctx.storage.put('request',{id,ownerHash,fingerprint,model,sealed,state:'waiting-model',createdAt:now,expiresAt:now+1800000});
+    await this.ctx.storage.put('request',{id,ownerHash,fingerprint,model,principal,sealed,state:'waiting-model',createdAt:now,expiresAt:now+1800000});
     await this.ctx.storage.setAlarm(now+1);
     return json(202,{id,state:'waiting-model',createdAt:now,expiresAt:now+1800000});
    }
@@ -60,7 +79,12 @@ export class TutorJob extends DurableObject {
  async status(id,owner,record){
   if(Date.now()>=record.expiresAt)return json(404,{error:'Срок хранения задачи истёк'});
   if(record.state==='waiting-model'||record.state==='cancelled'||record.state==='failed')return json(200,{id,state:record.state,createdAt:record.createdAt,expiresAt:record.expiresAt,...(record.error?{error:record.error}:{}),...(record.usage?{usage:record.usage}:{})});
-  if(this.handler)return this.forward(new Request('https://internal/api/tutor/jobs/'+id),id,owner);
+  if(this.handler){
+   const response=await this.forward(new Request('https://internal/api/tutor/jobs/'+id),id,owner);
+   if(!response.ok||!record.usage)return response;
+   const current=await response.json();
+   return json(response.status,{...current,usage:record.usage});
+  }
   const row=this.ctx.storage.sql.exec('SELECT record FROM jobs WHERE id = ?',id).toArray()[0];
   if(row){const job=decryptRecord(this.env.CODEPATH_JOB_SECRET,id,row.record);if(job.owner!==record.ownerHash)return json(404,{error:'Задача не найдена'});return json(200,{id,state:job.state,createdAt:job.createdAt,expiresAt:job.expiresAt,...(job.error?{error:job.error}:{}),...(record.usage?{usage:record.usage}:{}),...(job.validationStage?{validationStage:job.validationStage,validationReason:job.validationReason}:{}),...(job.state==='generated'?{result:job.result}:{})});}
   return json(200,{id,state:'failed',createdAt:record.createdAt,expiresAt:record.expiresAt,error:'Задача прервалась. Повтори вручную.'});
@@ -99,6 +123,8 @@ export class TutorJob extends DurableObject {
     let result;
     if(providerConfig){
      result=await requestUserAi({provider:providerConfig.provider,model:providerConfig.model,key:providerConfig.key,instructions:args.messages[0].content,context:providerContext(context),maxTokens:args.max_tokens,signal,timeoutMs:120000});
+    }else if(pending.model==='auto'){
+     result=await inferService(this.env,pending.principal??pending.ownerHash,context,args,signal);
     }else{
      const run=async options=>{
       try{
@@ -116,8 +142,12 @@ export class TutorJob extends DurableObject {
       result=await run({...args,response_format:{type:'json_object'}});
      }
     }
-    if(!providerConfig){const usage=result?.usage??result?.response?.usage;const previous=(await this.ctx.storage.get('request'))?.usage??{input:0,output:0};const input=Number.isFinite(usage?.prompt_tokens)?usage.prompt_tokens:Math.ceil(JSON.stringify(args.messages).length/3),output=Number.isFinite(usage?.completion_tokens)?usage.completion_tokens:Math.ceil(JSON.stringify(result).length/3);const current=await this.ctx.storage.get('request');if(current)await this.ctx.storage.put('request',{...current,usage:{input:previous.input+input,output:previous.output+output}});}
-    signal?.throwIfAborted();const content=result?.choices?.[0]?.message?.content??result?.response??result;
+    if(!providerConfig){const usage=result?.usage??result?.response?.usage;const previous=(await this.ctx.storage.get('request'))?.usage??{input:0,output:0};const input=Number.isFinite(usage?.prompt_tokens)?usage.prompt_tokens:Math.ceil(JSON.stringify(args.messages).length/3),output=Number.isFinite(usage?.completion_tokens)?usage.completion_tokens:Math.ceil(JSON.stringify(result).length/3);const current=await this.ctx.storage.get('request');if(current)await this.ctx.storage.put('request',{...current,usage:{input:previous.input+input,output:previous.output+output,
+      ...(result?.routed&&pending.model==='auto'?{routed:{
+       units:(previous.routed?.units??0)+result.routed.units,
+       model:previous.routed&&previous.routed.model!==result.routed.model?'auto:mixed':result.routed.model
+      }}:{})}});}
+    signal?.throwIfAborted();const content=result?.response?.choices?.[0]?.message?.content??result?.choices?.[0]?.message?.content??result?.response??result;
     const decode=value=>useCompact?expandCompactLesson(value,context):value;
     if(content&&typeof content==='object'&&!Array.isArray(content))return decode(content);
     if(typeof content!=='string')throw Error('Invalid model output');

@@ -21,7 +21,11 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
       }
       if(profile?.aiSetup?.mode==='local')return {available:false,configured:false,providerKind:'local',engine:'embedded',state:'model-missing',session:null};
       if(profile?.aiSetup?.mode==='api'&&profile.aiSetup.api?.model)expected=profile.aiSetup.api;
-      if(profile?.aiSetup?.mode==='api'&&profile.aiSetup.api?.provider==='cloudflare'&&profile.aiSetup.api.model)statusUrl+='?model='+encodeURIComponent(profile.aiSetup.api.model);
+      if(expected?.provider==='cloudflare'){
+        // Older profiles stored a fixed service model in the cloudflare slot.
+        expected={provider:'cloudflare',model:'auto'};
+        statusUrl+='?model=auto';
+      }
     }
     const response = await fetch(statusUrl, { signal, cache: 'no-store' });
     if (!response.ok) throw new Error('Наставник недоступен');
@@ -34,7 +38,7 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
   },
   async generateProgram(request, languageSkills, session, signal) {
     if(session==='browser-local')throw new Error('Локальная модель пока поддерживает только вопросы наставнику');
-    const response = await fetch('/api/tutor', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': session }, body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage(), intent: 'program-plan' }) });
+    const response = await fetch('/api/tutor', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Request-Id': crypto.randomUUID(), 'X-CodePath-Session': session }, body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage(), intent: 'program-plan' }) });
     const body = await response.json();
     if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Не удалось получить программу');
     if (body.source !== 'external-model' || !['local','cloud'].includes(body.providerKind)) throw new Error('Источник программы не подтверждён сервером');
@@ -42,7 +46,7 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
   },
   async generateVariant(request, session, signal) {
     if(session==='browser-local')throw new Error('Локальная модель пока поддерживает только вопросы наставнику');
-    const response = await fetch('/api/tutor', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': session }, body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage(), intent: 'exercise-variant' }) });
+    const response = await fetch('/api/tutor', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Request-Id': crypto.randomUUID(), 'X-CodePath-Session': session }, body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage(), intent: 'exercise-variant' }) });
     const body = await response.json();
     if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Не удалось получить вариант');
     if (body.source !== 'external-model' || !['local','cloud'].includes(body.providerKind)) throw new Error('Неизвестный источник варианта');
@@ -53,7 +57,7 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
   async ask(request, session, signal) {
     if(session==='browser-local')return askBrowserModel(request,signal);
     const response = await fetch('/api/tutor', { method: 'POST', signal,
-      headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': session },
+      headers: { 'Content-Type': 'application/json', 'X-CodePath-Request-Id': crypto.randomUUID(), 'X-CodePath-Session': session },
       body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage() }),
     });
     const body = await response.json();

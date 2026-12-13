@@ -49,12 +49,23 @@ it('links GitHub to the active account, preserves the identity on sign-in and re
  const customReply=await worker.fetch(new Request('https://cpdth.pages.dev/api/tutor',{method:'POST',headers:{Origin:'https://cpdth.pages.dev','Content-Type':'application/json',Cookie:'cp_execution='+token,'X-CodePath-Session':privateSession.session},body:JSON.stringify({consent:true,intent:'help',interfaceLanguage:'ru',question:'Test',facts:[]})}),env);expect(customReply.status).toBe(200);
  const customJob=await worker.fetch(new Request(jobUrl,{method:'POST',headers:{...jobHeaders,Cookie:'cp_execution='+token,'X-CodePath-Session':privateSession.session},body:'{}'}),env);
  expect(customJob.status).toBe(202);
- const internalConfig=forwardedJob.headers.get('X-CodePath-Provider-Config');
- expect(internalConfig).toBeTruthy();expect(internalConfig).not.toContain(fixtureKey);
- expect(JSON.parse(Buffer.from(internalConfig,'base64url').toString()).provider).toBe('openai');
- expect(JSON.parse(Buffer.from(internalConfig,'base64url').toString()).key).toBe(fixtureKey);
+ // Credential material must not appear in request metadata or the tutor payload.
+ expect(forwardedJob.headers.has('X-CodePath-Provider-Config')).toBe(false);
+ expect(JSON.stringify([...forwardedJob.headers])).not.toContain(fixtureKey);
+ const envelope=await forwardedJob.json();
+ expect(envelope.providerConfig).toEqual({provider:'openai',model:'test-model',key:fixtureKey});
+ expect(envelope.body).toBe('{}');
+ expect(await customJob.text()).not.toContain(fixtureKey);
+ const serviceCalls=env.AI.run.mock.calls.length;
+ const stale=()=>worker.fetch(new Request(jobUrl,{method:'POST',headers:{...jobHeaders,'X-CodePath-Session':privateSession.session},body:'{}'}),env);
+ expect((await stale()).status).toBe(403);
+ expect(env.AI.run.mock.calls).toHaveLength(serviceCalls);
  expect((await worker.fetch(new Request(jobUrl,{method:'GET',headers:{...jobHeaders,Cookie:'cp_execution='+token,'X-CodePath-Session':privateSession.session}}),env)).status).toBe(202);
  expect((await call('ai/select','POST',{action:'builtin'},headers)).status).toBe(200);
+ const staleHeaders={...jobHeaders,Cookie:'cp_execution='+token,'X-CodePath-Session':privateSession.session};
+ expect((await worker.fetch(new Request(jobUrl,{method:'POST',headers:staleHeaders,body:'{}'}),env)).status).toBe(403);
+ expect((await worker.fetch(new Request('https://cpdth.pages.dev/api/tutor',{method:'POST',headers:staleHeaders,body:JSON.stringify({consent:true,intent:'help',question:'Test'})}),env)).status).toBe(403);
+ expect(env.AI.run.mock.calls).toHaveLength(serviceCalls);
  expect((await call('ai/select','POST',{action:'use'},headers)).status).toBe(200);
  const avatar='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXcAAAAASUVORK5CYII=';
  expect((await call('avatar','POST',{avatar},{Cookie:'cp_session='+token})).status).toBe(401);
