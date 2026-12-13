@@ -32,7 +32,8 @@ describe('login email delivery', () => {
     expect(decodedParts).toContain('https://codepath.example/brand/codepath-oauth.png');
     expect(decodedParts).toContain('Код подтверждения CodePath');
     expect(decodedParts).toMatch(/\n123456 — Код подтверждения CodePath/u);
-    expect(decodedParts).toContain('aria-hidden="true">123456 — CodePath</div>');
+    expect(decodedParts).toContain('aria-hidden="true">Код входа в CodePath</div>');
+    expect(decodedParts.match(/123456/gu)).toHaveLength(2);
   });
   it('sends a code through Sendliberty using the configured sender', async () => {
     let captured;
