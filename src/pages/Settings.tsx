@@ -7,6 +7,7 @@ import { AnimatedTitle } from '../components/AnimatedTitle';
 import { AppearanceSettings } from '../components/AppearanceSettings';
 import { AiSettings } from '../components/AiSettings';
 import { ResetData } from '../components/ResetData';
+import { Select } from '../components/Select';
 import { SectionTitle } from '../components/ui';
 import { ProfileTransferControls } from '../components/ProfileTransferControls';
 import { isAndroidPreview } from '../platform/environment';
@@ -22,7 +23,7 @@ export function Settings(_: { initialSetup?: boolean }) {
     const move=()=>{
       const section=new URLSearchParams(window.location.hash.split('?')[1]??'').get('section');
       const target=section==='ai'?'ai-settings':section==='learning'||section==='forecast'?'preferences-settings':
-        section && ['custom-accent','custom-background','fonts','motion'].includes(section)?'settings-'+section:null;
+        section && ['custom-accent','custom-background','fonts','motion','study-style','lesson-length'].includes(section)?'settings-'+section:null;
       if(!target)return;
       cancelAnimationFrame(first);cancelAnimationFrame(second);release?.();
       first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{release=revealNavigationTarget(document.getElementById(target),{pageTop:!target.startsWith('settings-')});});});
@@ -38,6 +39,19 @@ export function Settings(_: { initialSetup?: boolean }) {
   return <div className="settings-page animate-in">
     <div className="page-intro"><h1><AnimatedTitle text={t("Ваше пространство")} /></h1></div>
     <AiSettings />
+    <section className="settings-section" id="settings-study-style">
+      <SectionTitle title={t('Как объяснять материал')} />
+      <Select label={t('Как объяснять материал')} value={profile.settings.studyStyle??'auto'}
+        options={[{value:'auto',label:t('По результатам занятий')},{value:'step-by-step',label:t('Пошаговые объяснения')},
+          {value:'examples',label:t('Больше примеров')},{value:'concise',label:t('Краткие объяснения')}]}
+        onChange={value=>updateSettings({studyStyle:value as NonNullable<typeof profile.settings.studyStyle>})}/>
+    </section>
+    <section className="settings-section" id="settings-lesson-length">
+      <SectionTitle title={t('Время на одно занятие')} />
+      <Select label={t('Время на одно занятие')} value={String(profile.settings.lessonMinutes??0)}
+        options={[{value:'0',label:t('По результатам занятий')},...[5,15,30].map(n=>({value:String(n),label:n+' '+t('мин')}))]}
+        onChange={value=>updateSettings({lessonMinutes:Number(value) as 0|5|15|30})}/>
+    </section>
     <AppearanceSettings />
     <section className="settings-section">
       <SectionTitle title={t("Данные и приватность")} />

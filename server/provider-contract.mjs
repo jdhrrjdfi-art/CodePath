@@ -42,7 +42,7 @@ export function providerContext(context) {
     if(context.intent!=='curriculum-material'||context.lessonFormat!=='activities-v2'||!context.runtimeLanguage)throw new Error('Unexpected generated-error explanation');
     return {language:context.learningRequest.subject.title,code:context.errorExplanation.code,diagnostic:context.errorExplanation.diagnostic};
   }
-  if(usesCompactLesson(context))return {learningRequest:context.learningRequest,node:context.node,prerequisites:context.curriculum?.nodes?.filter(node=>context.node?.prerequisites?.includes(node.id)).map(({title,outcome})=>({title,outcome})),studyFacts:context.studyFacts,recentMaterials:context.recentMaterials?.map(({activityKeys,...item})=>item),variationSeed:context.variationSeed};
+  if(usesCompactLesson(context))return {learningRequest:context.learningRequest,revisionNote:context.revisionNote,node:context.node,prerequisites:context.curriculum?.nodes?.filter(node=>context.node?.prerequisites?.includes(node.id)).map(({title,outcome})=>({title,outcome})),studyFacts:context.studyFacts,recentMaterials:context.recentMaterials?.map(({activityKeys,...item})=>item),variationSeed:context.variationSeed};
   if (context.activityDraft) {
     const {previous,...draft}=context.activityDraft;
     // Invalid choice lists anchor small models to the same rejected answers.

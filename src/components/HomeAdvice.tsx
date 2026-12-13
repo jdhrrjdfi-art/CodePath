@@ -13,7 +13,7 @@ import { tutorApi } from '../ai/client';
 import { askDeviceAssistant, hasDeviceAssistant } from '../ai/android-assistant';
 import { adviceResponse, uniqueAdviceCandidates } from '../content/home-advice.mjs';
 import { ContinueLearning } from './ContinueLearning';
-import { chosenInterests, groupSupplements } from '../content/supplementary-courses';
+import { chosenInterests, commonSupplement, groupSupplements } from '../content/supplementary-courses';
 import { describeInterest, getInterestCourses } from '../content/interests';
 import { getCourse, getCourseLessons, getLesson, languages } from '../content/catalog';
 import { getLanguageExecutor } from '../runtime/executors';
@@ -106,40 +106,57 @@ export function learningContext(profile: Profile, settings: boolean) {
     candidates.set('feature:playground', { id: 'feature:playground', title: t('Попробовать свой пример в песочнице'), href: '#/playground' });
   }
   if (!settings) {
-    const dismissed = new Set(profile.settings.dismissedSuggestions ?? []);
     const explored = new Set(profile.settings.exploredFeatures ?? []);
     const appearance = profile.settings.appearance;
     const suggest = (key: string, label: string) => {
-      if (explored.has(key) || dismissed.has(key)) return;
+      if (explored.has(key)) return;
       const id = 'feature:' + key;
       candidates.set(id, { id, title: label, href: '#/settings?section=' + key });
     };
+    if (!profile.settings.studyStyle || profile.settings.studyStyle==='auto') suggest('study-style', t('Как объяснять материал'));
+    if (!profile.settings.lessonMinutes) suggest('lesson-length', t('Время на одно занятие'));
     if (!appearance?.customAccent) suggest('custom-accent', t('Свой цвет'));
     if (!appearance?.background || appearance.background === 'none') suggest('custom-background', t('Фон приложения'));
     if (!appearance?.typography?.font || appearance.typography.font === 'system') suggest('fonts', t('Шрифты интерфейса'));
     if (appearance?.motion !== false && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches && (!appearance?.motionStyle || appearance.motionStyle === 'smooth')) suggest('motion', t('Стиль анимаций'));
   }
-  const history = new Set(profile.settings.recommendationHistory ?? []);
-  const dismissedRecommendations = new Set(profile.settings.dismissedRecommendations ?? []);
-  for (const id of candidates.keys()) if (history.has(id) || dismissedRecommendations.has(id)) candidates.delete(id);
-  if (!settings && !Array.from(candidates.keys()).some(id => !id.startsWith('feature:'))) {
+  // Seen actions move to the back of their own queue. Only completed courses
+  // and settings that no longer apply are excluded permanently.
+  if (!settings) {
     for (const interest of interests) {
-      if (interest.kind !== 'language' || !dismissedRecommendations.has('interest:' + interestKey(interest))) continue;
-      const groups = languages.find(language => language.id === interest.languageId)?.industries ?? [];
-      for (const group of groups) {
-        const supplement = groupSupplements.find(item => item.id === group);
-        const id = 'supplement:' + group;
-        if (!supplement || history.has(id) || dismissedRecommendations.has(id) || selectedTitles.has(supplement.title.toLocaleLowerCase())) continue;
-        const courseId = 'courseId' in supplement ? supplement.courseId : undefined;
-        if (courseId && (history.has('course:'+courseId) || dismissedRecommendations.has('course:'+courseId) || getCourseLessons(courseId).every(lesson => profile.completed[lesson.id]))) continue;
-        candidates.set(id, { id, title:supplement.title, courseId, language:'custom-language', subjectKind:'topic',
-          subjectKey:id, href:courseId ? '#/learn/courses/' + courseId : undefined });
-        break;
+      if (interest.kind!=='language') continue;
+      const groups=languages.find(language=>language.id===interest.languageId)?.industries??[];
+      for(const group of groups) {
+        const supplement=groupSupplements.find(item=>item.id===group);
+        if(!supplement || selectedTitles.has(supplement.title.toLocaleLowerCase()))continue;
+        const courseId='courseId' in supplement?supplement.courseId:undefined;
+        const id=courseId?'course:'+courseId:'supplement:'+group;
+        if(candidates.has(id)||courseId&&getCourseLessons(courseId).every(lesson=>profile.completed[lesson.id]))continue;
+        candidates.set(id,{id,title:supplement.title,courseId,language:'custom-language',subjectKind:'topic',
+          subjectKey:id,href:courseId?'#/learn/courses/'+courseId:undefined});
       }
-      if (Array.from(candidates.keys()).some(id => id.startsWith('supplement:'))) break;
     }
   }
-  return { candidates: Array.from(candidates.values()).slice(-30), facts: facts.slice(-24) };
+  if(!settings && interests.length && !activeCourseIds.has(commonSupplement.courseId)
+      && !Array.from(candidates.values()).some(item=>item.courseId===commonSupplement.courseId)
+      && getCourseLessons(commonSupplement.courseId).some(lesson=>!profile.completed[lesson.id])) {
+    const id='course:'+commonSupplement.courseId;
+    candidates.set(id,{id,title:commonSupplement.title,courseId:commonSupplement.courseId,href:'#/learn/courses/'+commonSupplement.courseId});
+  }
+  const seen=new Set<string>();
+  for(const id of [...(profile.settings.dismissedSuggestions??[]).map(key=>'feature:'+key),
+    ...(profile.settings.recommendationHistory??[]),...(profile.settings.dismissedRecommendations??[])]) {
+    seen.delete(id);
+    seen.add(id);
+  }
+  const order=new Map(Array.from(seen.keys(),(key,i)=>[key,i+1]));
+  const ordered=Array.from(candidates.values()).sort((a,b)=>(order.get(a.id)??0)-(order.get(b.id)??0));
+  const options=ordered.filter(item=>!item.href?.startsWith('#/settings?section='));
+  const controls=ordered.filter(item=>item.href?.startsWith('#/settings?section='));
+  const unseen=options.filter(item=>!order.has(item.id));
+  // Never let a model bring the newly dismissed course straight back.
+  const study=unseen.length?unseen:options.slice(0,Math.max(1,options.length-1));
+  return { candidates: [...study.slice(0,30-controls.length),...controls], facts: facts.slice(-24) };
 }
 
 function deviceAdvice(request: Request, signal: AbortSignal): Promise<Advice[]> {
@@ -187,7 +204,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   const { candidates, facts } = learningContext(profile, settings);
   const preferences = settings ? [] : candidates.filter(item => item.href?.startsWith('#/settings?section='));
   const study = candidates.filter(item => !preferences.includes(item));
-  const request = { candidates: study.map(({ id, title }) => ({ id, title })), facts };
+  const pool = { candidates: study.map(({ id, title }) => ({ id, title })), facts };
   const locale = currentInterfaceLanguage(), setup = profile.aiSetup;
   const offline = isAndroidPreview() && !isAndroidSharedServer();
   const enabled = Boolean(setup && setup.mode !== 'none' && profile.aiConsent?.enabled &&
@@ -196,7 +213,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   const completedNodes = Object.values(profile.dynamicLearning?.programs ?? {}).flatMap(program =>
     Object.entries(program.progress).filter(([, progress]) => Boolean(progress.activities?.completedAt))
       .map(([node]) => program.id + ':' + node)).sort();
-  const signature = JSON.stringify({ version: 7, settings, facts, choices: study.map(item => item.id),
+  const signature = JSON.stringify({ version: 8, settings, facts, choices: study.map(item => item.id),
     interests: chosenInterests(profile.learningPreferences?.interests ?? []).map(interestKey).sort(),
     completed: Object.entries(profile.completed).sort(([a], [b]) => a.localeCompare(b)),
     completedNodes, nativeLesson: profile.settings.nativeLessonCompletedAt, locale,
@@ -228,7 +245,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
       catch { /* An unreadable cache can be replaced. */ }
       if (entry?.key === key && typeof entry.at === 'number' && Date.now() - entry.at < adviceRefreshInterval) {
         try {
-          setCached({ signature, advice: adviceResponse({ advice: entry.advice }, request) });
+          setCached({ signature, advice: adviceResponse({ advice: entry.advice }, pool) });
           return;
         } catch { /* The old action is unavailable in the current catalog. */ }
       }
@@ -240,7 +257,10 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     return () => { window.clearTimeout(timer); generationObserver.disconnect(); document.removeEventListener('visibilitychange', onVisibility); unlisten(); controller.abort(); running.current?.abort(); running.current = null; };
   }, [signature, enabled, block, profile.settings.cloudSyncAccountId]);
 
-  async function recommend(allowAi = true) {
+  async function recommend(allowAi = true, rotate = false) {
+    const current=rotate?visible[0]?.id:undefined;
+    const request=current && pool.candidates.length>1
+      ? {...pool,candidates:pool.candidates.filter(item=>item.id!==current)}:pool;
     if (!study.length || running.current || block || (allowAi && !enabled)) return;
     // Do not let the delayed local suggestion overwrite an explicit refresh.
     localRecommendationFor.current=signature;
@@ -310,6 +330,8 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     return candidate ? [{ ...item, candidate }] : [];
   });
   const reasons: Record<string,string> = {
+    'feature:study-style': t('Настрой объяснения для следующих уроков'),
+    'feature:lesson-length': t('Выбери, сколько времени уделять уроку'),
     'feature:custom-accent': t('Выбери оттенок кнопок и выделения'),
     'feature:custom-background': t('Сейчас у тебя однотонный фон'),
     'feature:fonts': t('Сравни шрифты с системным и выбери удобный для чтения'),
@@ -325,9 +347,9 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     const history = profile.settings.recommendationHistory ?? [];
     const hidden = profile.settings.dismissedRecommendations ?? [];
     const changes: Partial<Profile['settings']> = dismissed
-      ? { dismissedRecommendations: [...new Set([...hidden, id])].slice(-128) }
-      : { recommendationHistory: [...new Set([...history, id])].slice(-128) };
-    if (dismissed && id.startsWith('feature:')) changes.dismissedSuggestions = [...new Set([...(profile.settings.dismissedSuggestions ?? []), id.replace('feature:', '')])];
+      ? { dismissedRecommendations: [...hidden.filter(value=>value!==id),id].slice(-128) }
+      : { recommendationHistory: [...history.filter(value=>value!==id),id].slice(-128) };
+    if (dismissed && id.startsWith('feature:')) changes.dismissedSuggestions = [...new Set([...(profile.settings.dismissedSuggestions ?? []), id.slice(8)])].slice(-64);
     updateSettings(changes);
   }
   const heading = settings ? t('Рекомендации ИИ') : t('Рекомендуем');
@@ -335,7 +357,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   return <section className="home-advice" aria-label={heading}>
     <header className="home-advice-header"><h2>{heading}</h2>
       <button type="button" className="icon-button advice-refresh" disabled={busy || block || !study.length} aria-busy={busy}
-        aria-label={t(visible.length ? 'Обновить рекомендации' : enabled ? 'Подобрать с ИИ' : 'Обновить рекомендации')} onClick={() => void recommend(enabled)}>
+        aria-label={t(visible.length ? 'Обновить рекомендации' : enabled ? 'Подобрать с ИИ' : 'Обновить рекомендации')} onClick={() => void recommend(enabled,true)}>
         <RefreshCw size={20} aria-hidden="true"/>
       </button>
     </header>

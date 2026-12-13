@@ -24,6 +24,8 @@ export function portableSettings(input){
     const values=input[key];
     if(Array.isArray(values)&&values.length<=128&&values.every(value=>typeof value==='string'&&/^[a-z0-9][a-z0-9:_/.-]{0,199}$/i.test(value)))result[key]=[...new Set(values)].slice(-128);
   }
+  if(['auto','step-by-step','examples','concise'].includes(input.studyStyle))result.studyStyle=input.studyStyle;
+  if([0,5,15,30].includes(input.lessonMinutes))result.lessonMinutes=input.lessonMinutes;
   if(record(input.workbench)&&input.workbench.version===1&&['study','columns'].includes(input.workbench.layout))result.workbench={version:1,layout:input.workbench.layout};
   if(input.editor)result.editor=keys(input.editor,['version','font','lineSpacing','tabSize','lineNumbers','minimap','activeLine','whitespace','ligatures','cursor','blink']);
   if(input.appearance){

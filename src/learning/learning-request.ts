@@ -35,9 +35,9 @@ export function planContext(profile:Profile, subject:Subject) {
   const independent=latest?.independent??recentResults.filter(item=>item.passed&&!item.assisted).length;
   const experience=previous?.request.level??profile.learningPreferences?.experience??'beginner';
   const level:LearningRequest['level']=experience==='beginner'&&independent>=4&&!struggling?'familiar':experience;
-  const style:LearningRequest['style']=struggling?'step-by-step':previous?.request.style??'examples';
+  const style:LearningRequest['style']=profile.settings.studyStyle && profile.settings.studyStyle!=='auto' ? profile.settings.studyStyle : struggling?'step-by-step':previous?.request.style??'examples';
   const activeDays=new Set(history.map(item=>item.at.slice(0,10))).size;
-  const evidence={recentResults,activeDays,pace:previous?practicePace(previous)||undefined:undefined,goalKind:goal?.kind,daysPerWeek:saved?.daysPerWeek,dailyGoal:profile.learningPreferences?.dailyGoal,
+  const evidence={targetMinutesPerLesson:profile.settings.lessonMinutes||undefined,recentResults,activeDays,pace:previous?practicePace(previous)||undefined:undefined,goalKind:goal?.kind,daysPerWeek:saved?.daysPerWeek,dailyGoal:profile.learningPreferences?.dailyGoal,
     topics:topics.map(({title,attempts,passed,quizMistakes,independent,errors})=>({title:title.slice(0,60),attempts,passed,quizMistakes,independent,error:errors.at(-1)?.slice(0,60)}))};
   while(JSON.stringify(evidence).length>1000 && recentResults.length)recentResults.shift();
   while(JSON.stringify(evidence).length>1000 && evidence.topics.length)evidence.topics.shift();

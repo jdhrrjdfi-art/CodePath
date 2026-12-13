@@ -220,6 +220,13 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
         value.jobs = [...(completedSlots ? value.jobs.filter(job => !generationPending(job)).slice(-completedSlots) : []), ...kept];
         if (value.jobs.length >= 8) throw new Error(t("Лимит фоновых задач. Сначала заверши или отмени текущие."));
         const id = crypto.randomUUID();
+        // Apply preferences only to new material. Existing lessons and retry IDs are immutable.
+        if(input.intent==='curriculum-material'){
+          const {studyStyle,lessonMinutes}=permission.settings;
+          const note=input.revisionNote.replace(/^Target lesson duration: (5|15|30) minutes\.\s*/u,'');
+          input={...input,request:{...input.request,style:studyStyle && studyStyle!=='auto'?studyStyle:input.request.style},
+            revisionNote:lessonMinutes?('Target lesson duration: '+lessonMinutes+' minutes. '+note).slice(0,1000):note};
+        }
         const job: GenerationJob = { id, serverId: id, session, input, target, phase: 'waiting-model', createdAt: Date.now() };
         value.jobs.push(job); await writeGenerationRegistry(value); observe(value);
         if(resetPending()) return;
