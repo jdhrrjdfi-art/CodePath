@@ -8,7 +8,74 @@
     "Сохранены CP-070 и последующие Feedback/WASI/Path изменения"
   ],
   "changes": [
-    "См. git diff bcc5a3a..HEAD и текущий индекс перед сборкой."
+    "BUGS.md",
+    "docs/ANIMATIONS.md",
+    "docs/CLOUDFLARE_AI.md",
+    "docs/PROJECT_MAP.md",
+    "docs/SNAPSHOT_CONTEXT.json",
+    "docs/TELEGRAM_FEEDBACK.md",
+    "index.html",
+    "package-lock.json",
+    "package.json",
+    "public/startup-theme.js",
+    "server/feedback.test.mjs",
+    "server/pages-entry-budget.test.mjs",
+    "server/pages-identity-link.test.mjs",
+    "server/preferences-race.test.mjs",
+    "src/App.tsx",
+    "src/accounts/account-context.tsx",
+    "src/accounts/portable-state.js",
+    "src/accounts/portable-state.test.ts",
+    "src/ai/client.ts",
+    "src/appearance/backgrounds.css",
+    "src/appearance/motion-presets.ts",
+    "src/appearance/motion-surfaces.ts",
+    "src/appearance/motion.ts",
+    "src/appearance/palette-transition.ts",
+    "src/appearance/settings.ts",
+    "src/components/AiSettings.tsx",
+    "src/components/FeedbackButton.tsx",
+    "src/components/GuidedLearning.tsx",
+    "src/components/HomeAdvice.tsx",
+    "src/components/InterestPicker.tsx",
+    "src/components/ReviewedCodeActivity.tsx",
+    "src/components/SourceDraftWorkspace.tsx",
+    "src/components/StartupExperience.tsx",
+    "src/components/feedback.css",
+    "src/components/interest-picker.css",
+    "src/components/startup-experience.css",
+    "src/i18n/en.ts",
+    "src/learning/statistics-period.test.ts",
+    "src/learning/statistics.ts",
+    "src/pages/Course.tsx",
+    "src/pages/Progress.tsx",
+    "src/pages/Projects.tsx",
+    "src/pages/personal-path.css",
+    "src/pages/progress-layout.css",
+    "src/runtime/useScriptExecution.ts",
+    "src/runtime/wasi-memory.ts",
+    "src/runtime/wasi-notices.txt",
+    "src/runtime/wasi-runner.ts",
+    "src/runtime/wasi.worker.ts",
+    "src/state/learning-context.tsx",
+    "src/storage/database.ts",
+    "tests/account-accent.spec.ts",
+    "tests/advice-cycle.spec.ts",
+    "tests/compact-study.spec.ts",
+    "tests/feedback.spec.ts",
+    "tests/guided-recovery.spec.ts",
+    "tests/personal-path.spec.ts",
+    "tests/wasi-sandbox.spec.ts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "workers/ai-budget.mjs",
+    "workers/feedback.mjs",
+    "workers/migrations/0006_feedback.sql",
+    "workers/pages-entry.mjs",
+    "workers/service-router.mjs",
+    "workers/service-router.test.mjs",
+    "workers/tutor-coordinator.mjs",
+    "workers/user-ai.mjs"
   ],
   "decisions": [
     "Использован существующий Worker и TUTOR_JOBS. Независимые бесплатные провайдеры без ключей не имитируются.",
@@ -18,27 +85,32 @@
     "20 целевых тестов маршрутизации, бюджета и API, 1 тест конфликта настроек, TypeScript",
     "27 модульных и 2 Chrome проверки сохранения цвета с изолированными аккаунтами",
     "3 проверки статистики, 4 Chrome компактного интерфейса, 10 Chrome палитры и переходов",
-    "Chrome восстановления соединения и отдельные сценарии рекомендаций"
+    "Chrome восстановления соединения и отдельные сценарии рекомендаций",
+    "Production Chrome с настоящим существующим аккаунтом через предоставленную почту. Два входа и возврат цвета после теста.",
+    "Production 16 сочетаний размеров/тем/локалей и зелёный акцент без переполнений",
+    "Production 6 настоящих исполнителей, импорт/восстановление/экспорт PHP-проекта, таймаут Lua, честная недоступность остальных 14 языков",
+    "Production AI план JavaScript создан Qwen, часовой бюджет списал 4109. Неудачные материалы не списались."
   ],
   "notWorking": [
     "Нет изолированного исполнителя для 14 языков",
     "Нет независимых серверных API-ключей и Telegram-бота"
   ],
   "bugs": [
-    "Не подтверждён реальный вход Google/GitHub и цвет существующего аккаунта владельца",
-    "Старые guided-learning/motion-menus сценарии содержат прежние элементы и не проходят, не переписывались",
-    "Пики кадров до 121 мс, физический мобильный браузер не измерен"
+    "Генерация урока пока не подтверждена успешной: 503 и отклонение content-contract. Внесён feedback качества и выбор Gemma для материала, предстоит проверка.",
+    "Google/GitHub OAuth с настоящими учётными данными не завершён.",
+    "Старые guided-learning/motion-menus сценарии с удалёнными элементами не засчитаны успешными."
   ],
   "limitations": [
-    "Доступная бесплатная квота Workers AI общая для моделей, 10000 нейронов в сутки",
-    "Нагрузка проверена на mock, реальная генерация и Production будут проверены после публикации"
+    "Нет Docker/изолированного хоста для 14 языков, независимых сервисных ключей и прав Telegram.",
+    "Физическое мобильное устройство и стабильные 60 FPS не подтверждены."
   ],
   "validationNotes": [
-    "Полные дорогостоящие генерации и полный набор тестов не запускались. .vitest и Julia не изменялись."
+    "Полные дорогостоящие генерации и полный набор тестов не запускались. .vitest и Julia не изменялись.",
+    "После новых веток маршрутизатора прошли 9 его тестов. Прежние 20 server/budget/API и CAS 1 прошли до этих изменений. Фронтенд после последней успешной сборки не менялся."
   ],
   "nextSteps": [
-    "Сборка, публикация существующего Worker/Pages, проверка опубликованного коммита и пользовательских сценариев",
-    "Одна контролируемая генерация при доступности квоты; записать результат, возврат резерва и ограничения"
+    "Опубликовать последние server-only изменения, повторить один материал с контролируемым планом и настоящим провайдером.",
+    "Зафиксировать точный финальный Pages commit и Worker, обновить статус и сделать after-stage снапшот."
   ],
   "handoff": [
     "Основная рабочая копия и beta/open-0.9 сохраняются. Старый Production Pages 507141df-b3be-4c6b-9fe4-0c0d06469321. Старый Worker 277be650-51c1-4310-abd0-18aecd5aa9f1. Не откатывать пользовательскую БД."
