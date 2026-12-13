@@ -1,6 +1,6 @@
 try {
   const root = document.documentElement;
-  for (const key of ['canvas', 'accent', 'text']) {
+  for (const key of ['canvas', 'accent', 'accent-original', 'text']) {
     const value = localStorage.getItem('codepath.startup-' + key);
     if (/^#[0-9a-f]{6}$/i.test(value ?? '')) root.style.setProperty('--startup-' + key, value);
   }

@@ -14,7 +14,7 @@ export function checkedJson(value){
   const result=JSON.parse(text);visit(result,0);return result;
 }
 export function portableSettings(input){
-  if(!record(input)||!['dark','light'].includes(input.theme)||!Number.isFinite(input.fontSize)||input.fontSize<8||input.fontSize>48||typeof input.wordWrap!=='boolean')throw new Error('Некорректные настройки');
+  if(!record(input)||!['dark','light','system'].includes(input.theme)||!Number.isFinite(input.fontSize)||input.fontSize<8||input.fontSize>48||typeof input.wordWrap!=='boolean')throw new Error('Некорректные настройки');
   const result=keys(input,['theme','interfaceLanguage','fontSize','wordWrap','forecastLanguage','forecastGoals']);
   for(const key of ['dismissedSuggestions','exploredFeatures']){
     const values=input[key];
@@ -30,6 +30,8 @@ export function portableSettings(input){
   if(input.editor)result.editor=keys(input.editor,['version','font','lineSpacing','tabSize','lineNumbers','minimap','activeLine','whitespace','ligatures','cursor','blink']);
   if(input.appearance){
     result.appearance=keys(input.appearance,['version','accent','motion','motionLevel','motionStyle','motionSpeed','background','typingStyle','typingSpeed']);
+    const customAccent=input.appearance.customAccent;
+    if(typeof customAccent==='string'&&/^#[0-9a-f]{6}$/i.test(customAccent))result.appearance.customAccent=customAccent;
     if(typeof input.appearance.snow==='boolean')result.appearance.snow=input.appearance.snow;
     result.appearance.typography=keys(input.appearance.typography,['font','headingFont','bodyWeight','headingWeight']);
     result.appearance.sounds=keys(input.appearance.sounds,['enabled','volume','preset','learning','interactions']);

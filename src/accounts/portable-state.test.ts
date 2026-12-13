@@ -1,6 +1,7 @@
 import {expect,it} from 'vitest';
 import {mergePortableStates,portableState,preservePrivateCode,reconcileLegacyPortableState} from './portable-state.js';
 import {createProfile} from '../storage/database';
+import {appearanceSettings} from '../appearance/settings';
 import {validRuntimeCheck} from '../content/runtime-practice.mjs';
 it('keeps private stdout and compiler source out of progress uploads without changing check results',()=>{
  const profile=createProfile();
@@ -108,4 +109,32 @@ it('keeps a legacy local snapshot pending only when its recorded cloud revision 
  expect(result.state.learningPreferences?.interests).toEqual([{kind:'language',languageId:'julia'}]);
  expect(result.pending).toBe(true);
  expect(result.conflicts).toHaveLength(1);
+});
+
+it('round-trips an exact custom accent and system preference but never serializes arbitrary CSS',()=>{
+  const profile=createProfile();
+  profile.settings.appearance=appearanceSettings({accent:'indigo',customAccent:'#23aB49'});
+  for(const theme of ['dark','light','system'] as const){
+    profile.settings.theme=theme;
+    const saved=portableState(portableState(profile));
+    expect(saved.settings.theme).toBe(theme);
+    expect(saved.settings.appearance?.customAccent).toBe('#23aB49');
+  }
+  for(const invalid of ['#123','#12345678','red','#aaaaaa;opacity:0']){
+    profile.settings.appearance.customAccent=invalid;
+    expect(portableState(profile).settings.appearance).not.toHaveProperty('customAccent');
+  }
+});
+
+it('keeps a local colour edit and a concurrent theme change on another device',()=>{
+  const profile=createProfile();
+  profile.settings.appearance=appearanceSettings({accent:'indigo',customAccent:'#123abc'});
+  const base=portableState(profile);
+  profile.settings.appearance.customAccent='#010905';
+  const local=portableState(profile),cloud=portableState(base);
+  cloud.settings.theme='light';
+  const merged=mergePortableStates(base,local,cloud);
+  expect(merged.conflicts).toHaveLength(0);
+  expect(merged.state.settings.theme).toBe('light');
+  expect(merged.state.settings.appearance?.customAccent).toBe('#010905');
 });

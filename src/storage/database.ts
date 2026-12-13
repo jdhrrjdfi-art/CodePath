@@ -13,7 +13,7 @@ export function createProfile(): Profile {
 
 const databaseName = 'codepath-ai';
 const epochKey = '__codepath_storage_epoch__';
-type StorageEvent = { kind: 'paused'; reason: string } | { kind: 'reset-complete' } | {kind:'profile-replaced'};
+type StorageEvent = { kind: 'paused'; reason: string } | { kind: 'reset-complete' } | {kind:'profile-replaced';settings?:Pick<Profile['settings'],'theme'|'appearance'>};
 const listeners = new Set<(event: StorageEvent) => void>();
 const consentListeners = new Set<() => void>();
 let connection: Promise<IDBDatabase> | undefined;
@@ -242,7 +242,7 @@ export async function replaceLocalProfile(next:Profile):Promise<void>{
     };
     transaction.oncomplete=()=>resolve();transaction.onerror=transaction.onabort=()=>reject(failure??transaction.error??new Error('Замена профиля не выполнена'));
   });
-  paused=true;try{channel?.postMessage('profile-replaced');}catch{}emit({kind:'profile-replaced'});
+  paused=true;try{channel?.postMessage('profile-replaced');}catch{}emit({kind:'profile-replaced',settings:{theme:next.settings.theme,appearance:next.settings.appearance}});
 }
 export const saveProfile = (profile: Profile) => write('profile', 'local', profile);
 // Claim legacy drafts once, without exposing them to another account or deleting them.

@@ -161,6 +161,23 @@ export function appearanceColorDuration(input: AppearanceSettings, reducedMotion
   const value = appearanceSettings(input), timing = motionTiming(value.motionLevel, value.motionStyle, value.motionSpeed);
   return value.motion && !reducedMotion && !timing.minimal ? Math.min(640, Math.max(280, timing.duration * 1.4)) : 0;
 }
+function rememberPalette(theme:'light'|'dark', palette:ReturnType<typeof appearanceTokens>){
+  try {
+    localStorage.setItem('codepath.startup-canvas', palette['--bg']);
+    localStorage.setItem('codepath.startup-accent', palette['--accent']);
+    localStorage.setItem('codepath.startup-accent-original', palette['--accent-original']);
+    localStorage.setItem('codepath.startup-text', palette['--text']);
+    localStorage.setItem('codepath.startup-scheme', theme);
+  } catch { /* A restricted browser can still render the current profile. */ }
+}
+
+// Mirror only paint values for the synchronous first frame. This cache is
+// never read into a profile, and contains neither account IDs nor credentials.
+export function rememberStartupAppearance(preference:'light'|'dark'|'system', input?:AppearanceSettings) {
+  const theme=resolvedTheme(preference), appearance=appearanceSettings(input);
+  rememberPalette(theme,appearanceTokens(theme,appearance.accent,false,appearance.customAccent));
+}
+
 export function applyAppearance(preference: 'dark' | 'light' | 'system', input: AppearanceSettings | undefined, reducedMotion: boolean) {
   const theme = resolvedTheme(preference);
   const value = appearanceSettings(input), root = document.documentElement;
@@ -193,12 +210,7 @@ export function applyAppearance(preference: 'dark' | 'light' | 'system', input: 
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvas);
   if (paletteChanged || !root.dataset.canvasReady) {
     root.dataset.canvasReady = 'true';
-    try {
-      localStorage.setItem('codepath.startup-canvas', canvas);
-      localStorage.setItem('codepath.startup-accent', palette['--accent']);
-      localStorage.setItem('codepath.startup-text', palette['--text']);
-      localStorage.setItem('codepath.startup-scheme', theme);
-    } catch { /* Storage can be disabled. */ }
+    rememberPalette(theme,palette);
     (globalThis as typeof globalThis & { CodePathCanvas?: { postMessage: (color: string) => void } }).CodePathCanvas?.postMessage(canvas);
   (globalThis as typeof globalThis & { CodePathAppIcon?: { postMessage: (choice: string) => void } }).CodePathAppIcon?.postMessage(value.accent + '|' + theme);
   }

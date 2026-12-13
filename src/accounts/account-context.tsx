@@ -13,6 +13,7 @@ import {mergePortableStates,portableState,preservePrivateCode,reconcileLegacyPor
 import {mergeDynamicLearning} from '../learning/dynamic';
 import {createProfile,loadScopedProfile,replaceLocalProfile} from '../storage/database';
 import {importedProfile} from '../storage/profile-transfer';
+import {appearanceSettings} from '../appearance/settings';
 import {mergeAccountProgressWithLocal} from './progress.js';
 import {AccountAvatar} from './avatar';
 import {ProfileIdentityEditor} from './ProfileIdentityEditor';
@@ -136,7 +137,8 @@ export function AccountProvider({children}:{children:ReactNode}) {
       if(!user){await replaceLocalProfile(await loadScopedProfile('guest')??createProfile());return;}
       const response=await request<{progress:AccountProgress;state?:PortableState|null;stateRevision?:number}>('progress',{action:'read'},csrfRef.current,user.id);
       if(resetPending()||userRef.current?.id!==user.id)return;
-      const cached=await loadScopedProfile('account:'+user.id);
+      const scoped=await loadScopedProfile('account:'+user.id);
+      const cached=scoped?.settings.cloudSyncAccountId===user.id?scoped:undefined;
       const base=cached??(response.state?createProfile():bound?await loadScopedProfile('guest')??createProfile():learningRef.current.profile);
       let next=mergeAccountProgressWithLocal(base,response.progress);
       const localState=portableState(base),localVersion=base.settings.localMutationVersion,lastSyncedVersion=base.settings.lastSyncedMutationVersion;
@@ -165,6 +167,13 @@ export function AccountProvider({children}:{children:ReactNode}) {
         next={...next,...preservePrivateCode(base,reconciled.state),dynamicLearning:mergeDynamicLearning(reconciled.state.dynamicLearning,base.dynamicLearning)};
       }
       next=importedProfile(next);
+      // Older cloud snapshots omitted customAccent even when the learner had
+      // chosen one. Recover only from this account and upload it on next sync.
+      const cachedAccent=appearanceSettings(cached?.settings.appearance).customAccent;
+      if(cachedAccent && !next.settings.appearance?.customAccent){
+        next.settings.appearance={...appearanceSettings(next.settings.appearance),customAccent:cachedAccent};
+        migratedLocalVersion=Math.max(migratedLocalVersion,migratedSyncedVersion+1);
+      }
       next.settings={...next.settings,forecastAi:cached?.settings.forecastAi,cloudSyncAccountId:user.id,cloudStateRevision:response.stateRevision??0,localMutationVersion:migratedLocalVersion,lastSyncedMutationVersion:migratedSyncedVersion,lastSyncedSnapshot:migratedSnapshot,syncConflicts:conflicts.length?[...(base.settings.syncConflicts??[]),...conflicts.map(conflict=>({...conflict,detectedAt:new Date().toISOString()}))].slice(-25):base.settings.syncConflicts};
       if(cached?.aiConsent)next.aiConsent=cached.aiConsent;
       await replaceLocalProfile(next);

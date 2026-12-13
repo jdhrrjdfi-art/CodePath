@@ -29,7 +29,7 @@ import type { VariantSpec, ExerciseVariant, VariantPublication } from '../domain
 import { createVariant, chooseVariant, variantHelp, checkVariant as recordVariant } from '../learning/variants';
 import { selectProgramVariant as selectProgramWork } from '../learning/program-practice';
 import type { ProgramReference } from '../domain/program';
-import { applyAppearance, appearanceSettings } from '../appearance/settings';
+import { applyAppearance, appearanceSettings, rememberStartupAppearance } from '../appearance/settings';
 import {transitionPalette} from '../appearance/palette-transition';
 import { installInteractionFeedback } from '../appearance/interaction-feedback';
 import { configureSound, playSound } from '../audio/interface-sounds';
@@ -89,7 +89,14 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   useEffect(() => subscribeStorageEvents((event) => {
     if (event.kind === 'paused') setStorageSessionIssue(event.reason);
     else {
-      if(event.kind==='reset-complete')window.location.hash = '/';
+      // Profile replacement has committed. Warm the next page before reload,
+      // without painting the incoming account on the outgoing screen.
+      if(event.kind==='reset-complete'){
+        rememberStartupAppearance(createProfile().settings.theme);
+        window.location.hash = '/';
+      }else if(event.settings){
+        rememberStartupAppearance(event.settings.theme,event.settings.appearance);
+      }
       const lifecycle = (window as Window & { CodePathLifecycle?: { postMessage: (command: string) => void } }).CodePathLifecycle;
       if (lifecycle) lifecycle.postMessage('reload');
       else window.location.reload();
