@@ -94,15 +94,24 @@ export function useCourseSelection() {
 export function Course() {
   const {profile,path,activate}=useCourseSelection();
   const interests=path.interests;
-  const paths=interests.flatMap(interest=>{
+  const selectedPaths=interests.flatMap(interest=>{
     const item=describeInterest(interest);
     const language=interest.kind==='language'?interest.languageId:item.key;
     const kind:'language'|'topic'=interest.kind==='language'?'language':interest.kind==='custom'?interest.subjectKind:'topic';
     const program=activeLearningProgram(profile,language,item.title,kind);
+    if (!program && interest.kind === 'direction' && interests.some(selected=>{
+      const course=selected.kind==='course'?getCourse(selected.courseId):undefined;
+      return course?.status==='available'&&course.directionId===interest.directionId&&course.title===item.title;
+    })) return [];
     if (!program && interest.kind === 'course' && getCourse(interest.courseId)?.status === 'available') return [];
     return [{item,language,kind,program,interest}];
   });
 
+  const paths=selectedPaths.filter(entry=>{
+    if(!entry.program)return true;
+    const matches=selectedPaths.filter(candidate=>candidate.program?.id===entry.program!.id);
+    return entry===(matches.find(candidate=>candidate.interest.kind==='course')??matches[0]);
+  });
   const visibleCourses=[...(path.activeCourse?[path.activeCourse]:[]),...path.alternatives].filter(course=>
     !paths.some(({interest})=>interest.kind==='course'&&interest.courseId===course.id||
       interest.kind==='language'&&!isSupplementaryCourse(course.id)&&course.languageIds.includes(interest.languageId)));

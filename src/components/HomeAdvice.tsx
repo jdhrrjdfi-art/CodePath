@@ -141,7 +141,15 @@ export function learningContext(profile: Profile, settings: boolean) {
     seen.add(id);
   }
   const order=new Map(Array.from(seen.keys(),(key,i)=>[key,i+1]));
-  const ordered=Array.from(candidates.values()).sort((a,b)=>(order.get(a.id)??0)-(order.get(b.id)??0));
+  const byTitle=new Map<string,Candidate>();
+  for(const candidate of candidates.values()){
+    const key=candidate.title.toLocaleLowerCase();
+    const previous=byTitle.get(key);
+    // A selected direction and its explicitly chosen course can share a title.
+    // Keep the concrete course once, without deleting either preference.
+    if(!previous||candidate.courseId&&!previous.courseId)byTitle.set(key,candidate);
+  }
+  const ordered=Array.from(byTitle.values()).sort((a,b)=>(order.get(a.id)??0)-(order.get(b.id)??0));
   const options=ordered.filter(item=>!item.href?.startsWith('#/settings?section='));
   const controls=ordered.filter(item=>item.href?.startsWith('#/settings?section='));
   const unseen=options.filter(item=>!order.has(item.id));

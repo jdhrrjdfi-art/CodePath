@@ -109,4 +109,27 @@ test('choosing a catalogue course within a selected direction records explicit e
   await web.getByRole('button',{name:'Изучать',exact:true}).click();
   await expect.poll(async()=>(await readStoredProfile(page)).learningPreferences!.interests).toContainEqual({kind:'course',courseId:'web-workshop'});
   await expect(page.locator('.path-course-card').filter({hasText:'Веб-практикум'})).toHaveClass(/is-active/);
+  await expect(page.locator('.my-path-page').getByRole('heading',{name:'Веб-практикум',exact:true})).toHaveCount(1);
+  await page.goto('/#/');
+  const cards=page.locator('.home-advice-card');
+  await expect(cards).toHaveCount(3);
+  const first=await cards.first().locator('h3').innerText();
+  await cards.first().locator('.advice-dismiss').click();
+  await expect.poll(()=>cards.locator('h3').allTextContents()).not.toContain(first);
+  await page.evaluate(async({curriculum,request})=>{
+    const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+    const p=(await loadProfile())!,at=new Date().toISOString();
+    p.dynamicLearning={version:1,materials:{},programs:{'shared-direction':{
+      id:'shared-direction',createdAt:at,providerKind:'cloud',
+      request:{...request,subject:{kind:'topic',key:'course:web-workshop',title:'Веб-практикум'}},
+      proposal:curriculum,accepted:{at,curriculum},materials:{},progress:{}
+    }}};
+    await saveProfile(p);
+  },{curriculum:tenLessonCurriculum,request:learningRequest});
+  await page.goto('/#/learn');
+  await page.reload();
+  await expect(page.locator('.path-personal-program')).toHaveCount(1);
+  await expect(page.locator('.my-path-page').getByRole('heading',{name:'Веб-практикум',exact:true})).toHaveCount(1);
+  expect((await readStoredProfile(page)).completed['hello-web']).toBeTruthy();
+  expect((await readStoredProfile(page)).dynamicLearning!.programs['shared-direction']).toBeTruthy();
 });
