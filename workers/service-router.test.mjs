@@ -96,7 +96,7 @@ it('records consumed service quota even when returned JSON is rejected',async()=
 it('uses independent lesson validation in language quality and prefers the structured lesson route',async()=>{
   const router=new ServiceRouter({AI:{run:vi.fn(async()=>ok)}});
   const first=await router.infer(input('one'),signal());
-  router.recordOutcome({models:[first.routed.model],language:'javascript',intent:'curriculum-plan',locale:'ru',passed:false,reason:'duplicate-options'});
+  await router.recordOutcome({models:[first.routed.model],language:'javascript',intent:'curriculum-plan',locale:'ru',passed:false,reason:'duplicate-options'});
   expect(router.snapshot().find(r=>r.model===first.routed.model).lastValidation).toEqual({passed:false,reason:'duplicate-options'});
   const second=await router.infer(input('two'),signal());
   expect(second.routed.model).not.toBe(first.routed.model);
@@ -113,4 +113,15 @@ it('tries an independent configured route before a second unavailable Cloudflare
  ]),CODEPATH_SERVICE_OPENAI_KEY:crypto.randomUUID()});
  expect((await router.infer(input('one'),signal())).routed.model).toBe('openai:fixture');
  expect(run).toHaveBeenCalledTimes(1);expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('restores quality evidence and cooldowns after the dispatcher is recreated',async()=>{
+ const records=new Map(),storage={get:async key=>records.get(key),put:async(key,value)=>records.set(key,structuredClone(value))};
+ const env={AI:{run:vi.fn(async()=>ok)}},first=new ServiceRouter(env,storage);
+ const selected=await first.infer(input('one'),signal());
+ await first.recordOutcome({models:[selected.routed.model],language:'javascript',intent:'curriculum-plan',locale:'ru',passed:false,reason:'duplicate-options'});
+ const restored=new ServiceRouter(env,storage);await restored.loadHealth();
+ expect(restored.snapshot().find(route=>route.model===selected.routed.model).lastValidation).toEqual({passed:false,reason:'duplicate-options'});
+ expect((await restored.infer(input('two'),signal())).routed.model).not.toBe(selected.routed.model);
+ expect(JSON.stringify(records.get('service-health-v1'))).not.toContain('learner');
 });

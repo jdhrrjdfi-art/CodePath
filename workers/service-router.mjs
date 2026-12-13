@@ -120,7 +120,29 @@ export class ServiceRouter {
       ...(this.failures.has(route)?{lastFailure:this.failures.get(route)}:{}),
     }));
   }
-  recordOutcome({models,language,intent,locale,passed,reason}){
+  async loadHealth(){
+    this.healthReady??=(async()=>{
+      const state=await this.storage?.get('service-health-v1');
+      if(!state||state.version!==1)return;
+      this.health=new Map((state.health??[]).slice(-256));
+      for(const route of this.routes){
+        const key=route.provider+':'+route.model;
+        const saved=state.routes?.find(item=>item.key===key);
+        if(!saved)continue;
+        if(saved.cooldown> Date.now())this.cooldown.set(route,saved.cooldown);
+        if(saved.failure)this.failures.set(route,saved.failure);
+        if(saved.validation)this.validations.set(route,saved.validation);
+      }
+    })().catch(()=>{});
+    await this.healthReady;
+  }
+  async saveHealth(){
+    try{await this.storage?.put('service-health-v1',{version:1,health:[...this.health].slice(-256),
+      routes:this.routes.map(route=>({key:route.provider+':'+route.model,cooldown:this.cooldown.get(route)??0,
+        failure:this.failures.get(route),validation:this.validations.get(route)}))});}catch{}
+  }
+  async recordOutcome({models,language,intent,locale,passed,reason}){
+    await this.loadHealth();
     if(!Array.isArray(models)||models.length>6||typeof passed!=='boolean'||
        (!passed&&(!/^[a-z-]{1,80}$/.test(reason??''))))return;
     const {id:lang}=compatibility(language,intent);
@@ -133,12 +155,16 @@ export class ServiceRouter {
       if(!passed)evidence.until=Date.now()+30000;
       this.validations.set(route,{passed,...(!passed?{reason}:{})});
     }
+    await this.saveHealth();
   }
   // Evidence is per language and task, never inferred from a different language.
   evidence(route,lang,task){
     const key=[route.provider,route.model,lang,task].join('|');
     if(!this.health.has(key))this.health.set(key,{samples:0,ok:0,latency:0,until:0});
-    return this.health.get(key);
+    const value=this.health.get(key);
+    this.health.delete(key);this.health.set(key,value);
+    if(this.health.size>256)this.health.delete(this.health.keys().next().value);
+    return value;
   }
   async refreshWindow(){
     const today=Math.floor(Date.now()/86400000);
@@ -160,6 +186,7 @@ export class ServiceRouter {
   infer({owner,language,intent,args,locale},signal){
     return this.queue.run(owner,signal,async()=>{
       const {id:lang,preferred}=compatibility(language,intent);
+      await this.loadHealth();
       await this.refreshWindow();
       const category=['curriculum-plan','curriculum-material','curriculum-next','home-advice','exercise-variant','activity-review'].includes(intent)?intent:'other';
       const task=category+'-'+(locale==='en'?'en':'ru');
@@ -233,7 +260,7 @@ export class ServiceRouter {
           if(route.provider==='cloudflare'&&candidates.some(r=>r.provider!=='cloudflare'&&!(this.cooldown.get(r)>Date.now())))preferIndependent=true;
           if(error?.status===429||error?.status>=500)this.cooldown.set(route,health.until);
           last=unavailable();
-        }finally{this.loads.set(route,this.loads.get(route)-1);}
+        }finally{this.loads.set(route,this.loads.get(route)-1);await this.saveHealth();}
       }
       throw last??(this.quotaUntil>Date.now()?allocation():unavailable());
     });

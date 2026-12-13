@@ -29,11 +29,12 @@ export class TutorJob extends DurableObject {
    // No public route forwards here. Never hold the storage lock across inference.
    if(!this.ctx.id.equals(this.env.TUTOR_JOBS.idFromName('service-dispatch-v1')))return json(404,{});
    this.router??=new ServiceRouter(this.env,this.ctx.storage);
+   await this.router.loadHealth();
    if(request.method==='GET')return json(200,{routes:this.router.snapshot()});
    if(request.method!=='POST')return json(405,{});
    try{
     const input=await request.json();
-    if(input.feedback){this.router.recordOutcome(input.feedback);return json(200,{ok:true});}
+    if(input.feedback){await this.router.recordOutcome(input.feedback);return json(200,{ok:true});}
     const signal=AbortSignal.any([request.signal,AbortSignal.timeout(120000)]);
     return json(200,await this.router.infer(input,signal));
    }catch(error){return json(error?.code==='DAILY_ALLOCATION'?429:503,{});}
