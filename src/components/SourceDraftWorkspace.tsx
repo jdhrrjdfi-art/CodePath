@@ -1,3 +1,5 @@
+import {isWasiLanguage} from '../runtime/wasi-runner';
+import notices from '../runtime/wasi-notices.txt?url';
 import {LastRun} from './LastRun';
 import {useState} from 'react';
 import {isAndroidPreview} from '../platform/environment';
@@ -38,7 +40,8 @@ export function SourceDraftWorkspace({languageId,title}:{languageId:string;title
       <div className="monaco-container"><Suspense fallback={<Loading/>}><SourceEditor language={format.language} path={encodeURIComponent(languageId)+'/playground/'+format.fileName} value={draft.source} onChange={draft.update} onRun={run}/></Suspense></div>
       {draft.status !== t('Все изменения сохранены') && <div className="editor-status" role="status">{draft.status}</div>}
       <div className="action-group"><Button disabled={!checked||execution.busy} onClick={run}>{t('Запустить')}</Button>{execution.busy&&<Button variant="secondary" onClick={execution.stop}>{t('Остановить')}</Button>}{unavailable&&!ready&&<span role="status">{t('Запуск этого языка пока недоступен')}</span>}</div>
-      <details><summary>{t('Ввод программы')}</summary>{browser&&<span>{t('Ввод доступен в строке stdin')}</span>}<textarea aria-label={t('Ввод программы')} maxLength={16000} value={stdin} onChange={event=>inputDraft.update(event.target.value)}/>{inputDraft.status !== t('Все изменения сохранены') && <span role="status">{inputDraft.status}</span>}</details>
+      <details><summary>{t('Ввод программы')}</summary>{browser&&!isWasiLanguage(languageId)&&<span>{t('Ввод доступен в строке stdin')}</span>}<textarea aria-label={t('Ввод программы')} maxLength={16000} value={stdin} onChange={event=>inputDraft.update(event.target.value)}/>{inputDraft.status !== t('Все изменения сохранены') && <span role="status">{inputDraft.status}</span>}</details>
+      {browser&&isWasiLanguage(languageId)&&<a className="subtle-link" target="_blank" rel="noopener noreferrer" href={notices}>{t('Лицензии сред выполнения')}</a>}
       <LastRun language={languageId} busy={execution.busy} result={execution.result}/>
       {execution.error&&<p role="alert">{execution.error}</p>}
       {execution.result&&<div role="log" aria-label={t('Вывод программы')}><pre>{execution.result.stdout}</pre>{execution.result.stderr&&<pre>{execution.result.stderr}</pre>}<p>{t(({success:'Программа выполнена',error:'Ошибка программы',canceled:'Выполнение остановлено',timeout:'Превышено время выполнения','output-limit':'Превышен лимит вывода',unavailable:'Исполнитель не подключён'})[execution.result.status])}</p></div>}

@@ -2,6 +2,7 @@ import {useState,useEffect,useRef} from 'react';
 import {executionCatalog,type RuntimeCatalog} from './server-execution';
 import {runBrowserScript} from './browser-script';
 import {t} from '../i18n/locale';
+import {isWasiLanguage,runWasiProgram} from './wasi-runner';
 
 export function useScriptExecution(languageId:string,sourceText:string,stdin:string,identity='',browserOnly=false) {
   const [catalog,setCatalog]=useState<RuntimeCatalog|null>(null);
@@ -20,7 +21,7 @@ export function useScriptExecution(languageId:string,sourceText:string,stdin:str
     return()=>{running.current?.abort();running.current=null;};
   },[languageId,sourceText,stdin,identity]);
   const remote=Boolean(catalog?.languages.some(item=>item.id===languageId&&item.available));
-  const browser=(browserOnly||checked)&&!remote&&(languageId==='javascript'||languageId==='typescript');
+  const browser=(browserOnly||checked)&&!remote&&(languageId==='javascript'||languageId==='typescript'||isWasiLanguage(languageId));
   const ready=remote||browser;
   const stop=()=>{running.current?.abort();running.current=null;setLocal({busy:false});};
   const runLocal=async()=>{
@@ -30,7 +31,9 @@ export function useScriptExecution(languageId:string,sourceText:string,stdin:str
     setLocal({busy:true});
     try{
       const source=languageId==='typescript'?await (await import('../editor/CodeEditor')).compileScratchScript(sourceText):sourceText;
-      const result=await runBrowserScript(source,stdin,controller.signal);
+      const result=isWasiLanguage(languageId)
+        ? await runWasiProgram(languageId,source,stdin,controller.signal)
+        : await runBrowserScript(source,stdin,controller.signal);
       if(!controller.signal.aborted)setLocal({busy:false,result});
     }catch(error){
       if(!controller.signal.aborted)setLocal({busy:false,error:error instanceof Error?error.message:t('Ошибка программы')});

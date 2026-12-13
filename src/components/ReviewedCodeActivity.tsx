@@ -11,6 +11,7 @@ import {reviewSpecification,validateModelReview} from '../content/model-review.m
 import {activityProgress} from '../learning/dynamic';
 import {Button,Loading} from './ui';
 import {normalizedLanguage} from '../content/execution-contract.mjs';
+import {isWasiLanguage} from '../runtime/wasi-runner';
 import {useScriptExecution} from '../runtime/useScriptExecution';
 import {usePython} from '../runtime/python/usePython';
 import { checkServerPractice } from '../learning/server-practice';
@@ -85,7 +86,7 @@ export function ReviewedCodeActivity({activity,material,program,nodeId,onAdvance
   return <section className="dynamic-code panel reviewed-code-activity">
     <div className="dynamic-editor monaco-container" style={{height:Math.min(420,Math.max(126,(draft.source.split('\n').length+1)*24+28))}}><Suspense fallback={<Loading/>}>{draft.loaded&&<SourceEditor compact path={`review/${program.id}/${nodeId}/${activity.id}`} language={editorLanguage} value={draft.source} onChange={draft.update}/>}</Suspense></div>
     {draft.status!==t('Все изменения сохранены')&&<p role="status" className="lesson-save-status">{draft.status}</p>}
-    {!verification && program.request.subject.kind==='language' && ['javascript','typescript','python'].includes(editorLanguage) &&
+    {!verification && program.request.subject.kind==='language' && (['javascript','typescript','python'].includes(editorLanguage)||isWasiLanguage(editorLanguage)) &&
       <LessonConsole key={material.id+':'+activity.id} language={editorLanguage} source={draft.source} disabled={!draft.loaded||busy}/>}
     <div className="action-group"><Button disabled={busy||(!passedCurrent&&((!verification&&(profile.aiSetup?.mode==='none'||!profile.aiConsent?.enabled))||!draft.loaded||!draft.source.trim()||draft.source.length>12000||saveState!=='saved'||Boolean(storageSessionIssue)||progress.attempts.length>=200))} onClick={()=>{if(passedCurrent)onAdvance();else void(verification?checkExecution():review());}}>{busy?t(verification?'Выполняем реальные тесты…':'ИИ разбирает решение…'):t(passedCurrent?'Следующее задание':'Проверить')}</Button>{busy&&<Button variant="secondary" onClick={()=>active.current?.abort()}>{t('Остановить')}</Button>}</div>
     {error&&<p role="alert">{error}</p>}
@@ -116,7 +117,7 @@ function LessonConsole({language,source,disabled}:{language:string;source:string
         if(isPython)void python.run(source,[],{stdin});else void local.run();
       }}>{t('Запустить')}</Button>
       {busy&&<Button variant="secondary" onClick={isPython?python.stop:local.stop}>{t('Остановить')}</Button>}
-      {!isPython&&<span>{t('В браузере без Node.js. Ввод доступен в строке stdin.')}</span>}
+      {!isPython&&!isWasiLanguage(language)&&<span>{t('В браузере без Node.js. Ввод доступен в строке stdin.')}</span>}
     </div>
     {result&&<div role="log" aria-label={t('Вывод программы')}>
       <pre>{result.stdout}{result.stderr}</pre>

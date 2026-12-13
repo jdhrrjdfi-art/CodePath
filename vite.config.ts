@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => {
       });
     },
   }],
+  // Discover the lazy Worker dependency before a learner starts their first run.
+  optimizeDeps: { include: ['@bjorn3/browser_wasi_shim'] },
   server: {
     port: mode === 'e2e' ? 5174 : 5173, strictPort: true,
     proxy: mode === 'e2e' ? undefined : { '/api/tutor': 'http://127.0.0.1:8787', '/api/accounts': { target:accountProxy,changeOrigin:false } },

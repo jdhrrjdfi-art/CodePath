@@ -2176,6 +2176,8 @@ const translations: Readonly<Record<string, string>> = {
   "По результатам занятий": "Adapt to my progress",
   "Настрой объяснения для следующих уроков": "Choose how future lessons are explained",
   "Выбери, сколько времени уделять уроку": "Set the time you have for each lesson",
+  "Запускается только основной файл": "Only the entry file runs",
+  "Лицензии сред выполнения": "Runtime licenses",
   "Повторить": "Retry",
   "Проверить знания": "Test knowledge",
   "Пошаговые объяснения": "Step-by-step explanations",

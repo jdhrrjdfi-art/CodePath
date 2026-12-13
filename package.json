@@ -64,6 +64,10 @@
     "dompurify": "^3.4.17"
   },
   "dependencies": {
+    "@antonz/lua-wasi": "5.4.6",
+    "@antonz/php-wasi": "8.2.6",
+    "@antonz/ruby-wasi": "3.2.2",
+    "@bjorn3/browser_wasi_shim": "0.4.2",
     "@mlc-ai/web-llm": "^0.2.89",
     "@monaco-editor/react": "^4.7.0",
     "@tailwindcss/vite": "^4.3.3",
