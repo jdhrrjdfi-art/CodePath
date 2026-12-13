@@ -103,3 +103,14 @@ it('uses independent lesson validation in language quality and prefers the struc
   expect(compatibility('javascript','curriculum-material').preferred).toBe('@cf/google/gemma-4-26b-a4b-it');
   expect(router.evidence(router.routes[0],'ruby','curriculum-plan-ru').samples).toBe(0);
 });
+
+it('tries an independent configured route before a second unavailable Cloudflare model',async()=>{
+ const run=vi.fn(async()=>{throw {status:503}});
+ const send=vi.fn(async()=>Response.json({choices:[{message:{content:JSON.stringify(ok.response)}}],usage:ok.usage}));
+ vi.stubGlobal('fetch',send);
+ const router=new ServiceRouter({AI:{run},CODEPATH_SERVICE_ROUTES:JSON.stringify([
+  {provider:'openai',model:'fixture',freeOnly:true,contextWindow:32768,languages:['javascript'],rates:[100000,100000]}
+ ]),CODEPATH_SERVICE_OPENAI_KEY:crypto.randomUUID()});
+ expect((await router.infer(input('one'),signal())).routed.model).toBe('openai:fixture');
+ expect(run).toHaveBeenCalledTimes(1);expect(send).toHaveBeenCalledTimes(1);
+});

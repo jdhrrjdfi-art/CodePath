@@ -81,6 +81,14 @@ export class TutorJob extends DurableObject {
  }
  async status(id,owner,record){
   if(Date.now()>=record.expiresAt)return json(404,{error:'Срок хранения задачи истёк'});
+  // A completion persisted before a non-critical follow-up failure must remain
+  // recoverable. Cancellation and expiry still take precedence.
+  if(record.state==='failed'){
+   const row=this.ctx.storage.sql.exec('SELECT record FROM jobs WHERE id = ?',id).toArray()[0];
+   if(row){const job=decryptRecord(this.env.CODEPATH_JOB_SECRET,id,row.record);
+    if(job.owner===record.ownerHash&&job.state==='generated')return json(200,{id,state:job.state,createdAt:job.createdAt,expiresAt:job.expiresAt,result:job.result,...(record.usage?{usage:record.usage}:{})});
+   }
+  }
   if(record.state==='waiting-model'||record.state==='cancelled'||record.state==='failed')return json(200,{id,state:record.state,createdAt:record.createdAt,expiresAt:record.expiresAt,...(record.error?{error:record.error}:{}),...(record.usage?{usage:record.usage}:{})});
   if(this.handler){
    const response=await this.forward(new Request('https://internal/api/tutor/jobs/'+id),id,owner);
@@ -170,7 +178,9 @@ export class TutorJob extends DurableObject {
    server.emit('close');this.handler=undefined;server=undefined;
    const latest=await this.ctx.storage.get('request');
    if(pending.model==='auto' && latest?.state!=='cancelled'){
-    const completed=store.load().find(job=>job.id===pending.id);
+    try{
+    const row=this.ctx.storage.sql.exec('SELECT record FROM jobs WHERE id = ?',pending.id).toArray()[0];
+    const completed=row?decryptRecord(this.env.CODEPATH_JOB_SECRET,pending.id,row.record):null;
     if(completed?.state==='generated'||(completed?.state==='failed'&&completed.validationReason)){
      const context=JSON.parse(body);
      const feedback={models:latest?.usage?.routed?.models??[],language:context.learningRequest?.subject?.key,
@@ -178,11 +188,15 @@ export class TutorJob extends DurableObject {
       ...(completed.validationReason?{reason:completed.validationReason}:{})};
      // Only fixed validation codes and model names leave the job object.
      // A metrics failure must never change a completed job or replay inference.
-     try{await this.env.TUTOR_JOBS.get(this.env.TUTOR_JOBS.idFromName('service-dispatch-v1')).fetch(
-      new Request('https://internal'+dispatcherPath,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({feedback})}));}catch{}
+     await this.env.TUTOR_JOBS.get(this.env.TUTOR_JOBS.idFromName('service-dispatch-v1')).fetch(
+      new Request('https://internal'+dispatcherPath,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({feedback})}));
     }
+    }catch{}
    }
-   if(latest?.state!=='cancelled')await this.ctx.storage.put('request',{...latest,state:'finished',sealed:null});
+   await this.ctx.blockConcurrencyWhile(async()=>{
+    const terminal=await this.ctx.storage.get('request');
+    if(terminal&&terminal.state!=='cancelled')await this.ctx.storage.put('request',{...terminal,state:'finished',sealed:null});
+   });
    await this.ctx.storage.setAlarm(pending.expiresAt);
   } catch {
    if(server){server.emit('close');this.handler=undefined;}

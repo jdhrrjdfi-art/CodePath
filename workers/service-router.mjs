@@ -175,10 +175,11 @@ export class ServiceRouter {
       };
       const candidates=this.routes.filter(r=>r.window>=minWindow && (lang==='other'?r.provider==='cloudflare':r.languages.includes(lang))&&this.evidence(r,lang,task).until<=Date.now())
         .sort((a,b)=>score(a)-score(b));
-      let last,attempts=0;
+      let last,attempts=0,preferIndependent=false;
       for(const route of candidates){
         signal.throwIfAborted();
         if(this.cooldown.get(route)>Date.now())continue;
+        if(preferIndependent&&route.provider==='cloudflare')continue;
         if(route.provider==='cloudflare'&&(this.quotaUntil>Date.now()||this.minute.length>=textRequestsPerMinute))continue;
         // One alternative per call. A shared daily exhaustion skips the entire pool.
         if(attempts>=2)break;
@@ -229,6 +230,7 @@ export class ServiceRouter {
             last=allocation();continue;
           }
           health.samples++;health.until=Date.now()+30000;
+          if(route.provider==='cloudflare'&&candidates.some(r=>r.provider!=='cloudflare'&&!(this.cooldown.get(r)>Date.now())))preferIndependent=true;
           if(error?.status===429||error?.status>=500)this.cooldown.set(route,health.until);
           last=unavailable();
         }finally{this.loads.set(route,this.loads.get(route)-1);}
