@@ -1,5 +1,5 @@
 {
-  "stage": "CP-072 · путь, навигация и предпросмотр motion",
+  "stage": "CP-073 · вход, OTP и визуальный блок",
   "implemented": [
     "Автоматический сервисный диспетчер, привязка API-сессий к аккаунту, фактическое списание бюджета",
     "Сохранение customAccent и атомарные ревизии настроек",
@@ -15,7 +15,12 @@
     "Каталог сохраняет явное зачисление в дополнительный курс даже при заранее выбранном направлении",
     "Направление и явный курс с одинаковым названием не создают две пустые карточки и две одинаковые рекомендации",
     "Мой путь: одинаковая структура RU/EN, текущий урок и история при различии языка сохранённой программы; каталог убран из заголовка",
-    "Левое меню: один слой активной заливки и одинаковая геометрия подписей; предпросмотр motion показывает карточки, результат и свет"
+    "Левое меню: один слой активной заливки и одинаковая геометрия подписей; предпросмотр motion показывает карточки, результат и свет",
+    "Переход с Welcome после подтвержденного входа и восстановления сессии",
+    "Четыре интеграции гостевого меню без двух лишних кнопок; возврат по шагам онбординга",
+    "Один код OTP на MIME-часть и фирменный From; кандидат BIMI SVG без DNS включения",
+    "Смягчённые светлые токены, анимация удаления языка, убраны две неработающие рекомендации",
+    "Вступительная сцена 5.4–7.2 секунды с дугой, светом и исходной CP-монограммой"
   ],
   "changes": [
     "BUGS.md",
@@ -106,7 +111,24 @@
     "src/appearance/appearance.css",
     "src/components/MotionSettings.tsx",
     "tests/personal-path.spec.ts",
-    "tests/cp071-interface.spec.ts"
+    "tests/cp071-interface.spec.ts",
+    "src/accounts/account-context.tsx",
+    "src/accounts/google-login.ts",
+    "src/pages/Onboarding.tsx",
+    "src/components/AiSettings.tsx",
+    "src/App.tsx",
+    "src/components/StartupExperience.tsx",
+    "src/components/startup-experience.css",
+    "src/appearance/settings.ts",
+    "src/appearance/backgrounds.css",
+    "src/styles/global.css",
+    "src/components/HomeAdvice.tsx",
+    "src/components/InterestPicker.tsx",
+    "workers/pages-entry.mjs",
+    "server/mail-sender.mjs",
+    "server/pages-entry-output.test.mjs",
+    "public/brand/codepath-bimi.svg",
+    "docs/ACCOUNTS.md"
   ],
   "decisions": [
     "Использован существующий Worker и TUTOR_JOBS. Независимые бесплатные провайдеры без ключей не имитируются.",
@@ -159,7 +181,8 @@
     "Направление -> явный выбор курса: новый Chrome-тест сначала упал на 1876854, после исправления прошли он и два связанных сценария. Итог 32 уникальных браузерных сценария, без ослабления проверок.",
     "Дополнительная проверка старого направления воспроизвела две карточки с одинаковым названием. Пустая карточка направления скрывается только при явном совпадающем курсе; принятая AI-программа с историей не удаляется.",
     "Восемь регрессий рекомендаций/пути прошли. Расширенный старый профиль дополнительно проверен после reload: одна и та же сохранённая AI-программа отображается один раз, native history hello-web и запись программы сохраняются. Это контролируемая fixture, не новая настоящая генерация.",
-    "CP-072: TypeScript и build прошли. 2 адресных Playwright сценария RU/EN и выбранных курсов прошли. Старый полный личный путь 3/5 до обновления ожидаемого расположения каталога, его не считаем зелёным. OAuth/AI/переключение темы этим блоком не подтверждены."
+    "CP-072: TypeScript и build прошли. 2 адресных Playwright сценария RU/EN и выбранных курсов прошли. Старый полный личный путь 3/5 до обновления ожидаемого расположения каталога, его не считаем зелёным. OAuth/AI/переключение темы этим блоком не подтверждены.",
+    "CP-073: 6 targeted Playwright scenarios, 2 palette scenarios, 29 Vitest tests and TypeScript passed before final build. Real Google OAuth, Gmail Android notification, DNS, full motion and 4-width visual matrix not yet confirmed."
   ],
   "nextSteps": [
     "Продолжать по открытой матрице BUGS.md. Не повторять уже выполненные проверки без изменения кода.",
@@ -175,6 +198,7 @@
     "Проверенный код реального урока 55a8e6b, Pages dc709fd9-548a-4a54-a2a7-755481735322, Worker 0d1b74e0-2812-41ff-bdfe-a126cbcd7f2f. После этого добавлено сохранение метрик без изменения фронтенда, последний deployment записывается в dist/deployment-receipt.json.",
     "Предыдущая исходная Production-точка 507141df-b3be-4c6b-9fe4-0c0d06469321, 777f6f5e516341328704b16141537d7e4d120d95. Никогда не откатывать БД вместе с кодом.",
     "Итоговый внешний снапшот содержит PROJECT_STATE.md, README_FOR_CHATGPT.md, ZIP, манифест и проверку целостности. Скриншоты текущего этапа в test-results/cp071.",
-    "CP-072 base Production Pages 8ebb0ca9-d578-4e1a-b9d4-0b60d5422f5e, commit 7c9016569a54fbd47ab884ca161b3e574abd109c."
+    "CP-072 base Production Pages 8ebb0ca9-d578-4e1a-b9d4-0b60d5422f5e, commit 7c9016569a54fbd47ab884ca161b3e574abd109c.",
+    "CP-072 Production c66dc3b4-79a0-4923-864c-fc425914d8d1 commit 5a8cf4781429193ca9b2c379fadabbe29fce634c for code rollback only."
   ]
 }

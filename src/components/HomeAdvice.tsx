@@ -117,14 +117,12 @@ export function learningContext(profile: Profile, settings: boolean) {
     if (!profile.settings.lessonMinutes) suggest('lesson-length', t('Время на одно занятие'));
     if (!appearance?.customAccent) suggest('custom-accent', t('Свой цвет'));
     if (!appearance?.background || appearance.background === 'none') suggest('custom-background', t('Фон приложения'));
-    if (!appearance?.typography?.font || appearance.typography.font === 'system') suggest('fonts', t('Шрифты интерфейса'));
-    if (appearance?.motion !== false && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches && (!appearance?.motionStyle || appearance.motionStyle === 'smooth')) suggest('motion', t('Стиль анимаций'));
   }
   // Legacy profiles can mark every setting explored. Keep three relevant
   // adjustments available for rotation without resetting any saved choices.
   if(!settings){
     for(const [key,label] of [['study-style',t('Как объяснять материал')],['lesson-length',t('Время на одно занятие')],
-      ['custom-accent',t('Свой цвет')],['fonts',t('Шрифты интерфейса')]]){
+      ['custom-accent',t('Свой цвет')],['custom-background',t('Фон приложения')]]){
       if(Array.from(candidates.values()).filter(item=>item.href?.startsWith('#/settings?section=')).length>=3)break;
       const id='feature:'+key;
       if(!candidates.has(id))candidates.set(id,{id,title:label,href:'#/settings?section='+key});
@@ -340,8 +338,6 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     'feature:lesson-length': t('Выбери, сколько времени уделять уроку'),
     'feature:custom-accent': t('Выбери оттенок кнопок и выделения'),
     'feature:custom-background': t('Сейчас у тебя однотонный фон'),
-    'feature:fonts': t('Шрифты интерфейса'),
-    'feature:motion': t('Посмотри, как будут двигаться карточки и меню'),
   };
   const ranked = uniqueAdviceCandidates(visibleCandidates);
   const fallback = study[0] ? [{id:study[0].id,reason:t('Следующий шаг по выбранной теме'),candidate:study[0]}] : [];

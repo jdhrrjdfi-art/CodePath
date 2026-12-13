@@ -1434,6 +1434,11 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
   --glass-control:color-mix(in srgb,#e7eaf2 92%,transparent);
   --glass-menu:color-mix(in srgb,#f1f2f7 97%,transparent);
 }
+:root[data-theme="dark"] { --glass-menu:color-mix(in srgb,var(--shell-island) 93%,transparent); }
+:is(.select-menu,.sheet,.confirm-dialog,.editor-guide) {
+  border:1px solid color-mix(in srgb,var(--text) 12%,var(--border));
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--text) 13%,transparent),0 18px 48px #00000030;
+}
 
 .statistics-page {gap:18px;max-width:1040px;}
 .statistics-chart,.statistics-section {padding:20px 22px;border-color:color-mix(in srgb,var(--border) 72%,transparent);box-shadow:none;}

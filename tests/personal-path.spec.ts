@@ -19,6 +19,9 @@ test('all twenty languages remain visible when editing a custom language', async
   await expect(options).toHaveCount(20);
   await expect(page.getByRole('button',{name:'JavaScript',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('button',{name:'Gleam',exact:true})).toHaveAttribute('aria-pressed','true');
+  await page.getByRole('button',{name:'Gleam',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Gleam',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'JavaScript',exact:true})).toHaveAttribute('aria-pressed','true');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 

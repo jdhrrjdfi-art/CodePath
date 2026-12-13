@@ -120,7 +120,7 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
   const palette = accentPalettes[accent], [color, text, hero, end] = palette[theme], dark = theme === 'dark';
   const custom = customColor(customAccent), hue = custom?.hue ?? palette.hue;
   const shade = (saturation: number, lightness: number) => tint(hue, custom ? Math.min(saturation, custom.saturation) : accent === 'white' ? 0 : saturation, lightness);
-  const panel = dark ? shade(13, 11) : '#ffffff';
+  const panel = dark ? shade(13, 11) : '#f1f2f7';
   // Use the exact RGB for paint. Map the full brightness range onto the
   // readable half of the palette for foregrounds, without clipping every dark
   // selection to the same AA boundary.
@@ -140,17 +140,17 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
     '--hero': holiday ? dark ? '#253650' : '#e1eefc' : custom ? shade(dark ? 24 : 38, dark ? 25 : 92) : hero,
     '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : custom ? shade(dark ? 20 : 32, dark ? 20 : 96) : end,
     '--accent-selection': 'color-mix(in srgb, ' + primary + ' 34%, transparent)',
-    '--bg': dark ? shade(14, 8) : '#f2f5f9',
-    '--sidebar': dark ? shade(16, 6.5) : '#e9eff5',
+    '--bg': dark ? shade(14, 8) : '#e5e8f0',
+    '--sidebar': dark ? shade(16, 6.5) : '#dfe4ee',
     '--panel': panel,
-    '--surface': dark ? shade(13, 11) : '#f9fbfd',
-    '--panel-hover': dark ? shade(17, 15) : custom ? shade(7, 94) : '#edf2f7',
+    '--surface': dark ? shade(13, 11) : '#edeff5',
+    '--panel-hover': dark ? shade(17, 15) : custom ? shade(7, 91) : '#e7eaf2',
     '--text': dark ? shade(12, 94) : '#222b36',
     '--muted': dark ? shade(10, 69) : '#4d5a68',
-      '--quiet': dark ? shade(10, 65) : '#5b6876',
+      '--quiet': dark ? shade(10, 65) : '#586371',
     '--error':dark?'#f4b2a7':'#96392d',
-    '--border': dark ? shade(13, 22) : '#b9c5d1',
-    '--editor': dark ? shade(14, 8.5) : '#fbfcfe',
+    '--border': dark ? shade(13, 22) : '#cbd0dc',
+    '--editor': dark ? shade(14, 8.5) : '#f7f9fc',
     '--shadow': dark ? '0 12px 45px #00000024' : '0 12px 38px #26384a14',
   };
 }

@@ -83,7 +83,14 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
   }
   const customChoices = customLanguages.length > 0 && <div className="chosen-custom-languages">
     {customLanguages.map(({key, title}) => <button type="button" key={key} data-interest={key} aria-pressed="true"
-      title={title} aria-label={title} onClick={() => onChange(selected.filter(item => interestKey(item) !== key))}>
+      title={title} aria-label={title} onClick={event => {
+        const target=event.currentTarget;
+        if(target.dataset.removing)return;
+        if(document.documentElement.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches){onChange(selected.filter(item=>interestKey(item)!==key));return;}
+        target.dataset.removing='true';
+        const animation=target.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-8px)'}],{duration:Math.min(240,Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--enter-duration'))||180),easing:'ease-in'});
+        void animation.finished.then(()=>onChange(selected.filter(item=>interestKey(item)!==key)),()=>onChange(selected.filter(item=>interestKey(item)!==key)));
+      }}>
       <span dir="auto">{title}</span><X aria-hidden="true" size={16}/>
     </button>)}
   </div>;
