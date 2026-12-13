@@ -24,9 +24,11 @@ export function MotionSettings() {
     <Button variant="secondary" onClick={() => setSample(previous => previous + 1)}><Sparkles size={16} />{t("Предпросмотр анимаций")}</Button>
     <div ref={preview} key={sample} className="motion-sample motion-preview" data-scene={sample % 3} aria-label={t("Пример анимации")}>
       <div className="motion-preview-depth" aria-hidden="true" />
+      <nav className="motion-preview-navigation" aria-label={t("Основная навигация")}><button type="button" onClick={()=>setSample(value=>value+1)}><BookOpen size={17}/>{t("Мой путь")}</button><button type="button" onClick={()=>setSample(value=>value+1)}><Settings size={17}/>{t("Настройки")}</button></nav>
       <div className="motion-preview-card"><BookOpen size={22}/><strong>{t("Мой путь")}</strong></div>
       <div className="motion-preview-card"><Settings size={22}/><strong>{t("Настройки")}</strong></div>
       <div className="motion-preview-result"><CircleCheck size={22}/><strong>{t("Упражнение проверено")}</strong></div>
+      <button type="button" className="motion-preview-dropdown" onClick={()=>setSample(value=>value+1)}>{t("Стиль анимаций")}<span aria-hidden="true">⌄</span></button>
     </div>
   </section>;
 }

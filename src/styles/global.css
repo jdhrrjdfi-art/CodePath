@@ -186,6 +186,12 @@ small { font-size: var(--font-ui-small); }
 .user-avatar, .topbar-avatar { display: grid; place-items: center; background: #6b795b; color: #f0f4e6; width: 33px; height: 33px; border-radius: 50%; font-size: var(--font-ui-small); font-weight: 500; }
 .sidebar-version { display: flex; justify-content: space-between; color: var(--quiet); font-size: var(--font-ui-small); padding: 17px 9px 0; border-top: 1px solid var(--border); }
 .app-main { margin-left: 284px; }
+@media (min-width:1251px) {
+  :root { font-size:18px; }
+  .sidebar { width:310px; }
+  .app-main { margin-left:310px; }
+  .sidebar .nav-item { font-size:17px; }
+}
 .topbar { height: 72px; padding: 0 44px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(16px); }
 @media(max-width:760px), (orientation:landscape) and (max-height:500px){.app-shell .topbar{position:sticky;top:0;z-index:60;padding-top:0;height:56px;background:color-mix(in srgb,var(--panel) 46%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}}
 .breadcrumb { display: flex; gap: 13px; align-items: center; font-size: var(--font-ui-small); color: var(--muted); }

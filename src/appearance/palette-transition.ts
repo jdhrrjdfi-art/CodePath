@@ -190,14 +190,9 @@ export function transitionPalette(commit:()=>void,apply:()=>void){
   if(active){
     if(active.paint.key===target.key)current.pending=undefined;
     else{
-      // Coalesce rapid choices to the latest request. Never blend several
-      // expanding fronts, and preserve the current radius when accelerating.
+      // Coalesce rapid choices to the latest request. Finish the visible front
+      // at its original pace so another press cannot make it jump ahead.
       current.pending={paint:target,x,y};
-      const progress=Math.max(0,Math.min(.999,(now-active.start)/active.duration));
-      const remaining=180*motionSpeedMultiplier(root.dataset.motionSpeed);
-      if(active.duration*(1-progress)>remaining){
-        active.duration=remaining/(1-progress);active.start=now-progress*active.duration;
-      }
     }
     syncControls(current,active.paint.options.theme!==target.options.theme);
     return;

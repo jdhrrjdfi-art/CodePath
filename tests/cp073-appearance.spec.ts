@@ -16,3 +16,18 @@ test('light and dark settings remain readable at phone and desktop widths',async
     }
   }
 });
+
+test('motion preset changes the live preview movement and survives reload',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.goto('/#/settings');
+  const preview=page.locator('.motion-preview');
+  await page.locator('.motion-style-option[data-style="spring"]').click();
+  await expect(preview.locator('.motion-preview-card').first()).toHaveCSS('animation-name','preview-spring');
+  const initial=await preview.getAttribute('data-scene');
+  await preview.locator('.motion-preview-navigation button').first().click();
+  await expect(preview).not.toHaveAttribute('data-scene',initial!);
+  await page.locator('.motion-style-option[data-style="airy"]').click();
+  await expect(preview.locator('.motion-preview-card').first()).toHaveCSS('animation-name','preview-airy');
+  await page.reload();
+  await expect(page.locator('.motion-style-option[data-style="airy"]')).toHaveAttribute('aria-pressed','true');
+});
