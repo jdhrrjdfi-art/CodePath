@@ -74,3 +74,13 @@ it('serializes one owner and cancels a queued item without starting it',async()=
   pending.abort();await expect(b).rejects.toMatchObject({name:'AbortError'});await c;release();await a;
   expect(order).toEqual(['a1','b']);
 });
+
+it('diagnoses failed routes without retaining provider text, credentials or learner data',async()=>{
+  const secret=crypto.randomUUID();
+  const router=new ServiceRouter({AI:{run:async()=>{throw Object.assign(new Error('schema unsupported '+secret),{status:400,code:3003});}}});
+  await expect(router.infer(input('private-owner'),signal())).rejects.toMatchObject({status:503});
+  const snapshot=router.snapshot(),serialized=JSON.stringify(snapshot);
+  expect(snapshot.filter(r=>r.lastFailure)).toHaveLength(2);
+  expect(snapshot.find(r=>r.lastFailure).lastFailure).toEqual({kind:'schema',status:400,code:3003});
+  expect(serialized).not.toContain(secret);expect(serialized).not.toContain('private-owner');expect(serialized).not.toContain('JSON');
+});

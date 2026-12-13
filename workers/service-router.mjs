@@ -25,6 +25,15 @@ export function compatibility(language,task){
 }
 const langIds=executionLanguages.map(item=>item.id);
 const unavailable=()=>Object.assign(new Error('Service unavailable'),{status:503});
+const classify=error=>{
+  const message=String(error?.message??'');
+  if(error instanceof SyntaxError)return 'invalid-json';
+  if(/schema|response.format|pattern|grammar/i.test(message))return 'schema';
+  if(/context|tokens?.*(?:limit|length)|length.*tokens?/i.test(message))return 'context-length';
+  if(error?.name==='TimeoutError'||error?.name==='AbortError')return 'timeout';
+  if(error?.status===429)return 'rate-limit';
+  return 'provider-unavailable';
+};
 const allocation=()=>Object.assign(new Error('Allocation exhausted'),{code:'DAILY_ALLOCATION',status:429});
 function routes(env){
   const available=general.map(model=>({model,provider:'cloudflare',rates:MODEL_PRICES[model],languages:langIds,window:windows.get(model)}));
@@ -93,6 +102,7 @@ export class ServiceRouter {
     this.env=env;
     this.routes=routes(env);
     this.health=new Map();
+    this.failures=new Map();
     this.loads=new Map();
     this.storage=storage;
     this.minute=[];
@@ -100,6 +110,13 @@ export class ServiceRouter {
     this.quotaUntil=0;
     this.day=-1;this.observed=0;
     this.queue=new FairQueue();
+  }
+  snapshot(){
+    return this.routes.map(route=>({
+      provider:route.provider,model:route.model,contextWindow:route.window,
+      cooldownUntil:Math.max(this.cooldown.get(route)??0,route.provider==='cloudflare'?this.quotaUntil:0),
+      ...(this.failures.has(route)?{lastFailure:this.failures.get(route)}:{}),
+    }));
   }
   // Evidence is per language and task, never inferred from a different language.
   evidence(route,lang,task){
@@ -172,6 +189,7 @@ export class ServiceRouter {
           }
           signal.throwIfAborted();
           const value=extract(result);
+          this.failures.delete(route);
           const required=args.response_format?.json_schema?.required??[];
           // Keep partial structured lessons for the existing item-level repair pipeline.
           const coverage=required.length?required.filter(key=>Object.hasOwn(value,key)).length/required.length:1;
@@ -186,6 +204,7 @@ export class ServiceRouter {
             routed:{model,units:usageCost(route.rates,tokens.input,tokens.output)}};
         }catch(error){
           signal.throwIfAborted();
+          this.failures.set(route,{kind:classify(error),status:Number.isInteger(error?.status)?error.status:0,code:Number.isSafeInteger(Number(error?.code))?Number(error.code):0});
           if(route.provider==='cloudflare'&&dailyAllocationError(error)){
             this.quotaUntil=(Math.floor(Date.now()/86400000)+1)*86400000;
             await this.recordCost(0);

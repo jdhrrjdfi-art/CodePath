@@ -562,7 +562,13 @@ async function tutorStatus(env, request) {
   const signature=b64url(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(data+'.'+(user?.id??'guest'))));
   const ip=request.headers.get('cf-connecting-ip')||'unknown';
   const hourly=saved?null:await budgetStatus(env.DB,user?`user:${user.id}`:`ip:${await hash(ip)}`,Date.now());
-  return json(200, { available: true, configured: true, providerKind: 'cloud', engine: saved?.provider??'cloudflare', model:saved?.model??serverModels[modelIndex], state: 'configured', session: data+'.'+signature, hourly, budgetApplies:!saved, serverNow: Date.now() });
+  let service;
+  if (!saved && requested==='auto' && new URL(request.url).searchParams.has('routes') && env.TUTOR_JOBS) {
+    const stub=env.TUTOR_JOBS.get(env.TUTOR_JOBS.idFromName('service-dispatch-v1'));
+    const response=await stub.fetch(new Request('https://internal/internal/service-inference'));
+    if(response.ok)service=await response.json();
+  }
+  return json(200, { available: true, configured: true, providerKind: 'cloud', engine: saved?.provider??'cloudflare', model:saved?.model??serverModels[modelIndex], state: 'configured', session: data+'.'+signature, hourly, budgetApplies:!saved, serverNow: Date.now(), ...(service?{service}:{}) });
 }
 
 async function tutorAccount(request,env){

@@ -27,8 +27,10 @@ export class TutorJob extends DurableObject {
  async fetch(request){
   if(new URL(request.url).pathname===dispatcherPath){
    // No public route forwards here. Never hold the storage lock across inference.
-   if(request.method!=='POST'||!this.ctx.id.equals(this.env.TUTOR_JOBS.idFromName('service-dispatch-v1')))return json(404,{});
+   if(!this.ctx.id.equals(this.env.TUTOR_JOBS.idFromName('service-dispatch-v1')))return json(404,{});
    this.router??=new ServiceRouter(this.env,this.ctx.storage);
+   if(request.method==='GET')return json(200,{routes:this.router.snapshot()});
+   if(request.method!=='POST')return json(405,{});
    try{
     const input=await request.json();
     const signal=AbortSignal.any([request.signal,AbortSignal.timeout(120000)]);
