@@ -120,6 +120,16 @@ export function learningContext(profile: Profile, settings: boolean) {
     if (!appearance?.typography?.font || appearance.typography.font === 'system') suggest('fonts', t('Шрифты интерфейса'));
     if (appearance?.motion !== false && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches && (!appearance?.motionStyle || appearance.motionStyle === 'smooth')) suggest('motion', t('Стиль анимаций'));
   }
+  // Legacy profiles can mark every setting explored. Keep three relevant
+  // adjustments available for rotation without resetting any saved choices.
+  if(!settings){
+    for(const [key,label] of [['study-style',t('Как объяснять материал')],['lesson-length',t('Время на одно занятие')],
+      ['custom-accent',t('Свой цвет')],['fonts',t('Шрифты интерфейса')]]){
+      if(Array.from(candidates.values()).filter(item=>item.href?.startsWith('#/settings?section=')).length>=3)break;
+      const id='feature:'+key;
+      if(!candidates.has(id))candidates.set(id,{id,title:label,href:'#/settings?section='+key});
+    }
+  }
   // Seen actions move to the back of their own queue. Only completed courses
   // and settings that no longer apply are excluded permanently.
   if (!settings) {
@@ -143,8 +153,11 @@ export function learningContext(profile: Profile, settings: boolean) {
     const id='course:'+commonSupplement.courseId;
     candidates.set(id,{id,title:commonSupplement.title,courseId:commonSupplement.courseId,href:'#/learn/courses/'+commonSupplement.courseId});
   }
+  if(!Array.from(candidates.values()).some(item=>!item.href?.startsWith('#/settings?section='))){
+    candidates.set('choose-course',{id:'choose-course',title:t('Выбрать курс'),href:'#/learn'});
+  }
   const seen=new Set<string>();
-  for(const id of [...(profile.settings.dismissedSuggestions??[]).map(key=>'feature:'+key),
+  for(const id of [...(profile.settings.exploredFeatures??[]).map(key=>'feature:'+key),...(profile.settings.dismissedSuggestions??[]).map(key=>'feature:'+key),
     ...(profile.settings.recommendationHistory??[]),...(profile.settings.dismissedRecommendations??[])]) {
     seen.delete(id);
     seen.add(id);
@@ -157,6 +170,20 @@ export function learningContext(profile: Profile, settings: boolean) {
   // Never let a model bring the newly dismissed course straight back.
   const study=unseen.length?unseen:options.slice(0,Math.max(1,options.length-1));
   return { candidates: [...study.slice(0,30-controls.length),...controls], facts: facts.slice(-24) };
+}
+
+function localAdvice(request: Request): Advice[] {
+  const ranked = [...request.candidates].sort((a, b) => {
+    const evidence = (item: typeof a) => [...request.facts].reverse().find(fact => fact.title === item.title || fact.title.startsWith(item.title + ': '));
+    const score = (item: typeof a) => { const fact = evidence(item); return fact ? fact.quizMistakes * 3 + Math.max(0, fact.attempts - fact.passed) * 2 + fact.independent : 0; };
+    return score(b) - score(a);
+  });
+  const hasStudyEvidence = request.facts.some(fact => fact.attempts || fact.quizMistakes);
+  const choice = !hasStudyEvidence ? ranked.find(item => item.id.startsWith('feature:')) ?? ranked[0] : ranked[0];
+  if (!choice) throw new Error('No recommendation');
+  const evidence = [...request.facts].reverse().find(fact => fact.title === choice.title || fact.title.startsWith(choice.title + ': '));
+  const reason = evidence?.quizMistakes ? t('В проверке по этой теме были ошибки') : evidence && evidence.attempts > evidence.passed ? t('Эту тему стоит повторить после неудачных попыток') : t('Следующий шаг по выбранной теме');
+  return adviceResponse({ advice: [{ id: choice.id, reason }] }, request);
 }
 
 function deviceAdvice(request: Request, signal: AbortSignal): Promise<Advice[]> {
@@ -274,17 +301,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
       const key = await loadKey();
       let advice: Advice[];
       if (!allowAi) {
-        const ranked = [...request.candidates].sort((a, b) => {
-          const evidence = (item: typeof a) => [...request.facts].reverse().find(fact => fact.title === item.title || fact.title.startsWith(item.title + ': '));
-          const score = (item: typeof a) => { const fact = evidence(item); return fact ? fact.quizMistakes * 3 + Math.max(0, fact.attempts - fact.passed) * 2 + fact.independent : 0; };
-          return score(b) - score(a);
-        });
-        const hasStudyEvidence = request.facts.some(fact => fact.attempts || fact.quizMistakes);
-        const choice = !hasStudyEvidence ? ranked.find(item => item.id.startsWith('feature:')) ?? ranked[0] : ranked[0];
-        if (!choice) throw new Error('No recommendation');
-        const evidence = [...request.facts].reverse().find(fact => fact.title === choice.title || fact.title.startsWith(choice.title + ': '));
-        const reason = evidence?.quizMistakes ? t('В проверке по этой теме были ошибки') : evidence && evidence.attempts > evidence.passed ? t('Эту тему стоит повторить после неудачных попыток') : t('Следующий шаг по выбранной теме');
-        advice = adviceResponse({ advice: [{ id: choice.id, reason }] }, request);
+        advice=localAdvice(request);
       } else if (offline) {
         advice = await deviceAdvice(request, signal);
       } else {
@@ -299,7 +316,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
           if (!candidate) throw new Error('Invalid recommendation');
           advice = adviceResponse({ advice: [{ id: candidate.id, reason: t('Следующий шаг по выбранной теме') }] }, request);
         } else {
-          const response = await fetch('/api/tutor', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': status.session },
+          const response = await fetch('/api/tutor', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CodePath-Request-Id': crypto.randomUUID(), 'X-CodePath-Session': status.session },
             signal, body: JSON.stringify({ intent: 'home-advice', consent: true, question: 'Next learning actions', languageId: 'dynamic',
               completedLessonIds: [], interfaceLanguage: locale, adviceRequest: request }) });
           if (response.status===429) {
@@ -319,7 +336,11 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
         if (storageWritable()) void saveSourceDraft('home-advice', 'latest', JSON.stringify({ key, advice, at: Date.now() })).catch(() => {});
       }
     } catch (problem) {
-      if (!controller.signal.aborted) setError(problem instanceof Error && [dailyLimit,'Слишком много запросов — попробуй позже'].includes(problem.message) ? problem.message : 'Не удалось получить рекомендацию. Попробуй ещё раз');
+      if (!controller.signal.aborted && request.facts.some(fact=>fact.attempts||fact.quizMistakes)) {
+        setCached({signature,advice:localAdvice(request)});
+        setRevision(value=>value+1);
+        setError('');
+      } else if (!controller.signal.aborted) setError(problem instanceof Error && [dailyLimit,'Слишком много запросов — попробуй позже'].includes(problem.message) ? problem.message : 'Не удалось получить рекомендацию. Попробуй ещё раз');
     } finally {
       if (running.current === controller) { running.current = null; setBusy(false); }
     }
@@ -334,7 +355,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     'feature:lesson-length': t('Выбери, сколько времени уделять уроку'),
     'feature:custom-accent': t('Выбери оттенок кнопок и выделения'),
     'feature:custom-background': t('Сейчас у тебя однотонный фон'),
-    'feature:fonts': t('Сравни шрифты с системным и выбери удобный для чтения'),
+    'feature:fonts': t('Шрифты интерфейса'),
     'feature:motion': t('Посмотри, как будут двигаться карточки и меню'),
   };
   const ranked = uniqueAdviceCandidates(visibleCandidates);
@@ -353,7 +374,6 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     updateSettings(changes);
   }
   const heading = settings ? t('Рекомендации ИИ') : t('Рекомендуем');
-  if (!candidates.length) return settings ? <section className="settings-section"><h2>{heading}</h2><p>{enabled ? t('Выбери курс, чтобы получить рекомендации.') : t('Подключи помощника для персональных рекомендаций.')}</p></section> : null;
   return <section className="home-advice" aria-label={heading}>
     <header className="home-advice-header"><h2>{heading}</h2>
       <button type="button" className="icon-button advice-refresh" disabled={busy || block || !study.length} aria-busy={busy}

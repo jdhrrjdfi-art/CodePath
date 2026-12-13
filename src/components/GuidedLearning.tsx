@@ -12,6 +12,19 @@ import { useLearning } from '../state/learning-context';
 import { GenerationProgress } from './GenerationProgress';
 import { Button } from './ui';
 
+// Only one studio route is active. Keep connection failure separate from
+// persisted job failures: no server job exists until admission succeeds.
+let stalled = '';
+const listeners = new Set<() => void>();
+function subscribe(listener:()=>void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+function markStalled(key:string) {
+  stalled = key;
+  listeners.forEach(listener=>listener());
+}
+
 export function GuidedLearningDriver({programId}: {programId?:string}) {
   const learning = useLearning();
   const generation = useGeneration();
@@ -32,6 +45,8 @@ export function GuidedLearningDriver({programId}: {programId?:string}) {
     if (!work) return;
     const {input, target} = work;
 
+    let attempts = 0;
+    markStalled('');
     async function attempt() {
       await inFlight.current;
       if (controller.signal.aborted || resetPending()) return;
@@ -40,9 +55,16 @@ export function GuidedLearningDriver({programId}: {programId?:string}) {
           const status = await tutorApi.status(AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]));
           const [, route, currentProgram] = window.location.hash.split('?')[0].split('/');
           if (controller.signal.aborted || resetPending() || route !== 'studio' || currentProgram !== programId) return;
-          if (status.available && status.session) await start.current(input, target, status.session);
-        } catch { /* Retry temporary connection failures while this work is still eligible. */ }
-        if (!controller.signal.aborted) retryTimer = setTimeout(() => void attempt(), 15000);
+          if (status.available && status.session) {
+            // The job manager owns retries after submission.
+            try { await start.current(input, target, status.session); }
+            catch { if (!controller.signal.aborted) markStalled(generationTargetKey(target)); }
+            return;
+          }
+        } catch { /* Only retry the read-only connection check. */ }
+        if (controller.signal.aborted) return;
+        if (++attempts < 2) retryTimer = setTimeout(() => void attempt(), 3000);
+        else markStalled(generationTargetKey(target));
       })();
       inFlight.current = request;
       await request;
@@ -68,29 +90,34 @@ export function GuidedCourseStatus({ program }: { program: DynamicProgram }) {
   const { profile } = useLearning();
   const generation = useGeneration();
   const [error, setError] = useState('');
+  const unavailable = useSyncExternalStore(subscribe, () => stalled, () => '');
+  const [checking,setChecking] = useState(false);
   if (!program.guide) return null;
   const guide = program.guide;
   const work = guidedWork(program, profile.dynamicLearning ?? emptyDynamic(), true);
   const current = program.accepted?.curriculum.nodes.find(node => node.id === guide.currentNodeId);
   const viewingCurrent = window.location.hash.split('?')[0] === '#/studio/' + program.id + '/' + guide.currentNodeId;
   const job = work ? generation.jobs.filter(item => generationTargetKey(item.target) === generationTargetKey(work.target)).at(-1) : undefined;
-  const blocked = Boolean(work && guide.requested.includes(work.key) && (!job || ['failed', 'cancelled'].includes(job.phase)));
+  const disconnected = work && unavailable === generationTargetKey(work.target);
+  const blocked = Boolean(work && (disconnected || guide.requested.includes(work.key)) && (!job || ['failed', 'cancelled'].includes(job.phase)));
   if(viewingCurrent&&!work&&!guide.finishedAt&&guide.enabled)return null;
   async function retry() {
-    if (!work || work.target.kind === 'plan') return;
+    if (checking || !work || work.target.kind === 'plan') return;
+    setChecking(true); setError('');
     try {
       const status = await tutorApi.status(AbortSignal.timeout(12000));
       if (!status.available || !status.session) throw new Error(t("Помощник не подключён"));
       await generation.start(work.input, { ...work.target, automatic: false }, status.session);
-    } catch (problem) { setError((problem as Error).message); }
+    } catch { setError(t('Помощник не подключён')); }
+    finally { setChecking(false); }
   }
   return <section className="panel guided-course-status" aria-label={t("ИИ ведёт программу")}>
     {!work&&<h2>{guide.finishedAt ? t("Все темы этой программы выполнены") : work?t("Подготовка занятия"):t("Твоя программа")}</h2>}
 
     {current && !guide.finishedAt && !viewingCurrent && <a className="button button-primary" href={'#/studio/' + program.id + '/' + current.id}>{t("Продолжить обучение")}</a>}
     {work && <GenerationProgress target={work.target} />}
-    {blocked && job?.phase !== 'failed' && guide.enabled && <Button disabled={!profile.aiConsent?.enabled || generation.jobs.some(generationPending)} onClick={() => void retry()}>{t("Продолжить обучение")}</Button>}
-    {error && <p role="alert">{error}</p>}
+    {blocked && job?.phase !== 'failed' && guide.enabled && <Button disabled={checking || !profile.aiConsent?.enabled || generation.jobs.some(generationPending)} onClick={() => void retry()}>{t("Продолжить обучение")}</Button>}
+    {(error || (disconnected && !checking && !job)) && <p role="alert">{error || t("Помощник не подключён")}</p>}
     {guide.finishedAt && <p>{t("Это выполнение твоей программы, не владение всем языком. Любую тему можно открыть снова; прежний код сохранён.")}</p>}
   </section>;
 }

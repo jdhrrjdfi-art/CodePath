@@ -51,3 +51,35 @@ test('learning recommendations persist preferences and affect the next request',
   expect(requests[0].learningRequest.style).toBe('concise');
   expect(JSON.parse(requests[0].revisionNote).targetMinutesPerLesson).toBe(15);
 });
+
+test('legacy explored settings rotate and failed refresh falls back to actual attempts',async({page})=>{
+  await page.route('**/api/tutor/status*',r=>r.fulfill({json:{available:true,session:'synthetic-session',providerKind:'cloud'}}));
+  let attempts=0;
+  await page.route('**/api/tutor',r=>{
+    attempts=r.request().postDataJSON().adviceRequest.facts[0]?.attempts;
+    return r.fulfill({status:503,json:{}});
+  });
+  await seedSyntheticProfile(page);
+  await page.evaluate(async()=>{
+    const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+    const profile=(await loadProfile())!;
+    profile.aiSetup={mode:'api',modelId:'qwen3-4b-q4km',api:{provider:'cloudflare',model:'auto',accountId:'',apiBase:''}};
+    const keys=['study-style','lesson-length','custom-accent','custom-background','fonts','motion'];
+    Object.assign(profile.settings,{studyStyle:'concise',lessonMinutes:15,exploredFeatures:keys,
+      dismissedSuggestions:keys,dismissedRecommendations:keys.map(key=>'feature:'+key)});
+    profile.attempts=[{lessonId:'python-first-program',at:new Date().toISOString(),passed:false,failedTests:[]}];
+    await saveProfile(profile);
+  });
+  await page.goto('/#/');
+  const cards=page.locator('.home-advice-card'),settings=cards.filter({has:page.locator('a[href^="#/settings"]')});
+  for(let i=0;i<5;i++){
+    await expect(settings).toHaveCount(2);
+    const title=await settings.first().locator('h3').innerText();
+    await settings.first().locator('.advice-dismiss').click();
+    await expect(settings).not.toContainText([title]);
+  }
+  await page.locator('.advice-refresh').click();
+  await expect.poll(()=>attempts).toBe(1);
+  await expect(cards).toHaveCount(3);
+  await expect(page.locator('.home-advice')).not.toContainText('Не удалось');
+});
