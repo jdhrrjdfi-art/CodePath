@@ -182,7 +182,8 @@
     "Дополнительная проверка старого направления воспроизвела две карточки с одинаковым названием. Пустая карточка направления скрывается только при явном совпадающем курсе; принятая AI-программа с историей не удаляется.",
     "Восемь регрессий рекомендаций/пути прошли. Расширенный старый профиль дополнительно проверен после reload: одна и та же сохранённая AI-программа отображается один раз, native history hello-web и запись программы сохраняются. Это контролируемая fixture, не новая настоящая генерация.",
     "CP-072: TypeScript и build прошли. 2 адресных Playwright сценария RU/EN и выбранных курсов прошли. Старый полный личный путь 3/5 до обновления ожидаемого расположения каталога, его не считаем зелёным. OAuth/AI/переключение темы этим блоком не подтверждены.",
-    "CP-073: 6 targeted Playwright scenarios, 2 palette scenarios, 29 Vitest tests and TypeScript passed before final build. Real Google OAuth, Gmail Android notification, DNS, full motion and 4-width visual matrix not yet confirmed."
+    "CP-073: 6 targeted Playwright scenarios, 2 palette scenarios, 29 Vitest tests and TypeScript passed before final build. Real Google OAuth, Gmail Android notification, DNS, full motion and 4-width visual matrix not yet confirmed.",
+    "Дополнительно прошли 3 рекомендации, добавление/удаление языка и светлая/темная форма настроек на 360, 390, 1280, 1920 px без белых полей и переполнения. Полная матрица всех страниц ещё открыта."
   ],
   "nextSteps": [
     "Продолжать по открытой матрице BUGS.md. Не повторять уже выполненные проверки без изменения кода.",
