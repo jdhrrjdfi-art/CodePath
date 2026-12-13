@@ -101,6 +101,12 @@ test('English lessons do not silently reuse a saved Russian program',async({page
         accepted:{at,curriculum},materials:{'rectangle-area':'ru-material'},progress:{}}}};
     await saveProfile(p);
   },{curriculum,learningRequest,content:activityMaterial()});
+  await page.goto('/#/learn');
+  await expect(page.locator('.path-personal-program .path-now')).toBeVisible();
+  await expect(page.locator('.path-personal-program .path-now h3')).toHaveText('Lessons 1');
+  await page.locator('.path-personal-program summary').click();
+  await expect(page.locator('.path-personal-program .path-module-lessons li')).toHaveCount(curriculum.nodes.length);
+  await expect(page.getByRole('link',{name:'Saved lessons'})).toHaveCount(0);
   await page.goto('/#/studio/saved-ru/rectangle-area');
   await expect(page.getByRole('heading',{name:'Lesson language',exact:true})).toBeVisible();
   await expect(page.locator('.dynamic-theory')).toHaveCount(0);

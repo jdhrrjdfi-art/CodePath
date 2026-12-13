@@ -124,7 +124,7 @@ export function Course() {
   </div>;
   return <div className="course-page my-path-page">
     <header className="my-path-heading">
-      <div className="page-intro"><h1>{t('Мой путь')}</h1></div><a className="button button-secondary" href="#/learn?catalog=1">{t('Каталог курсов')}</a>
+      <div className="page-intro"><h1>{t('Мой путь')}</h1></div>
     </header>
     {paths.length>0&&<section className="path-course-grid" aria-label={t('Изучаю')}>
       {paths.map(({item,language,kind,program,interest})=>{
@@ -137,7 +137,7 @@ export function Course() {
         };
         const count=nodes.filter(node=>done(node.id)).length;
         const sameLocale=program?.request.locale===currentInterfaceLanguage();
-        const current=sameLocale?nodes.find(node=>node.id===next):undefined;
+        const current=nodes.find(node=>node.id===next);
         const material=program && next && profile.dynamicLearning ? dynamicMaterial(profile.dynamicLearning,program,next) : undefined;
         const tasks=material?.content.activitySet?.items ?? [];
         const entries=program && next ? program.progress[next]?.activities?.entries : undefined;
@@ -155,21 +155,20 @@ export function Course() {
           </div>}
           {current&&<div className="path-now">
             <p className="eyebrow">{t(done(current.id)?'Пройдено':'Текущий урок')}</p>
-            <h3>{current.title}</h3>
+            <h3>{sameLocale ? current.title : `${t('Уроки')} ${nodes.indexOf(current)+1}`}</h3>
             {tasks.length>0&&<div className="path-task-count">{t('Задания')} · {solved}/{tasks.length}</div>}
           </div>}
           {program?.providerKind==='prepared'?<a className="button button-primary" href={href+(next?'/'+next:'')}>{t('Продолжить')}</a>:
             !program && (!profile.aiConsent?.enabled || profile.aiSetup?.mode==='none') ?
             <a className="button button-secondary" href="#/settings?section=ai">{t('Настройки ИИ')}</a> :
             <ContinueLearning restoreFailure language={language} subjectKey={item.key} title={item.title} subjectKind={kind}/>}
-          {program&&!sameLocale&&<a className="button button-secondary" href={href}>{t('Сохранённые занятия')}</a>}
-          {program&&sameLocale&&nodes.length>0&&<details className="path-module"><summary><span className="path-module-title">{t('Все уроки')}<ChevronDown size={16}/></span></summary>
+          {program&&nodes.length>0&&<details className="path-module"><summary><span className="path-module-title">{t('Все уроки')}<ChevronDown size={16}/></span></summary>
             <ol className="path-module-lessons">{nodes.map((node,index)=>{
               const available=dynamicReady(program,node.id)&&(program.providerKind==='prepared'||!program.guide?.enabled||node.id===next||Boolean(program.materials[node.id]));
               return <li key={node.id} className={'path-lesson'+(done(node.id)?' is-complete':node.id===next?' is-current':'')}>
                 {available?<a href={href+'/'+node.id} aria-current={node.id===next?'step':undefined}>
-                  <span className="path-lesson-marker">{done(node.id)?<Check size={14}/>:index+1}</span><strong>{node.title}</strong>
-                </a>:<span className="path-waiting">{index+1}. {node.title}</span>}
+                  <span className="path-lesson-marker">{done(node.id)?<Check size={14}/>:index+1}</span><strong>{sameLocale ? node.title : `${t('Уроки')} ${index+1}`}</strong>
+                </a>:<span className="path-waiting">{index+1}. {sameLocale ? node.title : `${t('Уроки')} ${index+1}`}</span>}
               </li>;
             })}</ol>
           </details>}

@@ -1505,6 +1505,12 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
   color: var(--text);
 }
 .app-shell .sidebar .animated-navigation .nav-item.active { color: var(--text); }
+.app-shell .sidebar .animated-navigation .nav-item { box-sizing:border-box; width:100%; min-width:0; white-space:nowrap; }
+.app-shell .sidebar .animated-navigation .nav-item > span { overflow:hidden; text-overflow:ellipsis; }
+.app-shell .sidebar .animated-navigation .nav-item.active,
+:root[data-theme="dark"] .app-shell .sidebar .animated-navigation .nav-item.active,
+:root[data-theme="dark"] .app-shell .sidebar .animated-navigation .nav-item.active:hover { background:transparent; border-color:transparent; box-shadow:none; }
+.app-shell .sidebar .animated-navigation .navigation-indicator[data-visible="true"] { border:1px solid color-mix(in srgb,var(--accent) 35%,var(--border)); background:color-mix(in srgb,var(--accent) 16%,var(--shell-island)); box-shadow:inset 0 1px 0 color-mix(in srgb,white 18%,transparent); }
 :is(.app-shell,.setup-screen) .button-primary:not(:disabled,.card-progress>.button),
 .app-shell .settings-page .settings-section :is(.theme-option,.accent-option,.motion-style-option,.background-option,.interface-font-card)[aria-pressed="true"],
 :is(.app-shell,.setup-screen) :is(.choice-card.chosen,.language-group-card[aria-pressed="true"],.interest-option.chosen) {

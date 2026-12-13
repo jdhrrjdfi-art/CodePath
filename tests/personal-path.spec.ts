@@ -37,7 +37,8 @@ test('JavaScript leaves web practice in the catalogue until explicit enrollment'
   await expect(personal).toHaveCount(1);
   await expect(personal.locator('h2')).toHaveText('JavaScript');
   await expect(page.locator('.my-path-page')).not.toContainText('Веб-практикум');
-  await page.getByRole('link',{name:'Каталог курсов',exact:true}).click();
+  await expect(page.getByRole('link',{name:'Каталог курсов',exact:true})).toHaveCount(0);
+  await page.goto('/#/learn?catalog=1');
   const web=page.locator('.path-course-card').filter({hasText:'Веб-практикум'});
   await expect(web.getByRole('button',{name:'Изучать',exact:true})).toBeVisible();
   await web.getByRole('link',{name:'Все уроки'}).click();
@@ -90,7 +91,7 @@ test('all explicitly chosen courses remain in My Path without the unchosen catal
   await page.goto('/#/learn');
   await expect(page.locator('.path-course-card')).toHaveCount(2);
   await expect(page.locator('.path-course-card').filter({hasText:'Веб-практикум'})).toHaveCount(1);
-  await expect(page.getByRole('link',{name:'Каталог курсов',exact:true})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Каталог курсов',exact:true})).toHaveCount(0);
   expect((await readStoredProfile(page)).learningPreferences!.interests).toHaveLength(2);
 });
 

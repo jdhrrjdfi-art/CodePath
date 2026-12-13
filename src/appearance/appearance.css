@@ -170,6 +170,19 @@ html[data-motion-level="minimal"] .button:active, html[data-motion="off"] .butto
 .motion-sample p { margin: 8px 0 14px; line-height: 1.6; }
 .motion-sample-track { display: block; height: 5px; background: var(--border); border-radius: 6px; overflow: hidden; }
 .motion-sample-track > span { display: block; width: 100%; height: 100%; transform-origin: left; background: var(--accent); animation: demo-progress var(--enter-duration, 350ms) ease-out; }
+.motion-preview { position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; overflow:hidden; min-height:164px; background:var(--glass-tile); isolation:isolate; }
+.motion-preview-depth { position:absolute; inset:-35% 20%; z-index:-1; border-radius:50%; background:radial-gradient(circle,var(--accent-soft),transparent 70%); }
+.motion-preview-card,.motion-preview-result { display:flex; align-items:center; gap:10px; min-width:0; padding:16px; border:1px solid var(--border); border-radius:16px; background:var(--glass-control); box-shadow:inset 0 1px 0 color-mix(in srgb,white 18%,transparent),0 8px 24px #00000010; }
+.motion-preview-card svg,.motion-preview-result svg { flex:none; color:var(--accent); }
+.motion-preview-card strong,.motion-preview-result strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.motion-preview-result { grid-column:1/-1; justify-self:center; }
+@media(prefers-reduced-motion:no-preference){html[data-motion="on"] .motion-preview .motion-preview-card:nth-child(2){animation:preview-card-left calc(var(--enter-duration) * 2.2) var(--ease-surface) both}html[data-motion="on"] .motion-preview .motion-preview-card:nth-child(3){animation:preview-card-right calc(var(--enter-duration) * 2.2) var(--ease-surface) both}html[data-motion="on"] .motion-preview .motion-preview-result{animation:preview-result calc(var(--enter-duration) * 2.4) var(--ease-surface) both;animation-delay:calc(var(--enter-duration) * .7)}html[data-motion="on"] .motion-preview-depth{animation:preview-light calc(var(--enter-duration) * 3) ease-out both}}
+@keyframes preview-card-left{from{opacity:.25;transform:translate3d(-22px,12px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes preview-card-right{from{opacity:.25;transform:translate3d(22px,12px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes preview-result{from{opacity:0;transform:translate3d(0,18px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes preview-light{from{opacity:.15;transform:translate3d(-25%,0,0)}to{opacity:1;transform:translate3d(20%,0,0)}}
+.motion-preview[data-scene="1"] .motion-preview-card:nth-child(2){animation-direction:reverse}.motion-preview[data-scene="1"] .motion-preview-card:nth-child(3){animation-delay:calc(var(--enter-duration) * .3)}
+.motion-preview[data-scene="2"] .motion-preview-result{animation-delay:0ms}.motion-preview[data-scene="2"] .motion-preview-card{animation-delay:calc(var(--enter-duration) * .6)}
 .editor-font-preview { margin-top: 24px; }
 .editor-font-preview summary { cursor: pointer; padding: 10px 0; color: var(--accent); }
 .editor-font-preview .editor-preview-canvas { height: 220px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-top: 12px; }
