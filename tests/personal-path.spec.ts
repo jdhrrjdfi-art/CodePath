@@ -93,3 +93,20 @@ test('all explicitly chosen courses remain in My Path without the unchosen catal
   await expect(page.getByRole('link',{name:'Каталог курсов',exact:true})).toBeVisible();
   expect((await readStoredProfile(page)).learningPreferences!.interests).toHaveLength(2);
 });
+
+test('choosing a catalogue course within a selected direction records explicit enrolment',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.evaluate(async()=>{
+    const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+    const {getCourse}=await import('/src/content/catalog.ts');
+    const p=(await loadProfile())!;
+    p.learningPreferences!.interests=[{kind:'direction',directionId:getCourse('web-workshop')!.directionId}];
+    p.selectedCourseId='web-workshop';
+    await saveProfile(p);
+  });
+  await page.goto('/#/learn?catalog=1');
+  const web=page.locator('.path-course-card').filter({hasText:'Веб-практикум'});
+  await web.getByRole('button',{name:'Изучать',exact:true}).click();
+  await expect.poll(async()=>(await readStoredProfile(page)).learningPreferences!.interests).toContainEqual({kind:'course',courseId:'web-workshop'});
+  await expect(page.locator('.path-course-card').filter({hasText:'Веб-практикум'})).toHaveClass(/is-active/);
+});

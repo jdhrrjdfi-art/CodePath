@@ -82,7 +82,7 @@ export function useCourseSelection() {
     const preferred = course.languageIds.find(id => chosenLanguageIds.has(id));
     if (preferred) updateSettings({forecastLanguage: preferred});
     if ((!preferred || isSupplementaryCourse(course.id)) && !interests.some(item => item.kind === 'course' && item.courseId === course.id ||
-      item.kind === 'direction' && item.directionId === course.directionId)) {
+      !isSupplementaryCourse(course.id) && item.kind === 'direction' && item.directionId === course.directionId)) {
       savePreferences([...interests, {kind: 'course', courseId: course.id}], profile.learningPreferences?.dailyGoal ?? null);
     }
     selectCourse(course.id);
