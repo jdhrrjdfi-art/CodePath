@@ -143,7 +143,7 @@ test('the account dialog fits a phone without horizontal overflow',async({page})
   });
   await seedSyntheticProfile(page).catch(async reason=>{if(!String(reason).includes('ERR_ABORTED'))throw reason;await page.goto('/#/settings');});
   await page.goto('/#/settings');
-  await page.locator('.topbar .profile-identity').click();
+  await page.locator('.topbar .profile-identity, .setup-settings-header .profile-identity').first().click();
   const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
   const box=await dialog.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(390);expect(box!.height).toBeLessThanOrEqual(812);

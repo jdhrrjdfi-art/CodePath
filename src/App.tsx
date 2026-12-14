@@ -1,5 +1,5 @@
 import { t } from "./i18n/locale";
-import { ArrowLeft } from 'lucide-react';
+import { X } from 'lucide-react';
 import './styles/dynamic-learning.css';
 import { useInterfaceLanguage } from './i18n/locale';
 import { DynamicLearning } from './pages/DynamicLearning';
@@ -128,7 +128,7 @@ function Application() {
   }
   if (ready && onboardingSettings) return <>
     <div style={{ display: 'contents' }} inert={startupPhase !== 'hidden' || undefined} aria-hidden={startupPhase !== 'hidden' || undefined}>
-      <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" aria-label={t('Назад')} title={t('Назад')}><ArrowLeft size={22} aria-hidden="true" /></a><GoogleAccountPanel profileAccess /></header>{storageError && <div className="setup-storage-error" role="alert">{storageError}</div>}<main className="setup-settings-layout" id="main">{content}</main></div>
+      <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" aria-label={t('Закрыть')} title={t('Закрыть')}><X size={22} aria-hidden="true" /></a><GoogleAccountPanel profileAccess /></header>{storageError && <div className="setup-storage-error" role="alert">{storageError}</div>}<main className="setup-settings-layout" id="main">{content}</main></div>
     </div>
     {startupPhase !== 'hidden' && <StartupExperience phase={startupPhase} minimal={startupMinimal} />}
   </>;

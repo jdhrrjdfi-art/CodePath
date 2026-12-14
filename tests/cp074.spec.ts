@@ -1,6 +1,14 @@
 import {test,expect} from '@playwright/test';
 import {seedSyntheticProfile} from './controls-helpers';
 test.use({video:'on'});
+test('onboarding settings close without a back button', async ({page}) => {
+ await page.goto('/#/settings?from=onboarding');
+ const header=page.locator('.setup-settings-header');
+ await expect(header.getByRole('link',{name:'Закрыть'})).toBeVisible();
+ await expect(header.getByRole('link',{name:'Назад'})).toHaveCount(0);
+ await header.getByRole('link',{name:'Закрыть'}).click();
+ await expect(page).toHaveURL(/#\/onboarding$/);
+});
 test('live wave overlap, cleanup, theme persistence and responsive navigation',async({page},info)=>{
  await seedSyntheticProfile(page,{theme:'dark'});
  await page.goto('/#/settings');
