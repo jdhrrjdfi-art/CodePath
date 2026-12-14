@@ -44,3 +44,35 @@ test.describe('Android shell',()=>{
    await expect(page.locator('.settings-page')).toBeVisible();
  });
 });
+
+for (const theme of ['dark', 'light'] as const) {
+  test('advice highlight on pointer and keyboard ' + theme, async ({page}, info) => {
+    await seedSyntheticProfile(page, {theme, interfaceLanguage: theme === 'dark' ? 'ru' : 'en'});
+    await page.goto('/#/');
+    const cards = page.locator('.home-advice-card');
+    await expect(cards).toHaveCount(3);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const icons = await cards.locator('.advice-symbol svg').evaluateAll(nodes => nodes.map(node => node.innerHTML));
+    expect(new Set(icons).size).toBe(3);
+    const paintMatches = (index: number, reference: number) => cards.evaluateAll((els, [a, b]) => {
+      const left = getComputedStyle(els[a]);
+      const right = getComputedStyle(els[b]);
+      return left.backgroundImage === right.backgroundImage && left.borderTopColor === right.borderTopColor;
+    }, [index, reference]);
+    await page.mouse.move(1, 1);
+    await expect(cards.first()).toHaveAttribute('data-kind', 'course');
+    for (const index of [1, 2]) {
+      expect(await paintMatches(index, 0)).toBe(false);
+      await cards.nth(index).hover();
+      await expect.poll(() => paintMatches(index, 0)).toBe(true);
+      await page.locator('.home-advice-grid').screenshot({path: info.outputPath(theme + index + '.png')});
+      await page.mouse.move(1, 1);
+      await expect.poll(() => paintMatches(index, 3 - index)).toBe(true);
+      expect(await paintMatches(index, 0)).toBe(false);
+    }
+    await cards.nth(1).locator('.advice-dismiss').focus();
+    await page.keyboard.press('Tab');
+    await expect(cards.nth(1).locator('a')).toBeFocused();
+    await expect.poll(() => paintMatches(1, 0)).toBe(true);
+  });
+}

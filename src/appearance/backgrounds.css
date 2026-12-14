@@ -1619,7 +1619,7 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
 .onboarding-welcome-main .button {min-height:50px;padding-inline:24px;border-radius:18px}
 .app-shell .interest-home .home-advice-card {display:flex;flex-direction:column;gap:12px;padding:18px;border-radius:22px;
  background:linear-gradient(135deg,var(--accent-soft),transparent 68%),var(--glass-tile);border:1px solid var(--border)}
-.app-shell .interest-home .home-advice-card[data-kind="course"] {background:linear-gradient(115deg,var(--tile-paint),var(--glass-tile));border-color:var(--tile-line)}
+.app-shell .interest-home .home-advice-card:is([data-kind="course"], :hover, :focus-within) {background:linear-gradient(115deg,var(--tile-paint),var(--glass-tile));border-color:var(--tile-line)}
 .home-advice-card .home-advice-title {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px}
 .home-advice-card .home-advice-title h3 {font-size:clamp(17px,1.4vw,21px);line-height:1.2;min-width:0}
 .advice-symbol,.statistics-page .stat-icon {display:grid;place-items:center;background:var(--tile-paint);border:1px solid var(--accent-border);border-radius:14px;width:38px;height:38px;color:var(--text)}
@@ -1643,7 +1643,7 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
   box-shadow:inset 0 1px 0 #fff,0 5px 18px #273b5509;
   backdrop-filter:none;-webkit-backdrop-filter:none;
 }
-:root[data-theme="light"] .app-shell .interest-home .home-advice-card[data-kind="course"],
+:root[data-theme="light"] .app-shell .interest-home .home-advice-card:is([data-kind="course"], :hover, :focus-within),
 :root[data-theme] .my-path-page .path-personal-program {
   background:linear-gradient(126deg,var(--tile-paint),var(--shell-island) 78%);
   border:1px solid var(--tile-line);

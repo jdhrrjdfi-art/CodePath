@@ -1,6 +1,6 @@
 import {dailyLimit} from '../content/provider-limit.mjs';
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Palette, Image, SlidersHorizontal, RefreshCw, X } from 'lucide-react';
+import { BookOpen, Palette, Image, Timer, MessagesSquare, ChartColumn, Terminal, MapPinned, RefreshCw, X } from 'lucide-react';
 import { useLearning } from '../state/learning-context';
 import { useGeneration } from '../state/generation-context';
 import { generationPending } from '../ai/generation-jobs';
@@ -20,6 +20,21 @@ import { getLanguageExecutor } from '../runtime/executors';
 import { onResetIntent } from '../accounts/reset-session';
 import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment';
 import type { Profile } from '../domain/types';
+
+const adviceIcons: Partial<Record<string, typeof BookOpen>> = {
+  'feature:study-style': MessagesSquare,
+  'feature:lesson-length': Timer,
+  'feature:custom-accent': Palette,
+  'feature:custom-background': Image,
+  'feature:progress': ChartColumn,
+  'feature:playground': Terminal,
+  'feature:my-path': MapPinned,
+};
+
+function AdviceIcon({id}: {id: string}) {
+  const Icon = adviceIcons[id] ?? BookOpen;
+  return <Icon />;
+}
 
 type Candidate = { id: string; title: string; href?: string; language?: string; subjectKind?: 'language' | 'topic'; subjectKey?: string; courseId?: string };
 type Facts = { title: string; attempts: number; passed: number; independent: number; assisted: number; quizMistakes: number };
@@ -366,7 +381,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     {error && <p role="status">{t(error)} {error===dailyLimit&&<button className="button button-secondary advice-manual" type="button" onClick={()=>void recommend(false)}>{t('Подобрать по прогрессу')}</button>}</p>}
     {!busy && !error && visible.length===0 && <p role="status">{t('Пока нет подходящих рекомендаций.')}</p>}
     <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-kind={candidate.href?.startsWith('#/settings')?'setting':'course'} data-motion-item key={id} data-advice-group={candidate.courseId ? 'course:' + candidate.courseId : candidate.href ?? id}>
-      <div className="home-advice-title"><span aria-hidden="true" className="advice-symbol">{!candidate.href?.startsWith('#/settings')?<BookOpen/>:id==='feature:custom-accent'?<Palette/>:id==='feature:custom-background'?<Image/>:<SlidersHorizontal/>}</span><h3>{candidate.title}</h3><button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button></div><p>{reason}</p>
+      <div className="home-advice-title"><span aria-hidden="true" className="advice-symbol"><AdviceIcon id={id} /></span><h3>{candidate.title}</h3><button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button></div><p>{reason}</p>
       <div className="home-advice-action" onClickCapture={() => {if(candidate.href)recordRecommendation(candidate.id);}}>{candidate.href ? <a className="button button-secondary" href={candidate.href}>{t(candidate.href.startsWith('#/settings')?'Попробовать':'Продолжить')}</a>
         : <ContinueLearning language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}</div>
     </article>)}</div>
