@@ -70,3 +70,43 @@ html[data-motion="off"] .startup-experience{display:none}
 @keyframes startup-title-scene{0%,60%{opacity:0;transform:translateY(12px)}77%,100%{opacity:1;transform:none}}
 @keyframes startup-particle{0%,22%{opacity:0;transform:translate3d(0,0,0)}45%{opacity:.8}84%,100%{opacity:0;transform:translate3d(var(--px),var(--py),0)}}
 @media(prefers-reduced-motion:reduce){.startup-experience[data-motion-level="full"]{display:none}}
+
+html[data-platform=android-preview] .startup-experience[data-motion-level=full]::before {
+ content:"";position:absolute;width:min(125vw,125vh);aspect-ratio:1;
+ background:radial-gradient(closest-side,#fff 0%,var(--accent-original) 9%,transparent 60%);
+ animation:cp-impulse var(--intro-duration) ease-out both;
+}
+@keyframes cp-impulse {
+ 0%,28%{opacity:0;transform:translateY(10vh) scale(.07,.006)}
+ 43%{opacity:.48;transform:translateY(4vh) scale(.82,.018)}
+ 48%{opacity:.86;transform:translateY(1vh) scale(1,.12)}
+ 59%{opacity:.18;transform:scale(1.18,.9)}
+ 77%,100%{opacity:0;transform:scale(1.38)}
+}
+html[data-platform=android-preview] .startup-experience[data-motion-level=full] .startup-mark {background:none;border:0;box-shadow:none;color:var(--accent-original)}
+html[data-platform=android-preview] .startup-experience[data-motion-level=full][data-phase=leaving]{transition-duration:calc(var(--intro-duration)*.16)}
+
+html[data-platform=android-preview] .startup-experience[data-motion-level=full] {
+ --intro-duration:clamp(8000ms,calc(var(--enter-duration,220ms)*39),9000ms);
+ background:#020306;
+ & .startup-arc {
+  width:180vmax; top:63%;background:radial-gradient(closest-side,#070913 89%,color-mix(in srgb,var(--accent-original) 30%,#070913) 99.6%,white 99.96%,transparent);
+  mask:linear-gradient(black,transparent 7%);
+  animation:mobile-horizon var(--intro-duration) ease-in-out both;
+ }
+ & .startup-glow,& .startup-particles,& .startup-light-sweep {display:none}
+ & .startup-mark {animation:mobile-symbol var(--intro-duration) ease-out both}
+ & .startup-mark .codepath-emblem path:nth-child(-n+2){animation-delay:calc(var(--intro-duration)*.54);animation-duration:calc(var(--intro-duration)*.17)}
+ & .startup-title {animation-delay:calc(var(--intro-duration)*.09)}
+}
+@keyframes mobile-horizon {
+ 0%,12%{opacity:0;transform:translate(-50%,0) scaleX(.13)}
+ 32%{opacity:.72;transform:translate(-50%,-3vh) scaleX(.45)}
+ 51%{opacity:1;transform:translate(-50%,-13vh)}
+ 66%,100%{opacity:0;transform:translate(-50%,-28vh)}
+}
+@keyframes mobile-symbol {
+ 0%,51%{opacity:0;transform:translateY(20px) scale(1.16)}
+ 61%{opacity:1;transform:translateY(4px) scale(1.1)}
+ 74%,100%{opacity:1;transform:none}
+}

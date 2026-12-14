@@ -52,9 +52,9 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #e5e8f0;
+  --bg: #dfe3ed;
   --sidebar: #dfe4ee;
-  --panel: #f1f2f7;
+  --panel: #e8ecf3;
   --panel-hover: #e7eaf2;
   --text: #222b36;
   --muted: #4d5a68;

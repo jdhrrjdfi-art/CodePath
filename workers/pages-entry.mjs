@@ -44,8 +44,8 @@ const emailConfigured = env => Boolean((gmailConfigured(env) || env.CODEPATH_SEN
 export async function sendLoginCode(env, email, code, send = fetch, diagnostic = () => {}, siteOrigin = '') {
   const textBody = `${code} — Код подтверждения CodePath\n\nКод действует 10 минут. Если ты не запрашивал его, просто проигнорируй письмо.`;
   const safeOrigin = (() => { try { const value = new URL(siteOrigin); return ['https:', 'http:'].includes(value.protocol) && value.origin === siteOrigin ? value.origin : ''; } catch { return ''; } })();
-  const logo = safeOrigin ? `${safeOrigin}/brand/codepath-oauth.png` : '';
-  const htmlBody = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"></head><body style="margin:0;background:#f1f0f8;color:#252438;font-family:Arial,Helvetica,sans-serif"><div style="display:none;max-height:0;overflow:hidden" aria-hidden="true">Код входа в CodePath</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1f0f8;padding:32px 12px"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:480px;background:#fff;border:1px solid #e2e0ed;border-radius:20px"><tr><td style="padding:30px 28px;text-align:center">${logo ? `<img src="${logo}" width="132" alt="CodePath" style="display:block;width:132px;height:auto;margin:0 auto 24px;border:0">` : '<div style="font-size:22px;font-weight:700;margin-bottom:24px">CodePath</div>'}<p style="margin:0 0 8px;font-size:20px;font-weight:700">Код подтверждения</p><p style="margin:0 0 22px;color:#666579;font-size:14px">CodePath verification code</p><div style="padding:18px 12px;background:#f4f3fa;border:1px solid #e6e4f0;border-radius:14px;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:8px;font-variant-numeric:tabular-nums;color:#28243d">${code}</div><p style="margin:22px 0 5px;color:#555469;font-size:14px">Код действует 10 минут.</p><p style="margin:0;color:#77768a;font-size:13px">If you did not request this code, you can ignore this email.</p></td></tr></table></td></tr></table></body></html>`;
+  const logo = safeOrigin ? `${safeOrigin}/brand/codepath-mail.png` : '';
+  const htmlBody = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"></head><body style="margin:0;background:#f1f0f8;color:#252438;font-family:Arial,Helvetica,sans-serif"><div style="display:none;max-height:0;overflow:hidden" aria-hidden="true">Код подтверждения CodePath</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1f0f8;padding:32px 12px"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:480px;background:#fff;border:1px solid #e2e0ed;border-radius:20px"><tr><td style="padding:30px 28px;text-align:center">${logo ? `<img src="${logo}" width="88" alt="CodePath" style="display:block;width:88px;border-radius:22%;height:auto;margin:0 auto 24px;border:0">` : '<div style="font-size:22px;font-weight:700;margin-bottom:24px">CodePath</div>'}<p style="margin:0 0 8px;font-size:20px;font-weight:700">Код подтверждения</p><p style="margin:0 0 22px;color:#666579;font-size:14px">CodePath</p><div style="padding:18px 12px;background:#f4f3fa;border:1px solid #e6e4f0;border-radius:14px;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:8px;user-select:all;direction:ltr;font-variant-numeric:tabular-nums;color:#28243d">${code}</div><p style="margin:22px 0 5px;color:#555469;font-size:14px">Код действует 10 минут.</p><p style="margin:0;color:#77768a;font-size:13px">Если ты не запрашивал код, проигнорируй письмо.</p></td></tr></table></td></tr></table></body></html>`;
   const senderName = /<[^<>]+>$/.test(env.CODEPATH_EMAIL_FROM) ? env.CODEPATH_EMAIL_FROM : `CodePath <${env.CODEPATH_EMAIL_FROM}>`;
   if (gmailConfigured(env)) {
     diagnostic('gmail_token_request');
@@ -65,7 +65,7 @@ export async function sendLoginCode(env, email, code, send = fetch, diagnostic =
     const token = await tokenResponse.json();
     diagnostic('gmail_message_build');
     if (typeof token.access_token !== 'string' || token.access_token.length > 8192) return false;
-    const subject = btoa(String.fromCharCode(...new TextEncoder().encode('Код входа в CodePath')));
+    const subject = btoa(String.fromCharCode(...new TextEncoder().encode('Код подтверждения CodePath')));
     const boundary = `codepath_${random()}`;
     const encodePart = value => btoa(String.fromCharCode(...new TextEncoder().encode(value)));
     const plainPart = encodePart(textBody), htmlPart = encodePart(htmlBody);
@@ -81,7 +81,7 @@ export async function sendLoginCode(env, email, code, send = fetch, diagnostic =
   const response = await send(sendliberty ? 'https://sendliberty.com/api/send' : 'https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${sendliberty ? env.CODEPATH_SENDLIBERTY_API_KEY : env.CODEPATH_RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: senderName, to: sendliberty ? email : [email], subject: 'Код входа в CodePath', text: textBody, html: htmlBody }),
+    body: JSON.stringify({ from: senderName, to: sendliberty ? email : [email], subject: 'Код подтверждения CodePath', text: textBody, html: htmlBody }),
     redirect: 'manual', signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
@@ -268,7 +268,8 @@ async function accounts(request, env, pathname) {
       const challenge = token && /^[A-Za-z0-9_-]{43}$/u.test(token) ? await env.DB.prepare('SELECT * FROM account_challenges WHERE digest=? AND expires>?').bind(await hash(`${provider}:${token}`), Date.now()).first() : null;
       const redirect = success => Response.redirect(challenge?.origin === `${origin}#link` && !success ? `${origin}/#/settings?profile=open&signin=${provider}-error` : `${origin}/?auth=${success ? 'success' : 'error'}#/`, 302);
       if (!challenge || ![origin, `${origin}#link`].includes(challenge.origin) || params.get('state') !== challenge.nonce || !/^[A-Za-z0-9_-]{1,256}$/u.test(params.get('code') ?? '')) return redirect(false);
-      await env.DB.prepare('DELETE FROM account_challenges WHERE digest=?').bind(challenge.digest).run();
+      const consumed = await env.DB.prepare('DELETE FROM account_challenges WHERE digest=?').bind(challenge.digest).run();
+    if (consumed.meta.changes !== 1) throw fail(403, 'Вход устарел — попробуй ещё раз');
       try {
         const subject = await oauthSubject(provider, env, origin, params.get('code'), challenge.csrf);
         const linking = await env.DB.prepare('SELECT * FROM account_link_challenges WHERE digest=? AND expires>?').bind(challenge.digest, Date.now()).first();
@@ -296,17 +297,26 @@ async function accounts(request, env, pathname) {
     await rateLimit(env, `login:${await hash(ip)}`, 20, 60_000);
     const token = random(), nonce = random(), csrf = random(), expires = Date.now() + 900_000;
     await env.DB.prepare('INSERT INTO account_challenges(digest,nonce,csrf,origin,expires) VALUES(?,?,?,?,?)').bind(await hash(token), nonce, csrf, origin, expires).run();
-    return json(200, { nonce, csrf }, { 'Set-Cookie': cookieHeader('cp_login', token, 900) });
+    // Each GIS callback must retain its own HttpOnly challenge across tabs.
+    const headers = new Headers();
+    const prior = (request.headers.get('cookie') ?? '').split(';').map(pair => pair.trim().split('=')[0])
+      .filter(name => /^cp_login_[A-Za-z0-9_-]{16}$/u.test(name));
+    for (const name of prior.slice(0, Math.max(0, prior.length - 7))) headers.append('Set-Cookie', cookieHeader(name, '', 0));
+    headers.append('Set-Cookie', cookieHeader('cp_login_' + csrf.slice(0, 16), token, 900));
+    return json(200, { nonce, csrf }, headers);
   }
   if (pathname === '/api/accounts/google' && request.method === 'POST') {
     const input = await bodyJson(request, 24_000);
     await rateLimit(env, `google:${await hash(ip)}`, 20, 60_000);
     if (!env.GOOGLE_CLIENT_ID) throw fail(503, 'Вход Google пока не настроен');
-    const loginToken = cookie(request, 'cp_login');
+    const csrf = request.headers.get('x-codepath-csrf') ?? '';
+    if (!/^[A-Za-z0-9_-]{43}$/u.test(csrf)) throw fail(403, 'Вход устарел — попробуй ещё раз');
+    const loginToken = cookie(request, 'cp_login_' + csrf.slice(0, 16)) ?? cookie(request, 'cp_login');
     const challenge = loginToken && /^[A-Za-z0-9_-]{43}$/u.test(loginToken)
       ? await env.DB.prepare('SELECT * FROM account_challenges WHERE digest=? AND expires>?').bind(await hash(loginToken), Date.now()).first() : null;
     if (!challenge || challenge.origin !== origin || request.headers.get('x-codepath-csrf') !== challenge.csrf) throw fail(403, 'Вход устарел — попробуй ещё раз');
-    await env.DB.prepare('DELETE FROM account_challenges WHERE digest=?').bind(challenge.digest).run();
+    const consumed = await env.DB.prepare('DELETE FROM account_challenges WHERE digest=?').bind(challenge.digest).run();
+    if (consumed.meta.changes !== 1) throw fail(403, 'Вход устарел — попробуй ещё раз');
     let subject;
     try { subject = await googleIdentity(input.credential, challenge.nonce, env.GOOGLE_CLIENT_ID); }
     catch { throw fail(401, 'Не удалось подтвердить вход через Google'); }

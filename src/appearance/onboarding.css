@@ -134,15 +134,15 @@
 @media (prefers-reduced-motion: reduce) { .choice-picker .choice-card, .onboarding-progress-track > span { transition: none; } }
 [data-motion="off"] .onboarding-progress-track > span { transition: none; }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-motion="on"][data-onboarding-direction="forward"]::view-transition-old(onboarding-step) { animation: onboarding-step-out-left calc(var(--enter-duration, 220ms) * 1.45) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) both; }
-  :root[data-motion="on"][data-onboarding-direction="forward"]::view-transition-new(onboarding-step) { animation: onboarding-step-in-right calc(var(--enter-duration, 220ms) * 1.45) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) both; }
-  :root[data-motion="on"][data-onboarding-direction="back"]::view-transition-old(onboarding-step) { animation: onboarding-step-out-right calc(var(--enter-duration, 220ms) * 1.45) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) both; }
-  :root[data-motion="on"][data-onboarding-direction="back"]::view-transition-new(onboarding-step) { animation: onboarding-step-in-left calc(var(--enter-duration, 220ms) * 1.45) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) both; }
+  :root[data-motion="on"][data-onboarding-direction="forward"]::view-transition-old(onboarding-step) { animation: onboarding-step-out-left calc(var(--enter-duration, 220ms) * 2.7) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) both; }
+  :root[data-motion="on"][data-onboarding-direction="forward"]::view-transition-new(onboarding-step) { animation: onboarding-step-in-right calc(var(--enter-duration, 220ms) * 2.7) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) both; }
+  :root[data-motion="on"][data-onboarding-direction="back"]::view-transition-old(onboarding-step) { animation: onboarding-step-out-right calc(var(--enter-duration, 220ms) * 2.7) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) both; }
+  :root[data-motion="on"][data-onboarding-direction="back"]::view-transition-new(onboarding-step) { animation: onboarding-step-in-left calc(var(--enter-duration, 220ms) * 2.7) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) both; }
 }
-@keyframes onboarding-step-out-left { 0% { opacity: 1; transform: translateX(0); } 48% { opacity: .68; transform: translateX(-7px); } 100% { opacity: 0; transform: translateX(-18px); } }
-@keyframes onboarding-step-in-right { 0% { opacity: 0; transform: translateX(18px); } 52% { opacity: .7; transform: translateX(2px); } 100% { opacity: 1; transform: none; } }
-@keyframes onboarding-step-out-right { 0% { opacity: 1; transform: translateX(0); } 48% { opacity: .68; transform: translateX(7px); } 100% { opacity: 0; transform: translateX(18px); } }
-@keyframes onboarding-step-in-left { 0% { opacity: 0; transform: translateX(-18px); } 52% { opacity: .7; transform: translateX(-2px); } 100% { opacity: 1; transform: none; } }
+@keyframes onboarding-step-out-left { 0% { opacity: 1; transform: translateX(0); } 48% { opacity: .68; transform: translateX(-7px); } 100% { opacity: 0; transform: translate3d(-26px,-7px,0) scale(.975); } }
+@keyframes onboarding-step-in-right { 0% { opacity: 0; transform: translate3d(30px,9px,0) scale(.985); } 52% { opacity: .7; transform: translateX(2px); } 100% { opacity: 1; transform: none; } }
+@keyframes onboarding-step-out-right { 0% { opacity: 1; transform: translateX(0); } 48% { opacity: .68; transform: translateX(7px); } 100% { opacity: 0; transform: translate3d(30px,9px,0) scale(.985); } }
+@keyframes onboarding-step-in-left { 0% { opacity: 0; transform: translate3d(-26px,-7px,0) scale(.975); } 52% { opacity: .7; transform: translateX(-2px); } 100% { opacity: 1; transform: none; } }
 @media (max-width: 760px) { .setup-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .setup-steps li { flex-direction: column; align-items: center; gap: 10px; text-align: center; } .setup-steps strong { font-size: 14px; } .setup-steps small { display: none; } .setup-steps li:not(:last-child)::after { width: calc(100% - 52px); height: 1px; left: calc(50% + 26px); top: 22px; } }
 [data-motion="off"] .choice-picker .choice-card { transition: none; }
 

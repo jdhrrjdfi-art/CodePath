@@ -34,7 +34,7 @@ export async function seedSyntheticProfile(page: Page, overrides: { theme?: 'dar
     request.onerror = () => reject(request.error);
   }), profile);
   await page.goto('/index.html#/settings');
-  await expect(page.getByRole('heading', { name: 'Ваше пространство', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: overrides.interfaceLanguage==='en'?'Your workspace':'Ваше пространство', exact: true })).toBeVisible();
   return profile;
 }
 

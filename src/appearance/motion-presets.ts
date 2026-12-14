@@ -31,11 +31,11 @@ export function motionPlan(event: MotionEvent, level: string | undefined, style:
     { scale: '.998', offset: .76 }, { scale: '1' },
   ];
   else if (event === 'page') frames = preset === 'spring'
-    ? [{ transform: 'translate3d(0, 8px, 0)' }, { transform: 'translate3d(0, -1px, 0)', offset: .72 }, { transform: 'none' }]
-    : [{ transform: preset === 'airy' ? 'translate3d(0, 4px, 0)' : 'translate3d(0, 6px, 0)' }, { transform: 'translate3d(0, 1px, 0)', offset: .65 }, { transform: 'none' }];
+    ? [{ transform: 'translate3d(0, 8px, 0)' }, { transform: 'translate3d(0, -3px, 0)', offset: .72 }, { transform: 'none' }]
+    : [{ transform: preset === 'airy' ? 'translate3d(0, 12px, 0)' : 'translate3d(9px, 2px, 0)' }, { transform: 'translate3d(0, 1px, 0)', offset: .65 }, { transform: 'none' }];
   else if (event === 'item') frames = [
     { transform: `translate3d(0, ${preset === 'airy' ? distance : rich ? 8 : 5}px, 0)` },
-    { transform: preset === 'spring' ? 'translate3d(0, -1px, 0)' : 'translate3d(0, 1px, 0)', offset: .76 },
+    { transform: preset === 'spring' ? 'translate3d(0, -3px, 0)' : 'translate3d(0, 1px, 0)', offset: .76 },
     { transform: 'none' },
   ];
   else if (event === 'chart-bar') frames = [

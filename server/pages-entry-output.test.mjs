@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseWorkersAiOutput, requestOrigin, sendLoginCode, releaseFailedEmailReservation } from '../workers/pages-entry.mjs';
+import handler, { parseWorkersAiOutput, requestOrigin, sendLoginCode, releaseFailedEmailReservation } from '../workers/pages-entry.mjs';
 
 describe('login email delivery', () => {
   it('releases only the failed reservation, without undoing a newer request', async () => {
@@ -29,10 +29,10 @@ describe('login email delivery', () => {
       const separator = part.indexOf('\r\n\r\n');
       return separator < 0 ? '' : Buffer.from(part.slice(separator + 4).trim(), 'base64').toString('utf8');
     }).join('\n');
-    expect(decodedParts).toContain('https://codepath.example/brand/codepath-oauth.png');
+    expect(decodedParts).toContain('https://codepath.example/brand/codepath-mail.png');
     expect(decodedParts).toContain('Код подтверждения CodePath');
     expect(decodedParts).toMatch(/\n123456 — Код подтверждения CodePath/u);
-    expect(decodedParts).toContain('aria-hidden="true">Код входа в CodePath</div>');
+    expect(decodedParts).toContain('aria-hidden="true">Код подтверждения CodePath</div>');
     expect(decodedParts.match(/123456/gu)).toHaveLength(2);
   });
   it('sends a code through Sendliberty using the configured sender', async () => {
@@ -40,9 +40,9 @@ describe('login email delivery', () => {
     const ok = await sendLoginCode({ CODEPATH_SENDLIBERTY_API_KEY: 'CHANGEME', CODEPATH_EMAIL_FROM: 'CodePath <sender@gmail.com>' }, 'user@example.com', '123456', async (url, options) => { captured = { url, options }; return new Response('{}', { status: 200 }); }, () => {}, 'https://codepath.example');
     expect(ok).toBe(true);
     expect(captured.url).toBe('https://sendliberty.com/api/send');
-    expect(JSON.parse(captured.options.body)).toMatchObject({ from: 'CodePath <sender@gmail.com>', to: 'user@example.com', subject: 'Код входа в CodePath' });
+    expect(JSON.parse(captured.options.body)).toMatchObject({ from: 'CodePath <sender@gmail.com>', to: 'user@example.com', subject: 'Код подтверждения CodePath' });
     expect(JSON.parse(captured.options.body).text).toContain('123456');
-    expect(JSON.parse(captured.options.body).html).toContain('https://codepath.example/brand/codepath-oauth.png');
+    expect(JSON.parse(captured.options.body).html).toContain('https://codepath.example/brand/codepath-mail.png');
     expect(JSON.parse(captured.options.body).html).toContain('letter-spacing:8px');
     expect(JSON.parse(captured.options.body).html).not.toContain('copy');
   });
@@ -125,4 +125,29 @@ describe('requestOrigin', () => {
     expect(() => requestOrigin(crossSite)).toThrow('Источник запроса запрещён');
     expect(() => requestOrigin(missingMetadata)).toThrow('Источник запроса запрещён');
   });
+});
+
+it('keeps two tabs bound to separate Google challenges and rejects replay', async () => {
+  const rows = new Map();
+  const env = { GOOGLE_CLIENT_ID:'test', DB:{prepare(sql){return {bind(...args){return {
+    first:async()=>sql.includes('account_rate_limits')?{count:1}:rows.get(args[0]),
+    run:async()=>{
+      if(sql.startsWith('INSERT'))rows.set(args[0],{digest:args[0],nonce:args[1],csrf:args[2],origin:args[3]});
+      else return {meta:{changes:Number(rows.delete(args[0]))}};
+    }
+  }}}}}};
+  const origin='https://cpdth.pages.dev';
+  const jar=[];
+  const post=(path,csrf='')=>handler.fetch(new Request(origin+'/api/accounts/'+path,{
+    method:'POST',headers:{origin,cookie:jar.join('; '),'content-type':'application/json','x-codepath-csrf':csrf},
+    body:JSON.stringify({credential:'invalid'})
+  }),env);
+  const first=await post('challenge'),second=await post('challenge');
+  for(const reply of [first,second])jar.push(reply.headers.get('set-cookie').split(';')[0]);
+  expect(jar[0].split('=')[0]).not.toBe(jar[1].split('=')[0]);
+  const a=await first.json(),b=await second.json();
+  // No credentials accepted. A 401 reaches signature verification, 403 rejects the consumed nonce.
+  expect((await post('google',a.csrf)).status).toBe(401);
+  expect((await post('google',a.csrf)).status).toBe(403);
+  expect((await post('google',b.csrf)).status).toBe(401);
 });

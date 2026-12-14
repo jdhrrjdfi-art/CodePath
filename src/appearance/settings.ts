@@ -120,7 +120,7 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
   const palette = accentPalettes[accent], [color, text, hero, end] = palette[theme], dark = theme === 'dark';
   const custom = customColor(customAccent), hue = custom?.hue ?? palette.hue;
   const shade = (saturation: number, lightness: number) => tint(hue, custom ? Math.min(saturation, custom.saturation) : accent === 'white' ? 0 : saturation, lightness);
-  const panel = dark ? shade(13, 11) : '#f1f2f7';
+  const panel = dark ? shade(13, 11) : '#e8ecf3';
   // Use the exact RGB for paint. Map the full brightness range onto the
   // readable half of the palette for foregrounds, without clipping every dark
   // selection to the same AA boundary.
@@ -140,10 +140,10 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
     '--hero': holiday ? dark ? '#253650' : '#e1eefc' : custom ? shade(dark ? 24 : 38, dark ? 25 : 92) : hero,
     '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : custom ? shade(dark ? 20 : 32, dark ? 20 : 96) : end,
     '--accent-selection': 'color-mix(in srgb, ' + primary + ' 34%, transparent)',
-    '--bg': dark ? shade(14, 8) : '#e5e8f0',
+    '--bg': dark ? shade(14, 8) : '#dfe3ed',
     '--sidebar': dark ? shade(16, 6.5) : '#dfe4ee',
     '--panel': panel,
-    '--surface': dark ? shade(13, 11) : '#edeff5',
+    '--surface': dark ? shade(13, 11) : '#e2e7ef',
     '--panel-hover': dark ? shade(17, 15) : custom ? shade(7, 91) : '#e7eaf2',
     '--text': dark ? shade(12, 94) : '#222b36',
     '--muted': dark ? shade(10, 69) : '#4d5a68',

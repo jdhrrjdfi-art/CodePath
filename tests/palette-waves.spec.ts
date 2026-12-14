@@ -14,7 +14,7 @@ const surfaces=(page:Page)=>page.locator('.palette-surface:not(.palette-backgrou
 const mask=(page:Page,theme:string)=>page.locator(`.palette-surface:not(.palette-background)[data-palette^="${theme}:"]`);
 const radii=(page:Page,theme:string)=>page.locator(`.palette-mask-defs[data-palette^="${theme}:"] mask circle`).evaluateAll(elements=>elements.map(e=>Number(e.getAttribute("r"))));
 
-for(const width of [1280,2560])test(`rapid theme choices keep one front and preserve actual interface pixels at ${width}`,async({page},info)=>{
+for(const width of [1280,2560])test(`rapid theme choices overlap and preserve actual interface pixels at ${width}`,async({page},info)=>{
  await page.setViewportSize({width,height:width===2560?1440:900});await page.clock.install();await scene(page);
  const light=page.locator('.theme-option').filter({hasText:'Светлая'}),dark=page.locator('.theme-option').filter({hasText:'Тёмная'}),box=(await light.boundingBox())!;
  const darkBox=(await dark.boundingBox())!;await page.clock.pauseAt(await page.evaluate(()=>Date.now()+100));
@@ -41,18 +41,17 @@ for(const width of [1280,2560])test(`rapid theme choices keep one front and pres
  expect(actual.equals(expected)).toBe(true);
  const first=(await radii(page,'light'))[0];
  await tap(darkBox);await page.clock.runFor(32);await expect(page.locator('html')).toHaveAttribute('data-theme','dark',{timeout:150});
- await expect.poll(()=>radii(page,'light').then(values=>values.length)).toBe(1);
- // A queued dark choice must not mix into the still-expanding light front.
+ await expect.poll(()=>radii(page,'light').then(values=>values.length)).toBe(2);
+ // A newly started dark wave must not mix into the still-expanding light front.
  expect((await page.screenshot({clip})).equals(expected)).toBe(true);
  expect((await radii(page,'light'))[0]).toBeGreaterThan(first);
- await tap(box);await page.clock.runFor(16);await expect.poll(()=>radii(page,'light').then(values=>values.length)).toBe(1);
+ await tap(box);await page.clock.runFor(16);await expect.poll(()=>radii(page,'light').then(values=>values.length)).toBe(3);
  expect(await page.evaluate(()=>(window as any).paletteRoots.filter((entry:any)=>entry.host.isConnected&&!entry.host.classList.contains('palette-background')).every(({root}:any)=>root.querySelectorAll('.theme-option[aria-pressed="true"]').length===1&&root.querySelectorAll('.theme-option[aria-pressed="false"] > span:last-child > svg').length===2))).toBe(true);
- await page.screenshot({path:info.outputPath('coalesced-front.png')});
+ await page.screenshot({path:info.outputPath('overlapping-fronts.png')});
  expect(await page.evaluate(()=>(window as any).nativeCaptures)).toBe(0);
- // The latest queued choice wins after a single clean reveal. Preserve the
- // slow motion preference without stacking circles or capturing the canvas.
+ // Four independent fronts use two shared surfaces.
  await tap(darkBox);await page.clock.runFor(350);
- expect(await page.locator('.palette-mask-defs mask g').evaluateAll(groups=>groups.every(group=>group.querySelectorAll('circle').length<=1))).toBe(true);
+ expect(await page.locator('.palette-mask-defs mask g').evaluateAll(groups=>groups.every(group=>group.querySelectorAll('circle').length===4))).toBe(true);
  await page.clock.runFor(2300);await expect(surfaces(page)).toHaveCount(0);
  await page.evaluate(()=>{document.getElementById('palette-reference')!.style.background=getComputedStyle(document.getElementById('palette-ui-probe')!).backgroundColor;});
  const expectedDark=await page.screenshot({clip:{x:1,y:1,width:1,height:1}});
@@ -73,7 +72,7 @@ test('24 alternating themes reuse two palettes, keep live pixels/snow and releas
  for(let index=0;index<24;index++){
   const box=boxes[index%2]!;await page.mouse.click(box.x+box.width/2,box.y+box.height/2);await expect(page.locator('html')).toHaveAttribute('data-theme',index%2?'dark':'light',{timeout:150});
   expect(await surfaces(page).count()).toBeLessThanOrEqual(2);expect(await page.locator('.palette-background').count()).toBeLessThanOrEqual(2);
-  expect(await page.locator('.palette-mask-defs mask g').evaluateAll(groups=>groups.every(group=>group.querySelectorAll('circle').length<=1))).toBe(true);
+  expect(await page.locator('.palette-mask-defs mask g').evaluateAll(groups=>groups.every(group=>group.querySelectorAll('circle').length>=1))).toBe(true);
   if(index===3){await page.evaluate(()=>document.getElementById('palette-live-wallpaper')!.style.background='rgb(255,0,0)');expect((await page.screenshot({clip})).equals(blue)).toBe(false);await page.evaluate(()=>document.getElementById('palette-live-wallpaper')!.style.background='rgb(0,0,255)');expect((await page.screenshot({clip})).equals(blue)).toBe(true);}
  }
  await page.screenshot({path:info.outputPath('24-theme-fronts.png')});

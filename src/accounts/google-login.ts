@@ -45,12 +45,16 @@ export function useGoogleLogin({enabled,clientId,onLogin}:{enabled:boolean;clien
     const abort=new AbortController();
     setReady(false);renderer.current=null;
     for(const target of targets.current.keys())target.replaceChildren();
-    void load().then(async api=>{
+    // Retry a transient SDK load error once, before issuing any challenge.
+    void load().catch(reason=>{
+      if(!active||!navigator.onLine)throw reason;
+      return load();
+    }).then(async api=>{
       if(!active)return;
       const challenge=await accountRequest<{nonce:string;csrf:string}>('challenge',{},undefined,undefined,AbortSignal.any([abort.signal,AbortSignal.timeout(12000)]));
       if(!active)return;
       expiresSoon=Date.now()+600000;
-      setError('');
+      // Preserve the failed login message until the user tries again.
       api.initialize({client_id:clientId,nonce:challenge.nonce,auto_select:false,callback:response=>{
         if(!active)return;setReady(false);setError('');
         void login.current(response.credential,challenge.csrf).catch(reason=>{if(active){setError(reason.message);setAttempt(value=>value+1);}});

@@ -80,7 +80,7 @@ function Application() {
     if (!startupPreview && seen) return;
     setStartupPhase('opening');
     const enterMs = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--enter-duration')) || 220;
-    const totalMs = startupMinimal ? 760 : Math.max(5400, Math.min(7200, enterMs * 27));
+    const totalMs = startupMinimal ? 760 : isAndroidPreview() ? Math.max(8000, Math.min(9000, enterMs * 39)) : Math.max(5400, Math.min(7200, enterMs * 27));
     const leaveAt = startupMinimal ? 300 : Math.round(totalMs * .83);
     const leave = window.setTimeout(() => setStartupPhase('leaving'), leaveAt);
     const finish = window.setTimeout(() => {

@@ -1,4 +1,6 @@
-import { Compass } from 'lucide-react';
+import { isAndroidPreview } from '../platform/environment';
+import { pageHref } from '../learning/navigation';
+import { Compass, Route, Terminal, ChartColumnIncreasing, SlidersHorizontal, ArrowUpRight } from 'lucide-react';
 import { AnimatedTitle } from '../components/AnimatedTitle';
 import { HomeAdvice } from '../components/HomeAdvice';
 import type {LearningInterest} from '../domain/preferences';
@@ -28,6 +30,14 @@ export function InterestHome({interestsOverride}:{interestsOverride?:LearningInt
       </div>
       <LearningPreferencesSettings/>
     </header>
+    {isAndroidPreview() && <nav className="app-tools" aria-label={t("Основная навигация")}>
+      {([['learn',Route,t('Мой путь')],['playground',Terminal,t('Песочница')],
+         ['progress',ChartColumnIncreasing,t('Прогресс')],['settings',SlidersHorizontal,t('Настройки')]] as const)
+        .map(([id,Mark,label])=><a key={id} href={pageHref(id)} data-motion-item>
+          <span className="tool-art" aria-hidden="true"><Mark size={40} strokeWidth={2.4}/></span>
+          <strong>{label}</strong><ArrowUpRight size={17} aria-hidden="true"/>
+        </a>)}
+    </nav>}
     <HomeAdvice/>
     <section className={'interest-home-grid' + (single ? ' single-interest' : '')} aria-label={t("Выбранные направления")}>
       {interests.map((item) => <article className="interest-home-card" key={item.key} aria-label={t("Направление ") + item.title}>

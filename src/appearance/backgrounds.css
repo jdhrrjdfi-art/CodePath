@@ -1634,12 +1634,12 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
 
 /* Native light surfaces use a single translucent paint. Blur is reserved for overlays. */
 :root[data-theme="light"] {
-  --shell-island:color-mix(in srgb,#fff 89%,transparent);
+  --shell-island:color-mix(in srgb,var(--panel) 89%,transparent);
   --glass-control:color-mix(in srgb,var(--surface) 86%,transparent);
   --shell-blur:5px;
 }
 :root[data-theme="light"] :is(.app-shell,.setup-screen) :is(.settings-section,.interest-home-card,.home-advice-card,.language-group-card,.playground-choice,.native-lesson-panel,.daily-card,.course-card,.progress-summary,.progress-empty,.task-panel,.theory-content,.python-guide,.account-providers,.path-course-card,.statistics-chart,.statistics-section,.statistics-card) {
-  background:linear-gradient(140deg,#fff9,transparent 57%),var(--shell-island);
+  background:linear-gradient(140deg,#ffffff20,transparent 57%),var(--shell-island);
   box-shadow:inset 0 1px 0 #fff,0 5px 18px #273b5509;
   backdrop-filter:none;-webkit-backdrop-filter:none;
 }
@@ -1692,3 +1692,46 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
 .account-profile-popover .account-providers>strong {display:none}
 .guest-account-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .guest-account-actions .button {min-width:0;padding-inline:10px}
+
+/* Shared edge reflections. Keep the reading surface opaque enough on wallpaper. */
+:root[data-theme] {
+ --lens:linear-gradient(145deg,#ffffff16,transparent 27%,transparent 76%,var(--accent-soft));
+ --lens-depth:inset 0 1px 0 #ffffff38,inset 1px 0 0 #ffffff12,inset 0 -1px 2px #12172b22,0 8px 22px #0a102510;
+ color-scheme:dark;
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme] :is(.app-shell,.setup-screen) :is(.settings-section,.interest-home-card,.language-group-card,.ai-setup-option,.path-course-card,.statistics-card,.motion-style-option,.icon-button,.toggle,.nav-item) {
+ box-shadow:var(--lens-depth);
+ background-image:var(--lens);
+}
+:root[data-theme] :is(.sheet,.select-menu,.account-profile-popover) {
+ background:var(--lens),color-mix(in srgb,var(--panel) 88%,#10172e99);
+ box-shadow:var(--lens-depth),0 18px 54px #060b2433;
+ backdrop-filter:blur(15px) saturate(135%);
+}
+:root[data-theme] :is(.sheet,.app-shell,.setup-screen) :is(input:not([type=range],[type=checkbox],[type=radio],[type=color],[type=file]),textarea,select):not(.monaco-editor *, .email-code-input *) {
+ background-color:color-mix(in srgb,var(--panel) 88%,var(--bg));color:var(--text);caret-color:var(--accent);
+ &:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+ &:disabled {color:var(--muted)}
+}
+:root[data-theme] :is(.setup-main[data-step] .setup-surface,.setup-screen .onboarding-ai-settings,.setup-screen .ai-settings-controls,.account-providers,.setup-screen .ai-setup-options) {
+ background:none!important;border:none!important;box-shadow:none!important;backdrop-filter:none!important;padding:0;
+}
+.setup-screen .ai-settings-actions .button {width:fit-content;justify-self:center}
+.setup-screen .ai-settings-actions:empty {display:none}
+:root[data-theme] :is(.account-provider-icon,.google-provider-icon,.advice-symbol,.stat-icon,.icon-button){
+ background:var(--lens),var(--glass-control);box-shadow:var(--lens-depth);
+}
+.app-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:20px}
+.app-tools a {--tint:#b491ee;position:relative;display:grid;justify-items:start;align-content:space-between;gap:16px;min-width:0;aspect-ratio:1.1;padding:14px;border-radius:26px;background:var(--lens),color-mix(in srgb,var(--panel),var(--tint) 22%);box-shadow:var(--lens-depth);color:var(--text);overflow-wrap:anywhere}
+.app-tools a:nth-child(2){--tint:#64acf1}
+.app-tools a:nth-child(3){--tint:#57c797}
+.app-tools a:nth-child(4){--tint:#eaa16a}
+.app-tools a>svg{position:absolute;right:12px;top:12px}
+.tool-art {position:relative;justify-self:center;margin-top:8px;display:grid;place-items:center;width:62px;height:56px;border-radius:18px;background:linear-gradient(145deg,#fff8,transparent),var(--tint);box-shadow:var(--lens-depth),-6px 5px color-mix(in srgb,var(--tint),#171830 34%);color:#21253a}
+.app-tools a:nth-child(2) .tool-art {border-radius:10px;rotate:-7deg}
+.app-tools a:nth-child(3) .tool-art {border-radius:50%;width:56px}
+.app-tools a:nth-child(4) .tool-art {border-radius:50% 14px;rotate:6deg}
+html[data-platform=android-preview] .interest-home-heading {padding:20px;border-radius:26px;background:radial-gradient(ellipse at 90% 20%,#aa96ff48,transparent 65%),#302941;color:#faf7ff;box-shadow:var(--lens-depth)}
+html[data-platform=android-preview] .interest-home-heading .interest-hero-title{flex-direction:row-reverse;justify-content:space-between}
+html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid {grid-template-columns:minmax(0,1fr)}

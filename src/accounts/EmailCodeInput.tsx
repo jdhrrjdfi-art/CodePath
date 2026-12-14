@@ -9,7 +9,10 @@ export function EmailCodeInput({value,onChange,onComplete,disabled,verified}:{va
   },[value,disabled,verified]);
   return <label className="email-code-label" htmlFor={id}>{t('Код из письма')}
     <span className="email-code-input" data-verified={verified||undefined} aria-busy={disabled&&!verified}>
-      <input id={id} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} aria-label={t('Код из письма')} data-typing-motion="off" value={value} onChange={event=>onChange(event.target.value.replace(/\D/g,'').slice(0,6))} disabled={disabled} autoFocus/>
+      <input id={id} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} onPaste={event=>{
+        const digits=event.clipboardData.getData('text').replace(/[\s-]/g,'');
+        if(/^\d{6}$/.test(digits)){event.preventDefault();onChange(digits);}
+      }} aria-label={t('Код из письма')} data-typing-motion="off" value={value} onChange={event=>onChange(event.target.value.replace(/\D/g,'').slice(0,6))} disabled={disabled} autoFocus/>
       <span className="email-code-cells" aria-hidden="true">{Array.from({length:6},(_,index)=><span className="email-code-cell" data-filled={Boolean(value[index])||undefined} key={index}><b key={value[index]??'empty'}>{value[index]??''}</b></span>)}</span>
     </span>
   </label>;

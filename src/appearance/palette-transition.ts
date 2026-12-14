@@ -9,7 +9,7 @@ const cssSources=new Map<string,string>();
 
 interface Surface {host:HTMLDivElement;body:HTMLDivElement;key:string}
 interface PaletteMask {svg:SVGSVGElement;mask:SVGMaskElement;group:SVGGElement;base:SVGRectElement;circles:Map<PaletteWave,SVGCircleElement>}
-interface Layers {pending?:{paint:PalettePaint;x:number;y:number};width:number;height:number;masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
+interface Layers {width:number;height:number;masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
 let layers:Layers|undefined;
 export function rememberPaletteOrigin(element:Element,event:MouseEvent){
   const box=element.getBoundingClientRect();origin={x:event.detail?event.clientX:box.x+box.width/2,y:event.detail?event.clientY:box.y+box.height/2,at:performance.now()};
@@ -88,6 +88,9 @@ function createSurface(current:Layers,key:string,background:boolean):Surface{
       ?visibleCopy(document.getElementById('root')!):cloneTemplate(current.template);
     const custom=document.querySelector('.custom-theme-option');
     if(custom)copy.querySelector('.custom-theme-option')?.replaceWith(custom.cloneNode(true));
+    // The theme switch glyph belongs to this paint, not the initial template.
+    const toggle=document.querySelector('button[data-palette-control]');
+    if(toggle)copy.querySelector('button[data-palette-control]')?.replaceWith(toggle.cloneNode(true));
     body.append(copy);
   }
   shadow.append(body);host.style.mixBlendMode='plus-lighter';host.style.maskImage='url("#'+paletteMask(current,key).mask.id+'")';host.style.maskMode='match-source';
@@ -150,11 +153,7 @@ document.addEventListener('focusin',event=>{
 document.addEventListener('keydown',event=>{if(event.key==='Escape')stop();},true);
 function update(current:Layers,now:number){
   if(layers!==current)return;
-  if(settleCoveredWaves(current.model,now)){
-    const pending=current.pending;current.pending=undefined;
-    if(pending&&pending.paint.key!==current.model.base.key)startWave(current,pending.paint,pending.x,pending.y,now);
-    else refreshMasks(current);
-  }
+  if(settleCoveredWaves(current.model,now))refreshMasks(current);
   if(!current.model.waves.length){clear(current);return;}
   if(current.pendingScroll){
     // Keep viewport-fixed controls anchored. Relative positioning here, unlike a
@@ -186,24 +185,14 @@ export function transitionPalette(commit:()=>void,apply:()=>void){
   const current=layers;change();const target=paint(),now=performance.now();
   const {width,height}=current;
   const point=origin&&now-origin.at<1500?origin:{x:width-48,y:32},x=Math.max(0,Math.min(width,point.x)),y=Math.max(0,Math.min(height,point.y));
-  const active=current.model.waves[0];
-  if(active){
-    if(active.paint.key===target.key)current.pending=undefined;
-    else{
-      // Coalesce rapid choices to the latest request. Finish the visible front
-      // at its original pace so another press cannot make it jump ahead.
-      current.pending={paint:target,x,y};
-    }
-    syncControls(current,active.paint.options.theme!==target.options.theme);
-    return;
-  }
-  if(current.model.base.key===target.key){clear(current);return;}
+  origin=undefined;
+  // Masks and canvas share this ordered timeline. Reuse surfaces per colour.
   startWave(current,target,x,y,now);
   cancelAnimationFrame(current.frame);update(current,now);
 }
 
 function startWave(current:Layers,target:PalettePaint,x:number,y:number,now:number){
-  const previousTheme=current.model.base.options.theme;
+  const previousTheme=(current.model.waves.at(-1)?.paint??current.model.base).options.theme;
   if(!current.surfaces.has(target.key))current.surfaces.set(target.key,[createSurface(current,target.key,false),createSurface(current,target.key,true)]);
   const {width,height}=current;
   const wave:PaletteWave={paint:target,x,y,radius:Math.hypot(Math.max(x,width-x),Math.max(y,height-y)),start:now,duration:Math.round(1200*motionSpeedMultiplier(document.documentElement.dataset.motionSpeed))};

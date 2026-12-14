@@ -25,7 +25,7 @@ for (const width of [360,1280]) test('guest identity opens an anchored menu at '
   await expect(menu).not.toBeVisible();
 });
 
-test('onboarding back returns to the previous step with choices intact',async({page})=>{
+test('onboarding keeps provider controls separate and advances without a back button',async({page})=>{
   await page.goto('/#/onboarding?welcome=1');
   await page.locator('.startup-experience').waitFor({state:'detached'});
   await page.getByRole('button',{name:'Начать настройку'}).click();
@@ -33,10 +33,9 @@ test('onboarding back returns to the previous step with choices intact',async({p
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();
   await page.getByRole('button',{name:'JavaScript',exact:true}).click();
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();
-  await page.getByRole('button',{name:'Назад',exact:true}).click();
-  await expect(page.getByRole('button',{name:'JavaScript',exact:true})).toHaveAttribute('aria-pressed','true');
-  await page.getByRole('button',{name:'Назад',exact:true}).click();
-  await expect(page.getByRole('button',{name:/Группа: Веб-разработка/})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:'Назад',exact:true})).toHaveCount(0);
+  await expect(page.locator('a.setup-settings-link')).toHaveAccessibleName('Настройки');
+  await expect(page.locator('.ai-setup-option')).toHaveCount(2);
 });
 
 test('unconfigured feedback and billing do not advertise unavailable actions',async({page})=>{

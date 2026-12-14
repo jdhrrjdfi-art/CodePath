@@ -215,7 +215,13 @@ test('email sign-in accepts a code before asking for a nickname',async({page})=>
   await dialog.getByRole('button',{name:'Получить код',exact:true}).click();
   await dialog.getByRole('textbox',{name:'Код из письма'}).fill('000000');
   await expect(dialog.getByRole('alert')).toHaveText('Неверный код');
-  await dialog.getByRole('textbox',{name:'Код из письма'}).fill('123456');
+  const otp=dialog.getByRole('textbox',{name:'Код из письма'});
+  await expect(otp).toHaveAttribute('autocomplete','one-time-code');
+  await otp.evaluate(input=>{
+    const clipboardData=new DataTransfer();
+    clipboardData.setData('text/plain','123 456');
+    input.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+  });
   await expect(dialog.getByRole('textbox',{name:'Имя пользователя'})).toBeVisible();
   await dialog.getByRole('textbox',{name:'Имя пользователя'}).fill('@EmailStudent');
   await expect(dialog.locator('.profile-name-status')).toHaveText('Ник свободен');

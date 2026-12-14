@@ -216,7 +216,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
   const renderer:RunningBackground={options};running.set(canvas,renderer);
   // Compact devices use the lower frame rate and pixel budget from
   // backgroundQuality, so the wallpaper can move without full-screen redraws.
-  const canAnimate = () => !document.documentElement?.hasAttribute('data-welcome-scene') && options.preset !== 'none' && options.motion && options.level !== 'minimal' && document.documentElement?.dataset.motion !== 'off' && document.documentElement?.dataset.motionLevel !== 'minimal' && !media.matches && !document.hidden;
+  const canAnimate = () => document.documentElement?.dataset.welcomeScene !== 'true' && options.preset !== 'none' && options.motion && options.level !== 'minimal' && document.documentElement?.dataset.motion !== 'off' && document.documentElement?.dataset.motionLevel !== 'minimal' && !media.matches && !document.hidden;
   renderer.canAnimate=canAnimate;
   let paletteSignature=`${options.accent}:${options.theme}`;
   let paletteFrom=dynamicBackgroundPalette(options.accent,options.theme),paletteTo=paletteFrom;
@@ -242,17 +242,19 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const started = performance.now();
     const appearance=resolvePalette(now);
-    // A single reveal needs only one clip on the live canvas. drawBackground
+    // Small stacks can clip directly without full-frame offscreen buffers. drawBackground
     // clears inside the clip, so the previous palette cannot bleed through.
-    if(renderer.waves?.waves.length===1){
-      const {base,waves:[wave]}=renderer.waves;
+    if(renderer.waves?.waves.length && renderer.waves.waves.length<=3){
+      const {base,waves}=renderer.waves;
       drawBackground(context,width,height,time,base.options,particles,compact);
-      context.save();
-      context.beginPath();
-      context.arc(wave.x,wave.y,paletteRadius(wave),0,Math.PI*2);
-      context.clip();
-      drawBackground(context,width,height,time,wave.paint.options,particles,compact);
-      context.restore();
+      for(const wave of waves){
+        context.save();
+        context.beginPath();
+        context.arc(wave.x,wave.y,paletteRadius(wave),0,Math.PI*2);
+        context.clip();
+        drawBackground(context,width,height,time,wave.paint.options,particles,compact);
+        context.restore();
+      }
       paintCost=paintCost*.85+(performance.now()-started)*.15;
       return;
     }
