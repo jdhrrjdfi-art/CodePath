@@ -185,9 +185,12 @@ export function AccountProvider({children}:{children:ReactNode}) {
   useEffect(()=>{
     if(mode!=='real')return;
     let active=true;
+    let revision=0;
     const refresh=()=>{
+      // Popup focus can start a guest read just before the credential exchange.
+      const previous=userRef.current, previousCsrf=csrfRef.current, read=++revision;
       void request<{user:AccountUser|null;csrf:string|null}>('me').then(result=>{
-        if(!active)return;
+        if(!active||resetPending()||read!==revision||previous!==userRef.current||previousCsrf!==csrfRef.current)return;
         if(result.user?.id!==userRef.current?.id||!result.user?.admin)setDirectoryOpen(false);
         setUser(result.user);userRef.current=result.user;setCsrf(result.csrf??'');csrfRef.current=result.csrf??'';
       }).catch(()=>{});

@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
 import { motionTiming } from '../appearance/motion-presets';
-import type { LucideIcon } from 'lucide-react';
+import type { ComponentType } from 'react';
 import type { Page } from '../domain/types';
 import { t } from '../i18n/locale';
 import { pageHref } from '../learning/navigation';
 import { playSound } from '../audio/interface-sounds';
 
-interface Tab { id: Page; label: string; mobileLabel: string; icon: LucideIcon }
+interface Tab { id: Page; label: string; mobileLabel: string; icon: ComponentType<{size:number}> }
 interface Press { id: number; startX: number; startY: number; centers: number[]; dragging: boolean; offset: number; grab: number; lastX: number; lastTime: number; velocity: number; relaxFrame: number }
 
 export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: Page }) {

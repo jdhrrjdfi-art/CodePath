@@ -1695,7 +1695,9 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
 
 /* Shared edge reflections. Keep the reading surface opaque enough on wallpaper. */
 :root[data-theme] {
- --lens:linear-gradient(145deg,#ffffff16,transparent 27%,transparent 76%,var(--accent-soft));
+ --lens:radial-gradient(ellipse 72% 44% at 12% -12%,#ffffff36,transparent 88%),
+   radial-gradient(ellipse 68% 52% at 98% 112%,var(--accent-soft),transparent),
+   linear-gradient(128deg,#ffffff0e,transparent 38%,#ffffff05 64%,transparent 66%);
  --lens-depth:inset 0 1px 0 #ffffff38,inset 1px 0 0 #ffffff12,inset 0 -1px 2px #12172b22,0 8px 22px #0a102510;
  color-scheme:dark;
 }
@@ -1722,16 +1724,22 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
 :root[data-theme] :is(.account-provider-icon,.google-provider-icon,.advice-symbol,.stat-icon,.icon-button){
  background:var(--lens),var(--glass-control);box-shadow:var(--lens-depth);
 }
-.app-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:20px}
-.app-tools a {--tint:#b491ee;position:relative;display:grid;justify-items:start;align-content:space-between;gap:16px;min-width:0;aspect-ratio:1.1;padding:14px;border-radius:26px;background:var(--lens),color-mix(in srgb,var(--panel),var(--tint) 22%);box-shadow:var(--lens-depth);color:var(--text);overflow-wrap:anywhere}
-.app-tools a:nth-child(2){--tint:#64acf1}
-.app-tools a:nth-child(3){--tint:#57c797}
-.app-tools a:nth-child(4){--tint:#eaa16a}
-.app-tools a>svg{position:absolute;right:12px;top:12px}
-.tool-art {position:relative;justify-self:center;margin-top:8px;display:grid;place-items:center;width:62px;height:56px;border-radius:18px;background:linear-gradient(145deg,#fff8,transparent),var(--tint);box-shadow:var(--lens-depth),-6px 5px color-mix(in srgb,var(--tint),#171830 34%);color:#21253a}
-.app-tools a:nth-child(2) .tool-art {border-radius:10px;rotate:-7deg}
-.app-tools a:nth-child(3) .tool-art {border-radius:50%;width:56px}
-.app-tools a:nth-child(4) .tool-art {border-radius:50% 14px;rotate:6deg}
 html[data-platform=android-preview] .interest-home-heading {padding:20px;border-radius:26px;background:radial-gradient(ellipse at 90% 20%,#aa96ff48,transparent 65%),#302941;color:#faf7ff;box-shadow:var(--lens-depth)}
 html[data-platform=android-preview] .interest-home-heading .interest-hero-title{flex-direction:row-reverse;justify-content:space-between}
 html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid {grid-template-columns:minmax(0,1fr)}
+
+/* Tinted inner rim and a separate specular edge. No filters on moving tiles. */
+.nav-glass {flex:none;fill:color-mix(in srgb,currentColor 12%,transparent)}
+.nav-glass .facet {fill:color-mix(in srgb,var(--accent) 52%,transparent)}
+.nav-glass .cut {fill:none;stroke-width:1.8}
+:root[data-theme] :is(.sheet,.select-menu,.account-profile-popover,.mobile-nav) {
+  border:1px solid color-mix(in srgb,var(--border) 80%,var(--accent-border));
+  box-shadow:var(--lens-depth),inset -2px -2px 5px var(--accent-soft),0 16px 42px #060b2426;
+}
+:root[data-theme] :is(.sheet,.select-menu,.account-profile-popover) {
+  background-color:color-mix(in srgb,var(--panel) 91%,#15192c99);
+  backdrop-filter:blur(12px) saturate(145%) contrast(94%);
+}
+:root[data-theme] .setup-screen .ai-settings-actions:has(> .button:only-child) {
+  box-shadow:none;background:none;border:none;padding:0;
+}

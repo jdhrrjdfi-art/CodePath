@@ -101,12 +101,36 @@ function refreshMasks(current:Layers){
   const active=new Set(activePaints(current.model).map(paint=>paint.key)),waves=new Set(current.model.waves);
   for(const [key,surfaces]of current.surfaces)if(!active.has(key)){surfaces.forEach(surface=>surface.host.remove());current.surfaces.delete(key);current.masks.get(key)?.svg.remove();current.masks.delete(key);}
   for(const [key,definition]of current.masks){
-    definition.base.setAttribute('fill',current.model.base.key===key?'white':'black');
+    const fill=current.model.base.key===key?'white':'black';
+    if(definition.base.getAttribute('fill')!==fill)definition.base.setAttribute('fill',fill);
     for(const [wave,circle]of definition.circles)if(!waves.has(wave)){circle.remove();definition.circles.delete(wave);}
     for(const wave of current.model.waves)if(!definition.circles.has(wave)){const circle=document.createElementNS(svgNamespace,'circle');circle.setAttribute('cx',String(wave.x));circle.setAttribute('cy',String(wave.y));circle.setAttribute('fill',wave.paint.key===key?'white':'black');definition.group.append(circle);definition.circles.set(wave,circle);}
   }
 }
+const canClipCircle = typeof CSS !== 'undefined' && CSS.supports('clip-path','path(evenodd, "M0 0H1V1Z")');
 function drawMasks(current:Layers,now:number){
+  // A single front needs only a disc and its complement. Avoid four full-screen
+  // luminance masks until the next overlapping front actually arrives.
+  const [first] = current.model.waves;
+  if(canClipCircle && current.model.waves.length===1 && current.surfaces.size===2){
+    const r=paletteRadius(first,now), {x,y}=first;
+    const hole=`M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`;
+    for(const [key,surfaces] of current.surfaces){
+      current.masks.get(key)?.circles.get(first)?.setAttribute('r',r.toFixed(2));
+      const clip=key===first.paint.key ? `circle(${r}px at ${x}px ${y}px)`
+        : `path(evenodd, "M0 0H${current.width}V${current.height}H0Z${hole}")`;
+      for(const {host} of surfaces){
+        host.style.maskImage='none';
+        host.style.clipPath=clip;
+      }
+    }
+    return;
+  }
+  for(const [key,surfaces] of current.surfaces)for(const {host} of surfaces){
+    if(!host.style.clipPath)continue;
+    host.style.clipPath='';
+    host.style.maskImage='url("#'+current.masks.get(key)!.mask.id+'")';
+  }
   for(const wave of current.model.waves){
     const radius=paletteRadius(wave,now).toFixed(2);
     for(const definition of current.masks.values())definition.circles.get(wave)?.setAttribute('r',radius);
@@ -188,7 +212,8 @@ export function transitionPalette(commit:()=>void,apply:()=>void){
   origin=undefined;
   // Masks and canvas share this ordered timeline. Reuse surfaces per colour.
   startWave(current,target,x,y,now);
-  cancelAnimationFrame(current.frame);update(current,now);
+  // Share one RAF with all existing fronts, even for a burst of clicks.
+  if(!current.frame)current.frame=requestAnimationFrame(time=>update(current,time));
 }
 
 function startWave(current:Layers,target:PalettePaint,x:number,y:number,now:number){

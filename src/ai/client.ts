@@ -1,3 +1,4 @@
+import {isCodePathPages} from '../platform/environment';
 import { currentInterfaceLanguage } from '../i18n/locale';
 import { validateProgramProposal } from '../content/program-contract.mjs';
 import type { ProgramFact, ProgramProposal } from '../domain/program';
@@ -12,7 +13,7 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
   async status(signal) {
     let expected:{provider:string;model:string}|undefined;
     let statusUrl='/api/tutor/status';
-    if(typeof window!=='undefined' && (window.location.hostname==='cpdth.pages.dev'||window.location.hostname.endsWith('.cpdth.pages.dev'))){
+    if(typeof window!=='undefined' && (isCodePathPages())){
       const profile=await loadProfile();const model=profile?.aiSetup?.browserModel;
       if(profile?.aiSetup?.mode==='local'&&model&&browserModels.some(item=>item.id===model)){
         let state=localModelStatus(model);

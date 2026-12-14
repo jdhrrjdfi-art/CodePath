@@ -347,3 +347,52 @@ for(const width of [1440,390])test('Google frame activation respects shared moti
   await page.evaluate(()=>((window as unknown as {googleActivate:()=>void}).googleActivate)());
   await expect.poll(read).toEqual({activations:2,effects:[]});
 });
+
+test('Google popup focus cannot restore an older guest session after sign-in', async ({page}) => {
+  await seedSyntheticProfile(page);
+  const session = {user:{id:'returning-user', username:'Returning', admin:false, provider:'google'}, csrf:'test-csrf'};
+  let signedIn = false, delayGuest = false, challenges = 0;
+  let releaseGuest!: () => void, releaseProfile!: () => void;
+  const guest = new Promise<void>(resolve => {releaseGuest = resolve;});
+  const profile = new Promise<void>(resolve => {releaseProfile = resolve;});
+  await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({
+    contentType:'application/javascript',
+    body:`window.google={accounts:{id:{initialize(o){this.o=o},renderButton(el){
+      const b=document.createElement('button');b.textContent='Google test sign-in';
+      b.onclick=()=>this.o.callback({credential:'synthetic'});el.append(b);
+    }}}}`
+  }));
+  await page.route('**/api/accounts/**', async route => {
+    const path = new URL(route.request().url()).pathname.split('/').pop();
+    if(path==='config')return route.fulfill({json:{configured:true,clientId:'test.apps.googleusercontent.com'}});
+    if(path==='challenge')return route.fulfill({json:{nonce:String(++challenges),csrf:'test'}});
+    if(path==='me'){
+      const result=signedIn?session:{user:null,csrf:null};
+      if(delayGuest && !signedIn)await guest;
+      return route.fulfill({json:result});
+    }
+    if(path==='google'){signedIn=true;return route.fulfill({json:session});}
+    if(path==='progress'){
+      await profile;
+      return route.fulfill({json:{progress:{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:null,stateRevision:0}});
+    }
+    return route.fulfill({json:{ok:true}});
+  });
+  await page.goto('/#/progress');
+  await page.locator('.topbar .profile-identity').click();
+  const button=page.getByRole('button',{name:'Google test sign-in'});
+  await expect(button).toBeVisible();
+  delayGuest=true;
+  const stale=page.waitForResponse('**/api/accounts/me');
+  await Promise.all([page.waitForRequest('**/api/accounts/me'),page.evaluate(()=>window.dispatchEvent(new Event('focus')))]);
+  await Promise.all([page.waitForRequest('**/api/accounts/progress'),button.click()]);
+  releaseGuest();
+  await (await stale).finished();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const restored=page.waitForEvent('framenavigated', frame => frame===page.mainFrame());
+  releaseProfile();
+  await restored;
+  await expect(page.locator('.topbar .profile-identity')).toContainText('Returning',{timeout:5000});
+  await page.reload();
+  await expect(page.locator('.topbar .profile-identity')).toContainText('Returning');
+});

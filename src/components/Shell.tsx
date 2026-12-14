@@ -1,7 +1,8 @@
 import { MobileNavigation } from './MobileNavigation';
 import { LanguageSwitch } from './LanguageSwitch';
 import { t } from "../i18n/locale";
-import { BookOpen, ChartNoAxesCombined, CodeXml, Gauge, House, Moon, Settings, ShieldCheck, Sun } from 'lucide-react';
+import { HomeGlyph, PathGlyph, CodeGlyph, StatsGlyph } from './NavigationGlyph';
+import { Gauge, Moon, Settings, ShieldCheck, Sun } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSelectionMotion, useSurfaceMotion } from '../appearance/motion';
 import type { Page } from '../domain/types';
@@ -15,10 +16,10 @@ import { GoogleAccountPanel } from './GoogleAccountPanel';
 import { formatBudgetCountdown, remainingBudgetSeconds, shouldSyncBudgetAtZero } from '../ai/budget-countdown';
 
 export const navigation = [
-  { id: 'home', get label() { return t("Главная"); }, get mobileLabel() { return t("Главная"); }, icon: House },
-  { id: 'learn', get label() { return t("Мой путь"); }, get mobileLabel() { return t("Путь"); }, icon: BookOpen },
-  { id: 'playground', get label() { return t("Песочница"); }, get mobileLabel() { return t("Код"); }, icon: CodeXml },
-  { id: 'progress', get label() { return t("Прогресс"); }, get mobileLabel() { return t("Прогресс"); }, icon: ChartNoAxesCombined },
+  { id: 'home', get label() { return t("Главная"); }, get mobileLabel() { return t("Главная"); }, icon: HomeGlyph },
+  { id: 'learn', get label() { return t("Мой путь"); }, get mobileLabel() { return t("Путь"); }, icon: PathGlyph },
+  { id: 'playground', get label() { return t("Песочница"); }, get mobileLabel() { return t("Код"); }, icon: CodeGlyph },
+  { id: 'progress', get label() { return t("Прогресс"); }, get mobileLabel() { return t("Прогресс"); }, icon: StatsGlyph },
 ] as const;
 
 export function Shell({ page, routeKey, children }: { page: Page; routeKey: string; children: ReactNode }) {
@@ -53,7 +54,7 @@ export function Shell({ page, routeKey, children }: { page: Page; routeKey: stri
     <a href="#main" className="skip-link" onClick={(event) => { event.preventDefault(); document.getElementById('main')?.focus(); }}>{t("К содержимому")}</a>
     <aside className="sidebar">
       <div className={'brand-with-pro'+(account.user?.tier==='pro'?' is-pro':'')}><a href="#/" className="brand-link brand-home-link" aria-label={(account.user?.tier==='pro'?'CodePath Pro':displayName) + t(" — главная")} onClick={() => { if (page === "home") window.scrollTo({ top: 0, behavior: document.documentElement.dataset.motion === "on" ? "smooth" : "instant" }); }}><Logo accentPath />{account.user?.tier==='pro'&&<span className="pro-badge" aria-hidden="true">Pro</span>}</a></div>
-      <nav ref={nav} className="animated-navigation" aria-label={t("Основная навигация")}><span className="navigation-indicator" aria-hidden="true"/>{navigation.map(({ id, label, icon: Icon }) => <a key={id} href={pageHref(id)} className={`nav-item ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined}><Icon size={19} /><span>{label}</span></a>)}</nav>
+      <nav ref={nav} className="animated-navigation" aria-label={t("Основная навигация")}><span className="navigation-indicator" aria-hidden="true"/>{navigation.map(({ id, label, icon: Icon }) => <a key={id} href={pageHref(id)} className={`nav-item ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined}><Icon size={23} /><span>{label}</span></a>)}</nav>
       <ProPromotion/>
       <div className="sidebar-hour-limit" aria-label={t('Лимит ИИ')}><div className="sidebar-limit-heading"><span><Gauge size={15}/>{t('Лимит ИИ')}</span><strong>{noModel?'—':ownModel?'':remaining===null?'—':`${remaining}%`}</strong></div>{!noModel&&(ownModel?<p>{t('Лимит CodePath не расходуется')}</p>:remaining!==null?<><div className="sidebar-limit-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={remaining} aria-label={t('Остаток часового бюджета')}><span style={{width:`${remaining}%`}}/></div><div className="sidebar-limit-reset"><span>{t('До обновления')}</span><span>{resetCountdown??'—'}</span></div></>:<p>{t('Данные о лимите загружаются')}</p>)}</div>
     </aside>

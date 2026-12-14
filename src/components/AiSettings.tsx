@@ -1,3 +1,4 @@
+import {isCodePathPages} from '../platform/environment';
 import {useGeneration} from '../state/generation-context';
 import {loadProfile} from '../storage/database';
 import {useState,useCallback,useEffect} from 'react';
@@ -21,7 +22,7 @@ export function AiSettings({ onboarding = false, onConnectionChange }: { onboard
  const [provider,setProvider]=useState<'openrouter'|'openai'|'google'|'anthropic'>('openrouter'),[model,setModel]=useState(''),[apiKey,setApiKey]=useState(''),[savedApi,setSavedApi]=useState<{provider:string;model:string;active:boolean}|null>(null);
  const beforeDisable=async()=>{const previous=profile.aiSetup??choice;if(!previous)return;await saveAiSetup({...previous,mode:'none'});const saved=await loadProfile();if(saved?.aiSetup?.mode!=='none'||saved.aiConsent?.enabled)throw new Error('Permission revocation not saved');await generation.stopForModeChange();};
  const ready=useCallback((value:boolean)=>{if(value&&choice)void saveAiSetup(choice);if(onboarding)onConnectionChange?.(value);},[choice,saveAiSetup,onboarding,onConnectionChange]);
- const publicPreview=!isAndroidPreview()&&typeof window!=='undefined'&&(import.meta.env.MODE==='e2e'||window.location.hostname==='cpdth.pages.dev'||window.location.hostname.endsWith('.cpdth.pages.dev'));
+ const publicPreview=!isAndroidPreview()&&typeof window!=='undefined'&&(import.meta.env.MODE==='e2e'||isCodePathPages());
  const auth=useCallback(async()=>{const result=await accountRequest<{user:{id:string}|null;csrf:string|null}>('me');if(!account.user||result.user?.id!==account.user.id||!result.csrf)throw new Error(t('Войди в аккаунт для подключения API'));return {id:result.user.id,csrf:result.csrf};},[account.user]);
  useEffect(()=>{setApiKey('');setSavedApi(null);setModel('');setWebError('');},[account.user?.id]);
  const [statusAttempt, setStatusAttempt] = useState(0);

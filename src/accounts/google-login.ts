@@ -41,7 +41,7 @@ export function useGoogleLogin({enabled,clientId,onLogin}:{enabled:boolean;clien
   useEffect(()=>{
     if(!enabled||!clientId){setReady(false);setError('');return;}
     if(unsupported){setReady(false);setError('Google пока не подключён');return;}
-    let active=true,expiresSoon=0,failed=false;
+    let active=true,expiresSoon=0,failed=false,submitted=false;
     const abort=new AbortController();
     setReady(false);renderer.current=null;
     for(const target of targets.current.keys())target.replaceChildren();
@@ -56,13 +56,16 @@ export function useGoogleLogin({enabled,clientId,onLogin}:{enabled:boolean;clien
       expiresSoon=Date.now()+600000;
       // Preserve the failed login message until the user tries again.
       api.initialize({client_id:clientId,nonce:challenge.nonce,auto_select:false,callback:response=>{
-        if(!active)return;setReady(false);setError('');
+        if(!active||submitted)return;
+        submitted=true;expiresSoon=0;setReady(false);setError('');
         void login.current(response.credential,challenge.csrf).catch(reason=>{if(active){setError(reason.message);setAttempt(value=>value+1);}});
       }});
       renderer.current=target=>{
         target.replaceChildren();
         api.renderButton(target,{type:'icon',theme:document.documentElement.dataset.theme==='dark'?'filled_black':'outline',size:'large',shape:'circle',click_listener:()=>{
           if(!active||!targets.current.has(target))return;
+          // Do not replace the callback when focus returns from the popup.
+          expiresSoon=Math.max(expiresSoon,Date.now()+60000);
           targets.current.get(target)?.();
         }});
       };

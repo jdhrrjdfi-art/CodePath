@@ -241,6 +241,17 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
   const paint = (now = performance.now()) => {
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const started = performance.now();
+    // A wave already interpolates the palette spatially. Never start another
+    // timed colour fade on the first plain frame following the reveal.
+    if(renderer.waves){
+      const signature=`${options.accent}:${options.theme}`;
+      if(paletteSignature!==signature||transitionDuration){
+        paletteSignature=signature;
+        paletteFrom=paletteTo=dynamicBackgroundPalette(options.accent,options.theme);
+        themeFrom=themeTo=options.theme==='light'?1:0;
+        transitionDuration=0;
+      }
+    }
     const appearance=resolvePalette(now);
     // Small stacks can clip directly without full-frame offscreen buffers. drawBackground
     // clears inside the clip, so the previous palette cannot bleed through.
@@ -250,7 +261,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
       for(const wave of waves){
         context.save();
         context.beginPath();
-        context.arc(wave.x,wave.y,paletteRadius(wave),0,Math.PI*2);
+        context.arc(wave.x,wave.y,paletteRadius(wave,now),0,Math.PI*2);
         context.clip();
         drawBackground(context,width,height,time,wave.paint.options,particles,compact);
         context.restore();
@@ -261,6 +272,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     if(renderer.waves?.waves.length){
       const model=renderer.waves,paints=activePaints(model),keys=new Set(paints.map(paint=>paint.key));
       for(const [key,buffers]of waveBuffers)if(!keys.has(key)){recycleBuffers(buffers);waveBuffers.delete(key);}
+      const radii=model.waves.map(wave=>paletteRadius(wave,now));
       context.clearRect(0,0,width,height);context.globalCompositeOperation='lighter';
       for(const palette of paints){
         let buffers=waveBuffers.get(palette.key);if(!buffers){buffers=spareBuffers.pop()??{paint:document.createElement('canvas'),mask:document.createElement('canvas')};waveBuffers.set(palette.key,buffers);}
@@ -269,7 +281,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
         ink.setTransform(ratio,0,0,ratio,0,0);ink.globalCompositeOperation='source-over';drawBackground(ink,width,height,time,palette.options,particles,compact);
         mask.setTransform(ratio,0,0,ratio,0,0);mask.globalCompositeOperation='source-over';mask.clearRect(0,0,width,height);mask.fillStyle='white';
         if(model.base.key===palette.key)mask.fillRect(0,0,width,height);
-        for(const wave of model.waves){mask.globalCompositeOperation=wave.paint.key===palette.key?'source-over':'destination-out';mask.beginPath();mask.arc(wave.x,wave.y,paletteRadius(wave),0,Math.PI*2);mask.fill();}
+        for(const [i,wave] of model.waves.entries()){mask.globalCompositeOperation=wave.paint.key===palette.key?'source-over':'destination-out';mask.beginPath();mask.arc(wave.x,wave.y,radii[i],0,Math.PI*2);mask.fill();}
         ink.globalCompositeOperation='destination-in';ink.drawImage(buffers.mask,0,0,width,height);ink.globalCompositeOperation='source-over';context.drawImage(buffers.paint,0,0,width,height);
       }
       context.globalCompositeOperation='source-over';paintCost=paintCost*.85+(performance.now()-started)*.15;return;
@@ -300,7 +312,8 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     if (disposed) return;
     if(!canAnimate()){clearSchedule();last=0;}
     canvas.dataset.animation = canAnimate() ? 'running' : 'still';
-    if (!document.hidden) paint();
+    // Attribute notifications from repeated presses must not draw extra full frames.
+    if (!document.hidden && !(frame && renderer.waves)) paint();
     if (canAnimate()&&!frame) frame = requestAnimationFrame(tick);
   };
   const resize = () => {

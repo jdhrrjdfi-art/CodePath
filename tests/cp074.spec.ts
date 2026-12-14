@@ -26,7 +26,7 @@ test('live wave overlap, cleanup, theme persistence and responsive navigation',a
 });
 test.describe('Android shell',()=>{
  test.use({userAgent:'Mozilla/5.0 Android CodePathAndroidRemote/1',viewport:{width:390,height:844}});
- test('app only horizon and tools',async({page},info)=>{
+ test('app only horizon and useful home content',async({page},info)=>{
    await seedSyntheticProfile(page,{interfaceLanguage:'en'});
    await page.goto('/?preview=startup#/');
    const arc=page.locator('.startup-arc');
@@ -34,13 +34,16 @@ test.describe('Android shell',()=>{
    await page.waitForTimeout(3400);
    await page.screenshot({path:info.outputPath('arc.png')});
    await expect(arc).toHaveCount(0);
-   await expect(page.locator('.app-tools a')).toHaveCount(4);
+   await expect(page.locator('.app-tools')).toHaveCount(0);
+   await expect(page.locator('.home-advice-card')).toHaveCount(3);
+   await expect(page.locator('.interest-home-grid .interest-home-card')).toHaveCount(1);
+   await expect(page.locator('.mobile-nav a')).toHaveCount(4);
    await page.screenshot({path:info.outputPath('tools.png')});
    await page.locator('.topbar button[data-palette-control]').click();
    await expect(page.locator('.palette-surface')).toHaveCount(0);
    await page.screenshot({path:info.outputPath('tools-dark.png')});
    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
-   await page.locator('.app-tools a').last().click();
+   await page.locator('.topbar-settings').click();
    await expect(page.locator('.settings-page')).toBeVisible();
  });
 });
@@ -74,5 +77,41 @@ for (const theme of ['dark', 'light'] as const) {
     await page.keyboard.press('Tab');
     await expect(cards.nth(1).locator('a')).toBeFocused();
     await expect.poll(() => paintMatches(1, 0)).toBe(true);
+  });
+}
+
+for (const width of [360, 1280]) {
+  test('guest onboarding through all steps ' + width, async ({page}, info) => {
+    await page.setViewportSize({width, height: 860});
+    await page.route('**/api/tutor/status*', route => route.fulfill({json:{available:true}}));
+    await page.route('**/api/accounts/config', route => route.fulfill({json:{configured:true,emailConfigured:true,githubConfigured:true,discordConfigured:true}}));
+    await page.route('**/api/accounts/me', route => route.fulfill({json:{user:null}}));
+    await page.goto('/');
+    const button=(name:string|RegExp)=>page.getByRole('button',{name,exact:typeof name==='string'});
+    const inspect=async (step:string)=>{
+      await expect(page.locator('.setup-main')).toHaveAttribute('data-step',step);
+      await expect.poll(()=>page.evaluate(()=>document.documentElement.dataset.onboardingDirection)).toBeUndefined();
+      await expect(button(/^(Назад|Back)$/)).toHaveCount(0);
+      await expect(page.locator('.setup-surface')).toHaveCSS('background-image','none');
+      await expect(page.locator('.setup-surface')).toHaveCSS('box-shadow','none');
+      await expect(page.locator('.setup-settings-link')).toHaveText('');
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+      await page.screenshot({path:info.outputPath(step+'.png'),fullPage:true});
+    };
+    await button('Начать настройку').click();
+    await inspect('groups');
+    await button(/Группа: Веб-разработка/).click();
+    await button('Продолжить').click();
+    await inspect('interests');
+    await button('JavaScript').click();
+    await button('Продолжить').click();
+    await inspect('ai');
+    await expect(button('Завершить настройку')).toBeEnabled();
+    await expect(button('Подключить')).toHaveCount(0);
+    await button('Завершить настройку').click();
+    await expect(page.locator('.interest-home')).toBeVisible();
+    await expect(page.locator('.app-tools')).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('.interest-home')).toBeVisible();
   });
 }
