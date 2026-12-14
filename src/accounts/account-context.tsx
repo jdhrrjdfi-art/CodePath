@@ -72,7 +72,9 @@ export function AccountProvider({children}:{children:ReactNode}) {
       setLinkingConfigured(config.linkingConfigured===true);
       const result=await request<{user:AccountUser|null;csrf:string|null}>('me',undefined,undefined,undefined,abort.signal);
       if(resetPending())return;
-      setUser(result.user);setCsrf(result.csrf??'');setMode('real');
+      setUser(result.user);userRef.current=result.user;
+      setCsrf(result.csrf??'');csrfRef.current=result.csrf??'';
+      setMode('real');
       if(result.user&&window.location.hash.startsWith('#/onboarding'))window.location.hash='#/';
       if(result.user&&!result.user.username)setOpen(true);
       if(result.user&&new URLSearchParams(window.location.hash.split('?')[1]??'').get('profile')==='open')setOpen(true);

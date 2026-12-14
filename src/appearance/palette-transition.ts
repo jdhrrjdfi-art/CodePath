@@ -112,16 +112,16 @@ function drawMasks(current:Layers,now:number){
   // A single front needs only a disc and its complement. Avoid four full-screen
   // luminance masks until the next overlapping front actually arrives.
   const [first] = current.model.waves;
-  if(canClipCircle && current.model.waves.length===1 && current.surfaces.size===2){
+  if(current.model.waves.length===1 && current.surfaces.size===2){
     const r=paletteRadius(first,now), {x,y}=first;
-    const hole=`M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`;
+    const hole=canClipCircle?`M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`:'';
     for(const [key,surfaces] of current.surfaces){
       current.masks.get(key)?.circles.get(first)?.setAttribute('r',r.toFixed(2));
       const clip=key===first.paint.key ? `circle(${r}px at ${x}px ${y}px)`
-        : `path(evenodd, "M0 0H${current.width}V${current.height}H0Z${hole}")`;
+        : canClipCircle ? `path(evenodd, "M0 0H${current.width}V${current.height}H0Z${hole}")` : '';
       for(const {host} of surfaces){
-        host.style.maskImage='none';
-        host.style.clipPath=clip;
+        if(clip){host.style.maskImage='none';host.style.clipPath=clip;}
+        else {host.style.clipPath='';host.style.maskImage='url("#'+current.masks.get(key)!.mask.id+'")';}
       }
     }
     return;

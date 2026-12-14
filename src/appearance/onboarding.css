@@ -50,9 +50,15 @@
 .setup-stage-label > :first-child { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 16px; }
 .setup-stage-label svg { color: var(--accent); }
 .setup-step-count { border: 1px solid var(--border); border-radius: 99px; padding: 6px 12px; color: var(--accent); background: var(--glass-control); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.setup-main .setup-intro { view-transition-name: onboarding-heading; }
 .setup-main .setup-surface { view-transition-name: onboarding-step; }
-:root[data-entering-home] .setup-main .setup-surface { view-transition-name: none; }
+.setup-main .setup-actions { view-transition-name: onboarding-actions; }
+:root[data-entering-home] .setup-main :is(.setup-intro,.setup-surface,.setup-actions) { view-transition-name: none; }
 @media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="on"][data-onboarding-direction]::view-transition-old(onboarding-heading),
+  :root[data-motion="on"][data-onboarding-direction]::view-transition-old(onboarding-actions) { animation: onboarding-detail-out calc(var(--enter-duration, 220ms) * 1.7) ease-in both; }
+  :root[data-motion="on"][data-onboarding-direction]::view-transition-new(onboarding-heading) { animation: onboarding-detail-in calc(var(--enter-duration, 220ms) * 2.5) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) calc(var(--enter-duration, 220ms) * .38) both; }
+  :root[data-motion="on"][data-onboarding-direction]::view-transition-new(onboarding-actions) { animation: onboarding-detail-in calc(var(--enter-duration, 220ms) * 2.5) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) calc(var(--enter-duration, 220ms) * .65) both; }
   :root[data-entering-home][data-motion="on"]::view-transition-old(root) {
     animation: setup-depart calc(var(--enter-duration) * 1.7) var(--ease-surface) both;
   }
@@ -61,6 +67,8 @@
     mix-blend-mode: normal;
   }
 }
+@keyframes onboarding-detail-out { to { opacity:0; transform:translateY(-6px); } }
+@keyframes onboarding-detail-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
 @keyframes setup-depart { to { transform: translateY(-6px); opacity: 0; } }
 @keyframes home-arrive { from { transform: translateY(9px); opacity: 0; } 55% {opacity: 1;} to {transform: none;} }
 .onboarding-progress-track { flex: 1; width: min(220px, 38vw); max-width: 220px; min-width: 52px; height: 4px; overflow: hidden; border-radius: 99px; background: color-mix(in srgb, var(--border) 78%, transparent); }

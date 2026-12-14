@@ -100,6 +100,8 @@ Current source validation: 6 focused Chromium scenarios, 23 unit checks and 14 s
 
 ### Independent waves and quiet Liquid Glass (replaces native captures)
 
+CP-074 continuation: the incoming paint of a single wave uses a circular clip even on browsers without `path(evenodd)`; only the outgoing paint needs the SVG mask in that case. Both mask radii still update for the overlapping-wave path. Focused 1280/2560 pixel checks passed after this change. Onboarding now gives heading, content and actions their own View Transition timelines, observed in Chromium at 360/1280. The Settings control uses a distinct layered slider glyph. Real-device frame pacing remains unverified.
+
 The owner reproduced freezes and fullscreen rectangles, and clarified that each new light/dark wave must run above earlier waves without changing their palettes. Native capture is removed. A burst retains one pruned inert UI skin and one CSS background skin per distinct palette; two themes reuse two UI skins, regardless of click count. Shared styles are prepared outside the interaction path. Scripts, provider iframes and live media are never copied into the skins; existing real controls remain the only interactive UI.
 
 Every press adds only circle geometry and its own immutable palette/start time. Alpha radial masks use add/intersect composition to select the newest circle at each pixel. Earlier fronts retain their time and colors. No queue, forced wave completion, SVG fragment masks or full-screen capture per press. The SVG luminance prototype failed actual WebKit pixel tests and was replaced before publication. Palette groups add complementary edge coverage without a dark seam. Geometry is released only after a later wave fully covers the viewport.

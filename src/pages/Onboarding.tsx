@@ -16,14 +16,17 @@ import { useLearning } from '../state/learning-context';
 import { chosenInterests } from '../content/supplementary-courses';
 import { AiSettings } from '../components/AiSettings';
 import { LanguageGroupChoices } from '../components/LanguageGroupChoices';
+import { useAccounts } from '../accounts/account-context';
 
 export function Onboarding() {
   const parameters = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
   const welcomeAfterLogout = parameters.get('welcome') === '1';
   const preview = parameters.get('step') === 'ai' || parameters.get('preview') === 'ai';
   const { profile, saveAiSetup, finishOnboarding, updateSettings, saveOnboardingDraft, storageError } = useLearning();
+  const { user } = useAccounts();
   const [connected, setConnected] = useState(false);
-  const [welcome, setWelcome] = useState(() => welcomeAfterLogout || (!preview && !profile.onboardingDraft && profile.learningPreferences?.onboarding === null));
+  const [welcome, setWelcome] = useState(() => !user && (welcomeAfterLogout || (!preview && !profile.onboardingDraft && profile.learningPreferences?.onboarding === null)));
+  useEffect(() => { if (user) setWelcome(false); }, [user]);
   useEffect(() => {
     if (welcomeAfterLogout) history.replaceState(history.state, '', '#/onboarding');
   }, [welcomeAfterLogout]);

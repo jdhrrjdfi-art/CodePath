@@ -102,6 +102,9 @@ for (const width of [360, 1280]) {
     await inspect('groups');
     await button(/Группа: Веб-разработка/).click();
     await button('Продолжить').click();
+    await expect.poll(() => page.evaluate(() => document.getAnimations({subtree:true}).some(animation =>
+      (animation.effect as KeyframeEffect | null)?.pseudoElement === '::view-transition-new(onboarding-heading)'
+    )), {timeout:700}).toBe(true);
     await inspect('interests');
     await button('JavaScript').click();
     await button('Продолжить').click();

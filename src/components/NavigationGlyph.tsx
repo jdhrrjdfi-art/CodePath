@@ -22,6 +22,14 @@ const forms = {
     <rect className="facet" x="17" y="3" width="5" height="18" rx="2"/>
     <path className="cut" d="M3 8 10 3M7 3h3v3"/>
   </>,
+  settings: <>
+    <rect x="2" y="2" width="20" height="20" rx="6"/>
+    <path className="facet" d="M3 7h18M3 13h18M3 18h18"/>
+    <path className="cut" d="M4 7h4m4 0h8M4 13h9m4 0h3M4 18h2m4 0h10"/>
+    <circle cx="10" cy="7" r="2" fill="var(--accent)"/>
+    <circle cx="15" cy="13" r="2" fill="var(--accent)"/>
+    <circle cx="8" cy="18" r="2" fill="var(--accent)"/>
+  </>,
 };
 
 function glyph(form: ReactNode) {
@@ -35,3 +43,4 @@ export const HomeGlyph = glyph(forms.home);
 export const PathGlyph = glyph(forms.path);
 export const CodeGlyph = glyph(forms.code);
 export const StatsGlyph = glyph(forms.stats);
+export const SettingsGlyph = glyph(forms.settings);

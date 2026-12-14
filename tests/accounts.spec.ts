@@ -11,6 +11,15 @@ test('verified account session leaves Welcome on restoration',async({page})=>{
   await expect(page.locator('.interest-home')).toBeVisible();
 });
 
+test('a signed-in learner with unfinished setup resumes the setup instead of Welcome',async({page})=>{
+  await page.route('**/api/accounts/config',route=>route.fulfill({json:{configured:true,clientId:'',emailConfigured:true}}));
+  await page.route('**/api/accounts/me',route=>route.fulfill({json:{user:{id:'unfinished-user',username:'Learner',admin:false,provider:'google'},csrf:'synthetic-csrf'}}));
+  await page.route('**/api/accounts/progress',route=>route.fulfill({json:{progress:{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:null,stateRevision:0}}));
+  await page.goto('/#/onboarding?welcome=1');
+  await expect(page.locator('.onboarding-welcome')).toHaveCount(0);
+  await expect(page.locator('.setup-main[data-step="groups"]')).toBeVisible();
+});
+
 test('owner can inspect accounts and upload a cropped profile photo',async({page})=>{
   let avatar:string|null=null;
   await page.route('**/api/accounts/**',route=>{

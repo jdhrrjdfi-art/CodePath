@@ -1,8 +1,8 @@
 import { MobileNavigation } from './MobileNavigation';
 import { LanguageSwitch } from './LanguageSwitch';
 import { t } from "../i18n/locale";
-import { HomeGlyph, PathGlyph, CodeGlyph, StatsGlyph } from './NavigationGlyph';
-import { Gauge, Moon, Settings, ShieldCheck, Sun } from 'lucide-react';
+import { HomeGlyph, PathGlyph, CodeGlyph, StatsGlyph, SettingsGlyph } from './NavigationGlyph';
+import { Gauge, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSelectionMotion, useSurfaceMotion } from '../appearance/motion';
 import type { Page } from '../domain/types';
@@ -59,7 +59,7 @@ export function Shell({ page, routeKey, children }: { page: Page; routeKey: stri
       <div className="sidebar-hour-limit" aria-label={t('Лимит ИИ')}><div className="sidebar-limit-heading"><span><Gauge size={15}/>{t('Лимит ИИ')}</span><strong>{noModel?'—':ownModel?'':remaining===null?'—':`${remaining}%`}</strong></div>{!noModel&&(ownModel?<p>{t('Лимит CodePath не расходуется')}</p>:remaining!==null?<><div className="sidebar-limit-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={remaining} aria-label={t('Остаток часового бюджета')}><span style={{width:`${remaining}%`}}/></div><div className="sidebar-limit-reset"><span>{t('До обновления')}</span><span>{resetCountdown??'—'}</span></div></>:<p>{t('Данные о лимите загружаются')}</p>)}</div>
     </aside>
     <div className="app-main">
-      <header className="topbar"><div className="topbar-actions"><div className="topbar-account-profile"><GoogleAccountPanel profileAccess /></div><LanguageSwitch /><button data-palette-control className="icon-button" onClick={() => updateSettings({ theme: profile.settings.theme === 'dark' ? 'light' : 'dark' })} aria-label={profile.settings.theme === 'dark' ? t("Включить светлую тему") : t("Включить тёмную тему")}>{profile.settings.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><a className="icon-button topbar-settings" href="#/settings" aria-label={t("Настройки")} title={t("Настройки")} aria-current={page === 'settings' ? 'page' : undefined}><Settings size={19} /></a></div></header>
+      <header className="topbar"><div className="topbar-actions"><div className="topbar-account-profile"><GoogleAccountPanel profileAccess /></div><LanguageSwitch /><button data-palette-control className="icon-button" onClick={() => updateSettings({ theme: profile.settings.theme === 'dark' ? 'light' : 'dark' })} aria-label={profile.settings.theme === 'dark' ? t("Включить светлую тему") : t("Включить тёмную тему")}>{profile.settings.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><a className="icon-button topbar-settings" href="#/settings" aria-label={t("Настройки")} title={t("Настройки")} aria-current={page === 'settings' ? 'page' : undefined}><SettingsGlyph size={19} /></a></div></header>
       {storageError && <div className="storage-error" role="alert"><ShieldCheck size={18} />{storageError}</div>}
       <main ref={main} id="main" data-page={page} tabIndex={-1} className={page === 'learn' || page === 'playground' ? 'workspace-main' : 'page-main'}>{children}</main>
       <MobileNavigation tabs={navigation} page={page} />
