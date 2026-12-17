@@ -10,16 +10,16 @@ import type { DynamicAction, DynamicMaterial, LearningRequest } from '../domain/
 
 const at = '2026-10-22T15:00:00Z';
 const content = activityMaterial() as DynamicMaterial;
-function setup() {
+function setup(lesson = content) {
   let profile = createProfile();
   const dispatch = (action: DynamicAction) => { profile = applyDynamic(profile, action, at, crypto.randomUUID()); };
   dispatch({ kind: 'propose', program: { id: 'guided', createdAt: at, providerKind: 'cloud', request: learningRequest as LearningRequest, proposal: curriculum, materials: {}, progress: {}, guide: { version: 1, enabled: true, currentNodeId: 'rectangle-area', requested: [], decisions: [] } } });
   const program = () => profile.dynamicLearning!.programs.guided;
   const state = () => profile.dynamicLearning!;
-  const save = () => dispatch({ kind: 'material', programId: 'guided', nodeId: 'rectangle-area', material: { id: 'first-material', content, createdAt: at, providerKind: 'cloud', validation: { version: 1, at, referencePassed: true, negativeRejected: true, activitySetVersion: 1 } } });
+  const save = () => dispatch({ kind: 'material', programId: 'guided', nodeId: 'rectangle-area', material: { id: 'first-material', content: lesson, createdAt: at, providerKind: 'cloud', validation: { version: 1, at, referencePassed: true, negativeRejected: true, activitySetVersion: 1 } } });
   const complete = () => {
-    for (const activity of content.activitySet!.items) {
-      if (['write-code', 'repair-code', 'remove-line'].includes(activity.kind) && content.practice.kind === 'python-formula-v1') dispatch({ kind: 'activity-attempt', programId: 'guided', nodeId: 'rectangle-area', activityId: activity.id, code: content.practice.reference, check: { passed: true, error: null, rows: formulaCases(content.practice).map(row => ({ ...row, actual: row.expected, passed: true })) } });
+    for (const activity of lesson.activitySet!.items) {
+      if (['write-code', 'repair-code', 'remove-line'].includes(activity.kind) && lesson.practice.kind === 'python-formula-v1') dispatch({ kind: 'activity-attempt', programId: 'guided', nodeId: 'rectangle-area', activityId: activity.id, code: lesson.practice.reference, check: { passed: true, error: null, rows: formulaCases(lesson.practice).map(row => ({ ...row, actual: row.expected, passed: true })) } });
       else dispatch({ kind: 'activity-answer', programId: 'guided', nodeId: 'rectangle-area', activityId: activity.id, answers: activity.answers });
     }
   };
@@ -94,6 +94,25 @@ describe('guided AI learning with actual event facts, not model grades', () => {
     expect(topic.activityKinds?.find(item => item.kind === firstActivity.kind)).toEqual({ kind: firstActivity.kind, attempts: 2, passed: 1, assistedAttempts: 2 });
     expect(dynamicContext(generationEnvelope(work.input)).guidance.completedNodeIds).toEqual(['rectangle-area']);
     expect(JSON.stringify(work.input.studyFacts)).not.toMatch(/def solve|Вернуть площадь/);
+  });
+
+  it('aggregates different exercises of the same kind into valid guidance facts, preserving counters', () => {
+    const lesson = structuredClone(content);
+    const first = lesson.activitySet!.items[0];
+    const extra = { ...first, id: 'extra-choice', prompt: 'В другом примере что возвращается вызывающему коду?' };
+    lesson.activitySet!.items.push(extra);
+    const fixture = setup(lesson); fixture.save();
+    fixture.dispatch({ kind: 'activity-answer', programId: 'guided', nodeId: 'rectangle-area', activityId: first.id, answers: [1] });
+    fixture.dispatch({ kind: 'activity-hint', programId: 'guided', nodeId: 'rectangle-area', activityId: extra.id });
+    fixture.complete();
+    const work = guidedWork(fixture.program(), fixture.state())!;
+    const topic = work.input.studyFacts!.topics[0];
+    expect(topic.taskAttempts).toBe(8);
+    expect(topic.activityKinds?.filter(row => row.kind === 'single-choice')).toEqual([
+      { kind: 'single-choice', attempts: 3, passed: 2, assistedAttempts: 1 },
+    ]);
+    expect(dynamicContext(generationEnvelope(work.input)).guidance.completedNodeIds).toEqual(['rectangle-area']);
+    expect(JSON.stringify(work.input.studyFacts)).not.toContain(extra.prompt);
   });
 
   it('inserts a real model-authored reinforcement into the same program without changing old content, evidence or language', () => {

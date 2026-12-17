@@ -3,6 +3,7 @@ import { discordAppConfig } from './discord-identity.mjs';
 import {PublicRuntimeCatalog} from './public-runtime-catalog.mjs';
 import {AccountSessionResolver} from './account-session.mjs';
 import { createTutorServer } from './app.mjs';
+import { loadLocalPythonCheck } from './local-lesson-check.mjs';
 import { tutorConfiguration } from './configuration.mjs';
 import { AiSetup } from './ai-setup.mjs';
 import path from 'node:path';
@@ -29,7 +30,7 @@ if(clientId&&!accountEndpoint&&process.env.CODEPATH_DISABLE_LOCAL_ACCOUNTS!=='tr
 const accountSessions=accountEndpoint?new AccountSessionResolver({endpoint:accountEndpoint,origin}):accounts;
 const execution = process.env.CODEPATH_EXECUTION_ENDPOINT ? new ExecutionProxy({endpoint:process.env.CODEPATH_EXECUTION_ENDPOINT,credential:process.env.CODEPATH_EXECUTION_CREDENTIAL}) : null;
 const runtimeCatalog=process.env.CODEPATH_PUBLIC_EXECUTION_ORIGIN?new PublicRuntimeCatalog(process.env.CODEPATH_PUBLIC_EXECUTION_ORIGIN):null;
-export const server = createTutorServer({ runtimeCatalog, execution, provider, setupManager: localOrigin ? provider : null, accounts, accountSessions, additionalOrigins:localOrigin ? [...new Set(['http://localhost:5173','http://127.0.0.1:5173',...(accounts?.origins??[])])] : [], origin, generationTimeoutMs: 180000 }).listen(port, '127.0.0.1', () => console.log('CodePath tutor on 127.0.0.1:' + server.address().port));
+export const server = createTutorServer({ runtimeCatalog, execution, provider, jobOptions:{loadLocalPythonCheck}, setupManager: localOrigin ? provider : null, accounts, accountSessions, additionalOrigins:localOrigin ? [...new Set(['http://localhost:5173','http://127.0.0.1:5173',...(accounts?.origins??[])])] : [], origin, generationTimeoutMs: 180000 }).listen(port, '127.0.0.1', () => console.log('CodePath tutor on 127.0.0.1:' + server.address().port));
 
 let stopping = false;
 function shutdown() {

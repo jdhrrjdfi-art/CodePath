@@ -27,6 +27,9 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
   const nativeOffline = isAndroidPreview() && !sharedServer;
   const nativeModels = nativeOffline && hasDeviceAssistant();
   const [error, setError] = useState('');
+  const [catalogError, setCatalogError] = useState('');
+  const [catalogChecking, setCatalogChecking] = useState(false);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [working, setWorking] = useState(false);
   const [pausing, setPausing] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -40,12 +43,13 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
   const [confirmed, setConfirmed] = useState(false);
 
   const alive = useRef(true);
+  const catalogRead = useRef(0);
   const activeDownload = useRef<(() => void) | null>(null);
   const transferSample = useRef<{ id: string; time: number; bytes: number } | null>(null);
   const [transferSpeed, setTransferSpeed] = useState<number | null>(null);
   const mode = value?.mode === 'external' ? 'local' : value?.mode;
   const modelId = (nativeOffline ? value?.modelId : undefined) ?? (catalog?.modelId ? catalog.modelId as AiSetupChoice['modelId'] : undefined) ?? 'qwen3-4b-q4km';
-  const refresh = useCallback(async (signal?: AbortSignal) => {
+  const refresh = useCallback(async (signal?: AbortSignal, reportConnection = false) => {
     if (nativeOffline) {
       if (!nativeModels) return null;
       const response = await requestDeviceModelOnce('catalog');
@@ -58,12 +62,24 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
       if (alive.current) { setCatalog(data); if (payload.downloadError) setError(payload.downloadError); }
       return data;
     }
-    const response = await fetch('/api/tutor/setup', { signal, cache: 'no-store' });
-    if (!response.ok) throw new Error();
-    const data = await response.json() as Catalog;
-    if (!Array.isArray(data.models) || typeof data.session !== 'string') throw new Error();
-    if (alive.current) setCatalog(data);
-    return data;
+    // An old background probe can return after an explicit model selection.
+    const revision = ++catalogRead.current;
+    const current = () => alive.current && !signal?.aborted && revision === catalogRead.current;
+    // A half-open connection must not hold the read-only poller's slot forever.
+    const timeout = AbortSignal.timeout(10000);
+    const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    try {
+      const response = await fetch('/api/tutor/setup', { signal: deadline, cache: 'no-store' });
+      if (!response.ok) throw new Error();
+      const data = await response.json() as Catalog;
+      deadline.throwIfAborted();
+      if (!Array.isArray(data.models) || typeof data.session !== 'string') throw new Error();
+      if (current()) { setCatalog(data); setCatalogError(''); }
+      return data;
+    } catch (problem) {
+      if (reportConnection && current()) setCatalogError('Не удалось связаться с ИИ. Проверь интернет или выбери другой способ подключения');
+      throw problem;
+    }
   }, [nativeOffline, nativeModels]);
   useEffect(() => {
     alive.current = true;
@@ -76,19 +92,28 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
     async function poll() {
       if (document.visibilityState !== 'visible' || inFlight || abort.signal.aborted) return;
       inFlight = true;
+      setCatalogChecking(true);
       let delay = 12000;
       try {
-        const data = await refresh(abort.signal);
+        const data = await refresh(abort.signal, true);
         if (data?.download && ['downloading', 'verifying'].includes(data.download.state)) delay = 1000;
-      } catch { if (!abort.signal.aborted && alive.current) setError(t('Не удалось связаться с ИИ. Проверь интернет или выбери другой способ подключения')); }
-      finally { inFlight = false; }
+      } catch { /* The latest read reports its own connection failure. */ }
+      finally {
+        inFlight = false;
+        if (!abort.signal.aborted && alive.current) setCatalogChecking(false);
+      }
       if (!abort.signal.aborted) timer = setTimeout(poll, delay);
     }
     const resume = () => { clearTimeout(timer); if (document.visibilityState === 'visible') void poll(); };
     void poll();
     document.addEventListener('visibilitychange', resume);
-    return () => { alive.current = false; abort.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', resume); };
-  }, [refresh, nativeOffline]);
+    window.addEventListener('online', resume);
+    return () => {
+      alive.current = false; abort.abort(); clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', resume);
+    };
+  }, [refresh, nativeOffline, catalogAttempt]);
   useEffect(() => onReady(saved), [saved, onReady]);
   const transferId = catalog?.download?.modelId;
   const transferState = catalog?.download?.state;
@@ -324,6 +349,10 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
     </section>}
 
     {working && mode !== 'api' && <p role="status">{t('Применяем настройку')}</p>}
+    {catalogError && <div className="ai-connection-error">
+      <p role="alert">{t(catalogError)}</p>
+      <Button type="button" variant="secondary" disabled={catalogChecking || working} onClick={() => setCatalogAttempt(attempt => attempt + 1)}>{t(catalogChecking ? 'Проверяю…' : 'Проверить снова')}</Button>
+    </div>}
     {error && <p role="alert">{error}</p>}
   </div>;
 }

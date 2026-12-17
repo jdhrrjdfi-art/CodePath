@@ -46,6 +46,7 @@ export const projectsEnglish: Readonly<Record<string, string>> = {
   'Выполняем программу…': 'Running the program…',
   'Запусти проект, чтобы увидеть результат.': 'Run the project to see its output.',
   'Сервер выполнения недоступен': 'The execution server is unavailable',
+  'Сервер выполнения занят. Попробуй чуть позже.': 'The execution server is busy. Try again shortly.',
   'Изолированный исполнитель этого языка ещё не установлен': 'The isolated runtime for this language has not been installed yet',
   'СРЕДА ПРОГРАММИРОВАНИЯ': 'PROGRAMMING ENVIRONMENT',
   'Мои проекты': 'My projects',

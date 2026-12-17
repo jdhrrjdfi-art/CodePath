@@ -7,6 +7,7 @@ import { useLearning } from '../state/learning-context';
 import { Button } from './ui';
 import { LessonProgressRing } from './LessonProgressRing';
 import { tutorApi } from '../ai/client';
+import { recognizedGenerationFailure } from '../ai/generation-failure';
 import { useState } from 'react';
 
 export function GenerationProgress({ target }: { target: GenerationTarget }) {
@@ -23,12 +24,17 @@ export function GenerationProgress({ target }: { target: GenerationTarget }) {
       {t('Отмена пока не подтверждена')}
       <details><summary>{t('Почему нельзя начать заново?')}</summary>{t('Сервер не подтвердил отмену. Чтобы не запустить вторую задачу, проверь связь и повтори отмену.')}</details>
     </>;
-    if(job.phase==='cancelled')return t('Подготовка остановлена');
+    if(job.phase==='cancelled') {
+      const consent=t('Генерация и проверка остановлены: согласие отозвано.');
+      return job.error===consent||job.error==='Генерация и проверка остановлены: согласие отозвано.'?consent:t('Подготовка остановлена');
+    }
     if(job.phase==='disconnected')return t('Связь прервалась');
     const timeout=t('Подготовка заняла слишком много времени. Попробуй ещё раз');
     if(job.error===timeout||/^(Истекло время|Модель не ответила вовремя|Подготовка заняла|This lesson took too long)/u.test(job.error))return timeout;
     if(job.error.startsWith('Модель не ответила или материал'))return t('Модель не ответила или занятие не прошло проверку');
     if(job.error===dailyLimit||job.error.startsWith('Остатка '))return t(job.error);
+    const recognized=recognizedGenerationFailure(job.error);
+    if(recognized)return t(recognized);
     return t(job.target.kind==='plan'?'Не удалось создать программу':'Не удалось подготовить занятие');
   }
   async function stop() {

@@ -56,7 +56,23 @@ export function mergeAccountProgress(left, right) {
   const lessonLearning = { ...a.lessonLearning };
   for (const [key, entry] of Object.entries(b.lessonLearning)) {
     const old = lessonLearning[key];
-    lessonLearning[key] = !old || entry.contentVersion > old.contentVersion ? entry : entry.contentVersion < old.contentVersion ? old : { ...old, ...entry, completedStepIds: [...new Set([...old.completedStepIds, ...entry.completedStepIds])], understandingPassedAt: old.understandingPassedAt ?? entry.understandingPassedAt, practiceOpenedAt: old.practiceOpenedAt ?? entry.practiceOpenedAt };
+    if (!old || entry.contentVersion > old.contentVersion) {
+      lessonLearning[key] = entry;
+      continue;
+    }
+    if (entry.contentVersion < old.contentVersion) continue;
+    // A deliberate visit back to theory retains the pass marker in this
+    // content version. A theory snapshot missing it cannot supersede this
+    // earned checkpoint or replace its answer with pre-pass feedback.
+    const staleTheory = old.phase === 'understanding' && entry.phase === 'theory' &&
+      old.understandingPassedAt !== undefined && entry.understandingPassedAt === undefined;
+    lessonLearning[key] = {
+      ...old, ...entry,
+      ...(staleTheory ? { phase: old.phase, currentStepId: old.currentStepId, lastAnswer: old.lastAnswer } : {}),
+      completedStepIds: [...new Set([...old.completedStepIds, ...entry.completedStepIds])],
+      understandingPassedAt: old.understandingPassedAt ?? entry.understandingPassedAt,
+      practiceOpenedAt: old.practiceOpenedAt ?? entry.practiceOpenedAt,
+    };
   }
   const lessonPractice = { ...a.lessonPractice };
   const combineHelp = (x,y) => ({ ...x, ...y, hintLevel: Math.max(x.hintLevel, y.hintLevel) });
@@ -78,7 +94,7 @@ export function mergeAccountProgress(left, right) {
 export function mergeAccountProgressWithLocal(profile,remote){
   const local=accountProgress(profile);
   const merged=mergeAccountProgress(local,remote);
-  const identity=entry=>JSON.stringify([entry.lessonId,entry.at,entry.exerciseId,entry.variantId,entry.practiceVersion,entry.reinforcementOf]);
+  const identity=entry=>JSON.stringify([entry.lessonId,timestamp(entry.at) ?? entry.at,entry.exerciseId,entry.variantId,entry.practiceVersion,entry.reinforcementOf]);
   const attempts=new Map(profile.attempts.map(entry=>[identity(entry),entry]));
   for(const entry of merged.attempts)if(!attempts.has(identity(entry)))attempts.set(identity(entry),entry);
   return {...profile,completed:merged.completed,attempts:[...attempts.values()].sort((a,b)=>a.at.localeCompare(b.at)),lessonLearning:merged.lessonLearning,lessonPractice:merged.lessonPractice};

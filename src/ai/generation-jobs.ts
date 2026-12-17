@@ -52,6 +52,38 @@ export function generationTargetsMatch(job: GenerationJob, target: GenerationTar
 export function generationEnvelope(input: GenerationInput) {
   return { intent: input.intent, consent: true, question: input.request.locale === 'en' ? 'Create personalized learning material for the approved request.' : 'Создай персональный учебный материал по подтверждённому запросу.', languageId: 'dynamic', completedLessonIds: [], learningRequest: input.request, curriculum: input.curriculum, nodeId: input.nodeId, revisionNote: input.revisionNote, ...(input.planFormat ? {planFormat:input.planFormat} : {}), ...(input.lessonFormat ? { lessonFormat: input.lessonFormat } : {}), ...(input.studyFacts ? { studyFacts: input.studyFacts } : {}), ...(input.guidance ? { guidance: input.guidance } : {}), ...(input.recentMaterials ? { recentMaterials: input.recentMaterials } : {}) };
 }
+// Legacy versions wrote one activityKinds row per attempted task, while the
+// wire schema requires one per kind. Recover that known on-disk shape only.
+function recoverLegacyStudyFacts(facts?: StudyFacts): StudyFacts | undefined {
+  if (!Array.isArray(facts?.topics) || facts.topics.length > 12) return;
+  type KindFacts = NonNullable<StudyFacts['topics'][number]['activityKinds']>[number];
+  const topics: StudyFacts['topics'] = [];
+  let changed = false;
+  const isCount = (value: number) => Number.isInteger(value) && value >= 0 && value <= 1000;
+  for (const topic of facts.topics) {
+    const rows = topic?.activityKinds;
+    if (!Array.isArray(rows) || new Set(rows.map(row => row?.kind)).size === rows.length) {
+      topics.push(topic);
+      continue;
+    }
+    if (rows.length > 15) return;
+    const groups = new Map<KindFacts['kind'], KindFacts>();
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || Object.keys(row).sort().join(',') !== 'assistedAttempts,attempts,kind,passed' ||
+        typeof row.kind !== 'string' || !isCount(row.attempts) || row.attempts === 0 || !isCount(row.passed) ||
+        !isCount(row.assistedAttempts) || row.passed > row.attempts || row.assistedAttempts > row.attempts) return;
+      const group = groups.get(row.kind) ?? { kind: row.kind, attempts: 0, passed: 0, assistedAttempts: 0 };
+      group.attempts = Math.min(1000, group.attempts + row.attempts);
+      group.passed = Math.min(1000, group.passed + row.passed);
+      group.assistedAttempts = Math.min(1000, group.assistedAttempts + row.assistedAttempts);
+      groups.set(row.kind, group);
+    }
+    topics.push({ ...topic, activityKinds: [...groups.values()] });
+    changed = true;
+  }
+  return changed ? { ...facts, topics } : undefined;
+}
+
 export async function readGenerationRegistry(): Promise<GenerationRegistry> {
   const stored = await loadSourceDraft('generation', 'jobs-v1');
   if (!stored) return { version: 1, owner: crypto.randomUUID(), jobs: [] };
@@ -64,7 +96,18 @@ export async function readGenerationRegistry(): Promise<GenerationRegistry> {
       !job.target || !['plan', 'material', 'guidance'].includes(job.target.kind) ||
       (job.target.kind === 'plan' ? job.target.guided !== undefined && typeof job.target.guided !== 'boolean' || job.target.requestKey !== undefined && (typeof job.target.requestKey !== 'string' || !/^[a-zA-Z0-9:%._-]{1,160}$/.test(job.target.requestKey)) : job.target.automatic !== undefined && typeof job.target.automatic !== 'boolean')) throw new Error('Неизвестная задача. Запись оставлена без изменений.');
     if (job.target.kind === 'plan' ? job.target.parentId !== undefined && !programIdentifier.test(job.target.parentId) : !programIdentifier.test(job.target.programId) || !/^[a-z][a-z0-9-]{0,59}$/.test(job.target.nodeId)) throw new Error('Недопустимая цель задачи.');
-    dynamicContext(generationEnvelope(job.input));
+    try {
+      dynamicContext(generationEnvelope(job.input));
+    } catch (problem) {
+      if (job.input?.intent !== 'curriculum-next' && job.input?.intent !== 'curriculum-material') throw problem;
+      const studyFacts = recoverLegacyStudyFacts(job.input.studyFacts);
+      if (!studyFacts) throw problem;
+      const input = { ...job.input, studyFacts };
+      dynamicContext(generationEnvelope(input));
+      // Pure read-side recovery: do not change IDs, retry any job or write
+      // the registry here. The next ordinary locked write saves this view.
+      job.input = input;
+    }
     if (job.target.kind === 'plan' ? job.input.intent !== 'curriculum-plan' : job.input.intent !== (job.target.kind === 'guidance' ? 'curriculum-next' : 'curriculum-material') || job.input.nodeId !== job.target.nodeId) throw new Error('Цель задачи не соответствует запросу. Данные не изменены.');
   }
   return value;

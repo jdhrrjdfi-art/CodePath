@@ -4,8 +4,9 @@ import {useLearning} from '../state/learning-context';
 import {useAccounts} from '../accounts/account-context';
 import {accountRequest} from '../accounts/request';
 import {exportedProfile,importedProfile} from '../storage/profile-transfer';
-import {loadProfile,replaceLocalProfile} from '../storage/database';
+import {replaceLocalProfile} from '../storage/database';
 import {accountProgress,mergeAccountProgressWithLocal} from '../accounts/progress.js';
+import {mergeDynamicLearning} from '../learning/dynamic';
 import {downloadJson} from './Workspace';
 import {Button} from './ui';
 import {t} from '../i18n/locale';
@@ -32,14 +33,17 @@ export function ProfileTransferControls(){
             const current=await accountRequest<{user:{id:string}|null}>('me',undefined,undefined,undefined,AbortSignal.timeout(12000)).catch(()=>{throw new Error('Сервис аккаунтов временно недоступен, попробуй позже');});
             if((current.user?.id??null)!==expectedId)throw new Error('Аккаунт изменился во время импорта');
           }
-          const current=await loadProfile();
-          if(!current||(user.current?.id??null)!==expectedId||(bound.current??null)!==expectedId||(current.settings.cloudSyncAccountId??null)!==expectedId)throw new Error('Аккаунт изменился во время импорта');
-          const next=mergeAccountProgressWithLocal(restored,accountProgress(current));
-          // Imported files never replace session identity, consent or AI setup.
-          next.aiConsent=current.aiConsent;next.aiSetup=current.aiSetup;next.aiSetupDemo=current.aiSetupDemo;
-          next.settings.cloudSyncAccountId=current.settings.cloudSyncAccountId;
-          next.settings.cloudStateRevision=current.settings.cloudStateRevision;
-          await replaceLocalProfile(next);
+          await replaceLocalProfile(current=>{
+            if(!current||(user.current?.id??null)!==expectedId||(bound.current??null)!==expectedId||(current.settings.cloudSyncAccountId??null)!==expectedId)throw new Error('Аккаунт изменился во время импорта');
+            const next=mergeAccountProgressWithLocal(restored,accountProgress(current));
+            // A history file adds progress; only reset deliberately discards saved work.
+            next.dynamicLearning=mergeDynamicLearning(current.dynamicLearning,restored.dynamicLearning);
+            // Imported files never replace session identity, consent or AI setup.
+            next.aiConsent=current.aiConsent;next.aiSetup=current.aiSetup;next.aiSetupDemo=current.aiSetupDemo;
+            next.settings.cloudSyncAccountId=current.settings.cloudSyncAccountId;
+            next.settings.cloudStateRevision=current.settings.cloudStateRevision;
+            return next;
+          });
         })().catch(reason=>{setError(reason instanceof SyntaxError?'Это не файл истории CodePath':reason.message);setBusy(false);});
       }}/>
     </div>

@@ -1,0 +1,77 @@
+/* Guided-study presentation only; never style other workbenches or controls. */
+.study-flow-intro { display: grid; gap: 5px; }
+.study-flow-intro > :is(h1, p) { margin: 0; overflow-wrap: anywhere; }
+.study-flow-intro > p:not(.study-flow-kicker) { max-inline-size: 67ch; }
+.study-flow-kicker {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-ui-small);
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+}
+.study-start-form label, .study-start-form :is(select, textarea, input) { min-width: 0; max-width: 100%; }
+.study-program-card :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
+.study-program-next { display: grid; gap: 4px; }
+.study-program-actions { margin: 0; }
+.study-guide-status > h2 { font-size: clamp(1.16rem, 1rem + .65vw, 1.45rem); }
+.study-guide-status > p { max-inline-size: 65ch; overflow-wrap: anywhere; }
+.study-guide-status :is(button, a):focus-visible { outline: 2px solid var(--accent-focus, currentColor); outline-offset: 2px; }
+
+.dynamic-theory-page .study-chapter-card { min-inline-size: 0; }
+.study-chapter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-block-end: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.study-chapter-label, .study-chapter-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.study-chapter-label > svg { flex: none; color: var(--accent); }
+.study-chapter-label .learning-source-label { margin: 0; color: var(--text); font-weight: 700; }
+.study-chapter-count {
+  border-radius: 999px;
+  padding: 3px 9px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+}
+.study-chapter-bar .theory-chapters { margin: 0; }
+.study-chapter-bar .theory-chapters button { min-width: 40px; min-height: 40px; }
+.study-chapter-bar .theory-chapters button[aria-current='step'] { font-weight: 750; }
+.dynamic-theory-page .study-chapter-card .study-chapter-heading {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  border-radius: 4px;
+  font-size: clamp(1.28rem, 1.07rem + 0.85vw, 1.7rem);
+  line-height: 1.26;
+  scroll-margin-block: 16px 24px;
+}
+.study-chapter-heading:focus-visible,
+.study-chapter-card :is(button, a):focus-visible,
+.study-start-form :is(button, a):focus-visible,
+.study-program-card :is(button, a):focus-visible {
+  outline: 2px solid var(--accent-focus, currentColor);
+  outline-offset: 2px;
+}
+.dynamic-theory-page .study-chapter-card .study-chapter-copy {
+  max-inline-size: 71ch;
+  line-height: 1.65;
+}
+.dynamic-theory-page .study-chapter-card .study-example-label {
+  margin-block-start: 2px;
+  font-size: var(--font-ui-small);
+  font-weight: 650;
+}
+.study-chapter-footer { padding-block-start: 14px; border-top: 1px solid var(--border); }
+.study-chapter-footer > :last-child { margin-inline-start: auto; }
+
+@media (max-width: 450px) {
+  .study-chapter-bar .theory-chapters { gap: 6px; }
+  .study-chapter-footer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .study-chapter-footer > :last-child { margin: 0; }
+  .study-chapter-footer > :only-child { grid-column: 1 / -1; }
+}

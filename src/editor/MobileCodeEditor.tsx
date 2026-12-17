@@ -18,8 +18,11 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options, re
   const composing = useRef(false);
   const lastSelection = useRef<{start:number;end:number}|undefined>(undefined);
   const helpId = useId();
-  const initialValue = useRef(value);
-  const [source, setSource] = useState(value);
+  // A textarea exposes LF even when the saved draft uses CRLF or CR.
+  const textareaValue = value.replace(/\r\n?/g, '\n');
+  const savedLineEnding = useRef('\n');
+  const initialValue = useRef(textareaValue);
+  const [source, setSource] = useState(textareaValue);
   const [suggestions, setSuggestions] = useState<readonly CodeCompletion[]>([]);
   const [selected, setSelected] = useState(0);
   const [popup, setPopup] = useState({ left: 8, top: 48, width: 280, maxHeight: 220 });
@@ -35,14 +38,16 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options, re
   }, [selected, suggestions]);
 
   useLayoutEffect(() => {
+    // Keep the file's line-ending style even if an edit briefly leaves no newline.
+    savedLineEnding.current = value.match(/\r\n?|\n/)?.[0] ?? savedLineEnding.current;
     const input = inputRef.current;
-    if (!input || composing.current || input.value === value) return;
-    input.value = value;
+    if (!input || composing.current || input.value === textareaValue) return;
+    input.value = textareaValue;
     if (mirrorRef.current) mirrorRef.current.style.transform = 'translate(' + -input.scrollLeft + 'px,' + -input.scrollTop + 'px)';
-    setSource(value);
+    setSource(textareaValue);
     setSuggestions([]);
     setSignature(undefined);
-  }, [value]);
+  }, [value, textareaValue]);
 
   const refreshSuggestions = (manual = false) => {
     const input = inputRef.current;
@@ -86,7 +91,9 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options, re
     if (!input) return;
     setSource(input.value);
     lastSelection.current={start:input.selectionStart,end:input.selectionEnd};
-    latestChange.current(input.value);
+    if (input.value !== textareaValue) {
+      latestChange.current(savedLineEnding.current === '\n' ? input.value : input.value.replaceAll('\n', savedLineEnding.current));
+    }
     if(suggest&&!composing.current)refreshSuggestions();
     else {setSuggestions([]);setSignature(undefined);}
   };

@@ -23,6 +23,14 @@ export function providerContext(context) {
     const output=zigPrintReviewFacts(context.review);
     return {...context,...(boolean?{staticBooleanComparison:boolean}:output?{staticOutputComparison:output}:{})};
   }
+  if(context.pythonSkill==='general' && usesCompactLesson(context)){
+    const {title,outcome}=context.node;
+    const {locale,level,style}=context.learningRequest;
+    // Keep unrelated module names, internal IDs and previous solutions out of the prompt.
+    if(context.compactRepair)return {title,outcome,locale,repair:context.compactRepair};
+    return {learningRequest:{locale,level,style,language:'Python'},node:{title,outcome},prerequisiteTopics:context.prerequisiteTopics,
+      studyFacts:context.studyFacts,revisionNote:context.revisionNote,recentTopics:context.recentMaterials?.map(item=>item.title),variationSeed:context.variationSeed??crypto.randomUUID()};
+  }
   if(context.groundedEligibility)return groundedEligibilityRequest(context).data;
   context={...context,variationSeed:context.variationSeed??globalThis.crypto.randomUUID()};
   if(context.runtimeLesson)return (context.lessonTransport==='runtime-cases-v1'?runtimeCaseLessonRequest:runtimeLessonRequest)(context).data;

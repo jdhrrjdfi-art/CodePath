@@ -55,12 +55,21 @@ export function studyFacts(program: DynamicProgram, state?: DynamicLearning): St
     });
     const entries = Object.values(progress.activities?.entries ?? {});
     const material = state?.materials[program.materials[nodeId]]?.content;
-    const activityKinds = material?.activitySet?.items.flatMap(item => {
+    const items = material?.activitySet?.items;
+    type KindFacts = NonNullable<StudyFacts['topics'][number]['activityKinds']>[number];
+    const byKind = new Map<KindFacts['kind'], KindFacts>();
+    for (const item of items ?? []) {
       const attempts = progress.activities?.entries[item.id]?.attempts ?? [];
-      if (!attempts.length) return [];
-      return [{ kind: item.kind, attempts: Math.min(1000, attempts.length), passed: Math.min(1000, attempts.filter(attempt => attempt.passed).length),
-        assistedAttempts: Math.min(1000, attempts.filter(attempt => attempt.assisted).length) }];
-    });
+      if (!attempts.length) continue;
+      const aggregate = byKind.get(item.kind) ?? { kind: item.kind, attempts: 0, passed: 0, assistedAttempts: 0 };
+      aggregate.attempts += attempts.length;
+      aggregate.passed += attempts.filter(attempt => attempt.passed).length;
+      aggregate.assistedAttempts += attempts.filter(attempt => attempt.assisted).length;
+      byKind.set(item.kind, aggregate);
+    }
+    const activityKinds = items && [...byKind.values()].map(({ kind, attempts, passed, assistedAttempts }) => ({
+      kind, attempts: Math.min(1000, attempts), passed: Math.min(1000, passed), assistedAttempts: Math.min(1000, assistedAttempts),
+    }));
     const hintUses = progress.hintLevel + entries.reduce((total, entry) => total + entry.hintLevel, 0);
     const solutionViews = Number(Boolean(progress.solutionViewedAt)) + entries.filter(entry => Boolean(entry.solutionViewedAt)).length;
     return [{ nodeId, title: node.title, attempts: Math.min(1000, code.length), passed: Math.min(1000, passed.length),

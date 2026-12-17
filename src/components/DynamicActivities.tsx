@@ -1,4 +1,5 @@
 import {ReviewedCodeActivity} from './ReviewedCodeActivity';
+import '../styles/practice-flow.css';
 import {preparedCourseId} from '../content/prepared/catalog';
 import { t } from "../i18n/locale";
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
@@ -22,6 +23,7 @@ import { EditorSettingsAccess } from './EditorSettings';
 import { TutorPanel } from './TutorPanel';
 import { Button, Loading, ProgressBar } from './ui';
 import { useWorkbenchLayout } from './WorkbenchOptions';
+import { originalCourseSuffix } from '../learning/original-course-navigation';
 const visibleOutput = (value: string) => value.replaceAll(' ', '·').replaceAll('\t', '⇥').replaceAll('\n', '⏎\n');
 
 const SourceEditor = lazy(() => import('../editor/CodeEditor').then(module => ({ default: module.SourceEditor })));
@@ -47,23 +49,27 @@ export function DynamicActivities({ material, program, nodeId }: { material: Gen
   const heading = useRef<HTMLElement>(null);
   const previousActivity = useRef(activity.id);
   useEffect(() => {
-    if (previousActivity.current === activity.id) return;
+    const advance = previousActivity.current !== activity.id;
     previousActivity.current = activity.id;
-    surface.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    if (advance) surface.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    const frame = requestAnimationFrame(() => heading.current?.querySelector('h2')?.focus({preventScroll:true}));
+    return () => cancelAnimationFrame(frame);
   }, [activity.id]);
   useSurfaceMotion(surface, activity.id, 'page');
   useSurfaceMotion(heading, activity.id, 'lesson');
   const lessonTitle = program.accepted?.curriculum.nodes.find(node=>node.id===nodeId)?.title;
-  const title = activity.title.trim() === lessonTitle?.trim() || activity.options.some(option => option.trim() === activity.title.trim()) ? `${t(labels[activity.kind])} ${index+1}` : activity.title;
+  const sourceLanguage = program.providerKind === 'prepared' ? undefined : program.request.locale;
+  const genericTitle = activity.title.trim() === lessonTitle?.trim() || activity.options.some(option => option.trim() === activity.title.trim());
+  const title = genericTitle ? `${t(labels[activity.kind])} ${index+1}` : activity.title;
   const props = { activity, material, program, nodeId };
   const advance = () => { if (index < items.length - 1) dispatchDynamic({ kind: 'activity-select', programId: program.id, nodeId, activityId: items[index + 1].id }); };
-  return <section className="dynamic-activities panel" aria-label={t("Задания персональной темы")} tabIndex={-1} ref={surface} style={{'--lesson-code-font':editorOptions(profile.settings).fontFamily} as CSSProperties}>
+  return <section className="dynamic-activities panel" aria-label={t("Задания персональной темы")} ref={surface} style={{'--lesson-code-font':editorOptions(profile.settings).fontFamily} as CSSProperties}>
     <div className="dynamic-lesson-progress"><span>{t("Выполнено ")}{done}{t(" из ")}{items.length}</span><ProgressBar value={done / items.length * 100} label={t("Прогресс урока")} /></div>
-    <header ref={heading}><h2>{title}</h2><div className="dynamic-task"><LessonText text={visiblePrompt(activity)}/></div></header>
+    <header ref={heading}><h2 className="practice-step-heading" tabIndex={-1} lang={genericTitle ? undefined : sourceLanguage}>{title}</h2><div className="dynamic-task"><LessonText text={visiblePrompt(activity)} sourceLanguage={sourceLanguage}/></div></header>
     {codeActivity(activity) && material.content.practice.kind === 'model-review-v1' ? <ReviewedCodeActivity key={activity.id} {...props} onAdvance={advance} hasNext={index<items.length-1}/> : codeActivity(activity) && material.content.practice.kind !== 'unavailable' ? <CodeActivity key={activity.id} {...props} spec={material.content.practice as PythonPractice} onAdvance={advance} hasNext={index<items.length-1}/> : <QuestionActivity key={activity.id} {...props} onAdvance={advance} hasNext={index<items.length-1}/>}
     <nav className="dynamic-activity-controls" aria-label={t("Переход между заданиями")}>
       <Button variant="secondary" disabled={index === 0} onClick={() => dispatchDynamic({ kind: 'activity-select', programId: program.id, nodeId, activityId: items[index - 1].id })}>{t("Предыдущее задание")}</Button>
-      {index === items.length - 1 && done === items.length && <a className="button button-primary" href={program.providerKind==='prepared'?'#/prepared/'+preparedCourseId:'#/studio/' + program.id}>{t("Вернуться к программе")}</a>}
+      {index === items.length - 1 && done === items.length && <a className="button button-primary" href={program.providerKind==='prepared'?'#/prepared/'+preparedCourseId:'#/studio/' + program.id + originalCourseSuffix(program.id)}>{t("Вернуться к программе")}</a>}
     </nav>
   </section>;
 }
@@ -74,6 +80,7 @@ function QuestionActivity({ activity, program, nodeId, onAdvance, hasNext }: Act
   const [answers, setAnswers] = useState<number[]>(progress.attempts.at(-1)?.answers ?? []);
   const [submitted, setSubmitted] = useState(false);
   const multiple = activity.kind === 'multiple-choice';
+  const sourceLanguage = program.providerKind === 'prepared' ? undefined : program.request.locale;
   const last = progress.attempts.at(-1);
   const passed = progress.attempts.some(attempt=>attempt.passed);
   const correctSelected = (last?.answers ?? []).filter(answer=>activity.answers.includes(answer)).length;
@@ -84,12 +91,12 @@ function QuestionActivity({ activity, program, nodeId, onAdvance, hasNext }: Act
   return <div className="dynamic-question">
     {multiple && <p className="lesson-choice-note">{t('Выбери все подходящие варианты')}</p>}
     <fieldset><legend className="sr-only">{multiple ? t("Подходящие ответы") : t("Твой ответ")}</legend>{activity.options.map((option, index) => <label className="choice-card" data-motion-item key={index}>
-      <input type={multiple ? 'checkbox' : 'radio'} name={'activity-' + activity.id} checked={answers.includes(index)} onChange={event => { surfaceMotion(event.currentTarget.closest('label'),'select'); setSubmitted(false); setFailure(null); setAnswers(multiple ? answers.includes(index) ? answers.filter(answer => answer !== index) : [...answers, index] : [index]); }} /><LessonText text={option} pairedOutput={activity.kind==='find-error'}/>
+      <input type={multiple ? 'checkbox' : 'radio'} name={'activity-' + activity.id} checked={answers.includes(index)} onChange={event => { surfaceMotion(event.currentTarget.closest('label'),'select'); setSubmitted(false); setFailure(null); setAnswers(multiple ? answers.includes(index) ? answers.filter(answer => answer !== index) : [...answers, index] : [index]); }} /><LessonText text={option} pairedOutput={activity.kind==='find-error'} sourceLanguage={sourceLanguage}/>
     </label>)}</fieldset>
     <Button disabled={!passed&&(!answers.length || progress.attempts.length >= 200)} onClick={() => { if(passed){onAdvance();return;} dispatchDynamic({ kind: 'activity-answer', programId: program.id, nodeId, activityId: activity.id, answers }); setSubmitted(true); setFailure(answers.length === activity.answers.length && answers.every(answer => activity.answers.includes(answer)) ? null : { id: crypto.randomUUID(), exercise: { ...help, error: t("Ответ не совпал с ключом модели. Объясни тему без готового ответа; сам ключ тоже может ошибаться.") } }); }}>{t(passed&&hasNext?'Следующее задание':'Проверить')}</Button>
     {progress.attempts.length >= 200 && <p role="alert">{t("Для этого задания сохранено 200 попыток. Прежняя история не удалена.")}</p>}
-    {submitted && last && <div ref={feedback} role="status" className={last.passed?'test-success':'dynamic-feedback'}><strong>{last.passed ? t('Верно') : multiple && correctSelected>0 ? t('Частично верно') : t('Неверно')}</strong>{!last.passed&&<p>{multiple ? [answers.filter(answer=>!activity.answers.includes(answer)).length ? t('Выбран лишний вариант.') : '', activity.answers.filter(answer=>!answers.includes(answer)).length ? t('Пропущен подходящий вариант.') : ''].filter(Boolean).join(' ') + ' ' + activity.explanation : activity.explanation}</p>}</div>}
-    <details className="lesson-reveal" onToggle={event => { if (event.currentTarget.open && !progress.solutionViewedAt) dispatchDynamic({ kind: 'activity-solution', programId: program.id, nodeId, activityId: activity.id }); }}><summary>{t('Разбор')}</summary><p>{activity.explanation}</p><p>{t('Ответ: ')}{activity.answers.map(answer => activity.options[answer]).join('; ')}</p></details>
+    {submitted && last && <div ref={feedback} role="status" className={last.passed?'test-success':'dynamic-feedback'}><strong>{last.passed ? t('Верно') : multiple && correctSelected>0 ? t('Частично верно') : t('Неверно')}</strong>{!last.passed&&<p>{multiple && [answers.filter(answer=>!activity.answers.includes(answer)).length ? t('Выбран лишний вариант.') : '', activity.answers.filter(answer=>!answers.includes(answer)).length ? t('Пропущен подходящий вариант.') : ''].filter(Boolean).join(' ') + ' '}<span lang={sourceLanguage}>{activity.explanation}</span></p>}</div>}
+    <details className="lesson-reveal" onToggle={event => { if (event.currentTarget.open && !progress.solutionViewedAt) dispatchDynamic({ kind: 'activity-solution', programId: program.id, nodeId, activityId: activity.id }); }}><summary>{t('Разбор')}</summary><p lang={sourceLanguage}>{activity.explanation}</p><p>{t('Ответ: ')}<span lang={sourceLanguage}>{activity.answers.map(answer => activity.options[answer]).join('; ')}</span></p></details>
     {program.providerKind!=='prepared'&&<TutorPanel languageId="dynamic" compact exercise={help} failure={failure} dynamicStudy={{ subject: program.request.subject, nodeId, title: activity.title }} onHelp={solution => dispatchDynamic({ kind: solution ? 'activity-solution' : 'activity-hint', programId: program.id, nodeId, activityId: activity.id })} />}
   </div>;
 }

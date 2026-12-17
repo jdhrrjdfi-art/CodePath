@@ -16,11 +16,12 @@ import { preparedCourseId } from '../content/prepared/catalog';
 import { useLearning } from '../state/learning-context';
 import type { Course } from '../domain/learning';
 
-function PathCourseCard({ course, profile, active, onActivate }: { course: Course; profile: ReturnType<typeof useLearning>['profile']; active: boolean; onActivate: (course: Course) => void }) {
+function PathCourseCard({ course, profile, active, onActivate, fromCatalog = false }: { course: Course; profile: ReturnType<typeof useLearning>['profile']; active: boolean; onActivate: (course: Course) => void; fromCatalog?: boolean }) {
   const modules = getCourseModules(course.id);
   const progress = courseProgress(profile, course.id);
   const current = lastActiveCourseLesson(profile, course);
-  const continueHref = current ? '#/learn/' + current.id : '#/learn/courses/' + course.id;
+  const detailsHref = '#/learn/courses/' + course.id + (fromCatalog ? '?from=catalog' : '');
+  const continueHref = current ? '#/learn/' + current.id : detailsHref;
   return <article className={'path-course-card' + (active ? ' is-active' : '')} onClick={event => {
     if (!(event.target as Element).closest('button,a,summary,details')) onActivate(course);
   }}>
@@ -33,7 +34,7 @@ function PathCourseCard({ course, profile, active, onActivate }: { course: Cours
       <button type="button" className="button button-primary" onClick={() => active ? window.location.hash = continueHref : onActivate(course)}>
         {active ? <><Play size={15}/>{progress.completed.length === progress.lessons.length && progress.lessons.length ? t('Повторить курс') : t('Продолжить')}</> : t('Изучать')}
       </button>
-      <a className="button button-secondary" href={'#/learn/courses/' + course.id} onClick={event => event.stopPropagation()}>{t('Все уроки')}</a>
+      <a className="button button-secondary" href={detailsHref} onClick={event => event.stopPropagation()}>{t('Все уроки')}</a>
     </div>
     {active && <div className="path-course-modules">
       {modules.map((module, moduleIndex) => {
@@ -119,7 +120,7 @@ export function Course() {
   const catalog = [...new Map([...(path.activeCourse ? [path.activeCourse] : []), ...path.alternatives, ...path.catalog].map(course => [course.id, course])).values()];
   if (catalogView) return <div className="course-page my-path-page">
     <header className="my-path-heading"><h1>{t('Каталог курсов')}</h1><a className="button button-secondary" href="#/learn">{t('Мой путь')}</a></header>
-    <section className="path-course-grid">{catalog.map(course => <PathCourseCard key={course.id} course={course} profile={profile} active={path.activeCourse?.id === course.id}
+    <section className="path-course-grid">{catalog.map(course => <PathCourseCard key={course.id} fromCatalog course={course} profile={profile} active={path.activeCourse?.id === course.id}
       onActivate={course => { activate(course); window.location.hash = '/learn'; }}/>)}</section>
   </div>;
   return <div className="course-page my-path-page">

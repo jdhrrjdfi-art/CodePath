@@ -10,7 +10,7 @@ it('links GitHub to the active account, preserves the identity on sign-in and re
  sql.exec(readFileSync(new URL('../workers/migrations/0002_account_links.sql',import.meta.url),'utf8'));
  sql.exec(readFileSync(new URL('../workers/migrations/0003_account_ai_credentials.sql',import.meta.url),'utf8'));
  sql.exec(readFileSync(new URL('../workers/migrations/0004_account_ai_budget.sql',import.meta.url),'utf8'));
- const DB={prepare(query){let values=[];return {bind(...args){values=args;return this},async run(){return sql.prepare(query).run(...values)},async first(){return sql.prepare(query).get(...values)??null},async all(){return {results:sql.prepare(query).all(...values)}}}}};
+ const DB={prepare(query){let values=[];return {bind(...args){values=args;return this},async run(){const result=sql.prepare(query).run(...values);return {...result,meta:{changes:result.changes}}},async first(){return sql.prepare(query).get(...values)??null},async all(){return {results:sql.prepare(query).all(...values)}}}}};
  const token='a'.repeat(43),csrf='b'.repeat(43),digest=createHash('sha256').update(token).digest('base64url'),now=Date.now();
  sql.prepare('INSERT INTO account_users(id,google_subject,username,created_at,last_seen) VALUES(?,?,?,?,?)').run('one','email:hash','Alice',now,now);
  sql.prepare('INSERT INTO account_sessions VALUES(?,?,?,?)').run(digest,'one',csrf,now+600000);

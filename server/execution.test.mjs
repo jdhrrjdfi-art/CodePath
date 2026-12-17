@@ -79,3 +79,37 @@ it('serves real authenticated worker RPC through the existing origin-protected a
   expect((await fetch(base+'/api/tutor/executions/'+job.id,{headers})).status).toBe(400);
   expect(adapter.run).toHaveBeenCalledOnce();
 });
+
+it('reports a full worker queue as temporary even through the execution proxy',async()=>{
+  const credential='placeholder'.repeat(5);
+  let finish;const paused=new Promise(resolve=>{finish=resolve;});
+  const adapter={catalog:async()=>executionLanguages.map(x=>({...x,available:x.id==='python'})),run:vi.fn(async()=>{await paused;return success;})};
+  const worker=createExecutionWorker({credential,adapter});servers.push(worker.server);await listenForHttpTests(worker.server);
+  const endpoint='http://127.0.0.1:'+worker.server.address().port;
+  const server=createTutorServer({execution:new ExecutionProxy({endpoint,credential})});servers.push(server);await listenForHttpTests(server);
+  const root='http://127.0.0.1:'+server.address().port+'/api/tutor/executions';
+  const catalog=await(await fetch(root)).json(),headers={Origin:'http://127.0.0.1:5173','Content-Type':'application/json','X-CodePath-Session':catalog.session};
+  const create=()=>fetch(root,{method:'POST',headers,body:JSON.stringify(input)});
+  try{
+    expect((await create()).status).toBe(202);
+    expect((await create()).status).toBe(202);
+    const full=await create();
+    expect(full.status).toBe(429);
+    expect(await full.json()).toEqual({error:'Execution queue is full'});
+    expect(adapter.run).toHaveBeenCalledTimes(1);
+  }finally{finish();}
+});
+it('reports a dropped worker connection as temporary, without surfacing internals',async()=>{
+  const fetchImpl=vi.fn(async url=>{
+    if(url.endsWith('/catalog'))return Response.json(executionLanguages.map(x=>({...x,available:x.id==='python'})));
+    throw new TypeError('Private worker transport diagnostic');
+  });
+  const proxy=new ExecutionProxy({endpoint:'http://127.0.0.1:8789',credential:'placeholder'.repeat(5),fetchImpl});
+  const server=createTutorServer({execution:proxy});servers.push(server);await listenForHttpTests(server);
+  const root='http://127.0.0.1:'+server.address().port+'/api/tutor/executions';
+  const catalog=await(await fetch(root)).json(),headers={Origin:'http://127.0.0.1:5173','Content-Type':'application/json','X-CodePath-Session':catalog.session};
+  const unavailable=await fetch(root,{method:'POST',headers,body:JSON.stringify(input)});
+  expect(unavailable.status).toBe(503);
+  expect(await unavailable.json()).toEqual({error:'Execution service unavailable'});
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+});

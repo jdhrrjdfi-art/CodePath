@@ -17,8 +17,9 @@ export function CourseDetails({ course }: { course: Course }) {
   const next = recommendLesson(profile, course.id);
   const modules = getCourseModules(course.id);
   const duration = progress.lessons.reduce((total, lesson) => total + lesson.duration, 0);
+  const fromCatalog = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('from') === 'catalog';
   return <div className="course-page course-details">
-    <a href="#/learn" className="course-back"><ArrowLeft size={15} />{t("Все направления")}</a>
+    <a href={fromCatalog ? "#/learn?catalog=1" : "#/learn"} className="course-back"><ArrowLeft size={15} />{t(fromCatalog ? "Каталог курсов" : "Все направления")}</a>
     <div className="page-intro"><p className="eyebrow">{active ? t('Изучаю') : t('Обзор курса')}</p><h1>{course.title}</h1><p>{course.description}</p></div>
     {course.status === 'planned' ? <section className="planned-course-note"><ContinueLearning courseId={course.id} language={course.languageIds.length===1?course.languageIds[0]:"custom-language"} title={course.title} subjectKind={course.languageIds.length===1?"language":"topic"} subjectKey={course.languageIds.length===1?course.languageIds[0]:"course:"+course.id}/></section> : <>
       {course.id === 'python-basics' && <a className="button button-secondary" href="#/skills/python">{t("Выбрать самому · дерево навыков")}</a>}

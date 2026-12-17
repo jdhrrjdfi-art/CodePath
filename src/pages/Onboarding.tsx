@@ -22,7 +22,7 @@ export function Onboarding() {
   const parameters = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
   const welcomeAfterLogout = parameters.get('welcome') === '1';
   const preview = parameters.get('step') === 'ai' || parameters.get('preview') === 'ai';
-  const { profile, saveAiSetup, finishOnboarding, updateSettings, saveOnboardingDraft, storageError } = useLearning();
+  const { profile, saveAiSetup, finishOnboarding, updateSettings, saveOnboardingDraft, storageError, saveState } = useLearning();
   const { user } = useAccounts();
   const [connected, setConnected] = useState(false);
   const [welcome, setWelcome] = useState(() => !user && (welcomeAfterLogout || (!preview && !profile.onboardingDraft && profile.learningPreferences?.onboarding === null)));
@@ -54,34 +54,67 @@ export function Onboarding() {
   useSurfaceMotion(surface, step, stepDirection === 'forward' ? 'onboarding-forward' : 'onboarding-back', !supportsStepSnapshot);
   useSurfaceMotion(heading, step, 'reveal');
   useEffect(() => { heading.current?.focus(); window.scrollTo(0, 0); }, [step]);
+  const advancing = useRef(false);
+  const [stepSaving, setStepSaving] = useState(false);
+  const draftPending = !preview && (stepSaving || saveState === 'saving');
+  const draftStatus = preview ? '' : draftPending ? t('Сохраняем…') :
+    profile.onboardingDraft && saveState === 'saved' ? t('Все изменения сохранены') : '';
+
   function change(next: OnboardingDraft, direction?: 'forward' | 'back') {
+    if (advancing.current) return;
     const stepChanged = next.step !== draft.step;
     const directionForStep = direction ?? (steps.indexOf(next.step) > stepIndex ? 'forward' : 'back');
-    const apply = () => { setDraft(next); setError(null); };
-    if (stepChanged && supportsStepSnapshot && document.documentElement.dataset.motion === 'on' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const root = document.documentElement;
-      root.dataset.onboardingDirection = directionForStep;
-      const transitionId = String((Number(root.dataset.onboardingTransitionId) || 0) + 1);
-      root.dataset.onboardingTransitionId = transitionId;
-      try {
-        const transition = transitionDocument.startViewTransition!(() => flushSync(() => { setStepDirection(directionForStep); apply(); }));
-        const clearDirection = () => {
-          if (root.dataset.onboardingTransitionId === transitionId) {
-            delete root.dataset.onboardingDirection;
-            delete root.dataset.onboardingTransitionId;
-          }
-        };
-        void transition.finished.then(clearDirection, clearDirection);
-      } catch {
-        setStepDirection(directionForStep); apply();
-        delete root.dataset.onboardingDirection;
-        delete root.dataset.onboardingTransitionId;
+    const apply = () => {
+      if (stepChanged) {
+        advancing.current = false;
+        setStepSaving(false);
       }
-    } else {
-      if (stepChanged) setStepDirection(directionForStep);
-      apply();
+      setDraft(next);
+      setError(null);
+    };
+    const present = () => {
+      if (stepChanged && supportsStepSnapshot && document.documentElement.dataset.motion === 'on' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const root = document.documentElement;
+        root.dataset.onboardingDirection = directionForStep;
+        const transitionId = String((Number(root.dataset.onboardingTransitionId) || 0) + 1);
+        root.dataset.onboardingTransitionId = transitionId;
+        try {
+          const transition = transitionDocument.startViewTransition!(() => flushSync(() => { setStepDirection(directionForStep); apply(); }));
+          const clearDirection = () => {
+            if (root.dataset.onboardingTransitionId === transitionId) {
+              delete root.dataset.onboardingDirection;
+              delete root.dataset.onboardingTransitionId;
+            }
+          };
+          void transition.finished.then(clearDirection, clearDirection);
+        } catch {
+          setStepDirection(directionForStep); apply();
+          delete root.dataset.onboardingDirection;
+          delete root.dataset.onboardingTransitionId;
+        }
+      } else {
+        if (stepChanged) setStepDirection(directionForStep);
+        apply();
+      }
+    };
+    if (preview || !stepChanged) {
+      if (!preview) void saveOnboardingDraft(next);
+      present();
+      return;
     }
-    if (!preview) saveOnboardingDraft(next);
+    // Keep individual choices responsive, but don't present a resumed step
+    // before its IndexedDB transaction settles. Storage failures keep the
+    // existing in-memory flow, with no misleading saved indicator.
+    advancing.current = true;
+    setStepSaving(true);
+    void Promise.resolve().then(() => saveOnboardingDraft(next)).then(() => {
+      if (surface.current?.isConnected) present();
+    }).catch((problem) => {
+      if (!surface.current?.isConnected) return;
+      advancing.current = false;
+      setStepSaving(false);
+      setError(problem instanceof Error ? problem.message : t('Не удалось сохранить настройки'));
+    });
   }
   const finishing = useRef(false);
   async function finish() {
@@ -137,6 +170,7 @@ export function Onboarding() {
       <div className="setup-intro">
         <p className="eyebrow setup-kicker">{t("Добро пожаловать в CodePath")}</p>
         <h1 ref={heading} tabIndex={-1}><AnimatedTitle text={step === 'groups' ? t("Что хочешь освоить?") : step === 'interests' ? t('Какие языки изучать?') : t('Как подключим помощника?')} /></h1>
+        <p className="onboarding-ai-required" role="status" hidden={!draftStatus}>{draftStatus}</p>
         <AndroidTesterAccess />
       </div>
       <div className="setup-surface" ref={surface}>
@@ -148,7 +182,7 @@ export function Onboarding() {
         </div>
       </div>
     <div className="setup-actions"><div className="setup-utilities"><a className="setup-settings-link" href="#/settings?from=onboarding" aria-label={t('Настройки')} title={t('Настройки')}><Settings size={18} aria-hidden="true" /></a><GoogleAccountPanel /></div><div className="setup-actions-inner" data-step={step}>
-      <Button type="button" disabled={step === 'interests' && interests.length===0 || step === 'ai' && !connected} onClick={() => step === 'ai' ? void finish() : change({ ...draft, ai: undefined, step: step === 'groups' ? 'interests' : 'ai' })}>{step === 'ai' ? t('Завершить настройку') : t('Продолжить')}<ArrowRight size={16} /></Button>
+      <Button type="button" disabled={draftPending || step === 'interests' && interests.length===0 || step === 'ai' && !connected} onClick={() => step === 'ai' ? void finish() : change({ ...draft, ai: undefined, step: step === 'groups' ? 'interests' : 'ai' })}>{step === 'ai' ? t('Завершить настройку') : t('Продолжить')}<ArrowRight size={16} /></Button>
     </div></div>
     </main>
   </div>;

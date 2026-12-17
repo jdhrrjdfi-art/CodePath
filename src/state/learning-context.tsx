@@ -7,6 +7,7 @@ import { setInterfaceLanguage } from '../i18n/locale';
 import { applyDynamic, mergeDynamicLearning } from '../learning/dynamic';
 import { withAiConsent, withAutomaticErrorHelp } from '../domain/ai-consent';
 import { isRestorableProfile } from '../storage/profile-format';
+import { isRestorableDynamic } from '../storage/dynamic-format';
 import type { ModelLocation } from '../ai/contracts';
 import type { ProgramProposal, ProgramSnapshot } from '../domain/program';
 import { addProgramProposal, decideProgram } from '../learning/programs';
@@ -15,7 +16,7 @@ import { saveLanguageLearning } from '../learning/skills';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Profile, TestResult } from '../domain/types';
-import { createProfile, loadProfile, saveLearningProfile, storageWritable, subscribeStorageEvents, subscribeAiConsent, type ConsentChange } from '../storage/database';
+import { createProfile, LearningHistoryConflict, loadProfile, saveLearningProfile, storageWritable, subscribeStorageEvents, subscribeAiConsent, type ConsentChange } from '../storage/database';
 import { getCourse, getLesson, getPythonLesson } from '../content/catalog';
 import type { ExerciseAssessment, ExerciseHelpAction } from '../domain/practice';
 import { recordExerciseCheck, startReinforcement, updateExerciseHelp, visitExercise } from '../learning/practice-progress';
@@ -37,7 +38,7 @@ import { configureSound, playSound } from '../audio/interface-sounds';
 interface LearningState {
   acknowledgeCloudSnapshot: (version:number,snapshot:string,cloudRevision:number) => void | Promise<void>;
   mergeCloudProgress: (progress: AccountProgress,state?:PortableState|null,stateRevision?:number,conflicts?:PortableStateConflict[]) => void | Promise<void>;
-  dispatchDynamic: (action: DynamicAction) => void | Promise<void>;
+  dispatchDynamic: (action: DynamicAction, mode?: 'durable') => void | Promise<void>;
   proposeProgram: (languageId: string, proposal: ProgramProposal, kind: ModelLocation, snapshot: ProgramSnapshot) => void;
   decideProgram: (languageId: string, revisionId: string, accept: boolean) => void;
   addVariant: (lessonId: string, parentId: string, spec: VariantSpec, origin: ExerciseVariant['origin'], purpose: ExerciseVariant['purpose'], publication?: VariantPublication) => void;
@@ -60,7 +61,7 @@ interface LearningState {
   savePreferences: (interests: LearningInterest[], dailyGoal: DailyGoal | null) => void;
   saveAiSetup: (choice: NonNullable<Profile['aiSetup']>, automaticErrors?: boolean) => void | Promise<void>;
   finishOnboarding: (interests: LearningInterest[], dailyGoal: DailyGoal | null) => void;
-  saveOnboardingDraft: (draft: OnboardingDraft) => void;
+  saveOnboardingDraft: (draft: OnboardingDraft) => Promise<void> | undefined;
   recordAttempt: (lessonId: string, results: TestResult[]) => void;
   updateLessonLearning: (lessonId: string, event: LessonLearningEvent) => void;
   checkExercise: (assessment: ExerciseAssessment) => void;
@@ -73,6 +74,7 @@ const LearningContext = createContext<LearningState | null>(null);
 export function LearningProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState(createProfile);
   const current = useRef(profile);
+  const committedProfile = useRef<Profile | null>(null);
   const canWriteProfile = useRef(false);
   const memoryOnlyProfile = useRef(false);
   const [ready, setReady] = useState(false);
@@ -111,6 +113,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       if (isRestorableProfile(stored)) {
         canWriteProfile.current = true;
         const restored = withLegacyPreferences(stored, new Date().toISOString());
+        committedProfile.current = restored;
         current.current = restored;
         setProfile(restored);
       } else {
@@ -148,24 +151,58 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     return () => { disposed = true; unsubscribe(); window.removeEventListener('focus', syncConsent); document.removeEventListener('visibilitychange', visible); };
   }, [ready, notifyStorageError]);
 
-  const update = useCallback((transform: (previous: Profile) => Profile, consentChange?: ConsentChange, trackMutation = true) => {
-    if ((!canWriteProfile.current && !memoryOnlyProfile.current) || !storageWritable()) { notifyStorageError(); return; }
+  const update = useCallback((transform: (previous: Profile) => Profile, consentChange?: ConsentChange, trackMutation = true, commitFirst = false) => {
+    if ((!canWriteProfile.current && !memoryOnlyProfile.current) || !storageWritable() || (commitFirst && memoryOnlyProfile.current)) {
+      notifyStorageError();
+      if (commitFirst) return Promise.reject(new Error(t('Хранилище недоступно. Результат не сохранён.')));
+      return;
+    }
+    const before = current.current;
+    const transformed = alignAiLearning(transform(before));
     if (consentChange) consentRevision.current++;
     const permissionRevision = consentRevision.current;
     const revision = ++saveRevision.current;
-    const transformed = alignAiLearning(transform(current.current));
-    const next = trackMutation ? { ...transformed, settings: { ...transformed.settings, localMutationVersion: (current.current.settings.localMutationVersion ?? 0) + 1 } } : transformed;
-    current.current = next;
-    setProfile(next);
+    const next = trackMutation ? { ...transformed, settings: { ...transformed.settings, localMutationVersion: (before.settings.localMutationVersion ?? 0) + 1 } } : transformed;
+    if (!commitFirst) {
+      current.current = next;
+      setProfile(next);
+    }
     if (memoryOnlyProfile.current) { setSaveState('error'); return; }
     setSaveState('saving');
-    return saveLearningProfile(next, consentChange).then(saved => {
-      if (consentRevision.current === permissionRevision && (consentChange === 'mode' || JSON.stringify(current.current.aiConsent) !== JSON.stringify(saved.aiConsent) || JSON.stringify(current.current.aiSetup) !== JSON.stringify(saved.aiSetup))) {
-        current.current = { ...current.current, aiConsent: saved.aiConsent, aiSetup: saved.aiSetup, ...(consentChange === 'mode' ? {dynamicLearning:saved.dynamicLearning} : {}) };
-        setProfile(current.current);
+    return saveLearningProfile(next, consentChange, { dynamicLearning: before.dynamicLearning }).then(saved => {
+      committedProfile.current = saved;
+      if (!canWriteProfile.current) return;
+      if (saveRevision.current === revision) {
+        // IndexedDB may preserve history written by another tab. Use exactly
+        // the committed snapshot without overwriting newer optimistic edits.
+        current.current = saved;
+        setProfile(saved);
+        setSaveState('saved');
+      } else {
+        const recent = current.current;
+        const consentChanged = consentRevision.current === permissionRevision &&
+          (JSON.stringify(recent.aiConsent) !== JSON.stringify(saved.aiConsent) || JSON.stringify(recent.aiSetup) !== JSON.stringify(saved.aiSetup));
+        const durableHistoryChanged = commitFirst && recent.dynamicLearning === before.dynamicLearning && saved.dynamicLearning !== before.dynamicLearning;
+        if (consentChanged || durableHistoryChanged) {
+          current.current = { ...recent, ...(consentChanged ? { aiConsent: saved.aiConsent, aiSetup: saved.aiSetup } : {}), ...(durableHistoryChanged ? { dynamicLearning: saved.dynamicLearning } : {}) };
+          setProfile(current.current);
+        }
       }
-      if (saveRevision.current === revision) setSaveState('saved');
-    }).catch(notifyStorageError);
+    }).catch(problem => {
+      const conflict = problem instanceof LearningHistoryConflict;
+      if (conflict || saveRevision.current === revision) {
+        current.current = committedProfile.current ?? before;
+        setProfile(current.current);
+        if (conflict) {
+          // Even if a setting save was queued later, do not silently hide a
+          // conflicting study edit. Require reload of the committed history.
+          canWriteProfile.current = false;
+          setSaveState('error');
+          setStorageSessionIssue(t(problem.message));
+        } else notifyStorageError();
+      }
+      if (commitFirst) throw problem;
+    });
   }, [notifyStorageError]);
 
   const acknowledgeCloudSnapshot = useCallback((version:number,snapshot:string,cloudRevision:number) => update(previous => ({...previous,settings:{...previous.settings,cloudStateRevision:cloudRevision,lastSyncedMutationVersion:Math.max(previous.settings.lastSyncedMutationVersion??0,version),lastSyncedSnapshot:snapshot}}),undefined,false),[update]);
@@ -174,7 +211,12 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     if(ready&&!storageSessionIssue&&alignSelectedLanguage(profile)!==profile)update(previous=>alignSelectedLanguage(previous),undefined,false);
   },[ready,storageSessionIssue,profile.selectedCourseId,profile.learningPreferences,profile.settings.forecastLanguage,update]);
 
-  const dispatchDynamic = useCallback((action: DynamicAction) => update(previous => applyDynamic(previous, action, new Date().toISOString(), crypto.randomUUID())), [update]);
+  const dispatchDynamic = useCallback((action: DynamicAction, mode?: 'durable') => {
+    // Generated work and callers that await durable results publish only
+    // after the guarded write. Other practice controls stay responsive.
+    const publish = mode === 'durable' || action.kind === 'propose' || action.kind === 'material' || action.kind === 'guided-decision' || action.kind === 'guided-reserve';
+    return update(previous => applyDynamic(previous, action, new Date().toISOString(), crypto.randomUUID()), undefined, true, publish);
+  }, [update]);
   const recordActiveLearning = useCallback((seconds: number) => {
     if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 30) return;
     const day = new Date().toLocaleDateString('en-CA');
@@ -208,11 +250,12 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     if(state){
       Object.assign(merged,preservePrivateCode(previous,state));
       merged.dynamicLearning=mergeDynamicLearning(previous.dynamicLearning,merged.dynamicLearning);
+      if (merged.dynamicLearning && !isRestorableDynamic(merged.dynamicLearning)) throw new Error(t('Истории обучения не удалось объединить. Сохранённые данные не изменены.'));
       const cloudAppearance=appearanceSettings(state.settings.appearance),customAccent=cloudAppearance.customAccent??previous.settings.appearance?.customAccent;
       merged.settings={...state.settings,appearance:{...cloudAppearance,...(customAccent?{customAccent}:{})},forecastAi:previous.settings.forecastAi,cloudSyncAccountId:previous.settings.cloudSyncAccountId,cloudStateRevision:stateRevision??previous.settings.cloudStateRevision,localMutationVersion:previous.settings.localMutationVersion,lastSyncedMutationVersion:previous.settings.lastSyncedMutationVersion,lastSyncedSnapshot:previous.settings.lastSyncedSnapshot,syncConflicts:conflicts.length?[...(previous.settings.syncConflicts??[]),...conflicts.map(conflict=>({...conflict,detectedAt:new Date().toISOString()}))].slice(-25):previous.settings.syncConflicts};
     }else if(stateRevision!==undefined)merged.settings={...previous.settings,cloudStateRevision:stateRevision};
     return JSON.stringify(previous)===JSON.stringify(merged)?previous:merged;
-  },undefined,false), [update]);
+  },undefined,false,true), [update]);
 
   const addVariant = useCallback((lessonId: string, parentId: string, spec: VariantSpec, origin: ExerciseVariant['origin'], purpose: ExerciseVariant['purpose'], publication?: VariantPublication) => {
     const lesson = getPythonLesson(lessonId);
@@ -284,7 +327,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   }, [update]);
 
   const saveOnboardingDraft = useCallback((draft: OnboardingDraft) => {
-    update(previous => ({ ...previous, onboardingDraft: draft }));
+    return update(previous => ({ ...previous, onboardingDraft: draft }));
   }, [update]);
 
   const finishOnboarding = useCallback((interests: LearningInterest[], dailyGoal: DailyGoal | null) => {

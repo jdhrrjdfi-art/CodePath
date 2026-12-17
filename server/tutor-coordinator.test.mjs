@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {build} from 'rolldown';
+import {build,rolldown} from 'rolldown';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -7,6 +7,17 @@ import {pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 import {learningRequest,tenLessonCurriculum} from '../tests/dynamic-fixtures.mjs';
+
+it('builds a single Worker module without the native Python runtime',async()=>{
+ const bundle=await rolldown({input:'workers/tutor-coordinator.mjs',platform:'browser',
+  external:id=>id.startsWith('cloudflare:')||id.startsWith('node:')});
+ try{
+  const {output}=await bundle.generate({file:'worker.mjs',format:'esm'});
+  expect(output).toHaveLength(1);
+  expect(output[0].type).toBe('chunk');
+  expect(output[0].moduleIds.filter(id=>/pyodide|local-lesson-check|python-lesson-check/i.test(id))).toEqual([]);
+ }finally{await bundle.close();}
+});
 
 it('keeps a completed job through feedback failure, duplicate submission and recovery',async()=>{
  const directory=await mkdtemp(path.join(tmpdir(),'codepath-coordinator-')),objects=new Map(),databases=[];

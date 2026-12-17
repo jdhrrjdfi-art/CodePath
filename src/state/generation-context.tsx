@@ -27,6 +27,26 @@ const GenerationContext = createContext<GenerationState | null>(null);
 export const useGeneration = () => { const value = useContext(GenerationContext); if (!value) throw new Error('GenerationProvider missing'); return value; };
 const pollable = (job: GenerationJob) => generationPending(job) && !['disconnected', 'cancelling'].includes(job.phase);
 
+export async function admitGenerationJob(job: GenerationJob, owner: string, request = generationRequest): Promise<GenerationJob> {
+  try {
+    const result = await request('POST', job, owner);
+    return { ...job, serverId: result.id };
+  } catch (problem) {
+    return { ...job, phase: (problem as { status?: number }).status ? 'failed' : 'disconnected', error: (problem as Error).message };
+  }
+}
+
+export async function cancelGenerationJob(job: GenerationJob, owner: string, request = generationRequest): Promise<Pick<GenerationJob, 'phase' | 'error'>> {
+  try {
+    const result = await request('DELETE', job, owner);
+    if (result.id !== job.serverId || result.state !== 'cancelled') throw new Error('Cancellation not confirmed');
+    return { phase: 'cancelled', error: t("Генерация и проверка остановлены. Старая работа не изменена.") };
+  } catch (problem) {
+    const inaccessible = [403, 404].includes((problem as { status?: number }).status ?? 0);
+    return { phase: inaccessible ? 'failed' : 'cancelling', error: inaccessible ? t("Старая задача больше недоступна на сервере. Ответ не будет сохранён. Новый AI-запрос возможен только вручную.") : t("Сервер не подтвердил отмену. Материал не публикуется. Проверь связь и повтори отмену.") };
+  }
+}
+
 export function GenerationProvider({ children }: { children: ReactNode }) {
   const learning = useLearning();
   const current = useRef(learning); current.current = learning;
@@ -34,7 +54,8 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
   const [registry, setRegistry] = useState<GenerationRegistry | null>(null);
   const registryRef = useRef(registry); registryRef.current = registry;
   const [error, setError] = useState('');
-  const active = useRef(new Map<string, AbortController>());
+  const pollers = useRef(new Map<string, AbortController>());
+  const cancellations = useRef(new Map<string, Promise<void>>());
   const observe = useCallback((value: GenerationRegistry) => {
     const previous = registryRef.current;
     if (previous && (!previous.jobs.length && !value.jobs.length || JSON.stringify(previous) === JSON.stringify(value))) return;
@@ -47,43 +68,48 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
     if (!job || job.phase === 'cancelled' || (!storageWritable() || resetPending())) return false;
     if (changes.phase === 'cancelling' && !generationPending(job)) return false;
     // A poll started before Stop must not resurrect work or erase its cancellation error.
-    if (job.phase === 'cancelling' && !cancellation && changes.phase !== 'cancelled') return false;
-    Object.assign(job, changes); await writeGenerationRegistry(value); observe(value); return true;
+    if (job.phase === 'cancelling' && !cancellation) return false;
+    Object.assign(job, changes); await writeGenerationRegistry(value); observe(value); return { job, owner: value.owner };
   }), [observe]);
-  const cancel = useCallback(async (id: string) => {
-    active.current.get(id)?.abort();
-    const value = registryRef.current;
-    const job = value?.jobs.find(item => item.id === id);
-    if (!job || !value || !generationPending(job)) return;
-    if (!await patch(id, { phase: 'cancelling', error: undefined }, true)) return;
-    try {
-      await generationRequest('DELETE', job, value.owner);
-      await patch(id, { phase: 'cancelled', error: t("Генерация и проверка остановлены. Старая работа не изменена.") });
-    } catch (problem) {
-      const inaccessible = [403, 404].includes((problem as { status?: number }).status ?? 0);
-      await patch(id, { phase: inaccessible ? 'failed' : 'cancelling', error: inaccessible ? t("Старая задача больше недоступна на сервере. Ответ не будет сохранён. Новый AI-запрос возможен только вручную.") : t("Сервер не подтвердил отмену. Материал не публикуется. Проверь связь и повтори отмену.") }, true);
-    }
+  const cancel = useCallback((id: string) => {
+    pollers.current.get(id)?.abort();
+    const existing = cancellations.current.get(id);
+    if (existing) return existing;
+    // Wait for admission to release the registry lock. The reply can
+    // identify an existing server job whose ID differs from the local ID.
+    const operation = (async () => {
+      const stopping = await patch(id, { phase: 'cancelling', error: undefined }, true);
+      if (!stopping) return;
+      pollers.current.get(id)?.abort();
+      const outcome = await cancelGenerationJob(stopping.job, stopping.owner);
+      await patch(id, outcome, true);
+    })().finally(() => cancellations.current.delete(id));
+    cancellations.current.set(id, operation);
+    return operation;
   }, [patch]);
   const stopForModeChange=useCallback(async()=>{
     // Abort active pollers synchronously, before the registry read yields.
     // Otherwise a generated response can be published while mode revocation
     // waits for its IndexedDB transaction.
-    for (const controller of active.current.values()) controller.abort();
+    for (const controller of pollers.current.values()) controller.abort();
     const saved=await readGenerationRegistry();
     observe(saved);
     await Promise.all(saved.jobs.filter(generationPending).map(job=>cancel(job.id)));
     if((await readGenerationRegistry()).jobs.some(generationPending))throw new Error('Model cancellation not confirmed');
   },[cancel,observe]);
   const cancelAll = useCallback(() => {
-    for (const controller of active.current.values()) controller.abort();
+    for (const controller of pollers.current.values()) controller.abort();
     const value = registryRef.current;
     if (!value) return;
     for (const job of value.jobs.filter(job => generationPending(job) || job.phase === 'failed')) {
-      void generationRequest('DELETE', job, value.owner).catch(() => {}).finally(() => {
-        if (storageWritable()) void patch(job.id, { phase: 'cancelled', error: t("Генерация и проверка остановлены: согласие отозвано.") }).catch(() => {});
-      });
+      if (!storageWritable() || resetPending() || job.phase === 'failed') {
+        // Cleanup is best effort across a reset: the old registry is read-only.
+        void generationRequest('DELETE', job, value.owner).catch(() => {});
+      } else if (job.phase !== 'cancelling') {
+        void cancel(job.id).catch(() => {});
+      }
     }
-  }, [patch]);
+  }, [cancel]);
   useEffect(() => subscribeStorageEvents(() => cancelAll()), [cancelAll]);
   useEffect(()=>onResetIntent(()=>{if(resetPending())cancelAll();}),[cancelAll]);
   useEffect(() => { if (learning.ready && (!learning.profile.aiConsent?.enabled||learning.profile.aiSetup?.mode==='none')) cancelAll(); }, [learning.ready, learning.profile.aiConsent?.enabled, learning.profile.aiSetup?.mode, cancelAll]);
@@ -121,8 +147,8 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
         const storedConsent = value.jobs.some(generationPending) ? (await loadProfile())?.aiConsent?.enabled : current.current.profile.aiConsent?.enabled;
         if (!aiEnabled() || !storedConsent) { cancelAll(); return; }
         for (const job of value.jobs.filter(pollable)) {
-          if (active.current.has(job.id)) continue;
-          const controller = new AbortController(); active.current.set(job.id, controller);
+          if (pollers.current.has(job.id)) continue;
+          const controller = new AbortController(); pollers.current.set(job.id, controller);
           void navigator.locks.request('codepath-generation-work-' + job.id, { ifAvailable: true }, async lock => {
             if (!lock || disposed) return;
             try {
@@ -168,7 +194,9 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
               const failure = problem as Error & { status?: number };
               await patch(job.id, { phase: !failure.status && ['TypeError', 'TimeoutError'].includes(failure.name) ? 'disconnected' : 'failed', error: failure.message || t("Связь с задачей потеряна. Повторный запрос модели не запущен.") });
             }
-          }).catch(problem => { if (!disposed) setError((problem as Error).message); }).finally(() => active.current.delete(job.id));
+          }).catch(problem => { if (!disposed) setError((problem as Error).message); }).finally(() => {
+            if (pollers.current.get(job.id) === controller) pollers.current.delete(job.id);
+          });
         }
       } catch (problem) { if (!disposed) setError((problem as Error).message); }
       finally {
@@ -189,7 +217,7 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
       disposed = true; clearTimeout(timer); unsubscribe(); unsubscribeReset();
       window.removeEventListener('focus', wake);
       document.removeEventListener('visibilitychange', visible);
-      for (const controller of active.current.values()) controller.abort();
+      for (const controller of pollers.current.values()) controller.abort();
     };
   }, [learning.ready, learning.storageSessionIssue, learning.profile.settings.cloudSyncAccountId, observe, patch, cancelAll, cancel]);
   async function start(input: GenerationInput, target: GenerationTarget, session: string) {
@@ -229,16 +257,20 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
         }
         const job: GenerationJob = { id, serverId: id, session, input, target, phase: 'waiting-model', createdAt: Date.now() };
         value.jobs.push(job); await writeGenerationRegistry(value); observe(value);
-        if(resetPending()) return;
-        const startup=new AbortController();active.current.set(id,startup);
+        if (!storageWritable() || resetPending()) return;
         try {
-          const result = await generationRequest('POST', job, value.owner,startup.signal);
-          job.serverId = result.id;
-          if (!aiEnabled() || (!storageWritable() || resetPending())) {
-            await generationRequest('DELETE', job, value.owner); job.phase = 'cancelled';
+          const latest = await loadProfile();
+          if (!aiEnabled() || !latest?.aiConsent?.enabled || latest.aiSetup?.mode === 'none') {
+            Object.assign(job, { phase: 'cancelled', error: t("Генерация и проверка остановлены: согласие отозвано.") });
+          } else if (storageWritable() && !resetPending()) {
+            // Admission is bounded by the request timeout, not by the
+            // polling effect. Detaching a view must not give up its job ID.
+            Object.assign(job, await admitGenerationJob(job, value.owner));
           }
-        } catch (problem) { job.phase = startup.signal.aborted ? 'cancelled' : (problem as { status?: number }).status ? 'failed' : 'disconnected'; job.error = (problem as Error).message; }
-        finally {if(active.current.get(id)===startup)active.current.delete(id);}
+        } catch (problem) { job.phase = 'failed'; job.error = (problem as Error).message; }
+        if ((!aiEnabled() || !storageWritable() || resetPending()) && generationPending(job)) {
+          Object.assign(job, await cancelGenerationJob(job, value.owner));
+        }
         if (storageWritable()&&!resetPending()) { await writeGenerationRegistry(value); observe({ ...value }); }
       });
     } catch (problem) { setError((problem as Error).message); }

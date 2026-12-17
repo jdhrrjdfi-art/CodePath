@@ -15,6 +15,17 @@ async function start(provider, extra={}) {
 }
 const request={consent:true,intent:'recommend',languageId:'python',question:'Что дальше?',completedLessonIds:['python-first-program'],facts:[]};
 describe('real HTTP tutor contract with injected test-only provider',()=>{
+  it('serves the UI model-status query on the exact status path without changing the provider or the origin guard', async () => {
+    const respond = vi.fn();
+    const api = await start({ respond });
+    const url = api.base + '/api/tutor/status?model=auto';
+    const status = await fetch(url);
+    expect(status.status).toBe(200);
+    expect(await status.json()).toEqual(api.status);
+    expect((await fetch(url, { headers: { Origin: 'https://outside.invalid' } })).status).toBe(403);
+    expect((await fetch(api.base + '/api/tutor/status-extra?model=auto')).status).toBe(404);
+    expect(respond).not.toHaveBeenCalled();
+  });
   it('accepts only a valid restored session and keeps it across server instances', async () => {
     const session = 'e49f44c4-16ac-4f39-b40d-02b5cb446315';
     const provider = { respond: async () => ({ text: 'Проверь вывод.', recommendations: [] }) };

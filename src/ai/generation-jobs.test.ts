@@ -55,3 +55,62 @@ it('polling and cancellation never post another generation body or an entire pro
   expect(calls.map(call => call.method)).toEqual(['GET', 'DELETE']); expect(calls.every(call => call.body === undefined)).toBe(true);
   expect(generationEnvelope(input)).not.toHaveProperty('profile'); expect(generationEnvelope(input)).not.toHaveProperty('code');
 });
+
+function legacyDuplicateJob(): GenerationJob {
+  const id = crypto.randomUUID();
+  return { id, serverId: crypto.randomUUID(), session: 'legacy-session', target: { kind: 'guidance', programId: 'legacy-course', nodeId: 'rectangle-area', automatic: true },
+    phase: 'generating', createdAt: 100,
+    input: { ...input, intent: 'curriculum-next', curriculum, nodeId: 'rectangle-area', guidance: { completedNodeIds: ['rectangle-area'], reinforcedNodeIds: [] },
+      studyFacts: { version: 1, topics: [{ nodeId: 'rectangle-area', title: 'Площадь', attempts: 0, passed: 0, independent: 0, assisted: 0, quizMistakes: 12,
+        errors: [], taskAttempts: 1000, activityKinds: [
+          ...Array.from({ length: 6 }, () => ({ kind: 'single-choice' as const, attempts: 200, passed: 150, assistedAttempts: 25 })),
+          { kind: 'multiple-choice', attempts: 2, passed: 1, assistedAttempts: 0 },
+        ],
+      }] },
+    },
+  };
+}
+
+it('projects only known duplicate kind rows without writing, admitting, or touching any job identity or phase', async () => {
+  const legacy = legacyDuplicateJob();
+  const healthy: GenerationJob = { id: crypto.randomUUID(), serverId: crypto.randomUUID(), session: 'other-session',
+    input, target: { kind: 'plan' }, phase: 'saving', createdAt: 200 };
+  const registry = { version: 1 as const, owner: crypto.randomUUID(), jobs: [legacy, healthy] };
+  await writeGenerationRegistry(registry);
+  const original = storage.value;
+  const network = vi.fn();
+  vi.stubGlobal('fetch', network);
+  const restored = await readGenerationRegistry();
+  expect(restored.owner).toBe(registry.owner);
+  expect(restored.jobs[1]).toEqual(healthy);
+  const expected = structuredClone(legacy);
+  expected.input.studyFacts!.topics[0].activityKinds = [
+    { kind: 'single-choice', attempts: 1000, passed: 900, assistedAttempts: 150 },
+    { kind: 'multiple-choice', attempts: 2, passed: 1, assistedAttempts: 0 },
+  ];
+  expect(restored.jobs[0]).toEqual(expected);
+  expect(await readGenerationRegistry()).toEqual(restored);
+  expect(network).not.toHaveBeenCalled();
+  expect(storage.value).toBe(original);
+  expect(storage.writes).toBe(1);
+});
+
+it.each(['extra field', 'inconsistent count', 'too many rows', 'unknown kind', 'other malformed field', 'plan intent'])('does not repair or rewrite duplicate history with %s', async (problem) => {
+  const job = legacyDuplicateJob();
+  const topic = job.input.studyFacts!.topics[0];
+  const rows = topic.activityKinds!;
+  if (problem === 'extra field') Object.assign(rows[0], { unexpected: true });
+  if (problem === 'inconsistent count') rows[0].passed = rows[0].attempts + 1;
+  if (problem === 'too many rows') while (rows.length < 16) rows.push(rows[0]);
+  if (problem === 'unknown kind') Object.assign(rows[0], { kind: 'unknown' });
+  if (problem === 'other malformed field') topic.errors = ['x'.repeat(181)];
+  if (problem === 'plan intent') {
+    job.input = { ...input, studyFacts: job.input.studyFacts };
+    job.target = { kind: 'plan' };
+  }
+  await writeGenerationRegistry({ version: 1, owner: crypto.randomUUID(), jobs: [job] });
+  const original = storage.value;
+  await expect(readGenerationRegistry()).rejects.toThrow();
+  expect(storage.value).toBe(original);
+  expect(storage.writes).toBe(1);
+});

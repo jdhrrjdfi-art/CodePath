@@ -49,8 +49,8 @@ function ProjectDesk({ scope }: { scope: string }) {
   const language = project?.language ?? 'python';
   const format = projectLanguage(project??{});
   const server = useServerExecution(scope + ':' + JSON.stringify(project));
-  const {catalog,checked,remote:serverMode,browser,local}=useScriptExecution(language,project?.files[project.entry]??'',project?.stdin??'',scope+':'+selected+':'+project?.entry);
-  const [unavailableFor,setUnavailableFor]=useState('');
+  const {catalog,checked,remote:serverMode,browser,refreshCatalog,local}=useScriptExecution(language,project?.files[project.entry]??'',project?.stdin??'',scope+':'+selected+':'+project?.entry);
+  const cannotRun=language!=='python'&&!serverMode&&!browser;
   const consoleRun=browser?local:server;
   const output=consoleRun.result;
   const outputText=output && (output.stdout+output.stderr+(output.status==='timeout'?t('Превышено время выполнения'):output.status==='output-limit'?t('Превышен лимит вывода'):output.status==='error'&&!output.stderr?t('Ошибка программы'):''));
@@ -130,7 +130,7 @@ function ProjectDesk({ scope }: { scope: string }) {
     if (!project || busy) return;
     if (serverMode) { void server.run({ language, files: project.files, folders: project.folders, entry: project.entry, stdin: project.stdin }); return; }
     if (browser) { void local.run(); return; }
-    if (language !== 'python') { if (checked) setUnavailableFor(project.id); return; }
+    if (language !== 'python') return;
     void runtime.run(project.files[project.entry], [], { files: project.files, folders: project.folders, stdin: project.stdin, filename: project.entry });
   }
   function remove() {
@@ -151,13 +151,21 @@ function ProjectDesk({ scope }: { scope: string }) {
     {scope !== 'guest' && <p role="status">{t(cloud.status)}</p>}
     {scope !== 'guest' && cloud.history.length > 0 && <details><summary>{t('Версии проектов на сервере')}</summary><p>{t('Хранятся последние 5 версий. Восстановление добавляет копии и сохраняет текущую работу')}</p>{cloud.history.map(version => <Button key={version.revision} variant="secondary" disabled={blocked || busy} onClick={() => void cloud.readVersion(version.revision).then(reply => {
       if (!mounted.current || failed.current || !current.current) return;
-      const copies = reply.library.projects.map(project => ({...project,id:crypto.randomUUID(),name:project.name.slice(0,55)+' (v'+version.revision+')'}));
+      const suffix = ' (v'+version.revision+')';
+      const copies = reply.library.projects.map(project => {
+        let prefix = '';
+        for (const character of project.name) {
+          if (prefix.length + character.length + suffix.length > 80) break;
+          prefix += character;
+        }
+        return {...project,id:crypto.randomUUID(),name:prefix.trimEnd()+suffix};
+      });
       attempt(() => commit([...current.current!.projects,...copies]));
     }).catch(error => setProblem(error.message))}>{t('Восстановить копии версии')} {version.revision}</Button>)}</details>}
     <div className="project-library-toolbar"><Select label={t('Язык проекта')} value={newLanguage} onChange={setNewLanguage} options={[...executionLanguages.map(item=>({value:item.id,label:item.title})),{value:'custom',label:t('Другой язык')}]}/>{newLanguage==='custom'&&<label>{t('Название языка программирования')}<input maxLength={150} value={customTitle} onChange={event=>setCustomTitle(event.target.value)}/></label>}<label>{t("Название нового проекта")}<input maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label><Button disabled={!library || blocked || busy || newLanguage==='custom'&&!customTitle.trim()} onClick={()=>void create()}>{t("Создать проект")}</Button><label className="button button-secondary">{t("Выберите файл")}<input className="sr-only" aria-label={t("Выберите файл")} type="file" accept=".json,application/json" disabled={!library || blocked || busy} onChange={event => void importFile(event.target)} /></label></div>
     {readPercent === null ? <p role="status">{status}</p> :
       <label role="status">{t('Читаем проект…')} <progress max={100} value={readPercent}/> {readPercent}%</label>}
-    {library && <nav className="project-list" aria-label={t("Сохранённые проекты")}>{library.projects.map(item => <button className="button button-secondary" aria-current={selected === item.id ? 'page' : undefined} key={item.id} onClick={() => { runtime.invalidate(); server.invalidate(); setUnavailableFor(''); setSelected(item.id); setFile(item.entry); setProblem(''); setRemoval(null); }}>{item.name}</button>)}</nav>}
+    {library && <nav className="project-list" aria-label={t("Сохранённые проекты")}>{library.projects.map(item => <button className="button button-secondary" aria-current={selected === item.id ? 'page' : undefined} key={item.id} onClick={() => { runtime.invalidate(); server.invalidate(); setSelected(item.id); setFile(item.entry); setProblem(''); setRemoval(null); }}>{item.name}</button>)}</nav>}
     {project && <>
       <div className="project-heading"><h2>{project.name}</h2><Button variant="secondary" onClick={() => downloadJson('codepath-project-' + project.id + '.json', project)}>{t("Экспорт проекта")}</Button><Button variant="secondary" disabled={blocked || busy} onClick={() => setRemoval('@project')}>{t("Удалить проект")}</Button></div>
       <div className="project-grid"><aside className="project-files">
@@ -171,9 +179,9 @@ function ProjectDesk({ scope }: { scope: string }) {
         <div className="project-monaco"><Suspense fallback={<Loading />}><SourceEditor key={project.id + activeFile} path={'projects/' + scope + '/' + project.id + '/' + activeFile} language={activeFile.endsWith('.json') ? 'json' : format.custom ? 'plaintext' : language === 'c' ? 'cpp' : language} value={project.files[activeFile]} onChange={source => attempt(() => update({ ...project, files: { ...project.files, [activeFile]: source } }))} onRun={run} readOnly={blocked} diagnostics={syntax.diagnostics.filter(item => item.file === activeFile)} /></Suspense></div>
         <Select label={t('Входной файл')} value={project.entry} disabled={blocked||busy} onChange={entry=>attempt(()=>update({...project,entry}))} options={Object.keys(project.files).filter(path=>!format.extension||path.endsWith('.'+format.extension)).map(path=>({value:path,label:path}))}/>
         <label>{t(language==='python'?"Строки для input()":"Ввод программы")}<textarea aria-label={t(language==='python'?"Строки для input()":"Ввод программы")} maxLength={16000} value={project.stdin} disabled={blocked || busy} onChange={event => attempt(() => update({ ...project, stdin: event.target.value }))} /></label>
-        <div className="workspace-actions"><Button onClick={run} disabled={busy || (!checked && language !== "python")}>{t("Запустить проект")}</Button>{busy && <Button variant="secondary" onClick={() => { runtime.stop(); consoleRun.stop(); }}>{t("Остановить")}</Button>}</div>
+        <div className="workspace-actions"><Button onClick={run} disabled={busy || cannotRun}>{t("Запустить проект")}</Button>{busy && <Button variant="secondary" onClick={() => { runtime.stop(); consoleRun.stop(); }}>{t("Остановить")}</Button>}</div>
         {browser&&<p>{t(isWasiLanguage(language)?'Запускается только основной файл':'В браузере запускается только основной файл. Ввод доступен в строке stdin.')}</p>}
-        {!browser&&!serverMode&&language!=='python'&&unavailableFor===project.id&&<p role="status">{t('Запуск этого языка пока недоступен')}</p>}
+        {checked&&cannotRun&&<div className="workspace-actions"><span role="status">{t('Запуск этого языка пока недоступен')}</span><Button variant="secondary" onClick={refreshCatalog}>{t('Проверить снова')}</Button></div>}
         <div className="project-output" role="log" aria-label={t("Консоль проекта")}><pre>{(serverMode || browser) ? output ? outputText : consoleRun.error || (consoleRun.busy ? t(server.state === 'queued' ? 'Ожидаем свободный исполнитель…' : 'Выполняем программу…') : t('Запусти проект, чтобы увидеть результат.')) : runtime.execution ? runtime.execution.stdout + runtime.execution.stderr + (runtime.execution.error ?? '') : busy ? t('Python выполняет программу…') : t('Запусти проект, чтобы увидеть результат.')}</pre></div>
         {catalog?.languages.find(item => item.id === language)?.debugger && <LiveDebuggerPanel project={{language,files:project.files,folders:project.folders,entry:project.entry,stdin:project.stdin}} onSelectFile={setFile} disabled={runtime.busy||server.busy} onActiveChange={setDebugging}/>}
         {profile.aiSetup?.mode!=='none'&&<TutorPanel languageId="dynamic" dynamicStudy={{subject:{kind:'language',key:language.slice(0,100),title:format.title},nodeId:'project',title:project.name.slice(0,150)}} exercise={{lessonId:'project',exerciseId:project.id+':'+Object.keys(project.files).indexOf(activeFile),task:format.title,code:project.files[activeFile],stdout:output?.stdout??'',error:output?.stderr??'',helpLevel:0,solutionViewed:false}} compact/>}

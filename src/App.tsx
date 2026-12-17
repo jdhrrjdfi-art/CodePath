@@ -107,7 +107,7 @@ function Application() {
       const subject = params.get('subject')?.slice(0, 170) ?? '';
       content = <NativeLesson key={subject || topic} topic={topic} subject={subject} />;
     }
-    else if (route === 'prepared') content = <PreparedCourse courseId={segment} nodeId={courseId}/>;
+    else if (route === 'prepared') content = <PreparedCourse courseId={segment} nodeId={courseId} mode={stepIndex}/>;
     else if (route === 'screens') content = <ScreenStudio key={segment ?? 'library'} screenId={segment} />;
     else if (route === 'studio') content = <DynamicLearning programId={segment} nodeId={courseId} mode={stepIndex} />;
     else if (route === 'program') content = courseId ? <ProgramPractice key={segment + ':' + courseId + ':' + stepIndex} reference={{languageId:segment ?? '', revisionId:courseId, stepIndex:/^\d+$/.test(stepIndex ?? '') ? Number(stepIndex) : -1}} mode={programMode} /> : <PersonalProgram key={segment} languageId={segment ?? ''} />;

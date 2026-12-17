@@ -83,7 +83,7 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
         return send(404, { error: 'Не найдено' });
       } catch(error) { return error?.code==='PROVIDER_QUOTA'?send(429,{code:'PROVIDER_QUOTA',error:'Квота провайдера сейчас недоступна, прежняя настройка сохранена'}):send(400, { error: 'Не удалось применить настройку - проверь поля, наличие модели и текущую загрузку' }); }
     }
-    if (request.method === 'GET' && request.url === '/api/tutor/status') {
+    if (request.method === 'GET' && request.url?.split('?', 1)[0] === '/api/tutor/status') {
       let status = { available: Boolean(provider), state: provider ? 'configured' : configurationState };
       if (provider?.status) {
         try { status = await provider.status(); } catch { status = { available: false, state: 'server-unavailable' }; }

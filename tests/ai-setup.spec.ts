@@ -168,7 +168,8 @@ test('API key is submitted only on connect, cleared afterwards and never saved t
   expect(backend.selections[0]).toMatchObject({ mode: 'api', provider: 'openrouter', apiKey: 'placeholder' });
   expect(JSON.stringify(await readStoredProfile(page))).not.toContain('placeholder');
   await page.locator('.language-switch').getByRole('button', { name: 'EN - English', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'API connection' })).toBeVisible();
+  await expect(page.getByLabel('API key', { exact: true })).toHaveValue('');
+  await expect(page.getByText('The key stays in server memory until restart', { exact: true })).toBeVisible();
 });
 
 for(const provider of ['google','anthropic','compatible'])test(provider+' connection requires model and consent, clears its key and preserves history',async({page})=>{

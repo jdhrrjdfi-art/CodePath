@@ -1,5 +1,5 @@
 import {onResetIntent, resetPending} from '../accounts/reset-session';
-import { t } from "../i18n/locale";
+import { t, useInterfaceLanguage } from "../i18n/locale";
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { generationPending, generationTargetKey } from '../ai/generation-jobs';
 import { tutorApi } from '../ai/client';
@@ -7,6 +7,7 @@ import type { DynamicProgram } from '../domain/dynamic';
 import { guidedWork } from '../learning/guided-learning';
 import { selectedGuidedPrograms } from '../learning/ai-forecast';
 import { emptyDynamic } from '../learning/dynamic';
+import { originalCourseSuffix } from '../learning/original-course-navigation';
 import { useGeneration } from '../state/generation-context';
 import { useLearning } from '../state/learning-context';
 import { GenerationProgress } from './GenerationProgress';
@@ -92,11 +93,14 @@ export function GuidedCourseStatus({ program }: { program: DynamicProgram }) {
   const [error, setError] = useState('');
   const unavailable = useSyncExternalStore(subscribe, () => stalled, () => '');
   const [checking,setChecking] = useState(false);
+  const en = useInterfaceLanguage() === 'en';
   if (!program.guide) return null;
   const guide = program.guide;
   const work = guidedWork(program, profile.dynamicLearning ?? emptyDynamic(), true);
   const current = program.accepted?.curriculum.nodes.find(node => node.id === guide.currentNodeId);
-  const viewingCurrent = window.location.hash.split('?')[0] === '#/studio/' + program.id + '/' + guide.currentNodeId;
+  const currentHref = '#/studio/' + program.id + '/' + guide.currentNodeId;
+  const route = window.location.hash.split('?')[0];
+  const viewingCurrent = route === currentHref || route === currentHref + '/practice';
   const job = work ? generation.jobs.filter(item => generationTargetKey(item.target) === generationTargetKey(work.target)).at(-1) : undefined;
   const disconnected = work && unavailable === generationTargetKey(work.target);
   const blocked = Boolean(work && (disconnected || guide.requested.includes(work.key)) && (!job || ['failed', 'cancelled'].includes(job.phase)));
@@ -111,13 +115,18 @@ export function GuidedCourseStatus({ program }: { program: DynamicProgram }) {
     } catch { setError(t('Помощник не подключён')); }
     finally { setChecking(false); }
   }
-  return <section className="panel guided-course-status" aria-label={t("ИИ ведёт программу")}>
-    {!work&&<h2>{guide.finishedAt ? t("Все темы этой программы выполнены") : work?t("Подготовка занятия"):t("Твоя программа")}</h2>}
-
-    {current && !guide.finishedAt && !viewingCurrent && <a className="button button-primary" href={'#/studio/' + program.id + '/' + current.id}>{t("Продолжить обучение")}</a>}
+  const preparingNext = work?.target.kind === 'guidance';
+  const stopped = job?.phase === 'cancelled';
+  const heading = guide.finishedAt ? t('Все темы этой программы выполнены') : work
+    ? preparingNext ? (en ? 'Next lesson' : 'Следующее занятие') : (en ? 'Lesson preparation' : 'Подготовка занятия')
+    : (en ? 'Continue your course' : 'Продолжение программы');
+  return <section className="panel guided-course-status study-guide-status" aria-label={t('ИИ ведёт программу')}>
+    <h2>{heading}</h2>
+    {!work && current && !guide.finishedAt && !viewingCurrent && <a className="button button-primary" href={currentHref + originalCourseSuffix(program.id)}>{t('Продолжить обучение')}</a>}
     {work && <GenerationProgress target={work.target} />}
-    {blocked && job?.phase !== 'failed' && guide.enabled && <Button disabled={checking || !profile.aiConsent?.enabled || generation.jobs.some(generationPending)} onClick={() => void retry()}>{t("Продолжить обучение")}</Button>}
-    {(error || (disconnected && !checking && !job)) && <p role="alert">{error || t("Помощник не подключён")}</p>}
-    {guide.finishedAt && <p>{t("Это выполнение твоей программы, не владение всем языком. Любую тему можно открыть снова; прежний код сохранён.")}</p>}
+    {stopped && <p>{en ? 'Restart preparation when you’re ready. Previously saved lessons and attempts are kept.' : 'Подготовку можно запустить снова. Сохранённые уроки и попытки останутся.'}</p>}
+    {blocked && job?.phase !== 'failed' && guide.enabled && <Button variant="secondary" disabled={checking || !profile.aiConsent?.enabled || generation.jobs.some(generationPending)} onClick={() => void retry()}>{checking ? (en ? 'Checking connection…' : 'Проверяю связь…') : (en ? 'Retry preparation' : 'Повторить подготовку')}</Button>}
+    {(error || (disconnected && !checking && !job)) && <p role="alert">{error || t('Помощник не подключён')}</p>}
+    {guide.finishedAt && <p>{t('Это выполнение твоей программы, не владение всем языком. Любую тему можно открыть снова; прежний код сохранён.')}</p>}
   </section>;
 }
