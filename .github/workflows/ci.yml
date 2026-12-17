@@ -28,3 +28,31 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run test:snapshots
+
+  browser-smoke:
+    name: Browser smoke (fixtures, no production or real model)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CODEPATH_E2E_PORT: '18915'
+      CODEPATH_E2E_BROWSER: chromium
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Guest setup, local storage fallback and two executable Python lessons
+        run: npm run test:e2e -- tests/onboarding.spec.ts tests/codepath-python-learning-e2e.spec.ts --grep "first screen has no defaults|onboarding cannot finish|storage failure is honest|Python studio:"
+      - name: Recovery of the execution service and AI catalog
+        run: npm run test:e2e -- tests/execution-recovery.spec.ts tests/ai-catalog-reconnect.spec.ts
+      - name: Prepared Python, generated JavaScript and keyboard navigation
+        run: npm run test:e2e -- tests/prepared-course.spec.ts tests/javascript-practice-handoff.spec.ts tests/catalog-back.spec.ts tests/settings-keyboard.spec.ts
+      - name: Profile and source recovery without discarding stored data
+        run: npm run test:e2e -- tests/profile-import.spec.ts tests/profile-import-race.spec.ts tests/dynamic-profile-import.spec.ts tests/profile-load.spec.ts tests/source-draft-safety.spec.ts tests/onboarding-guest-resume.spec.ts
+      - name: Course completion and recovery of old queued work
+        run: npm run test:e2e -- tests/generated-course-completion.spec.ts tests/generation-legacy-summary-recovery.spec.ts
