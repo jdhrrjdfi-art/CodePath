@@ -25,7 +25,7 @@ function PathCourseCard({ course, profile, active, onActivate }: { course: Cours
     if (!(event.target as Element).closest('button,a,summary,details')) onActivate(course);
   }}>
     <button type="button" className="path-course-select" aria-pressed={active} aria-label={course.title + (active ? ' · ' + t('Изучаю') : ' · ' + t('Можно выбрать'))} onClick={() => onActivate(course)}>
-      <header className="path-course-heading"><div><h3>{course.title}</h3></div><span className="path-course-status" aria-hidden="true">{active ? <Check size={17}/> : <BookOpen size={17}/>}</span></header>
+      <header className="path-course-heading"><div><h3>{course.title}</h3></div><span className="path-course-status" aria-hidden="true"><BookOpen size={17}/></span></header>
       <div className="path-course-counts"><span>{t('Уроки')} {progress.completed.length}/{progress.lessons.length}</span><strong>{Math.round(progress.percent)}%</strong></div>
       <div className="path-course-progress" aria-hidden="true"><span style={{width: progress.percent + '%'}}/></div>
     </button>

@@ -76,19 +76,21 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
         if (request.url === '/api/tutor/setup/remove') return send(200, await setupManager.removeModel(input.modelId));
         if (request.url === '/api/tutor/setup/select') {
           if (busy) return send(409, { error: 'Дождись завершения текущего запроса' });
-          const selected = await setupManager.select(input);
+          // The browser preview can switch providers without replacing a desktop preference.
+          const ephemeral = input.preview === true && ['local', 'api'].includes(input.mode);
+          const selected = await setupManager.select(input, !ephemeral);
           session = randomUUID();
           return send(200, selected);
         }
         return send(404, { error: 'Не найдено' });
       } catch(error) { return error?.code==='PROVIDER_QUOTA'?send(429,{code:'PROVIDER_QUOTA',error:'Квота провайдера сейчас недоступна, прежняя настройка сохранена'}):send(400, { error: 'Не удалось применить настройку - проверь поля, наличие модели и текущую загрузку' }); }
     }
-    if (request.method === 'GET' && request.url === '/api/tutor/status') {
+    if (request.method === 'GET' && request.url?.split('?')[0] === '/api/tutor/status') {
       let status = { available: Boolean(provider), state: provider ? 'configured' : configurationState };
       if (provider?.status) {
         try { status = await provider.status(); } catch { status = { available: false, state: 'server-unavailable' }; }
       }
-      return send(200, { ...status, busy: Boolean(busy), configured: setupManager ? Boolean(setupManager.current) : Boolean(provider), providerKind: currentKind(), engine: setupManager ? provider.engine : providerEngine ?? (providerKind === 'local' ? 'lmstudio' : providerKind === 'cloud' ? 'openai' : null), session: status.available ? session : null });
+      return send(200, { ...status, ...(setupManager && { setupMode: setupManager.mode, modelId: setupManager.modelId }), busy: Boolean(busy), configured: setupManager ? Boolean(setupManager.current) : Boolean(provider), providerKind: currentKind(), engine: setupManager ? provider.engine : providerEngine ?? (providerKind === 'local' ? 'lmstudio' : providerKind === 'cloud' ? 'openai' : null), session: status.available ? session : null });
     }
     const jobPath = request.url?.startsWith('/api/tutor/jobs/') ? request.url.slice('/api/tutor/jobs/'.length) : null;
     const jobId = jobPath && jobIdentifier.test(jobPath) ? jobPath : null;

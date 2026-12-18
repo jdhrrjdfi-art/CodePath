@@ -10,7 +10,7 @@ import { PersonalProgram } from './pages/PersonalProgram';
 import { ProgramPractice } from './pages/ProgramPractice';
 import { SkillPath } from './pages/SkillPath';
 import { Knowledge } from './pages/Knowledge';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { watchTutorStatus } from './ai/client';
 import { Shell } from './components/Shell';
 import { GoogleAccountPanel } from './components/GoogleAccountPanel';
@@ -31,7 +31,7 @@ import { GenerationProvider } from './state/generation-context';
 import { GuidedLearningDriver } from './components/GuidedLearning';
 import { pageFromRoute } from './learning/navigation';
 import { needsOnboarding } from './learning/preferences';
-import { Onboarding } from './pages/Onboarding';
+import { Onboarding, replaceSetupPanel } from './pages/Onboarding';
 import { displayName } from '../package.json';
 import { ApplicationBackground } from './components/ApplicationBackground';
 import { AccountProvider } from './accounts/account-context';
@@ -45,6 +45,7 @@ function Application() {
   const startupMinimal = profile.settings.appearance?.motionLevel === 'minimal';
   const [startupPhase, setStartupPhase] = useState<'hidden' | 'opening' | 'leaving'>('hidden');
   const startupDone = useRef(false);
+  const [introDuration, setIntroDuration] = useState(3200);
   useEffect(() => {
     const changed = (event:HashChangeEvent) => {
       const path = (url:string) => new URL(url || location.href).hash.split('?')[0];
@@ -69,7 +70,7 @@ function Application() {
     }
   }, [ready, storageSessionIssue, page, lesson, course, selectCourse]);
   useEffect(() => { document.title = displayName; }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ready || startupDone.current) return;
     startupDone.current = true;
     if (import.meta.env.MODE === 'e2e' && !startupPreview) return;
@@ -79,23 +80,25 @@ function Application() {
     try { seen = localStorage.getItem('codepath.startup-intro.v1') === '1'; } catch { /* Preserve the intro when storage is unavailable. */ }
     if (!startupPreview && seen) return;
     setStartupPhase('opening');
-    const enterMs = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--enter-duration')) || 220;
-    const totalMs = startupMinimal ? 760 : isAndroidPreview() ? Math.max(8000, Math.min(9000, enterMs * 39)) : Math.max(5400, Math.min(7200, enterMs * 27));
-    const leaveAt = startupMinimal ? 300 : Math.round(totalMs * .83);
-    const leave = window.setTimeout(() => setStartupPhase('leaving'), leaveAt);
-    const finish = window.setTimeout(() => {
+    const duration = getComputedStyle(document.documentElement).getPropertyValue('--enter-duration').trim();
+    const beat = Number.parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000) || 220;
+    setIntroDuration(startupMinimal ? 420 : Math.max(5600, Math.min(8600, beat * 33)));
+  }, [ready, startupPreview, startupMinimal]);
+  useEffect(() => {
+    if (startupPhase === 'hidden') return;
+    const preference = matchMedia('(prefers-reduced-motion: reduce)');
+    const close = () => {
       setStartupPhase('hidden');
-      if (!startupPreview) { try { localStorage.setItem('codepath.startup-intro.v1', '1'); } catch { /* Do not block the app when storage is unavailable. */ } }
-    }, totalMs);
-    return () => { clearTimeout(leave); clearTimeout(finish); };
-  }, [ready, startupPreview]);
-  useEffect(()=>{
-    if(startupPhase==='hidden')return;
-    const preference=matchMedia('(prefers-reduced-motion: reduce)');
-    const stop=()=>{if(preference.matches)setStartupPhase('hidden');};
-    preference.addEventListener('change',stop);
-    return()=>preference.removeEventListener('change',stop);
-  },[startupPhase]);
+      if (!startupPreview) { try { localStorage.setItem('codepath.startup-intro.v1', '1'); } catch { /* Optional. */ } }
+    };
+    const stop = () => { if (preference.matches || profile.settings.appearance?.motion === false) close(); };
+    const leave = () => setStartupPhase('leaving');
+    const opening = startupPhase === 'opening';
+    const timer = window.setTimeout(opening ? leave : close, introDuration * (opening ? .89 : .11));
+    stop();
+    preference.addEventListener('change', stop);
+    return () => { clearTimeout(timer); preference.removeEventListener('change', stop); };
+  }, [startupPhase, introDuration, startupPreview, profile.settings.appearance?.motion]);
   if (storageSessionIssue) return <div className="storage-session-screen"><h1>{t("Хранилище временно недоступно")}</h1><p role="alert">{storageSessionIssue}</p><Button onClick={() => window.location.reload()}>{t("Обновить приложение")}</Button></div>;
   let content;
   if (!ready) content = <Loading />;
@@ -128,16 +131,16 @@ function Application() {
   }
   if (ready && onboardingSettings) return <>
     <div style={{ display: 'contents' }} inert={startupPhase !== 'hidden' || undefined} aria-hidden={startupPhase !== 'hidden' || undefined}>
-      <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" aria-label={t('Закрыть')} title={t('Закрыть')}><X size={22} aria-hidden="true" /></a><GoogleAccountPanel profileAccess /></header>{storageError && <div className="setup-storage-error" role="alert">{storageError}</div>}<main className="setup-settings-layout" id="main">{content}</main></div>
+      <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" onClick={replaceSetupPanel} aria-label={t('Закрыть')} title={t('Закрыть')}><X size={22} aria-hidden="true" /></a><GoogleAccountPanel profileAccess /></header>{storageError && <div className="setup-storage-error" role="alert">{storageError}</div>}<main className="setup-settings-layout" id="main">{content}</main></div>
     </div>
-    {startupPhase !== 'hidden' && <StartupExperience phase={startupPhase} minimal={startupMinimal} />}
+    {startupPhase !== 'hidden' && <StartupExperience phase={startupPhase} minimal={startupMinimal} duration={introDuration} />}
   </>;
   return <>
     <div style={{ display: 'contents' }} inert={startupPhase !== 'hidden' || undefined} aria-hidden={startupPhase !== 'hidden' || undefined}>
       <GuidedLearningDriver programId={route === 'studio' ? segment : undefined} />
       {!ready ? <div className="app-loading">{content}</div> : onboarding ? content : <Shell page={page} routeKey={hash.split('?')[0]}>{content}</Shell>}
     </div>
-    {startupPhase !== 'hidden' && <StartupExperience phase={startupPhase} minimal={startupMinimal} />}
+    {startupPhase !== 'hidden' && <StartupExperience phase={startupPhase} minimal={startupMinimal} duration={introDuration} />}
   </>;
 }
 export default function App() { return <LearningProvider><AccountProvider><ApplicationBackground /><GenerationProvider><AndroidUpdateProvider><Application /><FeedbackButton/></AndroidUpdateProvider></GenerationProvider></AccountProvider></LearningProvider>; }

@@ -1,6 +1,7 @@
+import { rememberPaletteOrigin } from '../appearance/palette-transition';
 import { t } from "../i18n/locale";
 import { isAndroidPreview } from '../platform/environment';
-import { Check, Monitor, Moon, Palette, Sun, Volume2 } from 'lucide-react';
+import { Monitor, Moon, Palette, Sun, Volume2 } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {installCustomFont,restoreCustomFont} from '../appearance/custom-font';
 import { accentPalettes, appearanceSettings, appearanceTokens, resolvedTheme, type SoundPreset } from '../appearance/settings';
@@ -62,7 +63,7 @@ export function AppearanceSettings() {
     <section id="settings-custom-accent" className="settings-section"><SectionTitle title={t("Цвета и тема")} />
       <div className="theme-options">{(['dark', 'light', 'system'] as const).map(theme => <button key={theme} className="theme-option" data-palette-value={'theme:'+theme} aria-pressed={profile.settings.theme === theme} onClick={() => updateSettings({ theme })}>
         <span className={'theme-preview preview-' + theme}><i /><span><b /><b /><b /></span></span>
-        <span>{theme === 'dark' ? <Moon size={17} /> : theme === 'light' ? <Sun size={17} /> : <Monitor size={17} />} {theme === 'dark' ? t("Тёмная") : theme === 'light' ? t("Светлая") : t("Как в системе")}{profile.settings.theme === theme && <Check size={17} />}</span>
+        <span>{theme === 'dark' ? <Moon size={17} /> : theme === 'light' ? <Sun size={17} /> : <Monitor size={17} />} {theme === 'dark' ? t("Тёмная") : theme === 'light' ? t("Светлая") : t("Как в системе")}</span>
       </button>)}<button type="button" className="theme-option custom-theme-option" aria-expanded={customThemeOpen} onClick={() => setCustomThemeOpen(open => !open)}>
         <span className="theme-preview preview-custom" style={{ '--custom-theme-accent': value.customAccent??accentPalettes[value.accent][resolvedTheme(profile.settings.theme)][0] } as CSSProperties}><i/><span><b/><b/><b/></span></span>
         <span><Palette size={17}/>{t('Своя тема')}<span className="accent-swatch" aria-hidden="true" style={{ '--swatch': value.customAccent??accentPalettes[value.accent][resolvedTheme(profile.settings.theme)][0] } as CSSProperties}/></span>
@@ -79,7 +80,7 @@ export function AppearanceSettings() {
     </section>
     <BackgroundSettings />
     <section id="settings-fonts" className="settings-section"><SectionTitle title={t("Шрифты интерфейса")} />
-      <div className="interface-fonts" role="group" aria-label={t("Шрифт интерфейса")}>{(Object.entries(interfaceFonts) as [InterfaceFont, typeof interfaceFonts.system][]).filter(([id])=>id!=='custom'||customFontName).map(([id, font]) => <button type="button" className="interface-font-card" key={id} aria-pressed={value.typography.font === id} onClick={() => typography({ font: id })} style={{ fontFamily: font.stack }}><span>{t("Аа")}</span><strong>{id==='custom'?customFontName:font.title}</strong>{value.typography.font === id && <Check size={16} />}</button>)}<button type="button" className="interface-font-card custom-font-add" disabled={fontLoading} onClick={()=>fontInput.current?.click()}><span aria-hidden="true">+</span><strong>{t(fontLoading?'Загружаем шрифт…':'Добавить свой шрифт')}</strong></button></div>
+      <div className="interface-fonts" role="group" aria-label={t("Шрифт интерфейса")}>{(Object.entries(interfaceFonts) as [InterfaceFont, typeof interfaceFonts.system][]).filter(([id])=>id!=='custom'||customFontName).map(([id, font]) => <button type="button" className="interface-font-card" key={id} aria-pressed={value.typography.font === id} onClick={() => typography({ font: id })} style={{ fontFamily: font.stack }}><span>{t("Аа")}</span><strong>{id==='custom'?customFontName:font.title}</strong></button>)}<button type="button" className="interface-font-card custom-font-add" disabled={fontLoading} onClick={()=>fontInput.current?.click()}><span aria-hidden="true">+</span><strong>{t(fontLoading?'Загружаем шрифт…':'Добавить свой шрифт')}</strong></button></div>
       <input ref={fontInput} type="file" hidden accept=".woff,.woff2,.ttf,.otf,font/woff,font/woff2,font/ttf,font/otf" onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(!file)return;setFontLoading(true);setFontStatus('');void installCustomFont(file).then(name=>{setCustomFontName(name);typography({font:'custom'});setFontStatus(t('Шрифт добавлен'));}).catch(error=>setFontStatus(error instanceof Error&&!(error instanceof DOMException)?t(error.message):t('Не удалось добавить шрифт'))).finally(()=>setFontLoading(false));}}/>
       {fontStatus&&<p className="settings-small-print" role="status">{fontStatus}</p>}
       <div className="typography-sample" aria-label={t("Пример шрифтов интерфейса")}><span className="eyebrow">{t("ПРЕДПРОСМОТР")}</span><h3>{t("Пример заголовка")}</h3><p>{t("Так будут выглядеть текст и заголовки с выбранным шрифтом")}</p></div>
@@ -121,15 +122,41 @@ function ColorWheel({color,onPreview,onChange}:{color:string;onPreview:(hex:stri
     if(colorFromHsv(h,s,v).toLowerCase()!==color.toLowerCase())hsv.current=hsvFromColor(color);
     paint(hsv.current,false);},[color]);
   useEffect(()=>{paint(hsv.current,false);},[]);
-  const queue=(value:HSV)=>{hsv.current=value;if(frame.current)return;frame.current=requestAnimationFrame(()=>{frame.current=0;paint(hsv.current,true);});};
+  // A single tap must leave the saved palette intact until the wave captures it.
+  // During a drag the preview follows the pointer without mounting a wave per frame.
+  const dragging=useRef(false);
+  const queue=(value:HSV)=>{
+    hsv.current=value;
+    if(frame.current)return;
+    frame.current=requestAnimationFrame(()=>{
+      frame.current=0;
+      paint(hsv.current,dragging.current);
+    });
+  };
   const settleMarker=()=>{const root=document.documentElement;if(root.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches||!marker.current?.animate)return;const duration=parseFloat(getComputedStyle(root).getPropertyValue('--enter-duration'))||180,easing=getComputedStyle(root).getPropertyValue('--ease-surface').trim()||'cubic-bezier(.2,.8,.2,1)';for(const animation of marker.current.getAnimations())animation.cancel();marker.current.animate([{scale:1},{scale:1.2,offset:.56},{scale:1}],{duration:Math.min(420,Math.max(140,duration)),easing});};
-  const finish=()=>{if(pointer.current===null&&!keyboard.current)return;pointer.current=null;pointerStart.current=null;keyboard.current=false;control.current?.removeAttribute('data-dragging');wheel.current?.removeAttribute('data-dragging');brightness.current?.removeAttribute('data-dragging');cancelAnimationFrame(frame.current);frame.current=0;const hex=colorFromHsv(hsv.current.h,hsv.current.s,hsv.current.v);committed.current=hex;paint(hsv.current,true);callbacks.current.onChange(hex);settleMarker();};
-  const cancel=()=>{if(pointer.current===null&&!keyboard.current)return;pointer.current=null;pointerStart.current=null;keyboard.current=false;control.current?.removeAttribute('data-dragging');wheel.current?.removeAttribute('data-dragging');brightness.current?.removeAttribute('data-dragging');cancelAnimationFrame(frame.current);frame.current=0;hsv.current=hsvFromColor(committed.current);paint(hsv.current,true);};
+  const finish=()=>{
+    if(pointer.current===null&&!keyboard.current)return;
+    pointer.current=null;
+    pointerStart.current=null;
+    keyboard.current=false;
+    cancelAnimationFrame(frame.current);
+    frame.current=0;
+    const hex=colorFromHsv(hsv.current.h,hsv.current.s,hsv.current.v);
+    committed.current=hex;
+    paint(hsv.current,false);
+    callbacks.current.onChange(hex);
+    dragging.current=false;
+    control.current?.removeAttribute('data-dragging');
+    wheel.current?.removeAttribute('data-dragging');
+    brightness.current?.removeAttribute('data-dragging');
+    settleMarker();
+  };
+  const cancel=()=>{if(pointer.current===null&&!keyboard.current)return;pointer.current=null;pointerStart.current=null;keyboard.current=false;control.current?.removeAttribute('data-dragging');wheel.current?.removeAttribute('data-dragging');brightness.current?.removeAttribute('data-dragging');cancelAnimationFrame(frame.current);frame.current=0;dragging.current=false;hsv.current=hsvFromColor(committed.current);paint(hsv.current,true);};
   const pickHue=(event:ReactPointerEvent<HTMLDivElement>)=>queue(hsvFromWheelPointer(event.clientX,event.clientY,event.currentTarget.getBoundingClientRect(),hsv.current));
   const pickBrightness=(event:ReactPointerEvent<HTMLDivElement>)=>queue({...hsv.current,v:brightnessFromWheelPointer(event.clientY,event.currentTarget.getBoundingClientRect())});
-  const begin=(event:ReactPointerEvent<HTMLDivElement>,pick:(event:ReactPointerEvent<HTMLDivElement>)=>void)=>{event.preventDefault();pointer.current=event.pointerId;pointerStart.current={x:event.clientX,y:event.clientY};control.current?.setAttribute('data-dragging','true');event.currentTarget.setAttribute('data-dragging','true');event.currentTarget.setPointerCapture(event.pointerId);pick(event);};
-  const move=(event:ReactPointerEvent<HTMLDivElement>,pick:(event:ReactPointerEvent<HTMLDivElement>)=>void)=>{if(pointer.current!==event.pointerId)return;const start=pointerStart.current;if(start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>3){control.current?.setAttribute('data-dragging','true');event.currentTarget.setAttribute('data-dragging','true');}pick(event);};
-  const keyAdjust=(event:ReactKeyboardEvent<HTMLDivElement>,kind:'hue'|'brightness')=>{if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();event.stopPropagation();keyboard.current=true;const value=hsv.current,delta=event.key==='ArrowRight'||event.key==='ArrowUp'?1:-1;queue(kind==='hue'?{...value,h:(value.h+delta*3+360)%360}:{...value,v:Math.max(0,Math.min(1,value.v+delta*.02))});};
+  const begin=(event:ReactPointerEvent<HTMLDivElement>,pick:(event:ReactPointerEvent<HTMLDivElement>)=>void)=>{event.preventDefault();dragging.current=false;rememberPaletteOrigin(event.currentTarget,{detail:1,clientX:event.clientX,clientY:event.clientY});pointer.current=event.pointerId;pointerStart.current={x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);pick(event);};
+  const move=(event:ReactPointerEvent<HTMLDivElement>,pick:(event:ReactPointerEvent<HTMLDivElement>)=>void)=>{if(pointer.current!==event.pointerId)return;const start=pointerStart.current;if(start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>3){dragging.current=true;control.current?.setAttribute('data-dragging','true');event.currentTarget.setAttribute('data-dragging','true');}pick(event);};
+  const keyAdjust=(event:ReactKeyboardEvent<HTMLDivElement>,kind:'hue'|'brightness')=>{if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();event.stopPropagation();rememberPaletteOrigin(event.currentTarget,{detail:0,clientX:0,clientY:0});dragging.current=event.repeat;if(event.repeat)control.current?.setAttribute('data-dragging','true');keyboard.current=true;const value=hsv.current,delta=event.key==='ArrowRight'||event.key==='ArrowUp'?1:-1;queue(kind==='hue'?{...value,h:(value.h+delta*3+360)%360}:{...value,v:Math.max(0,Math.min(1,value.v+delta*.02))});};
   const copy=async()=>{try{await navigator.clipboard.writeText(colorFromHsv(hsv.current.h,hsv.current.s,hsv.current.v).toUpperCase());setCopied(true);window.setTimeout(()=>setCopied(false),2000);}catch{/* Clipboard access may be unavailable in insecure contexts. */}};
   useEffect(()=>()=>{cancelAnimationFrame(frame.current);if(pointer.current!==null||keyboard.current)callbacks.current.onPreview(committed.current);},[]);
   return <div ref={control} className="accent-wheel-control">

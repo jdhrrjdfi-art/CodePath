@@ -92,6 +92,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       // Profile replacement has committed. Warm the next page before reload,
       // without painting the incoming account on the outgoing screen.
       if(event.kind==='reset-complete'){
+        try { localStorage.removeItem('codepath.startup-intro.v1'); } catch { /* Storage can be blocked. */ }
         rememberStartupAppearance(createProfile().settings.theme);
         window.location.hash = '/';
       }else if(event.settings){

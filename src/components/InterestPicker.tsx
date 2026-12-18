@@ -1,6 +1,6 @@
 import { t } from "../i18n/locale";
 import { useRef, useState } from 'react';
-import { useSurfaceMotion } from '../appearance/motion';
+import { useSurfaceMotion, useTileReorder } from '../appearance/motion';
 import { ArrowLeft, Plus, X } from 'lucide-react';
 import type { LearningInterest } from '../domain/preferences';
 import { describeInterest, getInterestOptions } from '../content/interests';
@@ -30,6 +30,7 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
   const [filter, setFilter] = useState(groupId ?? (variant === 'onboarding' ? 'all' : 'groups')), [customTitle, setCustomTitle] = useState('');
   const surface = useRef<HTMLDivElement>(null);
   useSurfaceMotion(surface, filter);
+  const captureOrder = useTileReorder(surface);
   const selectedLanguages = selected.filter(interest => interest.kind === 'language');
   const activeGroup = languageGroups.find(group => group.id === filter);
   function showGroup(id: string) { setFilter(id); }
@@ -70,7 +71,10 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
     if (!title || title.length > 150) { setCustomError(t("Укажи название до 150 символов.")); return; }
     const catalogOption = options.find(option => option.interest.kind === 'language' && option.title.toLocaleLowerCase() === title.toLocaleLowerCase());
     if (catalogOption) {
-      if (!selected.some(item => interestKey(item) === catalogOption.key)) onChange([...selected, catalogOption.interest]);
+      if (!selected.some(item => interestKey(item) === catalogOption.key)) {
+        captureOrder();
+        onChange([catalogOption.interest, ...selected]);
+      }
       setEditingLanguage(false);
       setCustomTitle('');
       setCustomError('');
@@ -101,8 +105,7 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
       </div>
       {customError && <p role="alert">{customError}</p>}
     </section>;
-  const supplementary=(editingLanguage || !visibleLanguages.length || selected.some(item=>supplementalIds.has(interestKey(item)))) &&
-    <SupplementaryCourses groupId={activeGroup?.id} concise={variant==='onboarding'||concise} onboarding selected={selected} onChange={onChange} />;
+  const supplementary = <SupplementaryCourses groupId={activeGroup?.id} concise={variant==='onboarding'||concise} onboarding selected={selected} onChange={onChange} />;
   return <div ref={surface} className={'interest-picker choice-picker' + (variant === 'onboarding' ? ' interest-picker-tiles' : variant === 'compact' ? ' interest-picker-compact' : '')}>
     {variant !== 'onboarding' && groupId === undefined && <div className="interest-filter"><Select label={t("Показать языки")} value={filter} options={industries} onChange={showGroup} /></div>}
     {variant !== 'onboarding' && groupId === undefined && (filter === 'groups' ? <LanguageGroupChoices onChoose={showGroup} selectedLanguageIds={selectedLanguages.map(interest => interest.languageId)} /> : <div className="interest-group-back"><Button type="button" variant="ghost" onClick={() => showGroup('groups')}><ArrowLeft size={16} />{t("Все группы")}</Button></div>)}
@@ -120,7 +123,10 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
       {group.options.length ? <div className="interest-options">{group.options.map(option => {
         const checked = selected.some(interest => interestKey(interest) === option.key);
         return <button type="button" key={option.key} data-motion-item className={'interest-option choice-card' + (checked ? ' chosen' : '')} data-interest={option.key}
-          aria-pressed={checked} aria-label={option.title} onClick={() => onChange(checked ? selected.filter(item => interestKey(item) !== option.key) : [option.interest, ...selected])}>
+          aria-pressed={checked} aria-label={option.title} onClick={() => {
+            captureOrder();
+            onChange(checked ? selected.filter(item => interestKey(item) !== option.key) : [option.interest, ...selected]);
+          }}>
           <span className="choice-card-icon" aria-hidden="true"><InterestIcon interest={option.interest} /></span>
           <span className="choice-card-copy"><span className="interest-option-heading"><strong>{option.title}</strong></span>
             {variant!=='onboarding'&&!concise && <><span className="interest-description">{languageDetails(option.interest)?.summary ?? option.summary}</span>

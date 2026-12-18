@@ -1,8 +1,8 @@
 import { motionTiming } from './motion-presets';
-import { surfaceMotion } from './motion';
+import { motionTiles, surfaceMotion } from './motion';
 
 // Observe product surfaces, never editor mutations or individual keystrokes.
-const surfaces = '[data-motion-item], .settings-section, .interest-home-heading, .interest-home-card, .daily-card, .path-course-card, .statistics-card, .statistics-section, .course-card, .skill-card, .stat-card, .progress-summary, .attempt-row, .empty-state, .dynamic-entry, .chapter-row, .playground-choice, .learning-overview-card, .program-outline > li';
+const surfaces = motionTiles + ', [data-motion-item], .settings-section, .interest-home-heading, .statistics-section, .attempt-row, .empty-state, .dynamic-entry, .chapter-row, .program-outline > li';
 const excluded = '.monaco-editor, .monaco-container, .interaction-feedback-layer, .app-backdrop, [data-motion-ignore]';
 export function installMotionSurfaces() {
   const pending = new Set<Element>(), seen = new WeakSet<Element>();
@@ -14,7 +14,8 @@ export function installMotionSurfaces() {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
       intersection.unobserve(entry.target); pending.delete(entry.target);
-      if (!eligible()) continue;
+      // The parent animates the whole grid during the step change.
+      if (!eligible() || entry.target.closest('main.setup-main[inert]')) continue;
       const level = document.documentElement.dataset.motionLevel;
       const delay = level === 'minimal' ? 0 : Math.min(index++ * (level === 'rich' ? 68 : 42), 240);
       surfaceMotion(entry.target, 'item', delay);

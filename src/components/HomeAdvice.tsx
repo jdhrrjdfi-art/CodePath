@@ -1,3 +1,4 @@
+import { fetchTutor } from '../ai/tutor-fetch';
 import {dailyLimit} from '../content/provider-limit.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Palette, Image, Timer, MessagesSquare, ChartColumn, Terminal, MapPinned, RefreshCw, X } from 'lucide-react';
@@ -314,7 +315,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
           if (!candidate) throw new Error('Invalid recommendation');
           advice = adviceResponse({ advice: [{ id: candidate.id, reason: t('Следующий шаг по выбранной теме') }] }, request);
         } else {
-          const response = await fetch('/api/tutor', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CodePath-Request-Id': crypto.randomUUID(), 'X-CodePath-Session': status.session },
+          const response = await fetchTutor('/api/tutor', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CodePath-Request-Id': crypto.randomUUID(), 'X-CodePath-Session': status.session },
             signal, body: JSON.stringify({ intent: 'home-advice', consent: true, question: 'Next learning actions', languageId: 'dynamic',
               completedLessonIds: [], interfaceLanguage: locale, adviceRequest: request }) });
           if (response.status===429) {

@@ -30,7 +30,10 @@ export class TutorJob extends DurableObject {
    if(!this.ctx.id.equals(this.env.TUTOR_JOBS.idFromName('service-dispatch-v1')))return json(404,{});
    this.router??=new ServiceRouter(this.env,this.ctx.storage);
    await this.router.loadHealth();
-   if(request.method==='GET')return json(200,{routes:this.router.snapshot()});
+   if(request.method==='GET'){
+    await this.router.refreshWindow();
+    return json(200,{routes:this.router.snapshot()});
+   }
    if(request.method!=='POST')return json(405,{});
    try{
     const input=await request.json();

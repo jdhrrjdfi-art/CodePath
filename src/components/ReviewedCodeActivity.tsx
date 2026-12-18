@@ -1,3 +1,4 @@
+import { fetchTutor } from '../ai/tutor-fetch';
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import type {DynamicActivity,DynamicProgram,GeneratedMaterial,FormulaCheck} from '../domain/dynamic';
 import {useLearning} from '../state/learning-context';
@@ -53,7 +54,7 @@ export function ReviewedCodeActivity({activity,material,program,nodeId,onAdvance
         const answer=await tutorApi.ask({question:instructions+' Верни только JSON с полями passed и feedback.',review:{language,prompt:activity.prompt,code}},status.session,controller.signal);
         reviewResult=JSON.parse(answer.text.trim().replace(/^```(?:json)?\s*/iu,'').replace(/\s*```$/u,''));
       }else{
-        const response=await fetch('/api/tutor',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json','X-CodePath-Session':status.session},body:JSON.stringify({intent:'activity-review',consent:true,question:'Review the submitted solution for this exact task',languageId:'dynamic',completedLessonIds:[],interfaceLanguage:currentInterfaceLanguage(),review:{language,prompt:activity.prompt,code}})});
+        const response=await fetchTutor('/api/tutor',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json','X-CodePath-Session':status.session},body:JSON.stringify({intent:'activity-review',consent:true,question:'Review the submitted solution for this exact task',languageId:'dynamic',completedLessonIds:[],interfaceLanguage:currentInterfaceLanguage(),review:{language,prompt:activity.prompt,code}})});
         const body=await response.json();if(!response.ok)throw new Error(body.error??t('Не удалось получить ответ'));
         if(body.source!=='external-model'||!['local','cloud'].includes(body.providerKind))throw new Error('Источник ответа не подтверждён');
         reviewResult=body.review;

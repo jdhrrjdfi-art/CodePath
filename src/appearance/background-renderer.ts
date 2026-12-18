@@ -258,12 +258,24 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     if(renderer.waves?.waves.length && renderer.waves.waves.length<=3){
       const {base,waves}=renderer.waves;
       drawBackground(context,width,height,time,base.options,particles,compact);
+      let previous=base.options;
       for(const wave of waves){
         context.save();
         context.beginPath();
         context.arc(wave.x,wave.y,paletteRadius(wave,now),0,Math.PI*2);
         context.clip();
-        drawBackground(context,width,height,time,wave.paint.options,particles,compact);
+        // Ease the light in the revealed region while the circular front expands.
+        // Text and controls still switch together in their own palette layer.
+        const target=wave.paint.options;
+        const amount=clamp((now-wave.start)/(wave.duration*.36),0,1);
+        const mix=amount*amount*(3-2*amount);
+        const tint=amount<1 ? interpolateBackgroundPalette(
+          dynamicBackgroundPalette(previous.accent,previous.theme),
+          dynamicBackgroundPalette(target.accent,target.theme),mix
+        ) : undefined;
+        const light=Number(previous.theme==='light')*(1-mix)+Number(target.theme==='light')*mix;
+        drawBackground(context,width,height,time,target,particles,compact,tint,light);
+        previous=target;
         context.restore();
       }
       paintCost=paintCost*.85+(performance.now()-started)*.15;

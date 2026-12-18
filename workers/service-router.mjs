@@ -197,19 +197,19 @@ export class ServiceRouter {
         const e=this.evidence(r,lang,task);
         const estimated=usageCost(r.rates,input,args.max_tokens);
         const base=r.model===preferred?0:((r.model===coder&&lang!=='other')||r.model===qwen)?1:2;
-        return base+estimated/Math.min(30000,remaining)+(this.loads.get(r)??0)*0.65+e.latency/30000+
+        return base+estimated/Math.min(30000,remaining)+(this.loads.get(r)??0)*2.25+e.latency/30000+
           (e.samples?4*(1-e.ok/e.samples):0);
       };
       const candidates=this.routes.filter(r=>r.window>=minWindow && (lang==='other'?r.provider==='cloudflare':r.languages.includes(lang))&&this.evidence(r,lang,task).until<=Date.now())
         .sort((a,b)=>score(a)-score(b));
-      let last,attempts=0,preferIndependent=false;
-      for(const route of candidates){
+      // Keep the normal two-attempt budget for invalid content. A busy endpoint
+      // may be skipped once more, without retrying the same model or owner.
+      let last, attempts=0, maxAttempts=2;
+      while(candidates.length && attempts<maxAttempts){
+        const route=candidates.shift();
         signal.throwIfAborted();
         if(this.cooldown.get(route)>Date.now())continue;
-        if(preferIndependent&&route.provider==='cloudflare')continue;
         if(route.provider==='cloudflare'&&(this.quotaUntil>Date.now()||this.minute.length>=textRequestsPerMinute))continue;
-        // One alternative per call. A shared daily exhaustion skips the entire pool.
-        if(attempts>=2)break;
         attempts++;
         const started=Date.now(),health=this.evidence(route,lang,task);
         this.loads.set(route,(this.loads.get(route)??0)+1);
@@ -257,8 +257,14 @@ export class ServiceRouter {
             last=allocation();continue;
           }
           health.samples++;health.until=Date.now()+30000;
-          if(route.provider==='cloudflare'&&candidates.some(r=>r.provider!=='cloudflare'&&!(this.cooldown.get(r)>Date.now())))preferIndependent=true;
-          if(error?.status===429||error?.status>=500)this.cooldown.set(route,health.until);
+          if(route.provider==='cloudflare'){
+            const next=candidates.findIndex(r=>r.provider!=='cloudflare'&&!(this.cooldown.get(r)>Date.now()));
+            if(next>0)candidates.unshift(...candidates.splice(next,1));
+          }
+          if(error?.status===429||error?.status>=500){
+            this.cooldown.set(route,health.until);
+            maxAttempts=3;
+          }
           last=unavailable();
         }finally{this.loads.set(route,this.loads.get(route)-1);await this.saveHealth();}
       }

@@ -39,7 +39,6 @@
 .setup-screen { position: relative; isolation: isolate; padding-bottom: max(16px, env(safe-area-inset-bottom)); background: var(--bg); }
 .setup-header { max-width: 1280px; }
 .setup-main { max-width: 1280px; grid-template-columns: minmax(230px, .7fr) minmax(0, 1.6fr); align-items: start; gap: 48px; min-height: 0; padding-top: 30px; padding-bottom: 28px; }
-.setup-intro .setup-kicker { font-size: 14px; color: var(--accent); font-weight: 600; letter-spacing: 1.1px; margin-bottom: 20px; }
 .setup-intro h1 { font-size: clamp(34px, 4vw, 52px); line-height: 1.15; letter-spacing: -1.5px; margin: 8px 0 18px; }
 .setup-intro > p:not(.eyebrow) { font-size: 16px; line-height: 1.7; }
 .setup-steps { margin: 32px 0; gap: 24px; }
@@ -50,27 +49,34 @@
 .setup-stage-label > :first-child { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 16px; }
 .setup-stage-label svg { color: var(--accent); }
 .setup-step-count { border: 1px solid var(--border); border-radius: 99px; padding: 6px 12px; color: var(--accent); background: var(--glass-control); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.setup-main .setup-intro { view-transition-name: onboarding-heading; }
-.setup-main .setup-surface { view-transition-name: onboarding-step; }
-.setup-main .setup-actions { view-transition-name: onboarding-actions; }
-:root[data-entering-home] .setup-main :is(.setup-intro,.setup-surface,.setup-actions) { view-transition-name: none; }
-@media (prefers-reduced-motion: no-preference) {
-  :root[data-motion="on"][data-onboarding-direction]::view-transition-old(onboarding-heading),
-  :root[data-motion="on"][data-onboarding-direction]::view-transition-old(onboarding-actions) { animation: onboarding-detail-out calc(var(--enter-duration, 220ms) * 1.7) ease-in both; }
-  :root[data-motion="on"][data-onboarding-direction]::view-transition-new(onboarding-heading) { animation: onboarding-detail-in calc(var(--enter-duration, 220ms) * 2.5) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) calc(var(--enter-duration, 220ms) * .38) both; }
-  :root[data-motion="on"][data-onboarding-direction]::view-transition-new(onboarding-actions) { animation: onboarding-detail-in calc(var(--enter-duration, 220ms) * 2.5) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) calc(var(--enter-duration, 220ms) * .65) both; }
-  :root[data-entering-home][data-motion="on"]::view-transition-old(root) {
-    animation: setup-depart calc(var(--enter-duration) * 1.7) var(--ease-surface) both;
+/* Keep a single full-size frame per step so the controls never stretch to fit the next step. */
+@media (prefers-reduced-motion:no-preference) {
+  :root:is([data-welcome-transition],[data-entering-home]) :is(.setup-header>.brand .brand-symbol,.brand-home-link .brand-symbol) {
+    view-transition-name:setup-emblem;
   }
-  :root[data-entering-home][data-motion="on"]::view-transition-new(root) {
-    animation: home-arrive calc(var(--enter-duration) * 1.85) var(--ease-surface) both;
-    mix-blend-mode: normal;
+  :root::view-transition-group(setup-emblem) {
+    animation-duration:calc(var(--enter-duration)*2.45);
+    animation-timing-function:var(--ease-surface);
+    z-index:2;
+  }
+  :root:is([data-entering-home],[data-welcome-transition]) {--step-offset:0px;--step-lift:16px}
+  :root[data-motion=on]:is([data-entering-home],[data-welcome-transition])::view-transition-old(root) {
+    animation:setup-depart calc(var(--enter-duration)*.82) ease-in both;
+    mix-blend-mode:normal;
+  }
+  :root[data-motion=on]:is([data-entering-home],[data-welcome-transition])::view-transition-new(root) {
+    animation:home-arrive calc(var(--enter-duration)*1.72) var(--ease-surface) calc(var(--enter-duration)*.72) both;
+    mix-blend-mode:normal;
   }
 }
-@keyframes onboarding-detail-out { to { opacity:0; transform:translateY(-6px); } }
-@keyframes onboarding-detail-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
-@keyframes setup-depart { to { transform: translateY(-6px); opacity: 0; } }
-@keyframes home-arrive { from { transform: translateY(9px); opacity: 0; } 55% {opacity: 1;} to {transform: none;} }
+@keyframes setup-depart {
+  to {opacity:0;transform:translate3d(calc(var(--step-offset)*-.55),calc(var(--step-lift,0px)*-.5),0)}
+}
+@keyframes home-arrive {
+  from {opacity:0;transform:translate3d(var(--step-offset),var(--step-lift,0px),0)}
+  65% {opacity:1}
+  to {opacity:1;transform:none}
+}
 .onboarding-progress-track { flex: 1; width: min(220px, 38vw); max-width: 220px; min-width: 52px; height: 4px; overflow: hidden; border-radius: 99px; background: color-mix(in srgb, var(--border) 78%, transparent); }
 .onboarding-progress-track > span { display: block; width: 100%; height: 100%; border-radius: inherit; transform-origin: left center; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, white)); transition: transform calc(var(--enter-duration, 220ms) * 1.4) var(--ease-surface, cubic-bezier(.2,.8,.2,1)); }
 .setup-steps li { position: relative; }
@@ -132,7 +138,6 @@
   .setup-actions .button { min-height: 44px; }
   .setup-actions .button-primary { min-width: 0; }
   .setup-actions-inner:not([data-step="groups"]) .button-primary { grid-column: 1 / -1; }
-  .setup-intro .setup-kicker { font-size: 14px; letter-spacing: .6px; margin-bottom: 16px; }
   .setup-stage-label { flex-wrap: wrap; gap: 8px; }
   .setup-stage-label > :first-child { font-size: 14px; gap: 8px; }
   .setup-step-count { padding: 5px 8px; }
@@ -141,16 +146,6 @@
 }
 @media (prefers-reduced-motion: reduce) { .choice-picker .choice-card, .onboarding-progress-track > span { transition: none; } }
 [data-motion="off"] .onboarding-progress-track > span { transition: none; }
-@media (prefers-reduced-motion: no-preference) {
-  :root[data-motion="on"][data-onboarding-direction="forward"]::view-transition-old(onboarding-step) { animation: onboarding-step-out-left calc(var(--enter-duration, 220ms) * 2.7) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) both; }
-  :root[data-motion="on"][data-onboarding-direction="forward"]::view-transition-new(onboarding-step) { animation: onboarding-step-in-right calc(var(--enter-duration, 220ms) * 2.7) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) both; }
-  :root[data-motion="on"][data-onboarding-direction="back"]::view-transition-old(onboarding-step) { animation: onboarding-step-out-right calc(var(--enter-duration, 220ms) * 2.7) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) both; }
-  :root[data-motion="on"][data-onboarding-direction="back"]::view-transition-new(onboarding-step) { animation: onboarding-step-in-left calc(var(--enter-duration, 220ms) * 2.7) var(--ease-surface, cubic-bezier(.2,.8,.2,1)) both; }
-}
-@keyframes onboarding-step-out-left { 0% { opacity: 1; transform: translateX(0); } 48% { opacity: .68; transform: translateX(-7px); } 100% { opacity: 0; transform: translate3d(-26px,-7px,0) scale(.975); } }
-@keyframes onboarding-step-in-right { 0% { opacity: 0; transform: translate3d(30px,9px,0) scale(.985); } 52% { opacity: .7; transform: translateX(2px); } 100% { opacity: 1; transform: none; } }
-@keyframes onboarding-step-out-right { 0% { opacity: 1; transform: translateX(0); } 48% { opacity: .68; transform: translateX(7px); } 100% { opacity: 0; transform: translate3d(30px,9px,0) scale(.985); } }
-@keyframes onboarding-step-in-left { 0% { opacity: 0; transform: translate3d(-26px,-7px,0) scale(.975); } 52% { opacity: .7; transform: translateX(-2px); } 100% { opacity: 1; transform: none; } }
 @media (max-width: 760px) { .setup-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .setup-steps li { flex-direction: column; align-items: center; gap: 10px; text-align: center; } .setup-steps strong { font-size: 14px; } .setup-steps small { display: none; } .setup-steps li:not(:last-child)::after { width: calc(100% - 52px); height: 1px; left: calc(50% + 26px); top: 22px; } }
 [data-motion="off"] .choice-picker .choice-card { transition: none; }
 
@@ -292,32 +287,276 @@ html[data-theme] dialog.sheet.account-guest-screen[open] {
   .setup-main[data-step] .account-provider-icons {display:flex;gap:4px;flex-wrap:wrap}
 }
 
-/* Welcome has its own light scene. Static gradients are composited as surfaces;
-   only their transforms and opacity move, including in the light theme. */
-.onboarding-welcome {isolation:isolate;overflow-x:clip}
+/* Welcome is a continuation of the opening code scene. */
+.setup-screen.onboarding-scene {
+  --welcome-width:min(84%, 1440px);
+  --welcome-base:color-mix(in srgb,var(--bg) 65%,#00131b);
+  position:relative;display:grid;grid-template-rows:auto 1fr;isolation:isolate;
+  min-height:100dvh;overflow-x:clip;padding:0;background:var(--welcome-base);
+}
+:root[data-theme=light] .onboarding-scene {--welcome-base:color-mix(in srgb,var(--bg) 48%,white)}
+.setup-screen.onboarding-scene .setup-header {
+  width:var(--welcome-width);max-width:none;flex-wrap:nowrap;
+  padding:max(clamp(22px,4.5vh,56px),env(safe-area-inset-top)) 0 0;gap:12px;
+}
+.onboarding-scene .setup-header>.brand {font-size:clamp(22px,2.2vw,32px);gap:8px;letter-spacing:-.045em}
+.onboarding-scene .brand-symbol,.onboarding-scene .brand-symbol svg {width:1.65em;height:1.65em}
+.onboarding-scene .setup-header-actions {display:flex;gap:12px}
+/* Keep the glass edge shadows without rerasterizing tinted gradients on a theme change. */
+:root[data-theme] .setup-screen.onboarding-scene .setup-header-actions :is(.icon-button,.language-switch) {
+  background-image:none;
+}
+.onboarding-welcome-main {
+  align-self:center;width:var(--welcome-width);margin-inline:auto;
+  padding-block:clamp(40px,7vh,100px) max(13vh,70px);
+  display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:4%;
+}
+.welcome-copy {min-width:0}
+.welcome-copy h1, .onboarding-steps .setup-main .setup-intro h1 {
+  margin:0;font-size:clamp(62px,min(7.9vw,13.5vh),136px);
+  font-weight:740;line-height:1;letter-spacing:-.058em;color:var(--text);
+}
+.welcome-copy h1 span, .onboarding-steps .setup-main .setup-intro h1 span {display:block;color:var(--accent)}
+.welcome-copy .onboarding-welcome-phrase,.onboarding-steps .setup-intro .setup-hint {
+  max-width:37ch;font-size:clamp(17px,1.45vw,23px);line-height:1.52;letter-spacing:-.012em;
+  text-wrap:balance;margin:clamp(20px,3vh,34px) 0 clamp(28px,4.8vh,54px);
+  color:color-mix(in srgb,var(--text) 74%,var(--welcome-base));
+}
+.setup-screen.onboarding-scene :is(.welcome-copy,.setup-actions-inner) .button.button-primary:not(:disabled) {
+  padding:16px 26px;gap:26px;min-height:60px;border:1px solid transparent;border-radius:18px;
+  background:var(--accent);color:var(--accent-text);font-size:clamp(16px,1.22vw,20px);font-weight:650;
+  box-shadow:0 10px 38px -12px color-mix(in srgb,var(--accent) 36%,transparent);
+}
+.setup-screen.onboarding-scene :is(.welcome-copy,.setup-actions-inner) .button.button-primary:hover:not(:disabled) {background:var(--accent-hover)}
 .welcome-space {position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;contain:strict}
-.welcome-space>span {position:absolute;inline-size:min(85vw,740px);aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent-original) 20%,transparent),transparent 90%);opacity:.6}
-.welcome-space>span:nth-child(1) {left:-25%;top:-20%}
-.welcome-space>span:nth-child(2) {right:-30%;bottom:-10%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent-original) 13%,transparent),transparent 90%)}
-.welcome-space>span:nth-child(3) {left:calc(50% - 160px);top:calc(45% - 160px);width:320px;opacity:.35;background:radial-gradient(closest-side,var(--accent-soft),transparent)}
+.welcome-space>span {position:absolute;inset:0}
+.welcome-space .welcome-drift {inset:0 -124px;opacity:.35}
+.welcome-drift canvas {--code-period:900px;display:block;width:100%;height:calc(100% + var(--code-period))}
+.welcome-shade {
+  background:
+    radial-gradient(ellipse 32% 36% at 72% 52%,color-mix(in srgb,var(--welcome-base) 90%,transparent),transparent),
+    radial-gradient(ellipse 55% 65% at 24% 51%,var(--welcome-base) 9%,color-mix(in srgb,var(--welcome-base) 94%,transparent) 43%,transparent 95%),
+    linear-gradient(180deg,color-mix(in srgb,var(--welcome-base) 77%,transparent),transparent 27% 68%,color-mix(in srgb,var(--welcome-base) 46%,transparent));
+}
+.welcome-ambient {
+  background:radial-gradient(ellipse 36% 50% at 76% 52%,color-mix(in srgb,var(--accent) 11%,transparent),transparent);
+}
+:root[data-theme=light] .welcome-drift {filter:invert(1) hue-rotate(180deg);opacity:.23}
+.welcome-monogram {
+  position:relative;width:100%;aspect-ratio:480/350;pointer-events:none;
+  font:600 10px/1 Consolas,monospace;letter-spacing:-.1px;
+}
+.welcome-monogram :is(canvas,svg) {position:absolute;inset:0;width:100%;height:100%}
+.welcome-monogram canvas:not([data-ready]),.welcome-monogram canvas[data-ready]+svg {display:none}
+/* Hold hit areas still when a pointer grazes an edge. Animate only the icon. */
+html .setup-screen.onboarding-scene button:is(:hover,:active,:focus-visible) {
+  transform:none!important;translate:none!important;scale:none!important;
+}
 @media(prefers-reduced-motion:no-preference) {
-  html[data-motion=on]:not([data-motion-level=minimal]) .welcome-space>span {
-    animation:welcome-space-arrive calc(var(--enter-duration)*11) var(--ease-surface) backwards;
+  html[data-motion=on]:not([data-motion-level=minimal]) .onboarding-scene {
+    & .welcome-monogram canvas[data-ready] {
+      pointer-events:auto;cursor:grab;touch-action:pan-y pinch-zoom;user-select:none;
+    }
+    & .welcome-monogram canvas[data-dragging] {cursor:grabbing}
+    & :is(.welcome-copy,.setup-actions-inner) .button svg {transition:transform var(--enter-duration) var(--ease-surface)}
+    & :is(.welcome-copy,.setup-actions-inner) .button:hover svg {transform:translateX(4px)}
+    & .welcome-drift canvas {animation:welcome-path calc(var(--stage-beat)*62) linear infinite}
   }
-  html[data-motion=on]:not([data-motion-level=minimal]) .welcome-space>span:nth-child(2) {animation-delay:calc(var(--enter-duration)*1.5)}
-  html[data-motion=on]:not([data-motion-level=minimal]) .welcome-space>span:nth-child(3) {animation-name:welcome-space-light;animation-delay:calc(var(--enter-duration)*2)}
-  html:has(.startup-experience[data-phase=opening]) .welcome-space>span {animation-play-state:paused}
-  :root[data-welcome-transition][data-motion=on]::view-transition-old(root) {
-    animation:welcome-scene-leave calc(var(--enter-duration)*2.7) var(--ease-surface) both;mix-blend-mode:normal;
+  html:has(.startup-experience) .welcome-drift canvas {animation-play-state:paused!important}
+}
+/* Fade between three straight passes. Change the start point only when invisible. */
+@keyframes welcome-path {
+  0%      {transform:translate3d(0,0,0);opacity:0}
+  3%,30%  {opacity:1}
+  33%     {transform:translate3d(0,-224px,0);opacity:0}
+  33.33%  {transform:translate3d(-112px,-224px,0);opacity:0}
+  36%,63% {opacity:1}
+  66.33%  {transform:translate3d(112px,-448px,0);opacity:0}
+  66.66%  {transform:translate3d(112px,-448px,0);opacity:0}
+  70%,97% {opacity:1}
+  100%    {transform:translate3d(-112px,-672px,0);opacity:0}
+}
+@media (max-width:900px) {
+  .setup-screen.onboarding-scene {--welcome-width:88%}
+  .welcome-copy h1 {font-size:7.9vw}
+  .welcome-copy .onboarding-welcome-phrase {font-size:16px}
+  .welcome-drift canvas {--code-period:720px}
+}
+@media (max-width:700px) {
+  .setup-screen.onboarding-scene {--welcome-width:min(89%,480px)}
+  .setup-screen.onboarding-scene .setup-header {padding-top:max(16px,env(safe-area-inset-top))}
+  .onboarding-scene .setup-header>.brand {font-size:21px;gap:5px}
+  .onboarding-scene .setup-header-actions {gap:8px}
+  .onboarding-welcome-main {
+    display:flex;flex-direction:column-reverse;gap:clamp(20px,5vh,52px);text-align:center;
+    padding-block:clamp(24px,4vh,60px) max(7vh,env(safe-area-inset-bottom),32px);
   }
-  :root[data-welcome-transition][data-motion=on]::view-transition-new(root) {
-    animation:welcome-scene-enter calc(var(--enter-duration)*3.5) var(--ease-surface) both;mix-blend-mode:normal;
+  .welcome-monogram {width:clamp(140px,min(58vw,32vh),290px)}
+  .welcome-copy h1 {font-size:clamp(42px,11vw,64px);letter-spacing:-.05em;line-height:1.06;text-wrap:balance}
+  .welcome-copy h1 span {display:inline}
+  .welcome-copy .onboarding-welcome-phrase {margin:18px auto 28px;max-width:32ch;line-height:1.45}
+  .setup-screen.onboarding-scene :is(.welcome-copy,.setup-actions-inner) .button.button-primary:not(:disabled) {min-height:56px;width:min(100%,320px)}
+  .welcome-shade {background:radial-gradient(ellipse 39% 20% at 50% 35%,color-mix(in srgb,var(--welcome-base) 85%,transparent),transparent),linear-gradient(180deg,var(--welcome-base),transparent 22%,transparent 35%,color-mix(in srgb,var(--welcome-base) 95%,transparent) 61% 82%,transparent 130%)}
+  .welcome-ambient {background:radial-gradient(ellipse 70% 28% at 50% 30%,var(--accent-soft),transparent)}
+  .welcome-space .welcome-drift {opacity:.26}
+}
+@media (max-width:370px) {
+  .onboarding-scene .setup-header>.brand {font-size:18px;gap:2px}
+  .onboarding-scene .setup-header .icon-button {min-width:36px;min-height:36px;width:36px;height:36px;border-radius:11px}
+  .onboarding-scene .setup-header .language-switch button {min-width:32px;padding:5px}
+  .welcome-copy .onboarding-welcome-phrase {font-size:15px}
+}
+
+html:has(.onboarding-scene) .app-backdrop {visibility:hidden}
+html:has(.onboarding-scene) .app-backdrop .winter-snow i {animation-play-state:paused}
+
+/* The setup steps share the framing, colour and motion of the welcome page. */
+.onboarding-scene .welcome-space {position:fixed}
+.onboarding-steps .welcome-ambient {
+  background:radial-gradient(ellipse 38% 60% at 80% 36%,color-mix(in srgb,var(--accent) 32%,transparent),transparent),
+             radial-gradient(ellipse 29% 45% at 48% 76%,color-mix(in srgb,var(--accent) 13%,transparent),transparent);
+}
+.onboarding-steps .language-picker-open ~ .language-groups {margin:16px 0 0}
+.onboarding-steps .language-picker-open ~ .language-groups h3 {margin:0;font-size:1rem}
+.interest-picker .interest-option {position:relative}
+.interest-picker .interest-option:first-child[aria-pressed=true] {z-index:1}
+.onboarding-steps .setup-skip-link {position:absolute;z-index:2}
+.onboarding-steps .setup-storage-error {grid-row:2}
+.setup-screen.onboarding-steps main.setup-main[data-step] {
+  width:var(--welcome-width);max-width:none;align-self:center;will-change:opacity;
+  grid-template-columns:minmax(0,38fr) minmax(0,56fr);
+  grid-template-rows:1fr auto auto 1fr;
+  grid-template-areas:". form" "intro form" "actions form" ". form";
+  margin:0 auto;padding:clamp(32px,6vh,84px) 0 max(7vh,env(safe-area-inset-bottom),36px);
+  gap:0 6%;align-items:center;
+}
+.onboarding-steps .setup-main[data-step] .setup-intro {grid-area:intro;text-align:left;min-width:0}
+.onboarding-steps .setup-intro .welcome-monogram {
+  width:clamp(106px,min(12vw,19vh),188px);margin:0 0 clamp(18px,3vh,32px) -1%;
+}
+.onboarding-steps .setup-main .setup-intro h1 {
+  font-size:clamp(36px,min(4.65vw,7.9vh),80px);letter-spacing:-.05em;line-height:1.06;
+  text-wrap:balance;overflow-wrap:break-word;
+}
+.onboarding-steps .setup-main .setup-intro .setup-hint {
+  margin:clamp(16px,2.6vh,30px) 0 clamp(24px,4vh,42px);
+  max-width:34ch;font-size:clamp(16px,1.3vw,21px);line-height:1.5;
+}
+.onboarding-steps .setup-main[data-step] .setup-surface {grid-area:form;width:100%;min-width:0;margin:0}
+.onboarding-steps .setup-main[data-step] .setup-actions {
+  grid-area:actions;background:transparent;box-shadow:none;backdrop-filter:none;
+  display:flex;align-items:center;justify-content:start;flex-wrap:wrap;gap:18px;
+}
+.onboarding-steps .setup-main .setup-actions .setup-actions-inner {margin:0;order:-1}
+.onboarding-steps .setup-main[data-step] .setup-actions .setup-utilities {display:flex;align-items:center;gap:8px}
+.onboarding-steps .setup-main .setup-utilities .account-providers {padding:0}
+.onboarding-steps .setup-main .account-providers>strong {display:none}
+.onboarding-steps .setup-actions-inner .button-primary:disabled {border-radius:18px;min-height:60px;padding:16px 26px;font-size:16px;gap:26px}
+.onboarding-steps .setup-main[data-step] .language-group-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+:root[data-theme] .onboarding-steps .setup-main[data-step] .setup-surface .language-group-card {
+  position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;
+  min-height:0;align-content:center;align-items:start;justify-content:start;text-align:start;
+  gap:6px 14px;padding:clamp(17px,1.65vw,30px);
+}
+.onboarding-steps .setup-main .language-group-card:last-child:nth-child(odd) {grid-column:1/-1}
+.onboarding-steps .setup-main .language-group-card .language-group-icons,
+.onboarding-steps .setup-main .ai-setup-option>svg {
+  grid-row:1/3;display:grid;place-items:center;min-height:0;
+  width:42px;height:42px;border-radius:13px;background:var(--accent-soft);color:var(--accent);
+}
+.onboarding-steps .setup-main .ai-setup-option>svg {padding:9px}
+.onboarding-steps .setup-main .language-group-card .language-group-icons svg {width:23px;height:23px}
+.onboarding-steps .setup-main .language-group-card>strong,.onboarding-steps .setup-main .ai-setup-option>strong {
+  font-size:clamp(17px,1.42vw,24px);line-height:1.22;letter-spacing:-.028em;
+  white-space:normal;overflow-wrap:anywhere;
+}
+.onboarding-steps .setup-main .language-group-card>span:last-child,.onboarding-steps .setup-main .ai-setup-option>span {
+  font-size:clamp(14px,1.07vw,18px);line-height:1.48;color:var(--muted);
+}
+.onboarding-steps .setup-main .language-group-card[aria-pressed=true] .language-group-icons {
+  background:var(--accent);color:var(--accent-text);
+}
+@media (hover:hover) {
+  :root[data-theme] .onboarding-steps .setup-main[data-step] .setup-surface :is(.language-group-card,.choice-card,.ai-setup-option):hover:where(:not([aria-pressed=true],[aria-checked=true],.chosen)) {
+    border-color:var(--accent);translate:none;
   }
 }
-@keyframes welcome-space-arrive {from{opacity:0;transform:translate3d(0,36px,0)}55%{opacity:.8}to{transform:none}}
-@keyframes welcome-space-light {from{opacity:0;transform:translate3d(-45px,18px,0)}55%{opacity:.8}to{transform:none;opacity:.35}}
-@keyframes welcome-scene-leave {to{opacity:0;transform:translateY(-5px)}}
-@keyframes welcome-scene-enter {from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-
-html:has(.onboarding-welcome) .app-backdrop {visibility:hidden}
-html:has(.onboarding-welcome) .winter-snow i {animation-play-state:paused}
+.onboarding-steps .setup-main[data-step] .interest-picker-tiles .interest-options {
+  grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:0;
+  margin:16px 0 0;border:0;background:none;max-height:none;overflow:visible;border-radius:0;
+}
+:root[data-theme] .onboarding-steps .setup-main[data-step] .setup-surface .interest-options .choice-card {
+  padding:10px 14px;gap:10px;min-height:clamp(49px,6.4vh,62px);
+}
+.onboarding-steps .setup-main[data-step] .interest-option-heading strong {font-size:clamp(15px,1.16vw,19px)}
+.onboarding-steps .setup-main .ai-setup .ai-setup-option {gap:14px;padding:clamp(18px,2vw,34px)}
+.onboarding-steps .setup-main .ai-settings-layout {gap:22px}
+.onboarding-steps .setup-main .ai-settings-actions {margin:0}
+:root[data-theme] .onboarding-steps .setup-main .ai-settings-fields input {background:var(--panel);border:1px solid var(--border)}
+.onboarding-steps .setup-main .ai-connection-error {display:grid;justify-items:start;gap:12px}
+@media(min-width:901px) {
+  .onboarding-steps .setup-main[data-step=ai] .setup-intro h1 {font-size:clamp(34px,min(3.95vw,7vh),72px)}
+}
+.setup-film {
+  position:fixed;inset:0;margin:auto;pointer-events:none;
+  width:min(76vw,880px,167dvh);aspect-ratio:880/400;height:auto;
+  color:var(--accent);border-radius:24px;
+  outline:1px solid var(--accent-border);
+  z-index:4;
+}
+@media(max-width:780px) and (orientation:portrait) {
+  .setup-film {width:min(90vw,420px,62dvh);aspect-ratio:420/548}
+}
+@media(prefers-reduced-motion:no-preference) {
+  @supports (view-transition-class:setup-panel) and selector(::view-transition-old(.setup-panel)) {
+    :root[data-motion=on][data-welcome-transition] {
+      & .onboarding-scene main {view-transition-class:setup-panel}
+      & .onboarding-welcome-main {view-transition-name:setup-welcome}
+      & .setup-main[data-step=groups] {view-transition-name:setup-groups}
+      & .setup-main[data-step=interests] {view-transition-name:setup-interests}
+      & .setup-main[data-step=ai] {view-transition-name:setup-ai}
+      &::view-transition-old(root) {display:none}
+      &::view-transition-new(root) {animation:none}
+      &::view-transition-old(.setup-panel) {animation:setup-depart calc(var(--enter-duration)*.82) ease-in both}
+      &::view-transition-new(.setup-panel) {animation:home-arrive calc(var(--enter-duration)*1.72) var(--ease-surface) calc(var(--enter-duration)*.72) both}
+    }
+  }
+  :root[data-motion=on][data-welcome-transition] .welcome-monogram {view-transition-name:setup-mark}
+  :root::view-transition-group(setup-mark) {animation-duration:calc(var(--enter-duration)*1.72);animation-timing-function:var(--ease-surface)}
+}
+@media(max-width:1150px) {
+  .setup-screen.onboarding-steps {--welcome-width:92%}
+  .setup-screen.onboarding-steps main.setup-main[data-step] {grid-template-columns:minmax(0,36fr) minmax(0,60fr);column-gap:4%}
+  .onboarding-steps .setup-main[data-step] .language-group-grid {gap:10px}
+}
+@media(max-width:900px) {
+  .onboarding-steps .setup-main[data-step] .interest-picker-tiles .interest-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .setup-screen.onboarding-steps {--welcome-width:min(90%,690px)}
+  .setup-screen.onboarding-steps main.setup-main[data-step] {
+    grid-template-columns:minmax(0,1fr);grid-template-areas:"intro" "form" "actions";grid-template-rows:auto auto auto;
+    padding:clamp(24px,5vh,48px) 0 max(32px,env(safe-area-inset-bottom));gap:22px;
+  }
+  .onboarding-steps .welcome-space .welcome-drift {opacity:.15}
+  .onboarding-steps .welcome-ambient {background:radial-gradient(ellipse 90% 65% at 80% 54%,color-mix(in srgb,var(--accent) 24%,transparent),transparent)}
+  .onboarding-steps .setup-main[data-step] .setup-intro {position:relative}
+  .onboarding-steps .setup-intro .welcome-monogram {position:absolute;right:0;top:0;width:20%;margin:0}
+  .onboarding-steps .setup-main .setup-intro h1 {font-size:clamp(29px,8.2vw,48px);max-width:78%;text-wrap:pretty}
+  .onboarding-steps .setup-main .setup-intro h1 span {display:inline}
+  .onboarding-steps .setup-main .setup-intro .setup-hint {max-width:48ch;margin:14px 0 0;font-size:16px;text-wrap:pretty}
+  .onboarding-steps .setup-main[data-step] .setup-actions {justify-content:space-between}
+  .onboarding-steps .setup-main .setup-actions .setup-actions-inner {order:0}
+  .onboarding-steps .setup-main[data-step] .setup-actions .setup-utilities {flex:0 1 auto}
+}
+@media(max-width:620px) {
+  .onboarding-steps .setup-main[data-step] .language-group-grid {grid-template-columns:minmax(0,1fr)}
+  :root[data-theme] .onboarding-steps .setup-main[data-step] .setup-surface .language-group-card {
+    padding:15px;gap:4px 12px;border-radius:18px;
+  }
+  .onboarding-steps .setup-main[data-step] .setup-actions {gap:14px}
+  .onboarding-steps .setup-main[data-step] .setup-actions .setup-actions-inner {width:100%;order:-1}
+  .setup-screen.onboarding-steps .setup-main[data-step] .setup-actions-inner .button.button-primary {
+    min-height:54px;max-width:none;width:100%;font-size:16px;padding:14px 20px;
+  }
+  .onboarding-steps .setup-main[data-step] .setup-actions .setup-utilities {width:100%;justify-content:center}
+  :root[data-theme] .onboarding-steps .setup-main[data-step] .setup-surface .interest-options .choice-card {padding:9px;gap:6px;min-height:50px}
+}

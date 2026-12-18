@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BrainCircuit, Cloud, Download, Check, Pause, Server } from 'lucide-react';
+import { BrainCircuit, Cloud, Download, Pause, Server } from 'lucide-react';
 import type { AiSetupChoice } from '../domain/preferences';
 import { dateLocale, t } from '../i18n/locale';
 import { Button, ProgressBar } from './ui';
@@ -235,7 +235,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
   ];
   return <div className="ai-setup">
     <div className="ai-setup-options" role="radiogroup" aria-label={t('Режим ИИ')}>
-      {options.map(({ id, Icon, title, detail }) => <button disabled={working || nativeOffline && id === 'local' && !nativeModels} key={id} type="button" className="ai-setup-option" data-motion-item role="radio" aria-checked={mode === id} onClick={() => { if (mode !== id) choose({ mode: id, modelId, ...(id === 'external' ? { external: value?.external ?? { engine: externalEngine, endpoint: externalEndpoint, model: externalModel } } : {}) }); }}><Icon size={26} aria-hidden="true" /><strong>{title}</strong><span>{detail}</span><span className="ai-setup-choice" aria-hidden="true">{mode === id && <Check size={16} />}</span></button>)}
+      {options.map(({ id, Icon, title, detail }) => <button disabled={working || nativeOffline && id === 'local' && !nativeModels} key={id} type="button" className="ai-setup-option" data-motion-item role="radio" aria-checked={mode === id} onClick={() => { if (mode !== id) choose({ mode: id, modelId, ...(id === 'external' ? { external: value?.external ?? { engine: externalEngine, endpoint: externalEndpoint, model: externalModel } } : {}) }); }}><Icon size={26} aria-hidden="true" /><strong>{title}</strong><span>{detail}</span></button>)}
     </div>
     {nativeOffline && !nativeModels && <p role="status">{t('В этой Android-сборке пока нет локального движка. Подготовленные уроки и настоящий Python работают без него.')}</p>}
     {nativeModels && mode === 'local' && catalog && !catalog.models.length && <p role="status">{t('На этом телефоне пока нет модели, подходящей по памяти. Каталог скрывает варианты без достаточных ресурсов.')}</p>}
@@ -256,7 +256,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
             }
             if (modelId !== item.id) choose({ mode: 'local', modelId: item.id });
             if (item.installed) void action('select', { mode: 'local', modelId: item.id });
-          }}><strong>{item.title.replaceAll('-', ' ')}</strong><span>{(item.bytes / 1e9).toFixed(2)} GB</span><small>{item.corrupt ? t('Файл модели не прошёл проверку') : item.installed ? item.selected ? t('Подключена к этому приложению') : t('Файл готов на устройстве') : nativeOffline ? t('Нажми, чтобы скачать') : t('Не установлена')}</small>{modelId === item.id && <Check size={18} aria-hidden="true" />}</button>)}
+          }}><strong>{item.title.replaceAll('-', ' ')}</strong><span>{(item.bytes / 1e9).toFixed(2)} GB</span><small>{item.corrupt ? t('Файл модели не прошёл проверку') : item.installed ? item.selected ? t('Подключена к этому приложению') : t('Файл готов на устройстве') : nativeOffline ? t('Нажми, чтобы скачать') : t('Не установлена')}</small></button>)}
         </div>
       </details>)}
       </div>

@@ -9,9 +9,9 @@ const cssSources=new Map<string,string>();
 
 interface Surface {host:HTMLDivElement;body:HTMLDivElement;key:string}
 interface PaletteMask {svg:SVGSVGElement;mask:SVGMaskElement;group:SVGGElement;base:SVGRectElement;circles:Map<PaletteWave,SVGCircleElement>}
-interface Layers {width:number;height:number;masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
+interface Layers {liveWelcome:boolean;width:number;height:number;masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
 let layers:Layers|undefined;
-export function rememberPaletteOrigin(element:Element,event:MouseEvent){
+export function rememberPaletteOrigin(element:Element,event:Pick<MouseEvent,'detail'|'clientX'|'clientY'>){
   const box=element.getBoundingClientRect();origin={x:event.detail?event.clientX:box.x+box.width/2,y:event.detail?event.clientY:box.y+box.height/2,at:performance.now()};
 }
 function surfaceSheet(){
@@ -49,7 +49,7 @@ function visibleCopy(source:HTMLElement):HTMLElement{
 }
 function cloneTemplate(template:HTMLElement){
   const copy=template.cloneNode(true) as HTMLElement;
-  const originals=template.querySelectorAll('canvas');copy.querySelectorAll('canvas').forEach((canvas,index)=>{const source=originals[index];if(source?.width&&source.height)canvas.getContext('2d')?.drawImage(source,0,0);});return copy;
+  const originals=template.querySelectorAll('canvas');copy.querySelectorAll('canvas').forEach((canvas,index)=>{const source=originals[index];if(source?.width&&source.height&&!source.hasAttribute('data-palette-frame'))canvas.getContext('2d')?.drawImage(source,0,0);});return copy;
 }
 function paint():PalettePaint{
   const root=document.documentElement,canvas=document.querySelector<HTMLElement>('.app-backdrop')!,style=getComputedStyle(root);
@@ -91,10 +91,28 @@ function createSurface(current:Layers,key:string,background:boolean):Surface{
     // The theme switch glyph belongs to this paint, not the initial template.
     const toggle=document.querySelector('button[data-palette-control]');
     if(toggle)copy.querySelector('button[data-palette-control]')?.replaceWith(toggle.cloneNode(true));
-    body.append(copy);
+    if (current.liveWelcome) {
+      const container = document.createElement('div');
+      container.id = 'root';
+      container.append(copy);
+      body.append(container);
+    } else body.append(copy);
   }
-  shadow.append(body);host.style.mixBlendMode='plus-lighter';host.style.maskImage='url("#'+paletteMask(current,key).mask.id+'")';host.style.maskMode='match-source';
+  shadow.append(body);host.style.mixBlendMode=current.liveWelcome?'normal':'plus-lighter';host.style.maskImage='url("#'+paletteMask(current,key).mask.id+'")';host.style.maskMode='match-source';
   (background?current.backgroundGroup:current.uiGroup).append(host);if(!background)current.pendingScroll=true;
+  if (current.liveWelcome && !background) {
+    // Match the live sheet's exact phase, including fades between directions.
+    const source = current.content.querySelector('.welcome-drift canvas');
+    const sheet = body.querySelector('.welcome-drift canvas');
+    const motion = source?.getAnimations().find(a => a instanceof CSSAnimation && a.animationName === 'welcome-path');
+    if (sheet && motion && motion.effect instanceof KeyframeEffect) {
+      const mirror = sheet.animate(motion.effect.getKeyframes(), motion.effect.getTiming());
+      mirror.startTime = motion.startTime;
+    }
+    const mark = current.content.querySelector<HTMLCanvasElement>('canvas[data-palette-frame]');
+    const target = body.querySelector<HTMLCanvasElement>('canvas[data-palette-frame]');
+    if (mark && target) mark.dispatchEvent(new CustomEvent('palettemirror', {detail:{host, target}}));
+  }
   return {host,body,key};
 }
 function refreshMasks(current:Layers){
@@ -112,7 +130,7 @@ function drawMasks(current:Layers,now:number){
   // A single front needs only a disc and its complement. Avoid four full-screen
   // luminance masks until the next overlapping front actually arrives.
   const [first] = current.model.waves;
-  if(current.model.waves.length===1 && current.surfaces.size===2){
+  if(current.model.waves.length===1 && (current.liveWelcome || current.surfaces.size===2)){
     const r=paletteRadius(first,now), {x,y}=first;
     const hole=canClipCircle?`M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`:'';
     for(const [key,surfaces] of current.surfaces){
@@ -196,20 +214,38 @@ window.addEventListener('scroll',()=>{
   layers.pendingScroll=true;
 },{passive:true});
 export function transitionPalette(commit:()=>void,apply:()=>void){
+  if(document.querySelector('.accent-wheel-control[data-dragging]')){
+    origin=undefined;
+    return applyPaletteSmoothly(commit,apply);
+  }
   const root=document.documentElement,change=()=>{flushSync(commit);apply();},content=document.querySelector<HTMLElement>('.app-shell,.setup-screen'),backdrop=document.querySelector<HTMLElement>('.app-backdrop'),canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
   if(!content||!backdrop||!canvas||!CSS.supports('mask-composite','intersect')||!('adoptedStyleSheets' in ShadowRoot.prototype)||document.querySelector('.monaco-editor,.iframe-container,.theory-example iframe')||root.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches){stop();change();return;}
   if(!layers){
     const width=innerWidth,height=innerHeight,scrollX=window.scrollX,scrollY=window.scrollY;
-    const model:PaletteWaves={base:paint(),waves:[]},template=visibleCopy(document.getElementById('root')!),observer=new MutationObserver(()=>{if(root.dataset.motion!=='on')stop();});
+    const liveWelcome = content.classList.contains('onboarding-scene');
+    const template = liveWelcome ? content : visibleCopy(document.getElementById('root')!);
+    const model:PaletteWaves={base:paint(),waves:[]},observer=new MutationObserver(()=>{if(root.dataset.motion!=='on')stop();});
     const uiGroup=document.createElement('div'),backgroundGroup=document.createElement('div');uiGroup.className='palette-ui-group';backgroundGroup.className='palette-background-group';uiGroup.style.cssText='position:fixed;inset:0;z-index:2147483000;pointer-events:none;isolation:isolate';backgroundGroup.style.cssText='position:absolute;inset:0;z-index:0;pointer-events:none;isolation:isolate';document.body.append(uiGroup);backdrop.append(backgroundGroup);
-    const current:Layers={masks:new Map(),model,template,sheet:surfaceSheet(),content,backdrop,uiGroup,backgroundGroup,width,height,scrollX,scrollY,pendingScroll:true,opacity:content.style.opacity,surfaces:new Map(),frame:0,observer,finishBackground:beginBackgroundWaves(canvas,model)};layers=current;
-    current.surfaces.set(model.base.key,[createSurface(current,model.base.key,false),createSurface(current,model.base.key,true)]);
-    content.style.opacity='0';observer.observe(root,{attributes:true,attributeFilter:['data-motion']});root.dataset.paletteTransition='true';
+    const current:Layers={liveWelcome,masks:new Map(),model,template,sheet:surfaceSheet(),content,backdrop,uiGroup,backgroundGroup,width,height,scrollX,scrollY,pendingScroll:true,opacity:content.style.opacity,surfaces:new Map(),frame:0,observer,finishBackground:beginBackgroundWaves(canvas,model)};layers=current;
+    if (!liveWelcome) {
+      current.surfaces.set(model.base.key,[createSurface(current,model.base.key,false),createSurface(current,model.base.key,true)]);
+      content.style.opacity='0';
+    }
+    observer.observe(root,{attributes:true,attributeFilter:['data-motion']});root.dataset.paletteTransition='true';
   }
-  const current=layers;change();const target=paint(),now=performance.now();
+  const current=layers;
+  if (current.liveWelcome) {
+    const previous = current.model.waves.at(-1)?.paint ?? current.model.base;
+    if (!current.surfaces.has(previous.key)) {
+      current.surfaces.set(previous.key, [createSurface(current, previous.key, false)]);
+    }
+  }
+  change();
+  const target=paint(),now=performance.now();
   const {width,height}=current;
   const point=origin&&now-origin.at<1500?origin:{x:width-48,y:32},x=Math.max(0,Math.min(width,point.x)),y=Math.max(0,Math.min(height,point.y));
   origin=undefined;
+  if (!current.model.waves.length && target.key===current.model.base.key) { clear(current);return; }
   // Masks and canvas share this ordered timeline. Reuse surfaces per colour.
   startWave(current,target,x,y,now);
   // Share one RAF with all existing fronts, even for a burst of clicks.
@@ -218,7 +254,14 @@ export function transitionPalette(commit:()=>void,apply:()=>void){
 
 function startWave(current:Layers,target:PalettePaint,x:number,y:number,now:number){
   const previousTheme=(current.model.waves.at(-1)?.paint??current.model.base).options.theme;
-  if(!current.surfaces.has(target.key))current.surfaces.set(target.key,[createSurface(current,target.key,false),createSurface(current,target.key,true)]);
+  if(!current.liveWelcome && !current.surfaces.has(target.key))current.surfaces.set(target.key,[createSurface(current,target.key,false),createSurface(current,target.key,true)]);
+  // On Welcome the real interactive page supplies the newest palette.
+  // Only mask the older colours over it, including on a rapid reversal.
+  if (current.liveWelcome) {
+    for (const [key, [ui]] of current.surfaces) {
+      ui.host.style.visibility = key === target.key ? 'hidden' : 'visible';
+    }
+  }
   const {width,height}=current;
   const wave:PaletteWave={paint:target,x,y,radius:Math.hypot(Math.max(x,width-x),Math.max(y,height-y)),start:now,duration:Math.round(1200*motionSpeedMultiplier(document.documentElement.dataset.motionSpeed))};
   current.model.waves.push(wave);refreshMasks(current);syncControls(current,previousTheme!==target.options.theme);

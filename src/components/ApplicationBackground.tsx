@@ -1,7 +1,29 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Snowflake } from 'lucide-react';
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { appearanceColorDuration, appearanceSettings, appearanceTokens, resolvedTheme } from '../appearance/settings';
 import { startBackground, type BackgroundOptions } from '../appearance/background-renderer';
 import { useLearning } from '../state/learning-context';
+
+// A single layer spans the opening shot and welcome so flakes keep their paths.
+const EntrySnow = memo(function EntrySnow() {
+  return <div className="winter-snow entry-snow" aria-hidden="true">
+    {Array.from({ length: 64 }, (_, index) => {
+      const crystal = index % 9 === 0;
+      const depth = index % 5;
+      const beats = 64 - depth * 8 + (index * 13) % 15;
+      return <i key={index} style={{
+        '--flake-x': ((index * 37 + 3) % 101) + '%',
+        '--flake-size': (crystal ? 10 + depth * 2 : 1.5 + depth * .8) + 'px',
+        '--flake-time': 'calc(var(--stage-beat) * ' + beats + ')',
+        '--flake-delay': 'calc(var(--stage-beat) * -' + ((index * 29 + 11) % beats) + ')',
+        '--drift': ((index * 31) % 124 - 62) + 'px',
+        opacity: crystal ? .62 : .34 + depth * .115,
+      } as CSSProperties}>
+        {crystal && <Snowflake size="100%" strokeWidth={1.5}/>}
+      </i>;
+    })}
+  </div>;
+});
 
 export function ApplicationBackground() {
   const { profile, ready } = useLearning();
@@ -16,15 +38,18 @@ export function ApplicationBackground() {
     if (ready && canvas.current) return startBackground(canvas.current, options.current);
   }, [ready]);
   if (!ready) return null;
-  return <div className="app-backdrop" data-background={value.background} aria-hidden="true">
-    <canvas ref={canvas} className="app-backdrop-canvas" />
-    {value.snow && <div className="winter-snow" aria-hidden="true">{Array.from({ length: 22 }, (_, index) => (
-      <i key={index} style={{
-        '--flake-x': ((index * 43 + 7) % 100) + '%',
-        '--flake-size': (2 + index % 4) + 'px',
-        '--flake-time': (11 + index % 11) + 's',
-        '--flake-delay': -((index * 7) % 21) + 's',
-      } as CSSProperties} />
-    ))}</div>}
-  </div>;
+  return <>
+    <div className="app-backdrop" data-background={value.background} aria-hidden="true">
+      <canvas ref={canvas} className="app-backdrop-canvas" />
+      {value.snow && <div className="winter-snow" aria-hidden="true">{Array.from({ length: 22 }, (_, index) => (
+        <i key={index} style={{
+          '--flake-x': ((index * 43 + 7) % 100) + '%',
+          '--flake-size': (2 + index % 4) + 'px',
+          '--flake-time': (11 + index % 11) + 's',
+          '--flake-delay': -((index * 7) % 21) + 's',
+        } as CSSProperties} />
+      ))}</div>}
+    </div>
+    {profile.settings.appearance?.snow !== false && <EntrySnow />}
+  </>;
 }

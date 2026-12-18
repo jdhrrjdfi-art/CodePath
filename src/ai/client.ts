@@ -1,3 +1,4 @@
+import { fetchTutor } from '../ai/tutor-fetch';
 import {isCodePathPages} from '../platform/environment';
 import { currentInterfaceLanguage } from '../i18n/locale';
 import { validateProgramProposal } from '../content/program-contract.mjs';
@@ -28,7 +29,7 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
         statusUrl+='?model=auto';
       }
     }
-    const response = await fetch(statusUrl, { signal, cache: 'no-store' });
+    const response = await fetchTutor(statusUrl, { signal, cache: 'no-store' });
     if (!response.ok) throw new Error('Наставник недоступен');
     const body = await response.json();
     if (typeof body.available !== 'boolean' || (body.available && (!['local','cloud'].includes(body.providerKind) || typeof body.session !== 'string' || !/^[a-zA-Z0-9_.-]{1,200}$/.test(body.session))) || (body.session !== null && typeof body.session !== 'string') || (body.providerKind != null && !['local','cloud'].includes(body.providerKind))) throw new Error('Не удалось прочитать статус наставника');
@@ -39,7 +40,7 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
   },
   async generateProgram(request, languageSkills, session, signal) {
     if(session==='browser-local')throw new Error('Локальная модель пока поддерживает только вопросы наставнику');
-    const response = await fetch('/api/tutor', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Request-Id': crypto.randomUUID(), 'X-CodePath-Session': session }, body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage(), intent: 'program-plan' }) });
+    const response = await fetchTutor('/api/tutor', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Request-Id': crypto.randomUUID(), 'X-CodePath-Session': session }, body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage(), intent: 'program-plan' }) });
     const body = await response.json();
     if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Не удалось получить программу');
     if (body.source !== 'external-model' || !['local','cloud'].includes(body.providerKind)) throw new Error('Источник программы не подтверждён сервером');
@@ -47,7 +48,7 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
   },
   async generateVariant(request, session, signal) {
     if(session==='browser-local')throw new Error('Локальная модель пока поддерживает только вопросы наставнику');
-    const response = await fetch('/api/tutor', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Request-Id': crypto.randomUUID(), 'X-CodePath-Session': session }, body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage(), intent: 'exercise-variant' }) });
+    const response = await fetchTutor('/api/tutor', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CodePath-Request-Id': crypto.randomUUID(), 'X-CodePath-Session': session }, body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage(), intent: 'exercise-variant' }) });
     const body = await response.json();
     if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Не удалось получить вариант');
     if (body.source !== 'external-model' || !['local','cloud'].includes(body.providerKind)) throw new Error('Неизвестный источник варианта');
@@ -57,7 +58,7 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
   },
   async ask(request, session, signal) {
     if(session==='browser-local')return askBrowserModel(request,signal);
-    const response = await fetch('/api/tutor', { method: 'POST', signal,
+    const response = await fetchTutor('/api/tutor', { method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', 'X-CodePath-Request-Id': crypto.randomUUID(), 'X-CodePath-Session': session },
       body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage() }),
     });
