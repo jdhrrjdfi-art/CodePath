@@ -94,6 +94,7 @@ export function Onboarding() {
       // A second browser click can arrive before the film reveals the next step.
       navigationRevision.current++;
       advancing.current = false;
+      finishing.current = false;
       setStepSaving(false);
       setScene(undefined);
       delete document.documentElement.dataset.onboardingDirection;
@@ -176,15 +177,22 @@ export function Onboarding() {
     if (finishing.current) return;
     if (preview) { window.location.hash = '/'; return; }
     finishing.current = true;
+    // Saving a connection can outlive this step (Back, settings, or unmount).
+    // The old click must not discard an editable draft or route the new screen home.
+    const revision = navigationRevision.current;
+    const stillHere = () => revision === navigationRevision.current && !!surface.current?.isConnected;
     try {
       if (!connection) { finishing.current = false; return; }
       if (connection !== profile.aiSetup) await saveAiSetup(connection, false);
     } catch (problem) {
+      if (!stillHere()) return;
       finishing.current = false;
       setError(problem instanceof Error ? problem.message : t('Не удалось сохранить настройки'));
       return;
     }
+    if (!stillHere()) return;
     const enterHome = () => {
+      if (!stillHere()) return;
       window.scrollTo({ top: 0, behavior: 'instant' });
       try { finishOnboarding(interests, goalFromDraft(draft.goal)); window.location.hash = '/'; }
       catch (problem) { finishing.current = false; setError(problem instanceof Error ? problem.message : t("Не удалось сохранить настройки")); }
@@ -192,7 +200,7 @@ export function Onboarding() {
     const root = document.documentElement;
     if (!supportsStepSnapshot || root.dataset.motion !== 'on' || root.dataset.motionLevel === 'minimal'
       || matchMedia('(prefers-reduced-motion: reduce)').matches) return enterHome();
-    if (root.dataset.enteringHome) return;
+    if (root.dataset.enteringHome) { finishing.current = false; return; }
     root.dataset.enteringHome = 'true';
     const clear = () => { delete root.dataset.enteringHome; };
     try {
