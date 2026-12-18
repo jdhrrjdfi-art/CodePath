@@ -66,11 +66,16 @@ test('a guest can restore the actual downloaded profile with a long Cyrillic exe
         const chooserEvent = target.waitForEvent('filechooser');
         await target.getByRole('button',{name:'Импортировать',exact:true}).click();
         const chooser = await chooserEvent;
-        await chooser.setFiles({name:downloaded.suggestedFilename(),mimeType:'application/json',buffer});
-        await expect.poll(async () => {
-          const history = (await readStoredProfile(target)).exerciseVariants?.items[variantId]?.attempts;
-          return history ? digest(history.map(a => a.code)) : (await target.getByRole('alert').allTextContents()).join('; ');
-        },{timeout:10000}).toBe(fingerprint);
+        // A successful import atomically replaces the profile, then reloads the shell.
+        // Arm the load listener before submitting the file instead of reading IndexedDB
+        // in the outgoing document, whose execution context is being destroyed.
+        await Promise.all([
+          target.waitForEvent('load', { timeout: 15000 }),
+          chooser.setFiles({name:downloaded.suggestedFilename(),mimeType:'application/json',buffer}),
+        ]);
+        await expect(target.getByRole('button', {name:'Импортировать',exact:true})).toBeVisible();
+        const imported = (await readStoredProfile(target)).exerciseVariants!.items[variantId].attempts;
+        expect(digest(imported.map(a => a.code))).toBe(fingerprint);
         await target.reload();
         const restored = (await readStoredProfile(target)).exerciseVariants!.items[variantId].attempts;
         expect(restored).toHaveLength(100);
