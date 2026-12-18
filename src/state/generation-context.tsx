@@ -2,7 +2,7 @@ import {resetPending,onResetIntent} from '../accounts/reset-session';
 import { t } from "../i18n/locale";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { generationEnvelope, generationPending, generationRequest, generationTargetKey, generationTargetsMatch, prepareGenerationAdmission, readGenerationRegistry, subscribeGenerationRegistry, withGenerationLock, writeGenerationRegistry } from '../ai/generation-jobs';
+import { GenerationPollUnavailable, generationEnvelope, generationPending, generationRequest, generationTargetKey, generationTargetsMatch, prepareGenerationAdmission, readGenerationRegistry, subscribeGenerationRegistry, withGenerationLock, writeGenerationRegistry } from '../ai/generation-jobs';
 import type { GenerationInput, GenerationJob, GenerationPhase, GenerationRegistry, GenerationTarget } from '../ai/generation-jobs';
 import { dynamicContext, validateGeneratedCurriculum, validateModelMaterial } from '../content/dynamic-contract.mjs';
 import { validateGuidance, validateNovelMaterial } from '../content/dynamic-guidance.mjs';
@@ -192,7 +192,8 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
             } catch (problem) {
               if (controller.signal.aborted || disposed || (!storageWritable() || resetPending())) return;
               const failure = problem as Error & { status?: number };
-              await patch(job.id, { phase: !failure.status && ['TypeError', 'TimeoutError'].includes(failure.name) ? 'disconnected' : 'failed', error: failure.message || t("Связь с задачей потеряна. Повторный запрос модели не запущен.") });
+              const disconnected = failure instanceof GenerationPollUnavailable || (!failure.status && ['TypeError', 'TimeoutError'].includes(failure.name));
+              await patch(job.id, { phase: disconnected ? 'disconnected' : 'failed', error: failure.message || t("Связь с задачей потеряна. Повторный запрос модели не запущен.") });
             }
           }).catch(problem => { if (!disposed) setError((problem as Error).message); }).finally(() => {
             if (pollers.current.get(job.id) === controller) pollers.current.delete(job.id);

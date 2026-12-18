@@ -365,3 +365,44 @@ test('lost tutor model points to AI settings without exposing provider detail', 
     await expect(page.getByText('private fixture diagnostic')).toHaveCount(0);
   } finally { await close(); }
 });
+
+for (const outage of [{ status: 429, format: 'json' }, { status: 503, format: 'html' }]) {
+  test('temporary poll HTTP ' + outage.status + ' resumes the accepted plan instead of submitting a second one', async ({ page, context }) => {
+    const plans: string[] = [], resumedGets: string[] = [];
+    let interrupted = true, finish!: (value: unknown) => void;
+    const close = await backend(context, async input => {
+      if (input.intent === 'curriculum-plan') return new Promise(resolve => { finish = resolve; });
+      return new Promise(() => {});
+    });
+    await context.route(/\/api\/tutor\/jobs\/[a-f0-9-]+$/, async route => {
+      const request = route.request(), path = new URL(request.url()).pathname;
+      if (request.method() === 'POST' && request.postDataJSON().intent === 'curriculum-plan') plans.push(path);
+      if (request.method() === 'GET' && plans.includes(path)) {
+        if (interrupted) return route.fulfill(outage.format === 'json'
+          ? { status: outage.status, json: { error: 'poll temporarily limited' } }
+          : { status: outage.status, contentType: 'text/html', body: '<h1>Temporarily unavailable</h1>' });
+        resumedGets.push(path);
+      }
+      return route.fallback();
+    });
+    try {
+      await seedSyntheticProfile(page); await begin(page);
+      const phase = () => page.evaluate(async () => {
+        const { readGenerationRegistry } = await import('/src/ai/generation-jobs.ts');
+        return (await readGenerationRegistry()).jobs.find(job => job.input.intent === 'curriculum-plan')?.phase;
+      });
+      await expect.poll(phase).toMatch(/^(failed|disconnected)$/);
+      expect(await phase()).toBe('disconnected');
+      const reconnect = page.getByRole('button', {name: 'Восстановить связь', exact: true});
+      await expect(reconnect).toBeVisible();
+      await expect(page.getByRole('button', {name: 'Повторить', exact: true})).toHaveCount(0);
+      interrupted = false; finish(curriculum);
+      if (outage.format === 'json') await reconnect.click(); else await page.reload();
+      await expect.poll(phase).toBe('done');
+      expect(plans).toHaveLength(1);
+      expect(new Set(resumedGets)).toEqual(new Set(plans));
+      const id = plans[0].split('/').pop()!;
+      expect((await readStoredProfile(page)).dynamicLearning?.programs[id]).toBeDefined();
+    } finally { await close(); }
+  });
+}
