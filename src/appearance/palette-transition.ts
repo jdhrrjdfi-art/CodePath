@@ -1,0 +1,274 @@
+import {flushSync} from 'react-dom';
+import {motionSpeedMultiplier} from './motion-presets';
+import {beginBackgroundWaves,paletteRadius} from './background-renderer';
+import {activePaints,settleCoveredWaves,type PalettePaint,type PaletteWave,type PaletteWaves} from './palette-waves';
+
+let origin:{x:number;y:number;at:number}|undefined;
+let sheet:CSSStyleSheet|undefined,signature='';
+const cssSources=new Map<string,string>();
+
+interface Surface {host:HTMLDivElement;body:HTMLDivElement;key:string}
+interface PaletteMask {svg:SVGSVGElement;mask:SVGMaskElement;group:SVGGElement;base:SVGRectElement;circles:Map<PaletteWave,SVGCircleElement>}
+interface Layers {liveWelcome:boolean;width:number;height:number;masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
+let layers:Layers|undefined;
+export function rememberPaletteOrigin(element:Element,event:Pick<MouseEvent,'detail'|'clientX'|'clientY'>){
+  const box=element.getBoundingClientRect();origin={x:event.detail?event.clientX:box.x+box.width/2,y:event.detail?event.clientY:box.y+box.height/2,at:performance.now()};
+}
+function surfaceSheet(){
+  const key=Array.from(document.styleSheets,s=>s.href??s.ownerNode?.textContent??'').join('|')+cssSources.size;
+  if(sheet&&signature===key)return sheet;signature=key;
+  const read=(s:CSSStyleSheet):string=>{try{return Array.from(s.cssRules,r=>r instanceof CSSImportRule&&r.styleSheet?read(r.styleSheet):r.cssText).join('\n');}catch{return '';}};
+  const css=Array.from(document.styleSheets,s=>s.href?(cssSources.get(s.href)??read(s)):(s.ownerNode?.textContent??read(s))).join('\n')
+    .replace(/(?:\bhtml|:root)((?:\[[^\]]+\])*)(?![\w-])/g,(_,attributes:string)=>attributes?`:host(${attributes})`:':host')
+    .replace(/(?<![\w-])body(?![\w-])/g,'.palette-body');
+  sheet=new CSSStyleSheet();sheet.replaceSync(css+`\n
+    :host{position:fixed!important;inset:0!important;display:block!important;z-index:2147483000!important;pointer-events:none!important;overflow:hidden!important;background:transparent!important;contain:strict!important;}
+    :host(.palette-background){position:absolute!important;z-index:0!important;}
+    .palette-body{position:absolute!important;inset:0!important;margin:0!important;overflow:hidden!important;background:transparent!important;}
+    .palette-body>#root{position:relative;top:var(--palette-top,0px);left:var(--palette-left,0px)}
+    .palette-body>.app-backdrop{position:absolute!important;inset:0!important;z-index:0!important;}
+    .palette-body :is(.app-shell,.setup-screen){opacity:1!important;}
+    *,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
+  `);return sheet;
+}
+const warm=()=>{surfaceSheet();for(const s of document.styleSheets)if(s.href&&!cssSources.has(s.href)&&new URL(s.href).origin===location.origin){const href=s.href;void fetch(href).then(r=>{if(!r.ok||!r.headers.get('content-type')?.includes('text/css'))throw new Error('Stylesheet not available');return r.text();}).then(css=>{cssSources.set(href,css.replace(/url\((['\"]?)([^)'\"]+)\1\)/g,(all,q:string,url:string)=>url.startsWith('data:')?all:`url(${q}${new URL(url,href).href}${q})`));surfaceSheet();}).catch(()=>{});}};
+if('requestIdleCallback' in window)window.requestIdleCallback(warm,{timeout:1000});
+window.addEventListener('load',warm,{once:true});
+
+// One pruned template is reused by palette, not cloned once per press.
+function visibleCopy(source:HTMLElement):HTMLElement{
+  if(source.matches('script,iframe,video,audio,object,embed,.app-backdrop,.winter-snow,.feedback-launcher,.feedback-dialog')){const spacer=document.createElement('span');spacer.hidden=true;return spacer;}
+  const copy=source.cloneNode(false) as HTMLElement;
+  const box=source.getBoundingClientRect();
+  if(box.width&&box.height&&(box.bottom< -300||box.top>innerHeight+300)){
+    copy.style.setProperty('height',box.height+'px','important');copy.style.setProperty('min-height',box.height+'px','important');copy.style.setProperty('box-sizing','border-box','important');copy.style.setProperty('visibility','hidden','important');return copy;
+  }
+  for(const child of source.childNodes)copy.append(child instanceof HTMLElement?visibleCopy(child):child.cloneNode(true));
+  if(source instanceof HTMLCanvasElement&&copy instanceof HTMLCanvasElement&&source.width&&source.height){copy.width=source.width;copy.height=source.height;copy.getContext('2d')?.drawImage(source,0,0);}
+  return copy;
+}
+function cloneTemplate(template:HTMLElement){
+  const copy=template.cloneNode(true) as HTMLElement;
+  const originals=template.querySelectorAll('canvas');copy.querySelectorAll('canvas').forEach((canvas,index)=>{const source=originals[index];if(source?.width&&source.height&&!source.hasAttribute('data-palette-frame'))canvas.getContext('2d')?.drawImage(source,0,0);});return copy;
+}
+function paint():PalettePaint{
+  const root=document.documentElement,canvas=document.querySelector<HTMLElement>('.app-backdrop')!,style=getComputedStyle(root);
+  const accent=root.style.getPropertyValue('--accent-original').trim()||style.getPropertyValue('--accent-original').trim()||root.style.getPropertyValue('--accent').trim()||style.getPropertyValue('--accent').trim();
+  return {key:root.dataset.theme+':'+root.dataset.accent+':'+accent,options:{theme:root.dataset.theme==='light'?'light':'dark',accent,preset:canvas.dataset.background as PalettePaint['options']['preset'],motion:true,level:root.dataset.motionLevel??'rich'}};
+}
+const svgNamespace='http://www.w3.org/2000/svg';let maskId=0;
+function paletteMask(current:Layers,key:string){
+  const existing=current.masks.get(key);if(existing)return existing;
+  const id='codepath-palette-'+(++maskId),svg=document.createElementNS(svgNamespace,'svg');svg.classList.add('palette-mask-defs');svg.dataset.palette=key;svg.setAttribute('aria-hidden','true');svg.style.cssText='position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
+  // White and black already encode the reveal. A luminance mask avoids a
+  // second viewport-sized filter pass for every palette on every frame.
+  const defs=document.createElementNS(svgNamespace,'defs');
+  const mask=document.createElementNS(svgNamespace,'mask');mask.id=id;mask.setAttribute('mask-type','luminance');mask.style.maskType='luminance';mask.setAttribute('maskUnits','userSpaceOnUse');mask.setAttribute('maskContentUnits','userSpaceOnUse');mask.setAttribute('x','0');mask.setAttribute('y','0');mask.setAttribute('width',String(current.width));mask.setAttribute('height',String(current.height));
+  const group=document.createElementNS(svgNamespace,'g');const base=document.createElementNS(svgNamespace,'rect');base.setAttribute('width',String(current.width));base.setAttribute('height',String(current.height));group.append(base);mask.append(group);defs.append(mask);svg.append(defs);document.body.append(svg);
+  const value:PaletteMask={svg,mask,group,base,circles:new Map()};current.masks.set(key,value);return value;
+}
+function createSurface(current:Layers,key:string,background:boolean):Surface{
+  const root=document.documentElement,host=document.createElement('div');host.className=background?'palette-surface palette-background':'palette-surface';host.dataset.palette=key;host.setAttribute('aria-hidden','true');host.inert=true;
+  for(const attribute of root.attributes)if(!['class','id','data-palette-transition'].includes(attribute.name))host.setAttribute(attribute.name,attribute.value);
+  // The transition surface is rendered in a shadow root, so it cannot inherit
+  // the inline design tokens from <html>. Copy them before cloning the UI;
+  // otherwise the live page can briefly show fallback gray surfaces and text.
+  for(let index=0;index<root.style.length;index++){
+    const property=root.style.item(index);
+    if(property.startsWith('--'))host.style.setProperty(property,root.style.getPropertyValue(property));
+  }
+  const shadow=host.attachShadow({mode:'closed'});shadow.adoptedStyleSheets=[current.sheet];
+  const body=document.createElement('div');body.className='palette-body';
+  if(background){const backdrop=document.createElement('div');backdrop.className='app-backdrop';backdrop.dataset.background=current.backdrop.dataset.background;body.append(backdrop);}
+  else {
+    // Only a visible picker needs fresh inline swatches and marker coordinates.
+    // The rest uses host tokens and syncControls, so avoid measuring every node again.
+    const pickerOpen=current.template.querySelector('.custom-theme-palette-disclosure[data-open=true]');
+    const copy=key!==current.model.base.key && pickerOpen
+      ?visibleCopy(document.getElementById('root')!):cloneTemplate(current.template);
+    const custom=document.querySelector('.custom-theme-option');
+    if(custom)copy.querySelector('.custom-theme-option')?.replaceWith(custom.cloneNode(true));
+    // The theme switch glyph belongs to this paint, not the initial template.
+    const toggle=document.querySelector('button[data-palette-control]');
+    if(toggle)copy.querySelector('button[data-palette-control]')?.replaceWith(toggle.cloneNode(true));
+    if (current.liveWelcome) {
+      const container = document.createElement('div');
+      container.id = 'root';
+      container.append(copy);
+      body.append(container);
+    } else body.append(copy);
+  }
+  shadow.append(body);host.style.mixBlendMode=current.liveWelcome?'normal':'plus-lighter';host.style.maskImage='url("#'+paletteMask(current,key).mask.id+'")';host.style.maskMode='match-source';
+  (background?current.backgroundGroup:current.uiGroup).append(host);if(!background)current.pendingScroll=true;
+  if (current.liveWelcome && !background) {
+    // Match the live sheet's exact phase, including fades between directions.
+    const source = current.content.querySelector('.welcome-drift canvas');
+    const sheet = body.querySelector('.welcome-drift canvas');
+    const motion = source?.getAnimations().find(a => a instanceof CSSAnimation && a.animationName === 'welcome-path');
+    if (sheet && motion && motion.effect instanceof KeyframeEffect) {
+      const mirror = sheet.animate(motion.effect.getKeyframes(), motion.effect.getTiming());
+      mirror.startTime = motion.startTime;
+    }
+    const mark = current.content.querySelector<HTMLCanvasElement>('canvas[data-palette-frame]');
+    const target = body.querySelector<HTMLCanvasElement>('canvas[data-palette-frame]');
+    if (mark && target) mark.dispatchEvent(new CustomEvent('palettemirror', {detail:{host, target}}));
+  }
+  return {host,body,key};
+}
+function refreshMasks(current:Layers){
+  const active=new Set(activePaints(current.model).map(paint=>paint.key)),waves=new Set(current.model.waves);
+  for(const [key,surfaces]of current.surfaces)if(!active.has(key)){surfaces.forEach(surface=>surface.host.remove());current.surfaces.delete(key);current.masks.get(key)?.svg.remove();current.masks.delete(key);}
+  for(const [key,definition]of current.masks){
+    const fill=current.model.base.key===key?'white':'black';
+    if(definition.base.getAttribute('fill')!==fill)definition.base.setAttribute('fill',fill);
+    for(const [wave,circle]of definition.circles)if(!waves.has(wave)){circle.remove();definition.circles.delete(wave);}
+    for(const wave of current.model.waves)if(!definition.circles.has(wave)){const circle=document.createElementNS(svgNamespace,'circle');circle.setAttribute('cx',String(wave.x));circle.setAttribute('cy',String(wave.y));circle.setAttribute('fill',wave.paint.key===key?'white':'black');definition.group.append(circle);definition.circles.set(wave,circle);}
+  }
+}
+const canClipCircle = typeof CSS !== 'undefined' && CSS.supports('clip-path','path(evenodd, "M0 0H1V1Z")');
+function drawMasks(current:Layers,now:number){
+  // A single front needs only a disc and its complement. Avoid four full-screen
+  // luminance masks until the next overlapping front actually arrives.
+  const [first] = current.model.waves;
+  if(current.model.waves.length===1 && (current.liveWelcome || current.surfaces.size===2)){
+    const r=paletteRadius(first,now), {x,y}=first;
+    const hole=canClipCircle?`M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`:'';
+    for(const [key,surfaces] of current.surfaces){
+      current.masks.get(key)?.circles.get(first)?.setAttribute('r',r.toFixed(2));
+      const clip=key===first.paint.key ? `circle(${r}px at ${x}px ${y}px)`
+        : canClipCircle ? `path(evenodd, "M0 0H${current.width}V${current.height}H0Z${hole}")` : '';
+      for(const {host} of surfaces){
+        if(clip){host.style.maskImage='none';host.style.clipPath=clip;}
+        else {host.style.clipPath='';host.style.maskImage='url("#'+current.masks.get(key)!.mask.id+'")';}
+      }
+    }
+    return;
+  }
+  for(const [key,surfaces] of current.surfaces)for(const {host} of surfaces){
+    if(!host.style.clipPath)continue;
+    host.style.clipPath='';
+    host.style.maskImage='url("#'+current.masks.get(key)!.mask.id+'")';
+  }
+  for(const wave of current.model.waves){
+    const radius=paletteRadius(wave,now).toFixed(2);
+    for(const definition of current.masks.values())definition.circles.get(wave)?.setAttribute('r',radius);
+  }
+}
+const tileAnimations=new WeakMap<HTMLElement,Animation>();
+function syncControls(current:Layers,themeChanged:boolean){
+  const originals=Array.from(document.querySelectorAll<HTMLElement>('.theme-option,.accent-option'));
+  const start=document.timeline.currentTime,duration=Math.round(360*motionSpeedMultiplier(document.documentElement.dataset.motionSpeed));
+  for(const surfaces of current.surfaces.values())for(const surface of surfaces){
+    if(surface.host.classList.contains('palette-background'))continue;
+    originals.forEach(original=>{
+      const copy=surface.body.querySelector<HTMLElement>('[data-palette-value="'+original.dataset.paletteValue+'"]');if(!copy)return;
+      copy.setAttribute('aria-pressed',original.getAttribute('aria-pressed')??'false');
+      if(copy.classList.contains('theme-option')){
+        const label=copy.lastElementChild;if(!label)return;Array.from(label.querySelectorAll(':scope > svg')).slice(1).forEach(check=>check.remove());
+        const check=original.lastElementChild?.querySelectorAll(':scope > svg')[1];if(check)label.append(check.cloneNode(true));
+      }
+      if(original.getAttribute('aria-pressed')!=='true'||copy.classList.contains('theme-option')!==themeChanged)return;
+      const target=copy.querySelector<HTMLElement>(themeChanged?'.theme-preview':'.accent-swatch');if(!target)return;
+      try{
+        // getAnimations() forces pending layout on each cloned surface.
+        tileAnimations.get(target)?.cancel();
+        const animation=target.animate([{opacity:.78},{opacity:1}],{duration,easing:'cubic-bezier(.22,1,.36,1)'});tileAnimations.set(target,animation);animation.id='codepath-palette-tile';if(typeof start==='number')animation.startTime=start;
+      }catch{/* Optional tile feedback must never interrupt a palette change. */}
+    });
+  }
+}
+function clear(current:Layers){
+  if(layers!==current)return;layers=undefined;cancelAnimationFrame(current.frame);current.observer.disconnect();current.finishBackground();
+  current.content.style.opacity=current.opacity;for(const surfaces of current.surfaces.values())surfaces.forEach(surface=>{surface.host.remove();});for(const definition of current.masks.values())definition.svg.remove();current.uiGroup.remove();current.backgroundGroup.remove();delete document.documentElement.dataset.paletteTransition;
+}
+function stop(){if(layers)clear(layers);}
+window.addEventListener('hashchange',stop);window.addEventListener('resize',stop);
+window.addEventListener('blur',stop);
+document.addEventListener('pointerdown',event=>{
+  if(!layers||!(event.target instanceof Element)||event.target.closest('[data-palette-control],.theme-option,.accent-option'))return;
+  // An imprecise tap in a palette gutter is not a new action: keep every front.
+  if(event.target.closest('button,a[href],input,textarea,select,[role="button"],[role="switch"],[role="slider"],[contenteditable="true"]'))stop();
+},true);
+document.addEventListener('focusin',event=>{
+  if(layers&&event.target instanceof Element&&!event.target.closest('[data-palette-control],.theme-option,.accent-option')&&event.target.closest('button,a[href],input,textarea,select,[role="button"],[role="switch"],[contenteditable="true"]'))stop();
+},true);
+document.addEventListener('keydown',event=>{if(event.key==='Escape')stop();},true);
+function update(current:Layers,now:number){
+  if(layers!==current)return;
+  if(settleCoveredWaves(current.model,now))refreshMasks(current);
+  if(!current.model.waves.length){clear(current);return;}
+  if(current.pendingScroll){
+    // Keep viewport-fixed controls anchored. Relative positioning here, unlike a
+    // transform, doesn't introduce a new containing block for the dock.
+    current.uiGroup.style.setProperty('--palette-top',-current.scrollY+'px');
+    current.uiGroup.style.setProperty('--palette-left',-current.scrollX+'px');
+    current.pendingScroll=false;
+  }
+  drawMasks(current,now);
+  current.frame=requestAnimationFrame(time=>update(current,time));
+}
+window.addEventListener('scroll',()=>{
+  if(!layers)return;
+  layers.scrollX=window.scrollX;
+  layers.scrollY=window.scrollY;
+  layers.pendingScroll=true;
+},{passive:true});
+export function transitionPalette(commit:()=>void,apply:()=>void){
+  if(document.querySelector('.accent-wheel-control[data-dragging]')){
+    origin=undefined;
+    return applyPaletteSmoothly(commit,apply);
+  }
+  const root=document.documentElement,change=()=>{flushSync(commit);apply();},content=document.querySelector<HTMLElement>('.app-shell,.setup-screen'),backdrop=document.querySelector<HTMLElement>('.app-backdrop'),canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
+  if(!content||!backdrop||!canvas||!CSS.supports('mask-composite','intersect')||!('adoptedStyleSheets' in ShadowRoot.prototype)||document.querySelector('.monaco-editor,.iframe-container,.theory-example iframe')||root.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches){stop();change();return;}
+  if(!layers){
+    const width=innerWidth,height=innerHeight,scrollX=window.scrollX,scrollY=window.scrollY;
+    const liveWelcome = content.classList.contains('onboarding-scene');
+    const template = liveWelcome ? content : visibleCopy(document.getElementById('root')!);
+    const model:PaletteWaves={base:paint(),waves:[]},observer=new MutationObserver(()=>{if(root.dataset.motion!=='on')stop();});
+    const uiGroup=document.createElement('div'),backgroundGroup=document.createElement('div');uiGroup.className='palette-ui-group';backgroundGroup.className='palette-background-group';uiGroup.style.cssText='position:fixed;inset:0;z-index:2147483000;pointer-events:none;isolation:isolate';backgroundGroup.style.cssText='position:absolute;inset:0;z-index:0;pointer-events:none;isolation:isolate';document.body.append(uiGroup);backdrop.append(backgroundGroup);
+    const current:Layers={liveWelcome,masks:new Map(),model,template,sheet:surfaceSheet(),content,backdrop,uiGroup,backgroundGroup,width,height,scrollX,scrollY,pendingScroll:true,opacity:content.style.opacity,surfaces:new Map(),frame:0,observer,finishBackground:beginBackgroundWaves(canvas,model)};layers=current;
+    if (!liveWelcome) {
+      current.surfaces.set(model.base.key,[createSurface(current,model.base.key,false),createSurface(current,model.base.key,true)]);
+      content.style.opacity='0';
+    }
+    observer.observe(root,{attributes:true,attributeFilter:['data-motion']});root.dataset.paletteTransition='true';
+  }
+  const current=layers;
+  if (current.liveWelcome) {
+    const previous = current.model.waves.at(-1)?.paint ?? current.model.base;
+    if (!current.surfaces.has(previous.key)) {
+      current.surfaces.set(previous.key, [createSurface(current, previous.key, false)]);
+    }
+  }
+  change();
+  const target=paint(),now=performance.now();
+  const {width,height}=current;
+  const point=origin&&now-origin.at<1500?origin:{x:width-48,y:32},x=Math.max(0,Math.min(width,point.x)),y=Math.max(0,Math.min(height,point.y));
+  origin=undefined;
+  if (!current.model.waves.length && target.key===current.model.base.key) { clear(current);return; }
+  // Masks and canvas share this ordered timeline. Reuse surfaces per colour.
+  startWave(current,target,x,y,now);
+  // Share one RAF with all existing fronts, even for a burst of clicks.
+  if(!current.frame)current.frame=requestAnimationFrame(time=>update(current,time));
+}
+
+function startWave(current:Layers,target:PalettePaint,x:number,y:number,now:number){
+  const previousTheme=(current.model.waves.at(-1)?.paint??current.model.base).options.theme;
+  if(!current.liveWelcome && !current.surfaces.has(target.key))current.surfaces.set(target.key,[createSurface(current,target.key,false),createSurface(current,target.key,true)]);
+  // On Welcome the real interactive page supplies the newest palette.
+  // Only mask the older colours over it, including on a rapid reversal.
+  if (current.liveWelcome) {
+    for (const [key, [ui]] of current.surfaces) {
+      ui.host.style.visibility = key === target.key ? 'hidden' : 'visible';
+    }
+  }
+  const {width,height}=current;
+  const wave:PaletteWave={paint:target,x,y,radius:Math.hypot(Math.max(x,width-x),Math.max(y,height-y)),start:now,duration:Math.round(1200*motionSpeedMultiplier(document.documentElement.dataset.motionSpeed))};
+  current.model.waves.push(wave);refreshMasks(current);syncControls(current,previousTheme!==target.options.theme);
+}
+
+export function applyPaletteSmoothly(commit:()=>void,apply:()=>void){
+  stop();
+  flushSync(commit);
+  apply();
+}

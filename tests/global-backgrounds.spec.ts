@@ -25,10 +25,10 @@ for (const theme of ['dark', 'light'] as const) test(`${theme}: every background
   await page.getByRole('button', { name: theme === 'dark' ? 'Тёмная' : 'Светлая', exact: true }).click();
   const evidence = [];
   for (const [id, title] of presets) {
-    await page.getByRole('button', { name: 'Фон: ' + title, exact: true }).click();
+    await page.getByRole('button', { name: new RegExp('^' + title) }).click();
     await expect(backdrop(page)).toHaveAttribute('data-background', id);
     await expect(canvas(page)).toHaveAttribute('data-animation', id === 'none' ? 'still' : 'running');
-    await expect(page.getByRole('button', { name: 'Фон: ' + title, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: new RegExp('^' + title) })).toHaveAttribute('aria-pressed', 'true');
     await expect(backdrop(page)).toHaveCSS('pointer-events', 'none');
     expect(await canvas(page).evaluate((element: HTMLCanvasElement) => element.width * element.height)).toBeLessThanOrEqual(1_800_000);
     const first = await fingerprint(page);
@@ -38,7 +38,7 @@ for (const theme of ['dark', 'light'] as const) test(`${theme}: every background
     await expect(backdrop(page)).toHaveAttribute('data-background', id);
     await page.screenshot({ path: `${output}/${theme}-${id}-home.png`, animations: 'disabled' });
     await page.goto('/#/settings'); await page.reload();
-    await expect(page.getByRole('button', { name: 'Фон: ' + title, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: new RegExp('^' + title) })).toHaveAttribute('aria-pressed', 'true');
     expect((await readStoredProfile(page)).settings.appearance?.background).toBe(id);
   }
   await writeFile(`${output}/${theme}-actual-frames.json`, JSON.stringify(evidence, null, 2));
@@ -53,7 +53,7 @@ test('one background spans all route families and keeps code editing, navigation
   await page.route('**/api/**', route => { if (route.request().method() === 'POST') posts++; return route.fulfill({ json: { available: false, configured: false, session: null } }); });
   await seedSyntheticProfile(page);
   const before = await readRecords(page);
-  await page.getByRole('button', { name: 'Фон: Созвездия', exact: true }).click();
+  await page.getByRole('button', { name: /^Созвездия / }).click();
   await page.evaluate(() => { (window as any).__originalBackground = document.querySelector('.app-backdrop-canvas'); });
   const routes = ['/', '/learn', '/learn/courses/python-basics', '/learn/python-first-program/theory', '/studio', '/skills/python', '/program/python', '/knowledge', '/progress', '/settings', '/playground/python', '/playground/web', '/onboarding'];
   for (const route of routes) {
@@ -143,7 +143,7 @@ test('real drawing stops for off, reduced, minimal and clean and resumes with a 
   await expect(canvas(page)).toHaveAttribute('data-animation', 'still');
   await selectDesignOption(page, 'Выразительность анимаций', 'standard');
   await expect(canvas(page)).toHaveAttribute('data-animation', 'running');
-  await page.getByRole('button', { name: 'Фон: Чистый', exact: true }).click();
+  await page.getByRole('button', { name: /^Чистый / }).click();
   await expect(canvas(page)).toHaveAttribute('data-animation', 'still');
   expect(await canvas(page).evaluate((element: HTMLCanvasElement) => element.getContext('2d')!.getImageData(0, 0, 1, 1).data[3])).toBe(0);
   await expect(canvas(page)).toHaveCount(1);

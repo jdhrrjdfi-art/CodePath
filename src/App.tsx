@@ -1,6 +1,6 @@
 import { t } from "./i18n/locale";
-import { ArrowLeft } from 'lucide-react';
-import './dynamic.css';
+import { X } from 'lucide-react';
+import './styles/dynamic-learning.css';
 import { useInterfaceLanguage } from './i18n/locale';
 import { DynamicLearning } from './pages/DynamicLearning';
 import { PreparedCourse } from './pages/PreparedCourse';
@@ -10,8 +10,11 @@ import { PersonalProgram } from './pages/PersonalProgram';
 import { ProgramPractice } from './pages/ProgramPractice';
 import { SkillPath } from './pages/SkillPath';
 import { Knowledge } from './pages/Knowledge';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { watchTutorStatus } from './ai/client';
 import { Shell } from './components/Shell';
+import { GoogleAccountPanel } from './components/GoogleAccountPanel';
+import {FeedbackButton} from './components/FeedbackButton';
 import { AndroidUpdateProvider } from './components/AndroidUpdateControls';
 import { Loading, Button } from './components/ui';
 import { Playground } from './pages/Playground';
@@ -28,17 +31,28 @@ import { GenerationProvider } from './state/generation-context';
 import { GuidedLearningDriver } from './components/GuidedLearning';
 import { pageFromRoute } from './learning/navigation';
 import { needsOnboarding } from './learning/preferences';
-import { Onboarding } from './pages/Onboarding';
+import { Onboarding, replaceSetupPanel } from './pages/Onboarding';
 import { displayName } from '../package.json';
 import { ApplicationBackground } from './components/ApplicationBackground';
 import { AccountProvider } from './accounts/account-context';
+import { StartupExperience } from './components/StartupExperience';
 
 function Application() {
-  const language = useInterfaceLanguage();
+  useInterfaceLanguage();
   const [hash, setHash] = useState(window.location.hash);
   const { ready, selectCourse, profile, storageSessionIssue, storageError } = useLearning();
+  const startupPreview = new URLSearchParams(window.location.search).get('preview') === 'startup';
+  const startupMinimal = profile.settings.appearance?.motionLevel === 'minimal';
+  const [startupPhase, setStartupPhase] = useState<'hidden' | 'opening' | 'leaving'>('hidden');
+  const startupDone = useRef(false);
+  const [introDuration, setIntroDuration] = useState(3200);
   useEffect(() => {
-    const changed = () => { setHash(window.location.hash); window.scrollTo({top:0,behavior:"instant"}); };
+    const changed = (event:HashChangeEvent) => {
+      const path = (url:string) => new URL(url || location.href).hash.split('?')[0];
+      setHash(window.location.hash);
+      // Section links within settings have their own reveal and focus target.
+      if(path(event.oldURL)!==path(event.newURL))window.scrollTo({top:0,behavior:'instant'});
+    };
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
   }, []);
@@ -51,15 +65,44 @@ function Application() {
   const onboardingSettings = page === 'settings' && (new URLSearchParams(hash.split('?')[1] ?? '').get('from') === 'onboarding' || needsOnboarding(profile));
   useEffect(() => {
     if (ready && !storageSessionIssue && page === 'learn') {
-      const selected = lesson?.courseId ?? course?.id;
+      const selected = lesson?.courseId;
       if (selected) selectCourse(selected);
     }
   }, [ready, storageSessionIssue, page, lesson, course, selectCourse]);
-  useEffect(() => { document.title = `${lesson?.title ?? course?.title ?? ({ home: t("Главная"), learn: t("Мой путь"), playground: t("Песочница"), progress: t("Прогресс"), settings: t("Настройки") }[page])} | ${displayName}`; }, [page, lesson, course, language]);
-  if (storageSessionIssue) return <div className="storage-session-screen"><h1>{t("Нужно обновить приложение")}</h1><p role="alert">{storageSessionIssue}</p><Button onClick={() => window.location.reload()}>{t("Обновить приложение")}</Button></div>;
+  useEffect(() => { document.title = displayName; }, []);
+  useLayoutEffect(() => {
+    if (!ready || startupDone.current) return;
+    startupDone.current = true;
+    if (import.meta.env.MODE === 'e2e' && !startupPreview) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || profile.settings.appearance?.motion === false;
+    if (reduced) return;
+    let seen = false;
+    try { seen = localStorage.getItem('codepath.startup-intro.v1') === '1'; } catch { /* Preserve the intro when storage is unavailable. */ }
+    if (!startupPreview && seen) return;
+    setStartupPhase('opening');
+    const duration = getComputedStyle(document.documentElement).getPropertyValue('--enter-duration').trim();
+    const beat = Number.parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000) || 220;
+    setIntroDuration(startupMinimal ? 420 : Math.max(5600, Math.min(8600, beat * 33)));
+  }, [ready, startupPreview, startupMinimal]);
+  useEffect(() => {
+    if (startupPhase === 'hidden') return;
+    const preference = matchMedia('(prefers-reduced-motion: reduce)');
+    const close = () => {
+      setStartupPhase('hidden');
+      if (!startupPreview) { try { localStorage.setItem('codepath.startup-intro.v1', '1'); } catch { /* Optional. */ } }
+    };
+    const stop = () => { if (preference.matches || profile.settings.appearance?.motion === false) close(); };
+    const leave = () => setStartupPhase('leaving');
+    const opening = startupPhase === 'opening';
+    const timer = window.setTimeout(opening ? leave : close, introDuration * (opening ? .89 : .11));
+    stop();
+    preference.addEventListener('change', stop);
+    return () => { clearTimeout(timer); preference.removeEventListener('change', stop); };
+  }, [startupPhase, introDuration, startupPreview, profile.settings.appearance?.motion]);
+  if (storageSessionIssue) return <div className="storage-session-screen"><h1>{t("Хранилище временно недоступно")}</h1><p role="alert">{storageSessionIssue}</p><Button onClick={() => window.location.reload()}>{t("Обновить приложение")}</Button></div>;
   let content;
   if (!ready) content = <Loading />;
-  else if (page === 'home') content = onboarding ? <Onboarding key={/[?&](?:preview|step)=ai(?:&|$)/.test(hash) ? 'ai-setup' : 'setup'} /> : <Home />;
+  else if (page === 'home') content = onboarding ? <Onboarding key={/[?&](?:preview|step)=ai(?:&|$)/.test(hash) ? 'ai-setup' : hash.includes('welcome=1') ? 'welcome' : 'setup'} /> : <Home />;
   else if (page === 'learn') {
     if (route === 'learn' && segment === 'device-lesson' && isAndroidPreview() && !isAndroidSharedServer()) {
       const params = new URLSearchParams(hash.split('?')[1] ?? '');
@@ -67,9 +110,9 @@ function Application() {
       const subject = params.get('subject')?.slice(0, 170) ?? '';
       content = <NativeLesson key={subject || topic} topic={topic} subject={subject} />;
     }
-    else if (route === 'prepared') content = <PreparedCourse courseId={segment} nodeId={courseId}/>;
+    else if (route === 'prepared') content = <PreparedCourse courseId={segment} nodeId={courseId} mode={stepIndex}/>;
     else if (route === 'screens') content = <ScreenStudio key={segment ?? 'library'} screenId={segment} />;
-    else if (route === 'studio') content = <DynamicLearning programId={segment} nodeId={courseId} />;
+    else if (route === 'studio') content = <DynamicLearning programId={segment} nodeId={courseId} mode={stepIndex} />;
     else if (route === 'program') content = courseId ? <ProgramPractice key={segment + ':' + courseId + ':' + stepIndex} reference={{languageId:segment ?? '', revisionId:courseId, stepIndex:/^\d+$/.test(stepIndex ?? '') ? Number(stepIndex) : -1}} mode={programMode} /> : <PersonalProgram key={segment} languageId={segment ?? ''} />;
     else if (route === 'skills') content = <SkillPath languageId={segment ?? ''} />;
     else if (!segment) content = <Course />;
@@ -79,10 +122,53 @@ function Application() {
   } else if (page === 'playground') content = <Playground selection={segment} />;
   else if (page === 'progress') content = route === 'knowledge' ? <Knowledge /> : <Progress />;
   else content = <Settings initialSetup={onboardingSettings} />;
-  if (ready && onboardingSettings) return <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" aria-label={t('Назад')} title={t('Назад')}><ArrowLeft size={22} aria-hidden="true" /></a></header>{storageError && <div className="setup-storage-error" role="alert">{storageError}</div>}<main className="setup-settings-layout" id="main">{content}</main></div>;
+  const activity = page === 'learn' && (lesson || route === 'prepared' || route === 'studio' ||
+    route === 'skills' || route === 'program' || route === 'screens');
+  if (ready && activity) {
+    const enabled = Boolean(profile.aiConsent?.enabled && profile.aiSetup?.mode !== 'none');
+    content = <ConnectedLesson key={hash + String(enabled) + (profile.settings.cloudSyncAccountId ?? '')}
+      enabled={enabled}>{content}</ConnectedLesson>;
+  }
+  if (ready && onboardingSettings) return <>
+    <div style={{ display: 'contents' }} inert={startupPhase !== 'hidden' || undefined} aria-hidden={startupPhase !== 'hidden' || undefined}>
+      <div className="setup-screen setup-settings-screen"><header className="setup-settings-header"><a className="button button-secondary" href="#/onboarding" onClick={replaceSetupPanel} aria-label={t('Закрыть')} title={t('Закрыть')}><X size={22} aria-hidden="true" /></a><GoogleAccountPanel profileAccess /></header>{storageError && <div className="setup-storage-error" role="alert">{storageError}</div>}<main className="setup-settings-layout" id="main">{content}</main></div>
+    </div>
+    {startupPhase !== 'hidden' && <StartupExperience phase={startupPhase} minimal={startupMinimal} duration={introDuration} />}
+  </>;
   return <>
-    <GuidedLearningDriver programId={route === 'studio' ? segment : undefined} />
-    {!ready ? <div className="app-loading">{content}</div> : onboarding ? content : <Shell page={page} routeKey={hash}>{content}</Shell>}
+    <div style={{ display: 'contents' }} inert={startupPhase !== 'hidden' || undefined} aria-hidden={startupPhase !== 'hidden' || undefined}>
+      <GuidedLearningDriver programId={route === 'studio' ? segment : undefined} />
+      {!ready ? <div className="app-loading">{content}</div> : onboarding ? content : <Shell page={page} routeKey={hash.split('?')[0]}>{content}</Shell>}
+    </div>
+    {startupPhase !== 'hidden' && <StartupExperience phase={startupPhase} minimal={startupMinimal} duration={introDuration} />}
   </>;
 }
-export default function App() { return <LearningProvider><AccountProvider><ApplicationBackground /><GenerationProvider><AndroidUpdateProvider><Application /></AndroidUpdateProvider></GenerationProvider></AccountProvider></LearningProvider>; }
+export default function App() { return <LearningProvider><AccountProvider><ApplicationBackground /><GenerationProvider><AndroidUpdateProvider><Application /><FeedbackButton/></AndroidUpdateProvider></GenerationProvider></AccountProvider></LearningProvider>; }
+
+function ConnectedLesson({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+  const [attempt, retry] = useState(0);
+  const [state, setState] = useState<'checking' | 'ready' | 'offline'>(enabled ? 'checking' : 'offline');
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => { controller.abort(); setState('offline'); }, 15000);
+    void watchTutorStatus(status => {
+      if (status.state === 'model-loading') return;
+      window.clearTimeout(timeout);
+      setState(status.available && status.session ? 'ready' : 'offline');
+    }, controller.signal).catch(() => {
+      window.clearTimeout(timeout);
+      if (!controller.signal.aborted) setState('offline');
+    });
+    return () => { window.clearTimeout(timeout); controller.abort(); };
+  }, [enabled, attempt]);
+  if (state === 'ready') return children;
+  if (state === 'checking') return <Loading />;
+  return <section className="course-page"><div className="panel empty-state">
+    <h1>{t('Подключи ИИ, чтобы начать занятие')}</h1>
+    <div className="action-group">
+      {enabled && <Button onClick={() => { setState('checking'); retry(value => value + 1); }}>{t('Проверить снова')}</Button>}
+      <a className="button button-secondary" href="#/settings?section=ai">{t('Настройки ИИ')}</a>
+    </div>
+  </div></section>;
+}

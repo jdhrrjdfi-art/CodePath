@@ -139,9 +139,10 @@ test('explicit cancellation and quota failure do not silently restart guided mod
     await page.getByRole('button', { name: 'Остановить', exact: true }).click();
     await expect.poll(() => aborted).toBe(1);
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Продолжить обучение', exact: true })).toBeVisible();
+    const retry = page.getByRole('button', { name: 'Повторить подготовку', exact: true });
+    await expect(retry).toBeVisible();
     await page.waitForTimeout(1300); expect(calls).toBe(2);
-    await page.getByRole('button', { name: 'Продолжить обучение', exact: true }).click();
+    await retry.click();
     await expect(page.getByRole('alert')).toContainText('Не удалось подготовить занятие');
     await page.getByText('Подробности ошибки',{exact:true}).click();
     await expect(page.getByText(/Квота провайдера сейчас недоступна/)).toBeVisible();

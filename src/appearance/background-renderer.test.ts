@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { drawBackground, startBackground, type BackgroundOptions } from './background-renderer';
+import { drawBackground, dynamicBackgroundPalette, interpolateBackgroundPalette, startBackground, beginBackgroundWaves, type BackgroundOptions } from './background-renderer';
+import type {PaletteWaves} from './palette-waves';
 import { backgroundParticles, backgroundQuality } from './backgrounds';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -9,7 +10,7 @@ function environment() {
   const media = { matches: false, addEventListener: vi.fn((_event, callback) => mediaListeners.add(callback)), removeEventListener: vi.fn((_event, callback) => mediaListeners.delete(callback)) };
   const document = { hidden: false, addEventListener: vi.fn((_event, callback) => visibilityListeners.add(callback)), removeEventListener: vi.fn((_event, callback) => visibilityListeners.delete(callback)) };
   const gradient = { addColorStop: vi.fn() };
-  const context = Object.fromEntries(['clearRect', 'fillRect', 'beginPath', 'moveTo', 'bezierCurveTo', 'lineTo', 'closePath', 'fill', 'stroke', 'save', 'restore', 'translate', 'rotate', 'ellipse', 'arc', 'setTransform'].map(name => [name, vi.fn()]));
+  const context = Object.fromEntries(['drawImage', 'clip', 'clearRect', 'fillRect', 'beginPath', 'moveTo', 'bezierCurveTo', 'lineTo', 'closePath', 'fill', 'stroke', 'save', 'restore', 'translate', 'rotate', 'ellipse', 'arc', 'setTransform'].map(name => [name, vi.fn()]));
   Object.assign(context, { createRadialGradient: vi.fn(() => gradient), createLinearGradient: vi.fn(() => gradient) });
   const canvas = { dataset: {} as Record<string, string>, width: 0, height: 0, getContext: () => context, getBoundingClientRect: () => ({ width: 1920, height: 1080 }) };
   const disconnect = vi.fn(); let resize = () => {};
@@ -21,7 +22,7 @@ function environment() {
   vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { resize = callback; } observe() {} disconnect = disconnect; });
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.set(++nextId, callback); return nextId; });
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
-  return { canvas: canvas as unknown as HTMLCanvasElement, context, frames, timers, media, document, disconnect,
+  return { canvas: canvas as unknown as HTMLCanvasElement, context, gradient, frames, timers, media, document, disconnect,
     wake: () => { const pending = [...timers.values()]; timers.clear(); pending.forEach(callback => callback()); },
     flush: (time: number) => { const pending = [...frames.values()]; frames.clear(); pending.forEach(callback => callback(time)); },
     reduced: (value: boolean) => { media.matches = value; mediaListeners.forEach(callback => callback()); },
@@ -29,6 +30,46 @@ function environment() {
     resized: () => resize(), listeners: () => mediaListeners.size + visibilityListeners.size };
 }
 const options: BackgroundOptions = { preset: 'flow', accent: '#c1ec87', theme: 'dark', motion: true, level: 'rich' };
+
+it('derives stable, related background shades from neutral, primary, and intermediate accents', () => {
+  for (const accent of ['#000000', '#ffffff', '#0000ef', '#00a652', '#e32636', '#f9ff00', '#6b43c6', '#37aeb8']) {
+    const dark = dynamicBackgroundPalette(accent, 'dark');
+    const light = dynamicBackgroundPalette(accent, 'light');
+    expect(dynamicBackgroundPalette(accent, 'dark')).toBe(dark);
+    expect(new Set(Object.values(dark).map(rgb => rgb.join(','))).size).toBeGreaterThanOrEqual(4);
+    expect(Object.values(dark).flat().every(channel => channel >= 0 && channel <= 255)).toBe(true);
+    expect(Object.values(light).flat().every(channel => channel >= 0 && channel <= 255)).toBe(true);
+    expect(dark.base.join(',')).not.toBe(light.base.join(','));
+  }
+});
+
+it('interpolates all five derived shades smoothly across neutral and saturated accents', () => {
+  const pairs = [['#0000ef','#000000'],['#00a652','#000000'],['#000000','#ffffff'],['#e32636','#00a652'],['#f9ff00','#0000ef']] as const;
+  for (const [fromAccent,toAccent] of pairs) {
+    const from=dynamicBackgroundPalette(fromAccent,'dark'),to=dynamicBackgroundPalette(toAccent,'dark');
+    const first=interpolateBackgroundPalette(from,to,0),middle=interpolateBackgroundPalette(from,to,.5),last=interpolateBackgroundPalette(from,to,1);
+    expect(first).toBe(from);expect(last).toBe(to);
+    for (const shade of ['base','cool','warm','glow','muted'] as const) {
+      expect(middle[shade]).not.toEqual(from[shade]);
+      expect(middle[shade]).not.toEqual(to[shade]);
+      expect(middle[shade].every(channel=>Number.isFinite(channel)&&channel>=0&&channel<=255)).toBe(true);
+    }
+  }
+});
+
+it('retargets an in-flight canvas palette from its current frame and blends theme strength', () => {
+  const current=environment(),live={...options,accent:'#0000ef',transitionDuration:520};
+  const stop=startBackground(current.canvas,live),frameColor=()=>String(current.gradient.addColorStop.mock.calls.find(([position])=>position===0)?.[1]??'');
+  const start=performance.now();current.flush(start);const blue=frameColor();
+  live.accent='#000000';current.flush(start+17);current.gradient.addColorStop.mockClear();current.flush(start+277);const halfway=frameColor();
+  expect(halfway).not.toBe(blue);
+  live.accent='#00a652';live.theme='light';current.flush(start+294);current.gradient.addColorStop.mockClear();current.flush(start+554);const retargeted=frameColor();
+  expect(retargeted).not.toBe(halfway);
+  current.gradient.addColorStop.mockClear();current.flush(start+900);const settled=frameColor();
+  expect(settled).not.toBe(retargeted);
+  expect(settled).toContain(',0)');
+  stop();
+});
 
 it('keeps the animated background lightweight on compact touch screens', () => {
   const phone = backgroundQuality(390, 844, 3, 'rich');
@@ -113,6 +154,27 @@ it('draws fewer large decorative shapes on compact screens while keeping the sam
   expect(wideAurora.context.bezierCurveTo).toHaveBeenCalledTimes(10);
 });
 
+it('keeps animated flow ribbons narrow and subtle while preserving their motion geometry', () => {
+  const current = environment();
+  drawBackground(current.context as unknown as CanvasRenderingContext2D, 1280, 800, 3, { ...options, theme: 'light' }, backgroundParticles(24));
+  const stops = current.context.createLinearGradient.mock.results.flatMap(result => result.value.addColorStop.mock.calls);
+  const peakOpacity = Math.max(...stops.map(([, value]) => Number((value as string).match(/,([0-9.]+)\)$/)?.[1] ?? 0)));
+  expect(peakOpacity).toBeCloseTo(.0744, 3);
+  const ribbonWidths = current.context.lineTo.mock.calls.slice(0, 3).map(([_, bottom], index) => Number(bottom) - Number(current.context.bezierCurveTo.mock.calls[index * 3][5]));
+  ribbonWidths.forEach(width => expect(width).toBeCloseTo(72, 4));
+  expect(current.context.bezierCurveTo).toHaveBeenCalledTimes(9);
+  expect(current.context.fill).toHaveBeenCalledTimes(32);
+});
+
+it('keeps aurora ribbons narrow and soft enough to avoid hard stacked bands', () => {
+  const current = environment();
+  drawBackground(current.context as unknown as CanvasRenderingContext2D, 1280, 800, 3, { ...options, preset: 'aurora' }, backgroundParticles(24));
+  const stops = current.context.createLinearGradient.mock.results.flatMap(result => result.value.addColorStop.mock.calls);
+  const peakOpacity = Math.max(...stops.map(([, value]) => Number((value as string).match(/,([0-9.]+)\)$/)?.[1] ?? 0)));
+  expect(peakOpacity).toBeCloseTo(.13, 3);
+  expect(current.context.bezierCurveTo).toHaveBeenCalledTimes(10);
+});
+
 it('also observes the shared appearance switch when changed through applyAppearance without remounting React', () => {
   const current = environment();
   const root = { dataset: { motion: 'on', motionLevel: 'rich' } };
@@ -142,4 +204,29 @@ it('paces just the wallpaper while a native model is generating and restores it 
   busy = false;
   current.flush(151); expect(current.context.clearRect).toHaveBeenCalledTimes(before + 2);
   stop();
+});
+
+it('retains the running wallpaper phase when its live palette changes',()=>{
+ const current=environment(),live={...options};let changed=()=>{};
+ vi.stubGlobal('MutationObserver',class{constructor(callback:()=>void){changed=callback;}observe(){}disconnect(){}});
+ const stop=startBackground(current.canvas,live);current.flush(100);current.flush(200);
+ const curves=current.context.bezierCurveTo.mock.calls.slice(-9);
+ live.accent='#8fe5e5';live.theme='light';changed();
+ expect(current.context.bezierCurveTo.mock.calls.slice(-9)).toEqual(curves);expect(current.frames.size).toBe(1);
+ current.flush(300);expect(current.context.bezierCurveTo.mock.calls.slice(-9)).not.toEqual(curves);stop();
+});
+
+it('reuses two palette buffers across 24 waves and retains one wallpaper clock',()=>{
+ const current=environment(),value={...options},stop=startBackground(current.canvas,value);
+ const buffers:typeof current.context[]=[],canvases:{width:number;height:number}[]=[];Object.assign(current.document,{createElement:vi.fn(()=>{const ink=Object.fromEntries(Object.keys(current.context).map(key=>[key,key.startsWith('create')?current.context[key]:vi.fn()]));buffers.push(ink);const canvas={width:0,height:0,getContext:()=>ink};canvases.push(canvas);return canvas;})});
+ current.flush(100);const before=current.context.bezierCurveTo.mock.calls.slice(-9),width=current.canvas.width,height=current.canvas.height;
+ const dark={key:'dark',options:{...value}},light={key:'light',options:{...value,theme:'light' as const,accent:'#ff0066'}},model:PaletteWaves={base:dark,waves:Array.from({length:24},(_,index)=>({paint:index%2?dark:light,x:200,y:200,radius:2000,start:performance.now(),duration:1200}))};
+ const finish=beginBackgroundWaves(current.canvas,model);
+ value.accent='#ff0066';value.theme='light';current.flush(150);
+ expect(buffers).toHaveLength(4);expect(current.context.drawImage).toHaveBeenCalledTimes(2);
+ expect(buffers[0].bezierCurveTo.mock.calls.slice(-9)).not.toEqual(before);expect(buffers[0].bezierCurveTo.mock.calls.slice(-9)).toEqual(buffers[2].bezierCurveTo.mock.calls.slice(-9));
+ expect(current.canvas.width).toBe(width);expect(current.canvas.height).toBe(height);expect(current.frames.size).toBe(1);
+ const curves=buffers[0].bezierCurveTo.mock.calls.slice(-9);current.flush(200);expect(buffers).toHaveLength(4);expect(buffers[0].bezierCurveTo.mock.calls.slice(-9)).not.toEqual(curves);
+ const paints=current.context.clearRect.mock.calls.length;finish();expect(current.context.clearRect.mock.calls.length).toBe(paints+1);current.flush(250);expect(current.context.clearRect.mock.calls.length).toBe(paints+2);
+ const finishAgain=beginBackgroundWaves(current.canvas,model);current.flush(300);expect(buffers).toHaveLength(4);finishAgain();stop();expect(canvases.every(canvas=>canvas.width===1&&canvas.height===1)).toBe(true);
 });

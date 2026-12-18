@@ -5,20 +5,48 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#161616" />
     <meta name="application-name" content="CodePath" />
-    <meta name="description" content="CodePath — учитесь настоящему программированию. Небольшие занятия, живой редактор и ваш собственный путь в веб-разработку." />
+    <meta name="google-site-verification" content="sSJ91lh6Qox17mCufsv_URK124PLsAo-LlgqTR3wpDM" />
+    <meta name="description" content="CodePath - учитесь настоящему программированию. Небольшие занятия, живой редактор и ваш собственный путь в веб-разработку" />
+    <link rel="canonical" href="https://cpdth.pages.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CodePath" />
+    <meta property="og:title" content="CodePath — учись программировать" />
+    <meta property="og:description" content="Небольшие занятия, живой редактор и собственный путь в программировании." />
+    <meta property="og:url" content="https://cpdth.pages.dev/" />
+    <meta property="og:image" content="https://cpdth.pages.dev/brand/codepath-oauth.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="CodePath — учись программировать" />
+    <meta name="twitter:description" content="Небольшие занятия, живой редактор и собственный путь в программировании." />
+    <meta name="twitter:image" content="https://cpdth.pages.dev/brand/codepath-oauth.png" />
     <title>CodePath</title>
     <style>
       :root:not([data-theme]) {
         background-color: var(--startup-canvas, #161616);
         color: var(--startup-text, #f0f0f0);
         color-scheme: var(--startup-scheme, dark);
-        --accent: var(--startup-accent, #9bd4ff);
+        --accent: var(--startup-accent, #c1ec87);
+        --accent-original: var(--startup-accent-original, var(--accent));
       }
+      .no-js-intro { max-width: 42rem; margin: 8vh auto; padding: 0 1.25rem; font: 1.125rem/1.65 system-ui, sans-serif; }
+      .no-js-intro h1 { line-height: 1.2; }
+      .no-js-intro nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+      .no-js-intro a { color: var(--accent, #c1ec87); }
     </style>
     <script src="/startup-theme.js"></script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
+    <noscript>
+      <main class="no-js-intro">
+        <h1>CodePath - учиться программированию через практику</h1>
+        <p>Чтобы открыть уроки и редактор кода, включите JavaScript в браузере. Руководство и сведения о проекте доступны без него.</p>
+        <nav aria-label="Справка">
+          <a href="/guide/">Как пользоваться</a>
+          <a href="/about/">О проекте</a>
+          <a href="/privacy/">Данные и приватность</a>
+        </nav>
+      </main>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

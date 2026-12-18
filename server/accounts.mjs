@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { googleIdentityVerifier } from './google-identity.mjs';
 import { githubAuthorization, githubSubject } from './github-identity.mjs';
+import { discordAuthorization, discordSubject, relayedDiscordSubject } from './discord-identity.mjs';
 import { accountProgress, mergeAccountProgress } from '../src/accounts/progress.js';
 import {EmailCodes,normalizedEmail} from './email-codes.mjs';
 import {validatedAvatar} from './avatar.mjs';
@@ -12,19 +13,24 @@ import { AccountProjects } from './account-projects.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const random = () => randomBytes(32).toString('base64url');
-const equal = (a,b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a),Buffer.from(b));
+const equal = (a,b) => {
+  if(typeof a!=='string'||typeof b!=='string')return false;
+  const left=Buffer.from(a),right=Buffer.from(b);
+  return left.length===right.length&&timingSafeEqual(left,right);
+};
 const fail = (status, error) => { throw Object.assign(new Error(error), { status }); };
 const cookie = (request, name) => (request.headers.cookie ?? '').split(';').map(item => item.trim()).find(item => item.startsWith(name + '='))?.slice(name.length + 1);
-const providerOf = subject => subject.startsWith('github:') ? 'github' : subject.startsWith('email:') ? 'email' : 'google';
+const providerOf = subject => subject.startsWith('discord:') ? 'discord' : subject.startsWith('github:') ? 'github' : subject.startsWith('email:') ? 'email' : 'google';
 const githubCallback = '/api/accounts/github/callback';
 const emptyProgress = () => ({ version: 1, completed: {}, attempts: [], lessonLearning: {}, lessonPractice: {} });
 
 export class Accounts {
-  constructor({ clientId, databaseFile, origins = ['http://localhost:5173'], adminSubjects = [], ownerEmail='', verifyIdentity, sender=null, github=null, githubFetch, now = () => Date.now() }) {
+  constructor({ clientId, databaseFile, origins = ['http://localhost:5173'], adminSubjects = [], ownerEmail='', verifyIdentity, sender=null, github=null, githubFetch, discord=null, discordFetch, now = () => Date.now() }) {
     if (!/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId ?? '')) throw new Error('Invalid Google client ID');
     this.clientId = clientId;
     this.github = github;
     this.githubFetch = githubFetch;
+    this.discord=discord;this.discordFetch=discordFetch;
     this.origins = origins.map(value => {
       const url = new URL(value);
       if (url.origin !== value || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname)))) throw new Error('Accounts require HTTPS or localhost');
@@ -49,6 +55,8 @@ export class Accounts {
       CREATE TABLE IF NOT EXISTS account_preferences(user_id TEXT PRIMARY KEY REFERENCES account_users(id) ON DELETE CASCADE,data TEXT NOT NULL,revision INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS account_avatars(user_id TEXT PRIMARY KEY REFERENCES account_users(id) ON DELETE CASCADE,data_url TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS account_owner_google(subject TEXT PRIMARY KEY,owner_digest TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS account_identities(subject TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES account_users(id) ON DELETE CASCADE);
+      CREATE TABLE IF NOT EXISTS account_link_challenges(digest TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES account_users(id) ON DELETE CASCADE,session_digest TEXT NOT NULL,expires INTEGER NOT NULL);
     `);
     this.projects = new AccountProjects(this.db, this.now);
     if(!this.db.prepare('PRAGMA table_info(account_users)').all().some(column=>column.name==='last_username'))this.db.exec('ALTER TABLE account_users ADD COLUMN last_username TEXT');
@@ -57,16 +65,26 @@ export class Accounts {
   }
   close() { this.db.close(); }
   isAdmin(row){
-    if(providerOf(row.google_subject)==='github')return false;
+    if(['github','discord'].includes(providerOf(row.google_subject)))return false;
     if(row.google_subject.startsWith('email:'))return Boolean(this.ownerDigest&&row.google_subject==='email:'+this.ownerDigest);
     return this.adminSubjects.has(row.google_subject)||Boolean(this.ownerDigest&&this.db.prepare('SELECT 1 FROM account_owner_google WHERE subject=? AND owner_digest=?').get(row.google_subject,this.ownerDigest));
   }
-  user(row) { const provider=providerOf(row.google_subject);return { id: row.id, username: row.username, provider, avatar:this.db.prepare('SELECT data_url FROM account_avatars WHERE user_id=?').get(row.id)?.data_url??null,admin:this.isAdmin(row) }; }
+  user(row) { const provider=providerOf(row.google_subject),linkedProviders=[...new Set([provider,...this.db.prepare('SELECT subject FROM account_identities WHERE user_id=?').all(row.id).map(item=>providerOf(item.subject))])];return { id: row.id, username: row.username, provider, linkedProviders, avatar:this.db.prepare('SELECT data_url FROM account_avatars WHERE user_id=?').get(row.id)?.data_url??null,admin:this.isAdmin(row) }; }
+  identityUser(subject){return this.db.prepare('SELECT * FROM account_users WHERE google_subject=? OR id=(SELECT user_id FROM account_identities WHERE subject=?)').get(subject,subject);}
+  bindIdentity(subject,current){
+    const existing=this.identityUser(subject);
+    if(existing&&existing.id!==current.id)fail(409,'Этот способ входа уже связан с другим аккаунтом');
+    this.db.prepare('INSERT INTO account_identities(subject,user_id) VALUES(?,?) ON CONFLICT(subject) DO NOTHING').run(subject,current.id);
+    return this.user(current);
+  }
   establishSession(request,subject){
-    let user=this.db.prepare('SELECT * FROM account_users WHERE google_subject=?').get(subject);
+    let user=this.identityUser(subject);
     if(!user){
       this.db.prepare('INSERT INTO account_users(id,google_subject,created_at,last_seen) VALUES(?,?,?,?) ON CONFLICT(google_subject) DO NOTHING').run(randomUUID(),subject,this.now(),this.now());
       user=this.db.prepare('SELECT * FROM account_users WHERE google_subject=?').get(subject);
+    }
+    if(!user.username&&user.last_username&&!this.db.prepare('SELECT 1 FROM account_users WHERE username=?').get(user.last_username)){
+      this.db.prepare('UPDATE account_users SET username=last_username WHERE id=?').run(user.id);user=this.db.prepare('SELECT * FROM account_users WHERE id=?').get(user.id);
     }
     const token=random(),csrf=random(),old=this.session(request);
     if(old)this.db.prepare('DELETE FROM account_sessions WHERE digest=?').run(old.digest);
@@ -95,49 +113,71 @@ export class Accounts {
     try {
       const requestOrigin = request.headers.origin;
       const allowedOrigin = this.origins.find(value => new URL(value).host === request.headers.host);
-      const oauthCallback = pathname === githubCallback && request.method === 'GET';
+      const oauthProvider=pathname.startsWith('/api/accounts/discord/')?'discord':'github';
+      const oauthConfig=oauthProvider==='discord'?this.discord:this.github;
+      const oauthCallback = [githubCallback,'/api/accounts/discord/callback'].includes(pathname) && request.method === 'GET';
       if (!allowedOrigin || (!oauthCallback && request.headers['sec-fetch-site'] === 'cross-site') || (requestOrigin && !this.origins.includes(requestOrigin))) fail(403,'Источник запроса запрещён');
       this.limit('ip:' + request.socket.remoteAddress, 600, 60000);
       this.db.prepare('DELETE FROM account_sessions WHERE expires<=?').run(this.now());
       this.db.prepare('DELETE FROM account_challenges WHERE expires<=?').run(this.now());
+      this.db.prepare('DELETE FROM account_link_challenges WHERE expires<=?').run(this.now());
+      if(pathname==='/api/accounts/discord/prepare'&&request.method==='GET'){
+        const token=cookie(request,'cp_discord'),state=new URL(request.url,allowedOrigin).searchParams.get('state');
+        const challenge=token&&/^[A-Za-z0-9_-]{43}$/.test(token)&&this.db.prepare('SELECT * FROM account_challenges WHERE digest=? AND expires>?').get(hash('discord:'+token),this.now());
+        const link=challenge&&this.db.prepare('SELECT * FROM account_link_challenges WHERE digest=? AND expires>?').get(challenge.digest,this.now()),current=this.session(request);
+        if(!challenge||challenge.origin!==allowedOrigin||!equal(state,challenge.nonce)||(link&&(!current||current.id!==link.user_id||current.digest!==link.session_digest)))fail(403,'Вход устарел');
+        send(200,{ready:true});return true;
+      }
       if (oauthCallback) {
-        const clear = this.headersCookie('cp_github', '', 0);
+        const clear = this.headersCookie('cp_'+oauthProvider, '', 0);
         const redirect = (ok, cookies = [clear]) => {
           response.writeHead(303, {
-            Location: allowedOrigin + '/#/settings' + (ok ? '' : '?signin=github-error'),
+            Location: allowedOrigin + '/#/settings' + (ok ? '?profile=open' : '?signin='+oauthProvider+'-error'),
             'Set-Cookie': cookies, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
           });
           response.end();
         };
         this.limit('github-callback:' + request.socket.remoteAddress, 20, 60000);
         const { searchParams } = new URL(request.url, allowedOrigin);
-        const token = cookie(request,'cp_github'), state = searchParams.get('state'), code = searchParams.get('code');
+        const token = cookie(request,'cp_'+oauthProvider), state = searchParams.get('state'), code = searchParams.get('code');
         const challenge = token && /^[A-Za-z0-9_-]{43}$/.test(token) &&
-          this.db.prepare('SELECT * FROM account_challenges WHERE digest=? AND expires>?').get(hash('github:'+token), this.now());
-        if (!this.github || !challenge || challenge.origin !== allowedOrigin || !/^[A-Za-z0-9_-]{43}$/.test(state ?? '') || !equal(state,challenge.nonce)) {
+          this.db.prepare('SELECT * FROM account_challenges WHERE digest=? AND expires>?').get(hash(oauthProvider+':'+token), this.now());
+        if (!oauthConfig || !challenge || challenge.origin !== allowedOrigin || !/^[A-Za-z0-9_-]{43}$/.test(state ?? '') || !equal(state,challenge.nonce)) {
           redirect(false);
           return true;
         }
         this.db.prepare('DELETE FROM account_challenges WHERE digest=?').run(challenge.digest);
+        const linking=this.db.prepare('SELECT * FROM account_link_challenges WHERE digest=? AND expires>?').get(challenge.digest,this.now());
+        this.db.prepare('DELETE FROM account_link_challenges WHERE digest=?').run(challenge.digest);
         if (!/^[A-Za-z0-9_-]{1,128}$/.test(code ?? '')) { redirect(false); return true; }
         try {
-          const subject = await githubSubject(this.github, allowedOrigin, code, challenge.csrf, this.githubFetch);
+          const subject = oauthProvider==='discord'?(this.discord.relaySecret?relayedDiscordSubject(this.discord,request.headers,state,code,token):await discordSubject(this.discord,allowedOrigin,code,this.discordFetch)):await githubSubject(this.github, allowedOrigin, code, challenge.csrf, this.githubFetch);
+          if(linking){
+            const current=this.session(request);
+            if(!current||current.id!==linking.user_id||current.digest!==linking.session_digest)throw new Error('Link session changed');
+            this.bindIdentity(subject,current);redirect(true);return true;
+          }
+          if(oauthProvider==='discord'&&!this.identityUser(subject))throw new Error('Discord must be linked to an existing account');
           const signed = this.establishSession(request, subject);
           redirect(true, [signed.cookie, signed.executionCookie, clear]);
         } catch { redirect(false); }
         return true;
       }
       if (pathname === '/api/accounts/config' && request.method === 'GET') {
-        send(200,{ configured:true, clientId:this.clientId,emailConfigured:this.emailConfigured,githubConfigured:Boolean(this.github) }); return true;
+        send(200,{ configured:true, clientId:this.clientId,emailConfigured:this.emailConfigured,githubConfigured:Boolean(this.github),discordConfigured:Boolean(this.discord),linkingConfigured:true }); return true;
       }
-      if (pathname === '/api/accounts/github/start' && request.method === 'POST') {
+        if (['/api/accounts/github/start','/api/accounts/github/link','/api/accounts/discord/start','/api/accounts/discord/link'].includes(pathname) && request.method === 'POST') {
         if (requestOrigin !== allowedOrigin || request.headers['content-type']?.split(';')[0] !== 'application/json') fail(403,'Источник запроса запрещён');
-        if (!this.github) fail(503,'GitHub не подключён');
+        if (!oauthConfig) fail(503,oauthProvider==='discord'?'Discord не подключён':'GitHub не подключён');
+        const linking=pathname.endsWith('/link'),current=this.session(request);
+        if(linking&&(!current||request.headers['x-codepath-account-id']!==current.id||!equal(request.headers['x-codepath-csrf'],current.csrf)))fail(401,'Подтверди вход в аккаунт');
         this.limit('github-start:' + request.socket.remoteAddress, 20, 60000);
         if (Number(this.db.prepare('SELECT count(*) AS n FROM account_challenges').get().n) >= 1000) fail(429,'Попробуй позже');
         const token = random(), state = random(), verifier = random();
-        this.db.prepare('INSERT INTO account_challenges VALUES(?,?,?,?,?)').run(hash('github:'+token),state,verifier,requestOrigin,this.now()+600000);
-        send(200,{url:githubAuthorization(this.github,requestOrigin,state,verifier)}, {'Set-Cookie':this.headersCookie('cp_github',token,600)});
+        const digest=hash(oauthProvider+':'+token);
+        this.db.prepare('INSERT INTO account_challenges VALUES(?,?,?,?,?)').run(digest,state,verifier,requestOrigin,this.now()+600000);
+        if(linking)this.db.prepare('INSERT INTO account_link_challenges VALUES(?,?,?,?)').run(digest,current.id,current.digest,this.now()+600000);
+        send(200,{url:oauthProvider==='discord'?discordAuthorization(this.discord,requestOrigin,state):githubAuthorization(this.github,requestOrigin,state,verifier)}, {'Set-Cookie':this.headersCookie('cp_'+oauthProvider,token,600)});
         return true;
       }
       const session = this.session(request);
@@ -154,21 +194,36 @@ export class Accounts {
         send(200,{ nonce,csrf },{ 'Set-Cookie':this.headersCookie('cp_login',token,900) }); return true;
       }
       if (request.method !== 'POST' || !this.origins.includes(requestOrigin) || request.headers['content-type']?.split(';')[0] !== 'application/json') fail(403,'Нет разрешения на запрос');
-      if (!['/api/accounts/google','/api/accounts/email/start','/api/accounts/email/verify','/api/accounts/logout','/api/accounts/username','/api/accounts/avatar','/api/accounts/projects','/api/accounts/progress','/api/accounts/activity','/api/accounts/admin/users','/api/accounts/admin/user'].includes(pathname)) fail(404,'Не найдено');
+      if (!['/api/accounts/google','/api/accounts/email/start','/api/accounts/email/verify','/api/accounts/email/link/start','/api/accounts/email/link/verify','/api/accounts/logout','/api/accounts/username','/api/accounts/username/check','/api/accounts/avatar','/api/accounts/projects','/api/accounts/progress','/api/accounts/activity','/api/accounts/admin/users','/api/accounts/admin/user'].includes(pathname)) fail(404,'Не найдено');
       const chunks=[]; let length=0;
       for await (const chunk of request) { length+=chunk.length; if(length>(pathname==='/api/accounts/projects'?8100000:2000000)) fail(413,'Слишком большой запрос'); chunks.push(chunk); }
       let input;
       try { input=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { fail(400,'Некорректный запрос'); }
       if (!input || typeof input !== 'object' || Array.isArray(input)) fail(400,'Некорректный запрос');
-      if(pathname==='/api/accounts/email/start'){
+      if(['/api/accounts/email/start','/api/accounts/email/link/start'].includes(pathname)){
+        const linking=pathname.includes('/link/'),current=this.session(request);
+        if(linking&&(!session||!current||session.digest!==current.digest||request.headers['x-codepath-account-id']!==current.id||!equal(request.headers['x-codepath-csrf'],current.csrf)))fail(401,'Подтверди вход в аккаунт');
         this.limit('email-start:'+request.socket.remoteAddress,10,900000);
         const delivery=await this.email.start(input.email);
+        if(linking){
+          if(this.session(request)?.digest!==current.digest)fail(401,'Аккаунт изменился');
+          this.db.prepare('INSERT INTO account_link_challenges VALUES(?,?,?,?)').run(hash('email:'+delivery.token),current.id,current.digest,this.now()+600000);
+        }
         send(200,{csrf:delivery.csrf,retryAfter:60},{'Set-Cookie':this.headersCookie('cp_email',delivery.token,600)});return true;
       }
-      if(pathname==='/api/accounts/email/verify'){
+      if(['/api/accounts/email/verify','/api/accounts/email/link/verify'].includes(pathname)){
         if(!this.emailConfigured)fail(503,'Отправка кодов ещё не настроена');
         this.limit('email-verify:'+request.socket.remoteAddress,30,900000);
+        const linking=pathname.includes('/link/'),current=this.session(request),emailToken=cookie(request,'cp_email');
+        if(linking){
+          const target=this.db.prepare('SELECT * FROM account_link_challenges WHERE digest=? AND expires>?').get(hash('email:'+(emailToken??'')),this.now());
+          if(!target||!session||!current||session.digest!==current.digest||target.user_id!==current.id||target.session_digest!==current.digest||request.headers['x-codepath-account-id']!==current.id||!equal(input.sessionCsrf,current.csrf))fail(401,'Подтверди вход в аккаунт');
+        }
         const subject=this.email.verify({token:cookie(request,'cp_email'),csrf:request.headers['x-codepath-csrf'],code:input.code});
+        if(linking){
+          this.db.prepare('DELETE FROM account_link_challenges WHERE digest=?').run(hash('email:'+emailToken));
+          send(200,{user:this.bindIdentity(subject,current),csrf:current.csrf},{'Set-Cookie':this.headersCookie('cp_email','',0)});return true;
+        }
         const signed=this.establishSession(request,subject);
         send(200,signed.body,{'Set-Cookie':[signed.cookie,signed.executionCookie,this.headersCookie('cp_email','',0)]});return true;
       }
@@ -180,6 +235,12 @@ export class Accounts {
         this.db.prepare('DELETE FROM account_challenges WHERE digest=?').run(challenge.digest);
         let identity;
         try { identity=await this.verifyIdentity(input.credential,challenge.nonce); } catch { fail(401,'Не удалось подтвердить вход через Google'); }
+        if(input.link===true){
+          const current=this.session(request);
+          if(!session||!current||session.digest!==current.digest||request.headers['x-codepath-account-id']!==current.id||!equal(input.sessionCsrf,current.csrf))fail(401,'Подтверди вход в аккаунт');
+          const user=this.bindIdentity(identity.subject,current);
+          send(200,{user,csrf:current.csrf},{'Set-Cookie':this.headersCookie('cp_login','',0)});return true;
+        }
         if(this.ownerEmail&&identity.email===this.ownerEmail&&identity.authoritativeEmail===true)this.db.prepare('INSERT INTO account_owner_google VALUES(?,?) ON CONFLICT(subject) DO UPDATE SET owner_digest=excluded.owner_digest').run(identity.subject,this.ownerDigest);
         const signed=this.establishSession(request,identity.subject);
         send(200,signed.body,{ 'Set-Cookie':[signed.cookie,signed.executionCookie,this.headersCookie('cp_login','',0)] }); return true;
@@ -196,8 +257,12 @@ export class Accounts {
       }
       if (pathname === '/api/accounts/logout') {
         this.db.prepare('DELETE FROM account_sessions WHERE digest=?').run(current.digest);
-        this.db.prepare('UPDATE account_users SET last_username=coalesce(username,last_username),username=NULL WHERE id=?').run(current.id);
         send(200,{ ok:true },{ 'Set-Cookie':[this.headersCookie('cp_session','',0),this.headersCookie('cp_execution','',0,'/api/tutor')] }); return true;
+      }
+      if (pathname === '/api/accounts/username/check') {
+        if(typeof input.username !== 'string' || !/^[A-Za-z0-9_]{3,24}$/.test(input.username)) fail(400,'От 3 до 24 символов: латинские буквы, цифры и подчёркивание');
+        const owner=this.db.prepare('SELECT id FROM account_users WHERE username=? COLLATE NOCASE').get(input.username);
+        send(200,{available:!owner||owner.id===current.id}); return true;
       }
       if (pathname === '/api/accounts/username') {
         if(typeof input.username !== 'string' || !/^[A-Za-z0-9_]{3,24}$/.test(input.username)) fail(400,'От 3 до 24 символов: латинские буквы, цифры и подчёркивание');

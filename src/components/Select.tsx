@@ -81,10 +81,11 @@ export function Select({ label, value, options, onChange, disabled = false }: {
     if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
       const now = performance.now();
-      search.current.text = now - search.current.at > 700 ? event.key : search.current.text + event.key;
-      search.current.at = now;
-      const index = available.find(index => options[index].label.toLocaleLowerCase().startsWith(search.current.text.toLocaleLowerCase()));
+      const prefix = open && now - search.current.at <= 700 ? search.current.text + event.key : event.key;
+      // Opening resets the previous search, not the key that opened the list.
       if (!open) show();
+      search.current = { text: prefix, at: now };
+      const index = available.find(index => options[index].label.toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase()));
       if (index !== undefined) setActive(index);
     }
   }

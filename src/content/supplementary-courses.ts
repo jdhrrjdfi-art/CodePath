@@ -2,6 +2,7 @@ import { t } from "../i18n/locale";
 import type { LearningInterest } from '../domain/preferences';
 import { getCourse } from './catalog';
 import { WEB_COURSE_ID } from './course-ids';
+import { interestKey } from '../learning/preferences';
 
 export const commonSupplement = { id: 'computer-science', get title() { return t("Основы информатики"); }, get description() { return t("Логика, алгоритмы и устройство компьютера. Общая основа для всех."); }, courseId: 'cs-foundations' };
 export const groupSupplements = [
@@ -15,8 +16,8 @@ export const groupSupplements = [
 ] as const;
 
 export function supplementaryForGroup(groupId?: string) {
-  const group = groupSupplements.find(item => item.id === groupId);
-  return [commonSupplement, ...(group ? [group] : [])].map(item => {
+  const group = groupSupplements.find(item => item.id === groupId) ?? groupSupplements.find(item => item.id === 'ai')!;
+  return [commonSupplement, group].map(item => {
     const course = 'courseId' in item ? getCourse(item.courseId) : undefined;
     return { ...item, course, available: course?.status === 'available' };
   });
@@ -27,5 +28,5 @@ export function isSupplementaryCourse(courseId?: string | null) {
 }
 
 export function chosenInterests(interests: LearningInterest[]) {
-  return [...interests];
+  return [...new Map(interests.map(interest => [interestKey(interest), interest])).values()];
 }

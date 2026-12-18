@@ -1,7 +1,7 @@
 import type { editor } from 'monaco-editor/editor/editor.api';
 import { appearanceTokens, type AccentColor } from '../appearance/settings';
-export function editorTheme(theme: 'dark' | 'light', accent: AccentColor): editor.IStandaloneThemeData {
-  const tokens = appearanceTokens(theme, accent), dark = theme === 'dark';
+export function editorTheme(theme: 'dark' | 'light', accent: AccentColor, customAccent?: string): editor.IStandaloneThemeData {
+  const tokens = appearanceTokens(theme, accent, false, customAccent), dark = theme === 'dark';
   const glass = tokens['--panel'] + '24';
   return {
     base: dark ? 'vs-dark' : 'vs', inherit: true,

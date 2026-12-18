@@ -1,0 +1,26 @@
+.startup-experience {
+  position:fixed;inset:0;z-index:10000;isolation:isolate;overflow:hidden;outline:none;
+  display:grid;place-items:center;background:#090d10;color:#f3f6f5;
+}
+.startup-code {position:absolute;inset:0;width:100%;height:100%}
+.startup-code[data-ready] + .startup-fallback {display:none}
+.startup-fallback .brand {display:flex;align-items:center;gap:12px;font-size:clamp(26px,5vw,42px)}
+.startup-fallback .brand-symbol,.startup-fallback svg {width:1.6em;height:1.6em}
+.startup-motto {
+  position:absolute;top:calc(50% - min(5.5vh,46px) + min(12.2vmin,95px) + clamp(18px,4vh,36px));
+  margin:0;width:92%;text-align:center;text-wrap:balance;
+  font-size:clamp(16px,2.05vw,28px);font-weight:500;letter-spacing:-.018em;line-height:1.25;
+  color:#d6dfdd;animation:startup-motto calc(var(--intro-duration)*.088) var(--ease-surface) calc(var(--intro-duration)*.738) both;
+}
+@keyframes startup-motto {from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.startup-experience[data-phase=leaving] {
+  animation:startup-out calc(var(--intro-duration)*.11) ease-in-out both;
+}
+.startup-experience[data-phase=leaving] :is(.startup-motto,.startup-code) {
+  animation:startup-title-out calc(var(--intro-duration)*.052) ease-in both;
+}
+@keyframes startup-title-out {to{opacity:0;transform:scale(.96)}}
+@keyframes startup-out {0%,37%{opacity:1}to{opacity:0}}
+.startup-experience[data-motion-level=minimal] {background:var(--bg);color:var(--text)}
+@media(prefers-reduced-motion:reduce){.startup-experience{display:none}}
+html[data-motion=off] .startup-experience{display:none}

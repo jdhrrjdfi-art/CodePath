@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createProfile } from '../src/storage/database';
-import { completeOnboarding, skipOnboarding } from '../src/learning/preferences';
+import { completeOnboarding, createLearningPreferences } from '../src/learning/preferences';
 import { applyDynamic } from '../src/learning/dynamic';
 import { applyLearningEvent } from '../src/learning/lesson-flow';
 import { firstPythonFlow } from '../src/content/python-course';
@@ -17,7 +17,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       const page = await context.newPage();
       try {
         let profile = createProfile();
-        if (state === 'guest') profile = skipOnboarding(profile, at);
+        if (state === 'guest') profile = { ...profile, learningPreferences: { ...createLearningPreferences(), onboarding: { status: 'skipped', at } } };
         if (state === 'no-interests') profile = completeOnboarding(profile, [], null, at);
         if (['python', 'partial', 'saved', 'accepted-program'].includes(state)) profile = completeOnboarding(profile, [{ kind: 'language', languageId: 'python' }], null, at);
         if (state === 'partial') profile = applyLearningEvent(profile, firstPythonFlow, { type: 'read', stepId: firstPythonFlow.steps[0].id }, at);

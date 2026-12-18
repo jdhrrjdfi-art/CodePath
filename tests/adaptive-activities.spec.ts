@@ -41,6 +41,49 @@ async function savedProgram(page: Page, content?: ReturnType<typeof activityMate
  },{curriculum,learningRequest,content});
 }
 
+test('theory opens one readable chapter at a time and keeps practice intact',async({page})=>{
+  await page.setViewportSize({width:360,height:800});
+  await page.route('**/api/tutor/status*',r=>r.fulfill({json:{available:true,session:'mock-session',providerKind:'cloud'}}));
+  await seedSyntheticProfile(page);
+  await page.evaluate(async()=>{
+    const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+    const p=(await loadProfile())!;
+    p.aiSetup={mode:'api',modelId:'qwen3-4b-q4km',api:{provider:'cloudflare',model:'auto',accountId:'',apiBase:''}};
+    await saveProfile(p);
+  });
+  await savedProgram(page,activityMaterial());
+  await page.goto('/#/studio/saved-adaptive/rectangle-area');
+  const theory=page.locator('.dynamic-theory');
+  await expect(theory.getByRole('heading',{name:'Что такое площадь'})).toBeVisible();
+  await expect(theory.getByRole('heading',{name:'Как вернуть число'})).toHaveCount(0);
+  await expect(theory.locator('.theory-chapters button')).toHaveCount(2);
+  await page.locator('.theory-chapter-actions').getByRole('button',{name:'Продолжить',exact:true}).click();
+  await expect(theory.getByRole('heading',{name:'Как вернуть число'})).toBeVisible();
+  await expect(theory.getByRole('heading',{name:'Что такое площадь'})).toHaveCount(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole('link',{name:'Перейти к заданиям'}).click();
+  await expect(page.getByRole('heading',{name:'Зачем return'})).toBeVisible();
+  expect((await readStoredProfile(page)).dynamicLearning!.programs['saved-adaptive'].progress['rectangle-area']?.activities?.completedAt).toBeFalsy();
+});
+
+test('saved lesson advances once and restores its completed count after reload', async ({page}) => {
+  await seedSyntheticProfile(page);
+  await savedProgram(page,activityMaterial());
+  await page.goto('/#/studio/saved-adaptive/rectangle-area/practice');
+  await page.reload();
+  const activities=page.getByRole('region',{name:'Задания персональной темы'});
+  await expect(activities.getByRole('heading',{name:'Зачем return'})).toBeVisible();
+  await activities.getByRole('radio',{name:'Через return'}).check();
+  await activities.getByRole('button',{name:'Проверить',exact:true}).click();
+  await expect(activities.getByText('Верно',{exact:true})).toBeVisible();
+  await expect(activities.getByRole('button',{name:'Следующее задание'})).toBeVisible();
+  await activities.getByRole('button',{name:'Следующее задание'}).click();
+  await expect(activities.getByRole('heading',{name:'Две особенности'})).toBeVisible();
+  await page.reload();
+  await expect(activities.getByRole('heading',{name:'Две особенности'})).toBeVisible();
+  expect((await readStoredProfile(page)).dynamicLearning!.programs['saved-adaptive'].progress['rectangle-area'].activities!.entries['read-return'].attempts).toHaveLength(1);
+});
+
 test('saved six-form lesson, opt-in help and factual next-topic adaptation use real Python without replacing old progress', async ({ page, context }) => {
   test.setTimeout(180000);
   const contexts: any[] = [];
@@ -53,29 +96,30 @@ test('saved six-form lesson, opt-in help and factual next-topic adaptation use r
     await seedSyntheticProfile(page); const before = await readRecords(page);
     await savedProgram(page,activityMaterial());
     const programUrl='/#/studio/saved-adaptive';
-    await page.goto(programUrl+'/rectangle-area');await page.reload();
+    await page.goto(programUrl+'/rectangle-area/practice');await page.reload();
     const activities = page.getByRole('region', { name: 'Задания персональной темы', exact: true });
     await expect(activities.getByRole('heading', { name: 'Зачем return', exact: true })).toBeVisible();
     expect(contexts.filter(input => input.intent === 'curriculum-material')).toHaveLength(0);
     const content = Object.values((await readStoredProfile(page)).dynamicLearning!.materials)[0];
     expect(content.validation?.activitySetVersion).toBe(1); expect(content.content.activitySet!.items).toHaveLength(6);
     await activities.getByRole('radio', { name: 'Только через print', exact: true }).check();
-    await activities.getByRole('button', { name: 'Проверить ответ', exact: true }).click();
+    await activities.getByRole('button', { name: 'Проверить', exact: true }).click();
     expect(contexts.filter(input => input.intent === 'help')).toHaveLength(0);
     await expect(activities.getByRole('heading', { name: 'Давай я помогу?', exact: true })).toBeVisible();
     await activities.getByRole('button', { name: 'Да, подскажи', exact: true }).click();
     await expect(activities.getByText('Сравни действие функции с условием.', { exact: false })).toBeVisible();
     await activities.getByRole('radio', { name: 'Через return', exact: true }).check();
-    await activities.getByRole('button', { name: 'Проверить ответ', exact: true }).click();
+    await activities.getByRole('button', { name: 'Проверить', exact: true }).click();
     await activities.getByRole('button', { name: 'Следующее задание', exact: true }).click();
     await activities.getByRole('checkbox', { name: 'Функция может возвращать число', exact: true }).check();
-    await activities.getByRole('button', { name: 'Проверить ответ', exact: true }).click();
-    await expect(activities.getByText('Ответ пока не совпал с ключом', { exact: false })).toBeVisible();
+    await activities.getByRole('button', { name: 'Проверить', exact: true }).click();
+    await expect(activities.locator('.dynamic-feedback')).toContainText('Частично верно');
+    await expect(activities.locator('.dynamic-feedback')).toContainText('Пропущен подходящий вариант');
     await activities.getByRole('checkbox', { name: 'Аргументы могут изменяться при каждом вызове', exact: true }).check();
-    await activities.getByRole('button', { name: 'Проверить ответ', exact: true }).click();
+    await activities.getByRole('button', { name: 'Проверить', exact: true }).click();
     await activities.getByRole('button', { name: 'Следующее задание', exact: true }).click();
     await activities.getByRole('radio', { name: 'print не возвращает площадь из функции', exact: true }).check();
-    await activities.getByRole('button', { name: 'Проверить ответ', exact: true }).click();
+    await activities.getByRole('button', { name: 'Проверить', exact: true }).click();
     await activities.getByRole('button', { name: 'Следующее задание', exact: true }).click();
     await expect(activities.locator('.monaco-editor')).toBeVisible();
     await expect.poll(() => activities.locator('.monaco-editor .view-lines').first().evaluate(element => getComputedStyle(element).fontSize)).toBe('18px');
@@ -90,7 +134,7 @@ test('saved six-form lesson, opt-in help and factual next-topic adaptation use r
     await expect(activities.getByRole('button', { name: 'Следующее задание', exact: true })).toBeVisible();
     await activities.getByRole('button', { name: 'Следующее задание', exact: true }).click();
     await activities.getByText('Выбрать строку для удаления', { exact: true }).click();
-    await activities.getByRole('button', { name: /^Убрать строку 2:/ }).click();
+    await activities.getByRole('button', { name: /^Убрать строку 2\s*:/ }).click();
     await activities.getByRole('button', { name: 'Проверить', exact: true }).click();
     await expect(activities.getByRole('button', { name: 'Следующее задание', exact: true })).toBeVisible();
     await page.reload();
@@ -171,11 +215,48 @@ test('legacy material and drafts remain usable while an unsupported subject has 
   await writePython(page, 'def solve(width, height):\n    return height * width');
   await page.getByRole('button', { name: 'Проверить', exact: true }).click();
   await expect(page.locator('.test-success')).toBeVisible({timeout:60000});
-  await page.goto('/#/studio/theory/rectangle-area');
+  await page.goto('/#/studio/theory/rectangle-area/practice');
   await expect(page.getByText('Только теория и самопроверка', { exact: true })).toBeVisible();
   await expect(page.locator('.monaco-editor')).toHaveCount(0);
   await page.reload(); await expect(page.getByRole('radio', { name: 'Через return', exact: true })).toBeVisible();
   const after = await readRecords(page);
   expect(after.profile.local.completed).toEqual(before.profile.local.completed);
   expect(after.profile.local.attempts).toEqual(before.profile.local.attempts);
+});
+
+test('a previously accepted Python draft cannot advance a different failed submission', async ({ page }) => {
+  test.setTimeout(90000);
+  await page.route('**/api/tutor**', route => route.fulfill({ json: { available: true, providerKind: 'cloud', session: 'practice-fixture' } }));
+  await seedSyntheticProfile(page);
+  await savedProgram(page, activityMaterial());
+  await page.evaluate(async () => {
+    const { loadProfile, saveProfile } = await import('/src/storage/database.ts');
+    const { applyDynamic } = await import('/src/learning/dynamic.ts');
+    const profile = (await loadProfile())!;
+    profile.aiSetup = { mode: 'api', modelId: 'qwen3-4b-q4km', api: { provider: 'cloudflare', model: 'auto', accountId: '', apiBase: '' } };
+    await saveProfile(applyDynamic(profile, { kind: 'activity-select', programId: 'saved-adaptive', nodeId: 'rectangle-area', activityId: 'repair-area' }, '2026-10-29T12:00:00Z', 'select-repair'));
+  });
+  await page.goto('/#/studio/saved-adaptive/rectangle-area/practice');
+  await page.reload();
+  const activities = page.getByRole('region', { name: 'Задания персональной темы' });
+  const button = activities.locator('[data-feedback="check"]');
+  const correct = 'def solve(width, height):\n    return width * height';
+  const wrong = 'def solve(width, height):\n    return 0';
+  await writePython(page, correct);
+  await button.click();
+  await expect(button).toHaveText('Следующее задание');
+  await writePython(page, wrong);
+  await expect(button).toHaveText('Проверить');
+  await button.click();
+  await expect(activities.getByText('Программа работает, но возвращает другое значение', { exact: false })).toBeVisible();
+  await expect(button).toHaveText('Проверить', { timeout: 3000 });
+  await page.reload();
+  await expect(activities.getByText('Программа работает, но возвращает другое значение', { exact: false })).toBeVisible();
+  await expect(button).toHaveText('Проверить');
+  await writePython(page, correct);
+  await expect(button).toHaveText('Следующее задание');
+  await button.click();
+  await expect(activities.getByRole('heading', { name: 'Убери лишнее' })).toBeVisible();
+  const progress = (await readStoredProfile(page)).dynamicLearning!.programs['saved-adaptive'].progress['rectangle-area'];
+  expect(progress.activities!.entries['repair-area'].attempts.map(attempt => attempt.passed)).toEqual([true, false]);
 });

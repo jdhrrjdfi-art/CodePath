@@ -77,7 +77,7 @@ test('packaged Android HTTPS assets run Python and transfer saved settings witho
   await page.goto('/#/settings');
   await expect(page.getByText(/Данные приложения хранятся на этом телефоне/)).toBeVisible();
   await expect(page.locator('.app-about')).toContainText('0.6.1_Closed_Beta_Patch7');
-  await page.getByRole('button', { name: 'Шрифт: Manrope', exact: true }).click();
+  await page.getByRole('button', { name: 'Manrope' }).click();
   await page.evaluate(() => (window as any).__installCodePathFilesBridge());
   const exportButton = page.getByRole('button', { name: 'Скачать историю и настройки', exact: true });
   await expect(exportButton).toBeVisible();

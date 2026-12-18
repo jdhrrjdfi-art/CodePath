@@ -35,7 +35,7 @@ export function currentInterfaceLanguage(): InterfaceLanguage {
 }
 
 export function t(text: string): string {
-  const key = text.trim();
+  const key = Object.hasOwn(english,text.trim()) ? text.trim() : text.trim().replace(/[—–]/gu,'-');
   if (!Object.hasOwn(english, key)) return interfaceText(text);
   if (currentLanguage === 'ru') return interfaceText(text);
   const leading = text.slice(0, text.length - text.trimStart().length);
@@ -44,5 +44,5 @@ export function t(text: string): string {
 }
 
 export function interfaceText(text: string): string {
-  return text.replace(/\s+[-—–]\s+|(?<=\p{L})[—–](?=\p{L})/gu, ', ').replace(/(?<!\.)\.(?=\s*$)/u, '');
+  return text.replace(/[—–]/gu, '-').replace(/\.+(?=\s*$)/u, '');
 }

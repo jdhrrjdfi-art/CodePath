@@ -23,9 +23,10 @@ validateGraph(skills);
 const intents = new Set(['home-advice','help','recommend','map-goal','report','exercise-variant','program-plan','curriculum-plan','curriculum-material','curriculum-next','ui-screen','activity-review']);
 const boundedText = (value, limit) => typeof value === 'string' && value.length <= limit;
 export const tutorRequestTimeoutMs = engine => engine === 'embedded' ? 120000 : ['openrouter', 'cloudflare'].includes(engine) ? 60000 : 20000;
-export function createTutorServer({ provider = null, setupManager = null, accounts = null, accountSessions = accounts, runtimeCatalog = null, execution = null, additionalOrigins = [], origin = 'http://127.0.0.1:5173', timeoutMs, generationTimeoutMs = ['openrouter', 'cloudflare'].includes(provider?.engine) ? 180000 : provider?.engine === 'embedded' ? 120000 : 60000, hourlyLimit = 12, dailyLimit = 30, jobOptions = {}, configurationState = 'not-configured', providerKind = provider?.kind ?? null, providerEngine = provider?.engine ?? null } = {}) {
+export function createTutorServer({ provider = null, setupManager = null, accounts = null, accountSessions = accounts, runtimeCatalog = null, execution = null, additionalOrigins = [], origin = 'http://127.0.0.1:5173', timeoutMs, generationTimeoutMs = ['openrouter', 'cloudflare'].includes(provider?.engine) ? 180000 : provider?.engine === 'embedded' ? 120000 : 60000, hourlyLimit = Infinity, dailyLimit = Infinity, jobOptions = {}, configurationState = 'not-configured', providerKind = provider?.kind ?? null, providerEngine = provider?.engine ?? null, tuneServer = true, initialSession = null } = {}) {
   const allowedOrigin = value => [origin,...additionalOrigins].includes(value);
-  let session = randomUUID();
+  if (initialSession !== null && !jobIdentifier.test(initialSession)) throw new TypeError('Invalid tutor session');
+  let session = initialSession ?? randomUUID();
   const setupSession = randomUUID();
   const executions = executionRoutes({ queue: execution, catalog: () => execution ? execution.catalog() : executionLanguages.map(item => ({...item, available:false})), session: () => setupSession, allowedOrigin, accounts:accountSessions });
   const debuggers = debuggerRoutes({worker:execution,session:()=>setupSession,allowedOrigin,accounts:accountSessions});
@@ -75,19 +76,21 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
         if (request.url === '/api/tutor/setup/remove') return send(200, await setupManager.removeModel(input.modelId));
         if (request.url === '/api/tutor/setup/select') {
           if (busy) return send(409, { error: 'Дождись завершения текущего запроса' });
-          const selected = await setupManager.select(input);
+          // The browser preview can switch providers without replacing a desktop preference.
+          const ephemeral = input.preview === true && ['local', 'api'].includes(input.mode);
+          const selected = await setupManager.select(input, !ephemeral);
           session = randomUUID();
           return send(200, selected);
         }
         return send(404, { error: 'Не найдено' });
       } catch(error) { return error?.code==='PROVIDER_QUOTA'?send(429,{code:'PROVIDER_QUOTA',error:'Квота провайдера сейчас недоступна, прежняя настройка сохранена'}):send(400, { error: 'Не удалось применить настройку - проверь поля, наличие модели и текущую загрузку' }); }
     }
-    if (request.method === 'GET' && request.url === '/api/tutor/status') {
+    if (request.method === 'GET' && request.url?.split('?', 1)[0] === '/api/tutor/status') {
       let status = { available: Boolean(provider), state: provider ? 'configured' : configurationState };
       if (provider?.status) {
         try { status = await provider.status(); } catch { status = { available: false, state: 'server-unavailable' }; }
       }
-      return send(200, { ...status, busy: Boolean(busy), configured: setupManager ? Boolean(setupManager.current) : Boolean(provider), providerKind: currentKind(), engine: setupManager ? provider.engine : providerEngine ?? (providerKind === 'local' ? 'lmstudio' : providerKind === 'cloud' ? 'openai' : null), session: status.available ? session : null });
+      return send(200, { ...status, ...(setupManager && { setupMode: setupManager.mode, modelId: setupManager.modelId }), busy: Boolean(busy), configured: setupManager ? Boolean(setupManager.current) : Boolean(provider), providerKind: currentKind(), engine: setupManager ? provider.engine : providerEngine ?? (providerKind === 'local' ? 'lmstudio' : providerKind === 'cloud' ? 'openai' : null), session: status.available ? session : null });
     }
     const jobPath = request.url?.startsWith('/api/tutor/jobs/') ? request.url.slice('/api/tutor/jobs/'.length) : null;
     const jobId = jobPath && jobIdentifier.test(jobPath) ? jobPath : null;
@@ -100,7 +103,8 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
       }
     }
     if (request.method !== 'POST' || request.url !== '/api/tutor' && !jobId) return send(404, { error: 'Не найдено' });
-    if (!allowedOrigin(request.headers.origin) || request.headers['x-codepath-session'] !== session || request.headers['content-type'] !== 'application/json') return send(403, { error: 'Нет разрешения на запрос' });
+    if (!allowedOrigin(request.headers.origin) || request.headers['content-type'] !== 'application/json') return send(403, { error: 'Нет разрешения на запрос' });
+    if (request.headers['x-codepath-session'] !== session) return send(403, { error: 'Нет разрешения на запрос', code: 'TUTOR_SESSION_CHANGED' });
     if (!provider) return send(503, { error: 'ИИ-наставник пока не подключён' });
     const requestSession = session;
     let size = 0;
@@ -112,7 +116,7 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
         chunks.push(chunk);
       }
       const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      if (requestSession !== session) return send(409, { error: 'Подключение ИИ изменилось - обнови статус перед отправкой' });
+      if (requestSession !== session) return send(409, { error: 'Подключение ИИ изменилось - обнови статус перед отправкой', code: 'TUTOR_SESSION_CHANGED' });
       if (input.interfaceLanguage !== undefined && !['ru', 'en'].includes(input.interfaceLanguage)) return send(400, { error: 'Invalid interface language' });
       if (input.consent !== true || !intents.has(input.intent) || !boundedText(input.question, 1000) || !input.question.trim() ||
         !boundedText(input.languageId, 50) || !Array.isArray(input.completedLessonIds) || input.completedLessonIds.length > 30) return send(400, { error: 'Проверь согласие и поля запроса' });
@@ -255,8 +259,10 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
     } catch { send(400, { error: 'Не удалось прочитать запрос' }); }
   });
   server.on('close', () => { jobs.dispose(); provider?.dispose?.(); });
-  server.requestTimeout = 10000;
-  server.maxConnections = 32;
-  server.headersTimeout = 10000;
+  if (tuneServer) {
+    server.requestTimeout = 10000;
+    server.maxConnections = 32;
+    server.headersTimeout = 10000;
+  }
   return server;
 }

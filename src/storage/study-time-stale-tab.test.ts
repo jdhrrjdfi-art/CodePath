@@ -1,0 +1,22 @@
+import 'fake-indexeddb/auto';
+import {IDBFactory} from 'fake-indexeddb';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+beforeEach(()=>{vi.resetModules();vi.stubGlobal('indexedDB',new IDBFactory());});
+afterEach(()=>vi.unstubAllGlobals());
+it('keeps newer daily study totals when a stale study tab saves ordinary changes',async()=>{
+  const db=await import('./database'), seed=db.createProfile();
+  seed.activeLearningSeconds={'2026-12-16':120,'2026-12-17':60};
+  await db.saveProfile(seed);
+  const stale=(await db.loadProfile())!, base={dynamicLearning:stale.dynamicLearning};
+  const days={...seed.activeLearningSeconds,'2026-12-17':300,'2026-12-18':45};
+  await db.saveLearningProfile({...seed,activeLearningSeconds:days},undefined,base);
+  const edit={...stale,settings:{...stale.settings,fontSize:21}};
+  await db.saveLearningProfile(edit,undefined,base);
+  expect((await db.loadProfile())?.activeLearningSeconds).toEqual(days);
+  await db.saveLearningProfile(edit,undefined,base);
+  expect((await db.loadProfile())?.activeLearningSeconds).toEqual(days);
+  await db.replaceLocalProfile(db.createProfile());
+  vi.resetModules();
+  const reopened=await import('./database');
+  expect((await reopened.loadProfile())?.activeLearningSeconds).toBeUndefined();
+});

@@ -1,0 +1,17 @@
+import {readFile,mkdir} from 'node:fs/promises';import {randomBytes} from 'node:crypto';import {spawnSync} from 'node:child_process';import path from 'node:path';
+const account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_DEPLOY_API_TOKEN;
+if(!account||!token)throw Error('Missing Cloudflare deployment configuration');
+const name='codepath-tutor-jobs-20261128',base='https://api.cloudflare.com/client/v4',headers={Authorization:'Bearer '+token};
+const endpoint=base+'/accounts/'+account+'/workers/scripts/'+name;
+const current=await fetch(endpoint,{headers});const exists=current.ok;
+if(!exists&&current.status!==404)throw Error('Could not verify Worker availability (HTTP '+current.status+')');
+await mkdir('dist/worker-build',{recursive:true});
+const build=spawnSync(process.execPath,[path.resolve('node_modules/rolldown/bin/cli.mjs'),'workers/tutor-coordinator.mjs','--platform','browser','--format','esm','--external','cloudflare:*','--external','node:*','--file','dist/worker-build/tutor-coordinator.mjs'],{encoding:'utf8',windowsHide:true});
+if(build.status!==0)throw Error('Coordinator build failed: '+(build.stderr||build.error?.message||'unknown'));
+const source=await readFile('dist/worker-build/tutor-coordinator.mjs');
+const metadata={main_module:'worker.mjs',compatibility_date:'2026-11-21',compatibility_flags:['nodejs_compat'],bindings:[{type:'ai',name:'AI'},{type:'durable_object_namespace',name:'TUTOR_JOBS',class_name:'TutorJob'}],...(exists?{keep_bindings:['secret_text']}:{migrations:{new_tag:'v1',new_sqlite_classes:['TutorJob']}})};
+if(!exists)metadata.bindings.push({type:'secret_text',name:'CODEPATH_JOB_SECRET',text:randomBytes(48).toString('base64url')});
+const form=new FormData();form.set('metadata',new Blob([JSON.stringify(metadata)],{type:'application/json'}));form.set('worker.mjs',new Blob([source],{type:'application/javascript+module'}),'worker.mjs');
+const response=await fetch(endpoint,{method:'PUT',headers,body:form});const body=await response.json();
+if(!response.ok||!body.success)throw Error('Worker upload failed (HTTP '+response.status+'): '+(body.errors?.map(e=>e.message).join('; ')||'unknown error'));
+console.log('Coordinator Worker '+(exists?'updated':'created'));

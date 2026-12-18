@@ -3,7 +3,6 @@ import AxeBuilder from '@axe-core/playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { seedSyntheticProfile, readRecords, writePython } from './controls-helpers';
 import { readStoredProfile } from './onboarding-helpers';
-import { selectDesignOption } from './select-helpers';
 
 const output = 'artifacts/animation-system';
 const styles = [['smooth', 'Плавный'], ['spring', 'Пружинный'], ['airy', 'Воздушный']] as const;
@@ -22,8 +21,11 @@ test.beforeEach(async ({ page }) => {
 });
 async function sample(page: Page) {
   await page.getByRole('button', { name: 'Предпросмотр анимаций', exact: true }).click();
+  await expect.poll(() => page.locator('.motion-sample').evaluate(element =>
+    element.getAnimations().some(effect => effect.id === 'codepath-success' || effect.id === 'codepath-lesson'))
+  ).toBe(true);
   return page.locator('.motion-sample').evaluate(element => {
-    const animation = element.getAnimations().find(effect => effect.id === 'codepath-success')!;
+    const animation = element.getAnimations().find(effect => effect.id === 'codepath-success' || effect.id === 'codepath-lesson')!;
     if (!animation) throw new Error('Actual completion animation was not started');
     animation.pause(); const duration = Number(animation.effect!.getTiming().duration);
     animation.currentTime = duration * .15; const first = getComputedStyle(element).transform, opacity = getComputedStyle(element).opacity;
@@ -38,8 +40,7 @@ for (const theme of ['dark', 'light'] as const) test(`${theme}: selectable globa
   await page.setViewportSize({ width: 1440, height: 1000 }); await seedSyntheticProfile(page);
   const before = await readRecords(page), evidence = [];
   await page.getByRole('button', { name: theme === 'dark' ? 'Тёмная' : 'Светлая', exact: true }).click();
-  await page.getByRole('button', { name: 'Фон: Орбиты', exact: true }).click();
-  await selectDesignOption(page, 'Скорость анимаций', 'slow');
+  await page.getByRole('button', { name: /^Орбиты / }).click();
   for (const [id, title] of styles) {
     await page.getByRole('button', { name: 'Анимации: ' + title, exact: false }).click();
     await expect(page.locator('html')).toHaveAttribute('data-motion-style', id);
@@ -56,20 +57,16 @@ for (const theme of ['dark', 'light'] as const) test(`${theme}: selectable globa
   for (const key of ['completed', 'attempts', 'lessonLearning', 'lessonPractice', 'learningPreferences', 'aiConsent']) expect(after.profile.local[key]).toEqual(before.profile.local[key]);
 });
 
-test('speed and intensity affect actual effects while minimal stays still and reset preserves editor preferences', async ({ page }) => {
+test('fixed motion timing is calm by default, disabling and re-enabling motion works', async ({ page }) => {
   await seedSyntheticProfile(page);
-  const durations = [];
-  for (const speed of ['fast', 'normal', 'slow']) {
-    await selectDesignOption(page, 'Скорость анимаций', speed); durations.push((await sample(page)).duration);
-  }
-  expect(durations).toEqual([182, 260, 416]);
-  await selectDesignOption(page, 'Выразительность анимаций', 'minimal');
-  const minimal = await sample(page); expect(minimal.frames.every(frame => !frame.transform || frame.transform === 'none')).toBe(true);
-  await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-motion-speed', 'slow');
-  await expect(page.locator('html')).toHaveAttribute('data-motion-level', 'minimal');
-  await page.getByRole('button', { name: 'Стандартное оформление', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Скорость анимаций', exact: true })).toHaveCount(0);
+  expect((await sample(page)).duration).toBe(416);
+  await page.getByRole('button', { name: 'Анимации: Без анимаций', exact: false }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await page.getByRole('button', { name: 'Анимации: Плавный', exact: false }).click();
   await expect(page.locator('html')).toHaveAttribute('data-motion-style', 'smooth');
-  await expect(page.locator('html')).toHaveAttribute('data-motion-speed', 'normal');
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
   expect((await readStoredProfile(page)).settings.fontSize).toBe(18);
 });
 
@@ -116,23 +113,14 @@ test('native disclosures animate open and closed, rapid toggles and keyboard kee
   await writeFile(`${output}/disclosure-heights.json`, JSON.stringify(heights));
 });
 
-test('menus use each style with actual changing frames and keyboard selection remains usable', async ({ page }) => {
+test('motion style tiles are keyboard accessible and preserve real changing frames', async ({ page }) => {
   await seedSyntheticProfile(page); const evidence = [];
   for (const [id, title] of styles) {
-    await page.getByRole('button', { name: 'Анимации: ' + title, exact: false }).click();
-    const trigger = page.getByRole('combobox', { name: 'Скорость анимаций', exact: true });
-    await trigger.click();
-    const frames = await page.getByRole('listbox', { name: 'Скорость анимаций', exact: true }).evaluate(element => {
-      const animation = element.getAnimations().find(animation => animation instanceof CSSAnimation)!;
-      animation.pause(); const duration = Number(animation.effect!.getTiming().duration);
-      animation.currentTime = duration * .1; const first = getComputedStyle(element).transform;
-      animation.currentTime = duration * .7; const second = getComputedStyle(element).transform;
-      const name = (animation as CSSAnimation).animationName; animation.play(); return { first, second, name };
-    });
-    expect(frames.name).toBe('motion-menu-' + id); expect(frames.first).not.toBe(frames.second); evidence.push({ style: id, ...frames });
-    await trigger.press('End'); await trigger.press('Enter');
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false'); await expect(trigger).toBeFocused();
-    expect((await readStoredProfile(page)).settings.appearance?.motionSpeed).toBe('fast');
+    const option = page.getByRole('button', { name: 'Анимации: ' + title, exact: false });
+    await option.focus(); await option.press('Enter'); await expect(option).toHaveAttribute('aria-pressed', 'true');
+    const frames = await sample(page);
+    expect(frames.first).not.toBe(frames.second); evidence.push({ style: id, ...frames });
+    expect((await readStoredProfile(page)).settings.appearance?.motionStyle).toBe(id);
   }
   await writeFile(`${output}/menu-frames.json`, JSON.stringify(evidence, null, 2));
 });
@@ -179,7 +167,7 @@ test('real Python and Monaco stay usable without moving editor hit areas or anim
 });
 
 test('changing style cancels an in-flight effect and disabling motion settles a closing disclosure', async ({ page }) => {
-  await seedSyntheticProfile(page); await selectDesignOption(page, 'Скорость анимаций', 'slow');
+  await seedSyntheticProfile(page);
   await sample(page);
   await page.locator('.motion-sample').evaluate(element => {
     const animation = element.getAnimations().find(animation => animation.id === 'codepath-success')!;
@@ -187,10 +175,13 @@ test('changing style cancels an in-flight effect and disabling motion settles a 
   });
   await page.getByRole('button', { name: 'Анимации: Воздушный', exact: false }).click();
   expect(await page.evaluate(() => (window as any).__previousMotion.playState)).toBe('idle');
-  await page.goto('/#/'); const details = page.locator('.interest-home-links').first(), summary = details.locator('summary');
-  await summary.click(); await expect.poll(() => details.evaluate(element => element.style.overflow)).toBe('');
-  await summary.click();
+  await page.goto('/#/playground/python');
+  await page.getByRole('button', { name: 'Шрифт и вид · настройки редактора', exact: true }).click();
+  const details = page.locator('.editor-font-preview'), summary = details.locator('summary');
+  await summary.click(); await expect(details).not.toHaveAttribute('open');
+  await summary.click(); await expect(details).toHaveAttribute('open', '');
   await expect.poll(() => details.evaluate(element => element.getAnimations().some(animation => animation.id === 'codepath-disclosure'))).toBe(true);
+  await summary.click();
   await page.evaluate(async () => {
     const { applyAppearance, appearanceSettings } = await import('/src/appearance/settings.ts');
     applyAppearance('light', { ...appearanceSettings(), motion: false }, false);
@@ -205,7 +196,10 @@ test('style chooser is accessible and readable at narrow widths in both themes',
     await page.getByRole('button', { name: theme === 'dark' ? 'Тёмная' : 'Светлая', exact: true }).click();
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 1000 }); await page.locator('.motion-settings').scrollIntoViewIfNeeded();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const overflow = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: innerWidth,
+        elements: [...document.querySelectorAll<HTMLElement>('*')].map(element => ({ name: element.tagName + (element.className && typeof element.className === 'string' ? '.' + element.className.split(' ').join('.') : ''), right: element.getBoundingClientRect().right }))
+          .filter(element => element.right > innerWidth + 1).slice(0, 8) }));
+      expect(overflow.width <= overflow.viewport, JSON.stringify(overflow)).toBe(true);
       for (const button of await page.locator('.motion-style-option').all()) { const box = (await button.boundingBox())!; expect(box.width).toBeGreaterThan(100); expect(box.height).toBeGreaterThan(44); }
       await page.screenshot({ path: `${output}/${theme}-settings-${width}.png`, animations: 'disabled' });
     }

@@ -1,13 +1,41 @@
 {
-  "stage": "Before adaptive AI lesson activities: freeze current UI batch without restoring over working files",
-  "implemented": ["Existing dynamic curriculum/material generation, isolated Python formula checks, server jobs, server-only OpenRouter adapter and opt-in prepared-lesson error helper.", "Current UI batch includes grouped onboarding, language groups, automatic supplementary-course display and expressive motion default; historical data and runtime identifiers preserved."],
-  "changes": ["This is a before-architecture baseline. New adaptive lesson activities have not been implemented yet."],
-  "decisions": ["Freeze allowed source bytes in a separate temporary snapshot workspace so the standard checks can inspect an immutable baseline while development proceeds; do not copy browser databases, secrets, runtime models or build artifacts.", "Use the stock snapshot builder and all its checks, without a custom checkRunner or scanner changes."],
-  "working": ["Most recent focused UI checks passed TypeScript/build, 20 unit, 10 browser and 14 snapshot-infrastructure tests. These are not claims that the full baseline suite passes."],
-  "notWorking": ["Dynamic materials currently have one question and one numeric Python-function practice, not 5-10 independently tracked activities.", "There are no independent executors for every catalog language; generated theory does not make those courses verified."],
-  "bugs": ["Older browser tests still assume the flat first-launch picker and two onboarding steps. The full baseline run may report these stale scenarios as failures; do not call such an archive COMPLETE."],
-  "limitations": ["No user database, real API request, model download, device test or native build is part of the baseline snapshot.", "Git metadata is absent in the temporary frozen copy; the actual project history is left untouched."],
-  "validationNotes": ["All standard gates run on the frozen source copy with existing dependencies; no secret environment file is copied. Browser checks use isolated synthetic profiles and the e2e origin."],
-  "nextSteps": ["Add bounded AI-generated activity sets, separate saved attempts, opt-in factual context and goal-to-program navigation. Keep old material versions readable.", "Run targeted contract/runtime/browser regressions, report unsupported practice honestly, and update final snapshot context before packaging."],
-  "handoff": ["Continue only the current personal AI-learning request; preserve the UI batch and uncommitted work. Never overwrite the main checkout from this archive.", "A failed baseline is retained as FAILED, not represented as a successful final snapshot. Do not expose API credentials or personal learning records."]
+  "stage": "Interactive theory: structured visualizations and separate practice",
+  "implemented": [
+    "Dynamic AI lessons already persist immutable generated material and per-activity attempts, hints, solutions and current activity across reloads.",
+    "Opt-in StudyFacts now adds bounded totals for task attempts, hint uses, solution views and activity-kind pass/assistance aggregates. Existing v1 facts remain valid; no raw code or answers are included.",
+    "Lesson generation instructions use aggregate evidence for targeted reinforcement or gradual difficulty increases and prohibit inferring mastery from a single lesson.",
+    "Generated theory supports bounded numeric-slider and code-trace visualizations; client renders only validated structured data and never executes model HTML/scripts.",
+    "Activity-set lessons open a dedicated theory route, then a separate practice route; task number row removed, with one progress indicator and persisted task activity."
+  ],
+  "decisions": [
+    "Keep StudyFacts version 1 and make new fields optional for compatibility.",
+    "Personalization remains opt-in; preserve current user data and saved lesson activities.",
+    "CodePath Pro is planned at 350 RUB/month: 200 RUB maximum per subscriber for paid-model use, 50 RUB reserved for fees/taxes/infrastructure, target 100 RUB margin. Prefer shared provider balance with per-user accounting; no real payments or paid calls are enabled.",
+    "Production Cloudflare deploy remains the existing cpdth Pages project; no project or hostname changes. Deploy script needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_PAGES_API_TOKEN; neither is available in the environment. Cloudflare dashboard session was visible, but folder upload could not be driven because the browser window is minimized and file chooser action was unavailable.",
+    "Follow-up 2026-11-28: checked available Codex tools for Cloudflare and searched plugin catalog; no Cloudflare connector/plugin is available in this session. CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_DEPLOY_API_TOKEN, and CLOUDFLARE_PAGES_API_TOKEN are absent (only presence checked). Do not run Worker or Pages deployment scripts until existing authorization is available; Worker script can create a Worker and generate a new secret if it does not find the existing script."
+  ],
+  "working": [
+    "Targeted Vitest: src/learning/guided-learning.test.ts, server/dynamic-learning.test.mjs and server/generated-material.test.mjs passed (94 tests).",
+    "npm run typecheck passed.",
+    "Focused tests: 95 passed across 3 files. npm run typecheck passed. npm run build passed. Pages Worker bundle generated successfully into dist/_worker.js."
+  ],
+  "notWorking": [
+    "Live site verification and deployment were blocked: cpdth.pages.dev did not resolve in this environment, and Cloudflare account/token environment variables are absent.",
+    "No visual browser check of the live site was completed.",
+    "Changes are not yet published; existing cpdth.pages.dev remains unchanged. Need authorized upload/API access for Production deployment and then live verification.",
+    "No deployment or post-deployment verification performed; existing production Worker, bindings, and secrets left untouched."
+  ],
+  "limitations": [
+    "No full test suite, build, snapshot or real model/payment request was run.",
+    "The current work improves adaptive evidence only; the broader theory, task types, assessment and Pro stages remain to be implemented."
+  ],
+  "nextSteps": [
+    "Continue stage 1 with targeted adaptive progression tests, then implement structured interactive theory and validated activity types without changing saved active lessons.",
+    "Later implement measured results and subsequent lesson adaptation; only then proceed to recommendations, server limits and Pro architecture.",
+    "Before deploying, restore live-site DNS/access and authorized Cloudflare deployment configuration; never deploy an old snapshot over the current site."
+  ],
+  "handoff": [
+    "Work only from the current recovered folder and inspect docs/PROJECT_MAP.md for navigation; its listed CodePath-worktree is not present in this environment.",
+    "Keep payments in test/design mode and never spend on paid model APIs without explicit authorization."
+  ]
 }

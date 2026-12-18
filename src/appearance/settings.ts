@@ -1,5 +1,6 @@
 import { t } from "../i18n/locale";
 import { typographyPreferences, typographyTokens, type TypographyPreferences } from './typography';
+import {restoreCustomFont} from './custom-font';
 import { backgroundPreset, type BackgroundPreset } from './backgrounds';
 import { motionStyle, motionSpeed, motionTiming, type MotionStyle, type MotionSpeed } from './motion-presets';
 import { soundPreset, type SoundPreset } from '../audio/sound-presets';
@@ -12,6 +13,7 @@ export interface SoundPreferences { enabled: boolean; volume: number; preset?: S
 export interface AppearanceSettings {
   version: 1;
   accent: AccentColor;
+  customAccent?: string;
   holiday?: boolean;
   snow?: boolean;
   motion: boolean;
@@ -48,12 +50,13 @@ export function appearanceSettings(input?: Partial<AppearanceSettings>): Appeara
   return {
     version: 1,
     accent: input?.accent && Object.hasOwn(accentPalettes, input.accent) ? input.accent : 'sage',
+    ...(typeof input?.customAccent === 'string' && /^#[0-9a-f]{6}$/i.test(input.customAccent) ? { customAccent: input.customAccent } : {}),
     holiday: input?.holiday === true,
     snow: input?.snow === true,
     motion: typeof input?.motion === 'boolean' ? input.motion : true,
     motionLevel: 'rich',
     motionStyle: motionStyle(input?.motionStyle),
-    motionSpeed: motionSpeed(input?.motionSpeed),
+    motionSpeed: 'slow',
     background: backgroundPreset(input?.background),
     typingStyle: typingStyle(input?.typingStyle),
     typingSpeed: motionSpeed(input?.typingSpeed ?? input?.motionSpeed),
@@ -71,30 +74,117 @@ function tint(hue: number, saturation: number, lightness: number) {
   };
   return '#' + channel(0) + channel(8) + channel(4);
 }
-export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, holiday = false) {
+function mixHex(first: string, second: string, firstWeight: number) {
+  const channels = [first, second].map(hex => hex.slice(1).match(/../g)!.map(part => parseInt(part, 16)));
+  return '#' + channels[0].map((channel, index) => Math.round(channel * firstWeight + channels[1][index] * (1 - firstWeight)).toString(16).padStart(2, '0')).join('');
+}
+function customColor(hex?: string) {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return undefined;
+  const [r, g, b] = hex.slice(1).match(/../g)!.map(part => parseInt(part, 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+  let hue = 0;
+  if (delta) hue = max === r ? 60 * (((g - b) / delta) % 6) : max === g ? 60 * ((b - r) / delta + 2) : 60 * ((r - g) / delta + 4);
+  const lightness = (max + min) / 2;
+  // HSL saturation alone is 100% even for #feffff. Weight near-white
+  // colours by their actual chroma so a single RGB step cannot recolour the UI.
+  const saturation = delta === 0 ? 0 : Math.min(delta / (1 - Math.abs(2 * lightness - 1)), delta / max);
+  return { hex, hue: (hue + 360) % 360, saturation: saturation * 100, lightness: lightness * 100 };
+}
+function relativeLuminance(hex: string) {
+  const [r, g, b] = hex.slice(1).match(/../g)!.map(part => parseInt(part, 16) / 255);
+  const linear = (channel: number) => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+  return .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
+}
+function contrastRatio(first: string, second: string) {
+  const values = [relativeLuminance(first), relativeLuminance(second)].sort((left, right) => right - left);
+  return (values[0] + .05) / (values[1] + .05);
+}
+function customAccentVariant(custom: NonNullable<ReturnType<typeof customColor>>, surface: string, preferredLightness: number) {
+  const saturation = Math.min(custom.saturation, 86);
+  let best: { hex: string; lightness: number; distance: number } | undefined;
+  // Visit the nearest lightness first, preferring the lower value on ties.
+  const target = Math.max(0, Math.min(100, preferredLightness));
+  let low = Math.floor(target), high = low + 1;
+  while (low >= 0 || high <= 100) {
+    const lightness = high > 100 || (low >= 0 && target - low <= high - target) ? low-- : high++;
+    const hex = tint(custom.hue, saturation, lightness);
+    if (contrastRatio(hex, surface) < 4.5) continue;
+    best = { hex, lightness, distance: Math.abs(lightness - preferredLightness) };
+    break;
+  }
+  const hex = best?.hex ?? (contrastRatio('#000000', surface) > contrastRatio('#ffffff', surface) ? '#000000' : '#ffffff');
+  const text = contrastRatio(hex, '#ffffff') >= contrastRatio(hex, '#171717') ? '#ffffff' : '#171717';
+  return { hex, text, lightness: best?.lightness ?? (hex === '#000000' ? 0 : 100) };
+}
+export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, holiday = false, customAccent?: string) {
   const palette = accentPalettes[accent], [color, text, hero, end] = palette[theme], dark = theme === 'dark';
-  const shade = (saturation: number, lightness: number) => tint(palette.hue, accent === 'white' ? 0 : saturation, lightness);
+  const custom = customColor(customAccent), hue = custom?.hue ?? palette.hue;
+  const shade = (saturation: number, lightness: number) => tint(hue, custom ? Math.min(saturation, custom.saturation) : accent === 'white' ? 0 : saturation, lightness);
+  const panel = dark ? shade(13, 11) : '#e8ecf3';
+  // Use the exact RGB for paint. Map the full brightness range onto the
+  // readable half of the palette for foregrounds, without clipping every dark
+  // selection to the same AA boundary.
+  const brightness = custom ? Math.max(...custom.hex.slice(1).match(/../g)!.map(c => parseInt(c,16))) / 255 : 0;
+  const inkLevel = dark ? 48 + brightness * (52 - (custom?.saturation ?? 0) * .24) : brightness * 44;
+  const customPrimary = custom ? customAccentVariant(custom, panel, inkLevel) : undefined;
+  const primary = customPrimary?.hex ?? color;
+  const primaryText = customPrimary?.text ?? text;
+  const customHover = custom ? customAccentVariant(custom, panel, customPrimary!.lightness + (dark ? 7 : -6)).hex : primary;
+  const customActive = custom ? customAccentVariant(custom, panel, customPrimary!.lightness + (dark ? 13 : -12)).hex : primary;
   return {
-    '--accent': color, '--accent-text': text, '--accent-soft': color + '14',
-    '--hero': holiday ? dark ? '#253650' : '#e1eefc' : hero,
-    '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : end, '--accent-selection': color + '55',
-    '--bg': shade(dark ? 14 : 15, dark ? 8 : 92),
-    '--sidebar': shade(dark ? 16 : 14, dark ? 6.5 : 91),
-    '--panel': dark ? shade(13, 11) : shade(13, 95),
-    '--surface': dark ? shade(13, 11) : shade(13, 94),
-    '--panel-hover': shade(dark ? 17 : 18, dark ? 15 : 90),
-    '--text': shade(dark ? 12 : 4, dark ? 94 : 15),
-    '--muted': shade(dark ? 10 : 4, dark ? 69 : 34),
-    '--quiet': shade(dark ? 10 : 4, dark ? 65 : 38),
-    '--border': shade(dark ? 13 : 15, dark ? 22 : 71),
-    '--editor': dark ? shade(14, 8.5) : shade(8, 94),
-    '--shadow': dark ? '0 12px 45px #00000024' : '0 12px 38px #25395612',
+    '--accent': primary, '--accent-original': custom?.hex ?? color, '--accent-text': primaryText,
+    '--accent-hover': customHover, '--accent-active': customActive, '--accent-focus': primary,
+    '--accent-border': mixHex(primary, dark ? shade(13, 22) : '#b9c5d1', .54),
+    '--accent-surface': 'color-mix(in srgb, ' + (custom?.hex ?? primary) + ' ' + (dark ? 17 : 8) + '%, ' + panel + ')',
+    '--accent-soft': 'color-mix(in srgb, ' + (custom?.hex ?? primary) + ' 12%, transparent)',
+    '--hero': holiday ? dark ? '#253650' : '#e1eefc' : custom ? shade(dark ? 24 : 38, dark ? 25 : 92) : hero,
+    '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : custom ? shade(dark ? 20 : 32, dark ? 20 : 96) : end,
+    '--accent-selection': 'color-mix(in srgb, ' + primary + ' 34%, transparent)',
+    '--bg': dark ? shade(14, 8) : '#dfe3ed',
+    '--sidebar': dark ? shade(16, 6.5) : '#dfe4ee',
+    '--panel': panel,
+    '--surface': dark ? shade(13, 11) : '#e2e7ef',
+    '--panel-hover': dark ? shade(17, 15) : custom ? shade(7, 91) : '#e7eaf2',
+    '--text': dark ? shade(12, 94) : '#222b36',
+    '--muted': dark ? shade(10, 69) : '#4d5a68',
+      '--quiet': dark ? shade(10, 65) : '#586371',
+    '--error':dark?'#f4b2a7':'#96392d',
+    '--border': dark ? shade(13, 22) : '#cbd0dc',
+    '--editor': dark ? shade(14, 8.5) : '#f7f9fc',
+    '--shadow': dark ? '0 12px 45px #00000024' : '0 12px 38px #26384a14',
   };
 }
-export function applyAppearance(theme: 'dark' | 'light', input: AppearanceSettings | undefined, reducedMotion: boolean) {
+export function resolvedTheme(theme: 'dark' | 'light' | 'system'): 'dark' | 'light' {
+  return theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme;
+}
+export function appearanceColorDuration(input: AppearanceSettings, reducedMotion: boolean) {
+  const value = appearanceSettings(input), timing = motionTiming(value.motionLevel, value.motionStyle, value.motionSpeed);
+  return value.motion && !reducedMotion && !timing.minimal ? Math.min(640, Math.max(280, timing.duration * 1.4)) : 0;
+}
+function rememberPalette(theme:'light'|'dark', palette:ReturnType<typeof appearanceTokens>){
+  try {
+    localStorage.setItem('codepath.startup-canvas', palette['--bg']);
+    localStorage.setItem('codepath.startup-accent', palette['--accent']);
+    localStorage.setItem('codepath.startup-accent-original', palette['--accent-original']);
+    localStorage.setItem('codepath.startup-text', palette['--text']);
+    localStorage.setItem('codepath.startup-scheme', theme);
+  } catch { /* A restricted browser can still render the current profile. */ }
+}
+
+// Mirror only paint values for the synchronous first frame. This cache is
+// never read into a profile, and contains neither account IDs nor credentials.
+export function rememberStartupAppearance(preference:'light'|'dark'|'system', input?:AppearanceSettings) {
+  const theme=resolvedTheme(preference), appearance=appearanceSettings(input);
+  rememberPalette(theme,appearanceTokens(theme,appearance.accent,false,appearance.customAccent));
+}
+
+export function applyAppearance(preference: 'dark' | 'light' | 'system', input: AppearanceSettings | undefined, reducedMotion: boolean) {
+  const theme = resolvedTheme(preference);
   const value = appearanceSettings(input), root = document.documentElement;
-  const paletteChanged = root.dataset.theme !== theme || root.dataset.accent !== value.accent || root.dataset.holiday !== "false";
+  if(value.typography.font==='custom')void restoreCustomFont();
+  const paletteChanged = root.dataset.theme !== theme || root.dataset.accent !== value.accent || root.dataset.customAccent !== (value.customAccent ?? '') || root.dataset.holiday !== "false";
   root.dataset.theme = theme; root.dataset.accent = value.accent;
+  root.dataset.customAccent = value.customAccent ?? '';
   root.dataset.background = value.background;
   root.dataset.holiday = "false";
   root.dataset.typingStyle = value.typingStyle;
@@ -103,26 +193,28 @@ export function applyAppearance(theme: 'dark' | 'light', input: AppearanceSettin
   root.dataset.motionLevel = !value.motion || reducedMotion ? 'off' : value.motionLevel;
   root.dataset.motionStyle = value.motionStyle; root.dataset.motionSpeed = value.motionSpeed;
   root.dataset.interfaceFont = value.typography.font;
-  const palette = appearanceTokens(theme, value.accent);
+  const palette = appearanceTokens(theme, value.accent, false, value.customAccent);
   for (const [key, color] of Object.entries({ ...palette, ...typographyTokens(value.typography) })) root.style.setProperty(key, color);
   const timing = motionTiming(value.motionLevel, value.motionStyle, value.motionSpeed);
+  // Interpolating foreground and background theme tokens independently can
+  // create several hundred milliseconds of unreadable contrast. Keep full
+  // palette changes atomic; same-theme accent changes retain their motion.
+  const colorDuration = appearanceColorDuration(value, reducedMotion);
+  root.style.setProperty('--appearance-color-duration', colorDuration + 'ms');
   root.style.setProperty('--enter-duration', timing.duration + 'ms');
   root.style.setProperty('--surface-duration', timing.duration + 'ms');
   root.style.setProperty('--ease-surface', timing.easing);
   root.style.setProperty('--surface-distance', timing.minimal ? '0px' : timing.rich ? '6px' : '4px');
+  root.dataset.appearanceReady = 'true';
   const canvas = palette['--bg'];
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvas);
   if (paletteChanged || !root.dataset.canvasReady) {
     root.dataset.canvasReady = 'true';
-    try {
-      localStorage.setItem('codepath.startup-canvas', canvas);
-      localStorage.setItem('codepath.startup-accent', palette['--accent']);
-      localStorage.setItem('codepath.startup-text', palette['--text']);
-      localStorage.setItem('codepath.startup-scheme', theme);
-    } catch { /* Storage can be disabled. */ }
+    rememberPalette(theme,palette);
     (globalThis as typeof globalThis & { CodePathCanvas?: { postMessage: (color: string) => void } }).CodePathCanvas?.postMessage(canvas);
+  (globalThis as typeof globalThis & { CodePathAppIcon?: { postMessage: (choice: string) => void } }).CodePathAppIcon?.postMessage(value.accent + '|' + theme);
   }
-  if (paletteChanged && typeof CSSTransition !== 'undefined') {
+  if (paletteChanged && !root.dataset.paletteTransition && typeof CSSTransition !== 'undefined') {
     for (const animation of root.getAnimations({ subtree: true })) {
       if (animation instanceof CSSTransition && /color|^(fill|stroke)$/.test(animation.transitionProperty)) animation.finish();
     }

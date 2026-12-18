@@ -73,7 +73,7 @@ export function validateRecentMaterials(value) {
     (item.outputLines !== undefined && !isOutputLines(item.outputLines)) ||
     (item.explanations !== undefined && (!Array.isArray(item.explanations) || item.explanations.length > 2 || item.explanations.some(body => !text(body, 500)))) ||
     !Array.isArray(item.examples) || item.examples.length > 3 || item.examples.some(example => !text(example, 500)) ||
-    !Array.isArray(item.prompts) || item.prompts.length > 10 || item.prompts.some(prompt => !text(prompt, 600)) ||
+    !Array.isArray(item.prompts) || item.prompts.length > 15 || item.prompts.some(prompt => !text(prompt, 600)) ||
     (item.activityKeys !== undefined && (!Array.isArray(item.activityKeys) || item.activityKeys.length!==item.prompts.length ||
       item.activityKeys.some(key=>typeof key!=='string'||!/^[a-f0-9]{16}$/.test(key)))))) throw new Error('Недопустимый контекст разнообразия.');
   return structuredClone(value);
@@ -83,6 +83,14 @@ export function validateNovelMaterial(material, recent = []) {
   const activities = material.activitySet?.items ?? [];
   const prompts = activities.map(item => normalized(item.prompt));
   const keys = recent.some(item=>item.activityKeys) ? new Set(activities.map(activityComparisonKey)) : null;
+  // Rewording the prompt does not turn the same repair into a new exercise.
+  const repairStarters = new Set();
+  for (const item of activities) {
+    if (item.kind !== 'repair-code' || !item.starter?.trim()) continue;
+    const starter = item.starter.replaceAll('\r\n', '\n').trim();
+    if (repairStarters.has(starter)) throw new Error('Повтор исходного кода для исправления. Измени пример или навык проверки.');
+    repairStarters.add(starter);
+  }
   const compiledOutput = material.practice?.kind === 'python-output-v1' && ['ru', 'en'].some(locale => JSON.stringify(material.activitySet) === JSON.stringify(outputActivities(material.practice, locale)));
   if (new Set(prompts).size !== prompts.length || recent.some(item => {
     const differentOutput = compiledOutput && item.outputLines && JSON.stringify(item.outputLines) !== JSON.stringify(material.practice.lines);

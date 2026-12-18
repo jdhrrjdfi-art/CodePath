@@ -2,7 +2,7 @@ import { activityComparisonKey, validateGuidance } from '../content/dynamic-guid
 import type { DynamicLearning, DynamicProgram, GuidanceDecision } from '../domain/dynamic';
 import type { GenerationInput, GenerationTarget } from '../ai/generation-jobs';
 import { dynamicMaterial, dynamicProgress, topicFacts } from './dynamic';
-import { studyFacts } from './dynamic-memory';
+import { practicePace, studyFacts } from './dynamic-memory';
 
 export function guidanceContext(program: DynamicProgram) {
   return { completedNodeIds: program.accepted?.curriculum.nodes.filter(node => topicFacts(dynamicProgress(program, node.id)).completed).map(node => node.id) ?? [],
@@ -22,10 +22,13 @@ export function guidedWork(program: DynamicProgram, state: DynamicLearning, incl
   if (material && !next) return null;
   const key = (next ? 'next:' : 'material:') + nodeId;
   if (!includeRequested && guide.requested.includes(key)) return null;
-  const recentMaterials = next ? [] : Object.values(program.materials).slice(-2).flatMap(id => {
+  const recentMaterials = next ? [] : Object.values(program.materials)
+    .filter(id => state.materials[id])
+    .sort((a,b) => Date.parse(state.materials[a].createdAt) - Date.parse(state.materials[b].createdAt))
+    .slice(-2).flatMap(id => {
     const content = state.materials[id]?.content;
     if (!content) return [];
-    const activities = content.activitySet?.items.slice(0, 10) ?? [];
+    const activities = content.activitySet?.items.slice(0, 15) ?? [];
     return [{ title: content.title,
       examples: content.sections.flatMap(section => section.example ? [section.example.slice(0, 500)] : []).slice(0, 3),
       prompts: activities.map(item => item.prompt), activityKeys: activities.map(activityComparisonKey),
@@ -35,7 +38,7 @@ export function guidedWork(program: DynamicProgram, state: DynamicLearning, incl
   });
   return { key, target: { kind: next ? 'guidance' : 'material', programId: program.id, nodeId, automatic: true }, input: {
     intent: next ? 'curriculum-next' : 'curriculum-material', request: program.request, curriculum: program.accepted.curriculum, nodeId,
-    revisionNote: '', lessonFormat: 'activities-v2', studyFacts: studyFacts({ ...program, personalization: { enabled: true, at: '' } }),
+    revisionNote: practicePace(program), lessonFormat: 'activities-v2', studyFacts: studyFacts({ ...program, personalization: { enabled: true, at: '' } }, state),
     ...(next ? { guidance: guidanceContext(program) } : { recentMaterials }),
   } };
 }

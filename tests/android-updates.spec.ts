@@ -203,7 +203,7 @@ test('mobile dock lifts, accelerates and settles when switching tabs', async ({ 
     const motion = el.getAnimations().find(animation => animation.id === 'codepath-dock-travel');
     return motion && { duration: motion.effect?.getTiming().duration, transforms: (motion.effect as KeyframeEffect).getKeyframes().map(frame => frame.transform) };
   });
-  expect(frames?.duration).toBe(360);
+  expect(frames?.duration).toBe(290);
   expect(frames?.transforms).toHaveLength(4);
   expect(frames?.transforms[1]).toContain('scale(1.06, 0.96)');
   await expect.poll(async () => indicator.evaluate(el => el.getAnimations().some(animation => animation.id === 'codepath-dock-travel'))).toBe(false);

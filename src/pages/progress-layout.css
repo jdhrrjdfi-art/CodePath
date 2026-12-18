@@ -1,0 +1,73 @@
+.progress-page.statistics-page {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.statistics-page .statistics-intro {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 20px;
+}
+.statistics-page .statistics-intro p,
+.statistics-page .statistics-chart [role=status] {
+  margin: 0;
+  color: var(--muted);
+}
+.statistics-page .statistics-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 196px), 1fr));
+  padding-inline: 0;
+}
+.statistics-page .statistics-details > :only-child,
+.statistics-page .statistics-pro-grid > :only-child {
+  grid-column: 1/-1;
+}
+.statistics-page :is(.statistics-card, .statistics-topic, .statistics-heading, .statistics-section) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.statistics-page .statistics-card.panel {
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 94px;
+  gap: 7px;
+}
+.statistics-page .statistics-topic > div,
+.statistics-page .statistics-topic > div > span,
+.statistics-page .statistics-topic > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.statistics-page .statistics-bars .statistics-bar-cell {
+  min-width: max-content;
+  flex: 1 0 36px;
+}
+.statistics-page .statistics-chart {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.statistics-page .statistics-bars {
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.statistics-page .statistics-line-plot svg {
+  overflow: hidden;
+}
+.statistics-page :is(.statistics-topic-track, .accuracy-track, .bar-track) {
+  max-width: 100%;
+  overflow: clip;
+  isolation: isolate;
+}
+.statistics-page :is(.statistics-topic-track, .accuracy-track, .bar-track) > span {
+  max-width: 100%;
+  max-height: 100%;
+}
+@media (max-width: 600px) {
+  .statistics-page .statistics-cards {grid-template-columns: repeat(2, minmax(0, 1fr))}
+  .statistics-page .statistics-card:last-child:nth-child(odd) {grid-column: 1 / -1}
+  .statistics-page .statistics-card.panel {padding: 11px}
+  .statistics-page .statistics-heading h1 {font-size: clamp(23px, 6vw, 30px)}
+  .statistics-page .statistics-periods button {font-size: 13px; padding: 8px}
+  .statistics-page .statistics-card .stat-icon {width: 28px; height: 28px}
+  .statistics-page .statistics-card.panel strong {font-size: 20px}
+  .statistics-page .statistics-bars {height: 132px}
+}

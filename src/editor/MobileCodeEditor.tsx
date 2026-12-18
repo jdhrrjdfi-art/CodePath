@@ -18,8 +18,11 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options, re
   const composing = useRef(false);
   const lastSelection = useRef<{start:number;end:number}|undefined>(undefined);
   const helpId = useId();
-  const initialValue = useRef(value);
-  const [source, setSource] = useState(value);
+  // A textarea exposes LF even when the saved draft uses CRLF or CR.
+  const textareaValue = value.replace(/\r\n?/g, '\n');
+  const savedLineEnding = useRef('\n');
+  const initialValue = useRef(textareaValue);
+  const [source, setSource] = useState(textareaValue);
   const [suggestions, setSuggestions] = useState<readonly CodeCompletion[]>([]);
   const [selected, setSelected] = useState(0);
   const [popup, setPopup] = useState({ left: 8, top: 48, width: 280, maxHeight: 220 });
@@ -35,14 +38,16 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options, re
   }, [selected, suggestions]);
 
   useLayoutEffect(() => {
+    // Keep the file's line-ending style even if an edit briefly leaves no newline.
+    savedLineEnding.current = value.match(/\r\n?|\n/)?.[0] ?? savedLineEnding.current;
     const input = inputRef.current;
-    if (!input || composing.current || input.value === value) return;
-    input.value = value;
+    if (!input || composing.current || input.value === textareaValue) return;
+    input.value = textareaValue;
     if (mirrorRef.current) mirrorRef.current.style.transform = 'translate(' + -input.scrollLeft + 'px,' + -input.scrollTop + 'px)';
-    setSource(value);
+    setSource(textareaValue);
     setSuggestions([]);
     setSignature(undefined);
-  }, [value]);
+  }, [value, textareaValue]);
 
   const refreshSuggestions = (manual = false) => {
     const input = inputRef.current;
@@ -86,18 +91,21 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options, re
     if (!input) return;
     setSource(input.value);
     lastSelection.current={start:input.selectionStart,end:input.selectionEnd};
-    latestChange.current(input.value);
+    if (input.value !== textareaValue) {
+      latestChange.current(savedLineEnding.current === '\n' ? input.value : input.value.replaceAll('\n', savedLineEnding.current));
+    }
     if(suggest&&!composing.current)refreshSuggestions();
     else {setSuggestions([]);setSignature(undefined);}
   };
-  const insert = (text: string, start: number, end: number, cursor = text.length) => {
+  const insert = (text: string, start: number, end: number, cursor = text.length,
+    selectionEnd = cursor, direction: 'forward' | 'backward' | 'none' = 'none') => {
     if (readOnly) return;
     const input = inputRef.current;
     if (!input || composing.current) return;
     input.focus();
     input.setSelectionRange(start, end);
     if (!document.execCommand('insertText', false, text)) input.setRangeText(text, start, end, 'end');
-    input.setSelectionRange(start + cursor, start + cursor);
+    input.setSelectionRange(start + cursor, start + selectionEnd, direction);
     publish();
     setSuggestions([]);
   };
@@ -122,7 +130,21 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options, re
   };
   const indent = () => {
     const input = inputRef.current;
-    if (input) insert(' '.repeat(options.tabSize), input.selectionStart, input.selectionEnd);
+    if (!input || readOnly || composing.current) return;
+    const { value: source, selectionStart: start, selectionEnd: end, selectionDirection } = input;
+    const pad = ' '.repeat(options.tabSize);
+    if (start === end) {
+      insert(pad, start, end);
+      return;
+    }
+    // Tab indents the selected lines. A selection ending at column 1
+    // belongs to the preceding line, so do not indent the next one.
+    const lineStart = source.slice(0, start).lastIndexOf('\n') + 1;
+    const editEnd = source[end - 1] === '\n' ? end - 1 : end;
+    const block = source.slice(lineStart, editEnd);
+    const indented = pad + block.replaceAll('\n', '\n' + pad);
+    insert(indented, lineStart, editEnd, start - lineStart + pad.length,
+      end - lineStart + indented.length - block.length, selectionDirection);
   };
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (readOnly) return;

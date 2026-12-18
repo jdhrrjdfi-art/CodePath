@@ -248,6 +248,10 @@ it('requires 5-10 activities for the new format, accepts old materials only for 
   output = activityMaterial();
   expect((await send({ ...input, studyFacts: { version: 1, topics: [] } })).status).toBe(200);
   expect(contexts.at(-1).studyFacts).toEqual({ version: 1, topics: [] });
+  const adaptiveFacts = { version: 1, topics: [{ nodeId: 'rectangle-area', title: 'Площадь', attempts: 2, passed: 1, independent: 1, assisted: 0, quizMistakes: 1, errors: [], helpUsed: true, taskAttempts: 6, hintUses: 1, solutionViews: 1, activityKinds: [{ kind: 'single-choice', attempts: 2, passed: 1, assistedAttempts: 2 }] }] };
+  expect((await send({ ...input, studyFacts: adaptiveFacts })).status).toBe(200);
+  expect(contexts.at(-1).studyFacts).toEqual(adaptiveFacts);
+  expect((await send({ ...input, studyFacts: { ...adaptiveFacts, topics: [{ ...adaptiveFacts.topics[0], activityKinds: [{ kind: 'admin', attempts: 1, passed: 0, assistedAttempts: 0 }] }] } })).status).toBe(400);
   expect((await send({ ...input, studyFacts: { version: 1, topics: [], code: 'private' } })).status).toBe(400);
 });
 it('explains an actual dynamic exercise through the existing tutor contract without inventing a registered course', async () => {

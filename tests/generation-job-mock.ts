@@ -1,8 +1,9 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 // Recover a real persisted v1 job to exercise compatibility without routing a
 // historical formula fixture through new v2 lesson creation.
 export async function resumeLegacyMaterial(page:Page,programId:string){
+ await expect.poll(async()=>page.evaluate(async()=>Boolean((await(await fetch('/api/tutor/status')).json()).busy))).toBe(false);
  await page.evaluate(async programId=>{
   const {loadProfile}=await import('/src/storage/database.ts');
   const {readGenerationRegistry,writeGenerationRegistry,generationRequest}=await import('/src/ai/generation-jobs.ts');

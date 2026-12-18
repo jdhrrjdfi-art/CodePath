@@ -15,7 +15,9 @@ test('a guest imports a legacy history file and restores settings without import
   }));
   const settings=stored.settings as Record<string,unknown>;
   expect(settings.fontSize).toBe(20);expect(settings.demoAccount).toBeUndefined();expect(settings.cloudSyncAccountId).toBeUndefined();expect((stored.aiConsent as {enabled?:boolean}|undefined)?.enabled).not.toBe(true);
-  expect(stored.completed).toEqual(value.completed);
+  expect(stored.completed).toEqual(Object.fromEntries(Object.entries(value.completed).map(([id, at])=>[id,new Date(at).toISOString()])));
+  const attempts=stored.attempts as typeof value.attempts;
+  expect(attempts.map(attempt=>({...attempt,at:new Date(attempt.at).toISOString()}))).toEqual(value.attempts.map(attempt=>({...attempt,at:new Date(attempt.at).toISOString()})));
 });
 
 test('an invalid history file leaves the guest profile unchanged',async({page})=>{

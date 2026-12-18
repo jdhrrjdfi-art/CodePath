@@ -7,6 +7,7 @@ import { calculationSyntaxNote } from '../content/calculation-contracts.mjs';
 import { EditorSettingsAccess } from './EditorSettings';
 import { useSurfaceMotion } from '../appearance/motion';
 import { useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { TutorPanel } from './TutorPanel';
 import { failureFromAssessment, type TutorFailure } from '../ai/error-help';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -20,6 +21,7 @@ import { rawPythonProblem } from '../learning/exercise-feedback';
 import { courseHref } from '../content/catalog';
 import { Button, Loading } from './ui';
 import { TaskPanel } from './TaskPanel';
+import {LastRun} from './LastRun';
 import { PythonResult } from './PythonResult';
 import { usePythonGuide } from './PythonGuide';
 import { downloadJson } from './Workspace';
@@ -35,12 +37,19 @@ interface WorkspaceProps { onBusyChange?: (busy: boolean) => void; variantId?: s
 
 export function PythonWorkspace({ id, starter, ...props }: WorkspaceProps) {
   const draft = useSourceDraft('python', id, starter);
+  if(id==='playground')return <PythonPlayground draft={draft} id={id} {...props}/>;
   return draft.loaded ? <PythonEditor draft={draft} id={id} {...props} /> : <Loading text={t("Открываем код…")} />;
 }
 
-function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcementOf, variantId, onBusyChange }: Omit<WorkspaceProps, 'starter'> & { draft: ReturnType<typeof useSourceDraft> }) {
+function PythonPlayground(props:Omit<WorkspaceProps,'starter'> & {draft:ReturnType<typeof useSourceDraft>}){
+  const input=useSourceDraft('python','playground-stdin','');
+  return input.loaded&&props.draft.loaded?<PythonEditor {...props} input={input}/>:<Loading text={t("Открываем код…")}/>;
+}
+
+function PythonEditor({ draft, input, id, lesson, exercise, next, nextLabel, reinforcementOf, variantId, onBusyChange }: Omit<WorkspaceProps, 'starter'> & { draft: ReturnType<typeof useSourceDraft>;input?:ReturnType<typeof useSourceDraft> }) {
   const { checkExercise, checkVariant, requestVariantHelp, profile, requestExerciseHelp } = useLearning();
   const surface = useRef<HTMLDivElement>(null);
+  const sourceEditor = useRef<HTMLDivElement>(null);
   const workbenchLayout = useWorkbenchLayout();
   useSurfaceMotion(surface, id, 'reveal');
   const source = draft.source;
@@ -49,7 +58,8 @@ function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcem
   const saveStatus = draft.status;
   const [mobileView, setMobileView] = useState<'task' | 'code' | 'preview' | 'mentor'>('code');
   const [failure, setFailure] = useState<TutorFailure | null>(null);
-  const [stdin, setStdin] = useState('');
+  const [lessonInput, setStdin] = useState('');
+  const stdin=input?.source??lessonInput;
   const runtime = useExerciseRuntime(assessment => {
     if (variantId) checkVariant(variantId, assessment); else checkExercise(assessment);
     setFailure(failureFromAssessment(assessment, crypto.randomUUID()));
@@ -86,8 +96,9 @@ function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcem
     if (window.innerWidth <= 760) setMobileView('preview');
   }
   function edit() {
-    setMobileView('code');
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('[role="textbox"][aria-label="Редактор python"]')?.focus());
+    // Reveal the hidden panel before focusing, within the user's tap.
+    if (mobileView !== 'code') flushSync(() => setMobileView('code'));
+    sourceEditor.current?.querySelector<HTMLElement>('textarea.mobile-code-input, [role="textbox"]')?.focus();
   }
   return <div ref={surface} data-workbench-layout={workbenchLayout} className={'learning-page python-workspace practice-studio' + (lesson ? '' : ' free-workspace')}>
     <div className="workspace-heading"><div className="workspace-title"><a href={lesson ? courseHref(lesson.courseId) : '#/playground'} className="icon-button" aria-label={t("Назад")}><ArrowLeft size={19} /></a><div><div className="workspace-eyebrow">PYTHON / {lesson ? t("ПЕРВЫЕ ШАГИ") : t("СВОБОДНАЯ ПРАКТИКА")}</div><h1>{lesson?.title ?? t("Песочница Python")}</h1></div></div>
@@ -99,18 +110,18 @@ function PythonEditor({ draft, id, lesson, exercise, next, nextLabel, reinforcem
       {lesson && exercise && <TaskPanel help={false} verificationNote={exercise.rule.kind === 'calculation' && exercise.rule.contract ? calculationSyntaxNote : (exercise.rule.kind === 'variable' || exercise.rule.kind === 'state-sequence') ? variableSyntaxNote : undefined} title={exercise.title} onEdit={edit} lesson={{ ...lesson, intro: exercise.prompt, objectives: exercise.objectives.filter(item => item !== exercise.prompt).length ? exercise.objectives.filter(item => item !== exercise.prompt) : exercise.rule.kind === 'calculation' ? [exercise.rule.contract?.expression ? t("Используй данные из условия в расчёте.") : t("Выбери свои числа и арифметические действия."), t("Покажи числовой результат одной строкой.")] : exercise.rule.kind === 'variable' ? [t("Сохрани значение под понятным именем."), t("Выведи значение через это имя.")] : exercise.rule.kind === 'two-lines' ? [t("Две непустые строки."), t("Два вызова print, по одному на строку.")] : [t("Одна непустая строка через print.")] }} />}
       <section className="code-panel" aria-label={t("Редактор кода")}><div className="editor-toolbar"><div data-guide-target="files" className="editor-tabs"><span className="python-file"><CodeXml size={14} />main.py</span></div><EditorSettingsAccess /></div>
         {(guide.target === 'files' || guide.target === 'editor') && guide.content}
-        <div data-guide-target="editor" className="monaco-container"><Suspense fallback={<Loading text={t("Загружаем редактор…")} />}><SourceEditor path={'python/' + id + '/main.py'} language="python" value={source} onChange={updateSource} onRun={() => execute()} diagnostics={syntax.diagnostics} /></Suspense></div>
+        <div ref={sourceEditor} data-guide-target="editor" className="monaco-container"><Suspense fallback={<Loading text={t("Загружаем редактор…")} />}><SourceEditor path={'python/' + id + '/main.py'} language="python" value={source} onChange={updateSource} onRun={() => execute()} diagnostics={syntax.diagnostics} /></Suspense></div>
         {(guide.target === 'run' || guide.target === 'check') && <div className="python-action-guide">{guide.content}</div>}
         <div className="practice-runbar"><p>{t('Запусти код, затем проверь решение.')}</p><div className="workspace-actions">
         {runtime.busy ? <Button variant="secondary" onClick={runtime.stop}><Square size={14} />{t("Остановить")}</Button> : <Button data-feedback="run" data-guide-target="run" variant="secondary" onClick={() => execute()}><Play size={15} />{t("Запустить")}</Button>}
         {exercise && <Button data-feedback="check" data-guide-target="check" onClick={() => execute(true)} disabled={runtime.busy}><CheckCheck size={16} />{t("Проверить")}</Button>}
       </div></div>
-        <details className="python-input"><summary>Ввод программы · input()</summary><label>Строки для input()<textarea aria-label="Строки для input()" maxLength={16000} value={stdin} onChange={event => { setStdin(event.target.value); runtime.invalidate(); }} /></label><p>Каждый input() читает следующую строку. После последней строки — конец ввода.</p></details>
-        <p>{t(runtimes?.languages.find(item=>item.id==='python')?.available?'Код выполняется на изолированном сервере':'Python выполняется в браузере; серверный исполнитель не подключён')}</p>
+        <details className="python-input"><summary>{t('Ввод программы · input()')}</summary><label>{t('Строки для input()')}<textarea aria-label={t('Строки для input()')} maxLength={16000} value={stdin} onChange={event => { if(input)input.update(event.target.value);else setStdin(event.target.value); runtime.invalidate(); }} /></label><p>{t('Каждый input() читает следующую строку. После последней строки — конец ввода.')}</p></details>
+        {input&&<LastRun language="python" busy={runtime.busy} result={runtime.execution}/>}
         {runtimes?.languages.find(item=>item.id==='python')?.debugger&&<LiveDebuggerPanel project={{language:'python',entry:'main.py',files:{'main.py':source},stdin}}/>}
         <PythonTracePanel source={source} options={{ stdin }} disabled={runtime.busy} />
-        <details className="python-input"><summary>Диагностика Python</summary><Button variant="secondary" disabled={syntax.busy || runtime.busy} onClick={() => void syntax.check()}>Проверить синтаксис</Button><p role="status">{syntax.status}</p>{syntax.diagnostics.map(item => <p key={item.file}>{item.file}:{item.line}:{item.column} · {item.message}</p>)}</details>
-        <div className="editor-status" role="status"><span><span className={saveStatus === t("Не удалось сохранить") ? 'status-dot error-dot' : 'status-dot'} />{saveStatus}</span><span>Python · UTF-8</span></div>
+        <details className="python-input"><summary>{t('Диагностика Python')}</summary><Button variant="secondary" disabled={syntax.busy || runtime.busy} onClick={() => void syntax.check()}>{t('Проверить синтаксис')}</Button><p role="status">{syntax.status}</p>{syntax.diagnostics.map(item => <p key={item.file}>{item.file}:{item.line}:{item.column} · {item.message}</p>)}</details>
+        <div className="editor-status" role="status"><span>{saveStatus !== t('Все изменения сохранены') && <><span className={saveStatus === t("Не удалось сохранить") ? 'status-dot error-dot' : 'status-dot'} />{saveStatus}</>}</span><span>Python · UTF-8</span></div>
       </section>
       <PythonResult nextLabel={nextLabel} runtime={runtime} source={source} exercise={exercise} help={help} onRun={() => execute()} onNext={next} onEdit={edit} onCheck={exercise ? () => execute(true) : undefined} reinforcement={Boolean(reinforcementOf || variantId)} guide={guide.target === 'preview' ? guide.content : null}
         mentor={failure ? <Button variant="secondary" className="mobile-panel-action" onClick={() => setMobileView('mentor')}><Sparkles size={16} />{t("Спросить ИИ")}</Button> : undefined} />
