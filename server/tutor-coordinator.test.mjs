@@ -79,7 +79,28 @@ it('keeps a completed job through feedback failure, duplicate submission and rec
    })}));
    if(mode==='cancelled')cancelDuringFeedback=()=>stub.fetch(new Request(url,{method:'DELETE',headers}));
    expect((await create()).status).toBe(202);
-   await objects.get(id).instance.alarm();
+   const instance=objects.get(id).instance;
+   if(mode==='ok'){
+    // A status poll and an idempotent resubmit can race the inner POST after durable admission.
+    const forward=instance.forward.bind(instance);
+    const entered=Promise.withResolvers(),resume=Promise.withResolvers();
+    instance.forward=async(request,...args)=>{
+     if(request.method==='POST'){entered.resolve();await resume.promise;}
+     return forward(request,...args);
+    };
+    const run=instance.alarm();
+    try{
+     await entered.promise;
+     const poll=await stub.fetch(new Request(url,{headers}));
+     expect(poll.status).toBe(200);
+     expect(await poll.json()).toMatchObject({id,state:'waiting-model'});
+     const duplicate=await create();
+     expect(duplicate.status).toBe(200);
+     expect(await duplicate.json()).toMatchObject({id,state:'waiting-model'});
+     const denied=await stub.fetch(new Request(url,{headers:{...headers,'x-codepath-job-owner':randomUUID()}}));
+     expect(denied.status).toBe(404);
+    }finally{resume.resolve();await run;}
+   }else await instance.alarm();
    const read=async()=>await(await stub.fetch(new Request(url,{headers}))).json();
    const first=await read();
    if(mode==='cancelled'){expect(first.state).toBe('cancelled');expect(first).not.toHaveProperty('result');continue;}

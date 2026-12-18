@@ -91,6 +91,9 @@ export class TutorJob extends DurableObject {
    }
   }
   if(record.state==='waiting-model'||record.state==='cancelled'||record.state==='failed')return json(200,{id,state:record.state,createdAt:record.createdAt,expiresAt:record.expiresAt,...(record.error?{error:record.error}:{}),...(record.usage?{usage:record.usage}:{})});
+  // The durable POST is accepted before the inner HTTP registry sees it. Polls/replays
+  // during this handoff must not turn a queued lesson into a terminal not-found.
+  if(this.admittingId===id)return json(200,{id,state:'waiting-model',createdAt:record.createdAt,expiresAt:record.expiresAt});
   if(this.handler){
    const response=await this.forward(new Request('https://internal/api/tutor/jobs/'+id),id,owner);
    if(!response.ok||!record.usage)return response;
@@ -169,11 +172,12 @@ export class TutorJob extends DurableObject {
    }};
    const sql=this.ctx.storage.sql;
    const store={load:()=>sql.exec('SELECT id,record FROM jobs').toArray().map(row=>decryptRecord(secret,row.id,row.record)),save:record=>sql.exec('INSERT OR REPLACE INTO jobs (id,record) VALUES (?,?)',record.id,encryptRecord(secret,record.id,record)),remove:id=>sql.exec('DELETE FROM jobs WHERE id=?',id)};
-   server=createTutorServer({provider,tuneServer:false,origin:'https://internal',initialSession:this.session,jobOptions:{store,hold:promise=>{work=promise;}}});this.handler=httpServerHandler(server);
+   server=createTutorServer({provider,tuneServer:false,origin:'https://internal',initialSession:this.session,jobOptions:{store,hold:promise=>{work=promise;}}});this.handler=httpServerHandler(server);this.admittingId=pending.id;
    return true;
   });
    if(!start)return;
    const response=await this.forward(new Request('https://internal/api/tutor/jobs/'+pending.id,{method:'POST',body,headers:{'Content-Type':'application/json'}}),pending.id,owner);
+   this.admittingId=undefined;
    if(!response.ok)throw Error('Job rejected');
    if(work)await work;
    server.emit('close');this.handler=undefined;server=undefined;
@@ -200,7 +204,7 @@ export class TutorJob extends DurableObject {
    });
    await this.ctx.storage.setAlarm(pending.expiresAt);
   } catch {
-   if(server){server.emit('close');this.handler=undefined;}
+   if(server){server.emit('close');this.handler=undefined;this.admittingId=undefined;}
    const current=await this.ctx.storage.get('request');
    if(current?.state!=='cancelled')await this.ctx.storage.put('request',{...current,state:'failed',sealed:null,error:'Не удалось подготовить занятие. Попробуй ещё раз.'});
    if(current?.expiresAt)await this.ctx.storage.setAlarm(current.expiresAt);
