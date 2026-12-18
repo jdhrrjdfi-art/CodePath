@@ -386,6 +386,16 @@ export const saveDraft = (id: string, files: CodeFiles) => scopedDraft(id, files
 export const sourceDraftKey = (languageId: string, id: string) => 'source:' + languageId + ':' + id;
 export const loadSourceDraft = (languageId: string, id: string) => scopedDraft<SourceDraft>(sourceDraftKey(languageId, id));
 export const saveSourceDraft = (languageId: string, id: string, source: string) => scopedDraft(sourceDraftKey(languageId, id), { version: 1, languageId, source } satisfies SourceDraft, true).then(() => {});
+// A stale editor must not replace a newer tab's work. Compare and put in the
+// same IndexedDB transaction, including on first creation and legacy migration.
+export class SourceDraftConflict extends Error {}
+export function saveBoundSourceDraft(languageId:string, id:string, source:string, expected:string|undefined, scope:string) {
+  return scopedDraft<SourceDraft>(sourceDraftKey(languageId,id),{version:1,languageId,source},true,previous=>{
+    if (previous !== undefined && (previous?.version !== 1 || previous.languageId !== languageId || typeof previous.source !== 'string'))
+      throw new SourceDraftConflict();
+    if (previous?.source !== expected && previous?.source !== source) throw new SourceDraftConflict();
+  },scope).then(()=>{});
+}
 export const loadScreenLibrary = async () => {
   const value = await scopedDraft<unknown>('learning-screens:v1');
   return value === undefined ? emptyScreenLibrary() : validateScreenLibrary(value);
