@@ -63,7 +63,10 @@ export function AccountProvider({children}:{children:ReactNode}) {
   useEffect(()=>{
     setMode('loading');
     const abort=new AbortController();
+    // Both reads must settle before the profile control can expose Retry.
+    const deadline=window.setTimeout(()=>{abort.abort();setMode('error');},12000);
     void request<{configured:boolean;clientId?:string;emailConfigured?:boolean;githubConfigured?:boolean;discordConfigured?:boolean;linkingConfigured?:boolean}>('config',undefined,undefined,undefined,abort.signal).then(async config=>{
+      if(abort.signal.aborted)return;
       if(!config.configured){setMode('demo');return;}
       setClientId(config.clientId!);
       setEmailConfigured(config.emailConfigured===true);
@@ -71,7 +74,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
       setDiscordConfigured(config.discordConfigured===true);
       setLinkingConfigured(config.linkingConfigured===true);
       const result=await request<{user:AccountUser|null;csrf:string|null}>('me',undefined,undefined,undefined,abort.signal);
-      if(resetPending())return;
+      if(abort.signal.aborted||resetPending())return;
       setUser(result.user);userRef.current=result.user;
       setCsrf(result.csrf??'');csrfRef.current=result.csrf??'';
       setMode('real');
@@ -91,8 +94,8 @@ export function AccountProvider({children}:{children:ReactNode}) {
         setError(signInResult==='discord-error'?'Не удалось привязать Discord. Попробуй ещё раз':'Не удалось войти через GitHub. Попробуй ещё раз');
       }
       if(!result.user&&new URLSearchParams(window.location.hash.split('?')[1]??'').get('signin')==='choose')setOpen(true);
-    }).catch(()=>{if(!abort.signal.aborted)setMode('error');});
-    return()=>abort.abort();
+    }).catch(()=>{if(!abort.signal.aborted)setMode('error');}).finally(()=>window.clearTimeout(deadline));
+    return()=>{window.clearTimeout(deadline);abort.abort();};
   },[bootstrapRetry]);
   const sync=useCallback(async()=>{
     const currentUser=userRef.current;
