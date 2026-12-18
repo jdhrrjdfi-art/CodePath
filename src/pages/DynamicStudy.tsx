@@ -78,7 +78,12 @@ export function MaterialStudy({ material, program, nodeId, mode }: { material: G
   const content = material.content;
   const sourceLanguage = program.providerKind === 'prepared' ? undefined : program.request.locale;
   const progress = dynamicProgress(program, nodeId);
-  const [theoryIndex, setTheoryIndex] = useState(0);
+  // Reader position belongs to this browser history entry, not the learner's progress.
+  const storedChapter = window.history.state?.codePathChapter;
+  const restoredIndex = storedChapter?.materialId === material.id
+    ? Math.max(0, content.sections.findIndex(section => section.id === storedChapter.sectionId)) : 0;
+  const [theoryIndex, setTheoryIndex] = useState(restoredIndex);
+  useEffect(() => { setTheoryIndex(restoredIndex); }, [restoredIndex, material.id, mode]);
   const theorySection = useRef<HTMLElement>(null);
   const chapterHeading = useRef<HTMLHeadingElement>(null);
   const focusChapter = useRef(false);
@@ -92,6 +97,11 @@ export function MaterialStudy({ material, program, nodeId, mode }: { material: G
   }, [theoryIndex]);
   function showTheorySection(index: number) {
     if (index === theoryIndex) return;
+    const section = content.sections[index];
+    if (!section) return;
+    try {
+      window.history.replaceState({ ...window.history.state, codePathChapter: { materialId: material.id, sectionId: section.id } }, '');
+    } catch { /* The current visit still works if the host cannot save history state. */ }
     focusChapter.current = true;
     setTheoryIndex(index);
   }

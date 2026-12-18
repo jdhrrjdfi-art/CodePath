@@ -234,3 +234,24 @@ test('all fifty prepared exercises complete via browser Python and reopen as a f
   expect(fixture.serverExecutions()).toBe(0);
   expect(fixture.inference).toEqual([]);
 });
+
+test('prepared theory keeps its chapter on reload and browser Back from practice',async({page})=>{
+  const fixture=await setup(page);
+  await page.goto(courseUrl+'/greetings');
+  const counter=page.locator('.study-chapter-count');
+  await expect(counter).toHaveText('Глава 1 / 2');
+  await page.evaluate(()=>history.replaceState({...history.state,existingFlag:true},''));
+  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await expect(counter).toHaveText('Глава 2 / 2');
+  await page.reload();
+  await expect(counter).toHaveText('Глава 2 / 2',{timeout:4000});
+  await page.getByRole('link',{name:'Перейти к заданиям',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Задания персональной темы'})).toBeVisible();
+  await page.goBack();
+  await expect(counter).toHaveText('Глава 2 / 2');
+  expect(await page.evaluate(()=>history.state?.existingFlag)).toBe(true);
+  await page.getByRole('link',{name:'К программе',exact:true}).click();
+  await page.getByRole('link',{name:'Текст и строки',exact:true}).click();
+  await expect(counter).toHaveText('Глава 1 / 2');
+  expect(fixture.inference).toEqual([]);
+});
