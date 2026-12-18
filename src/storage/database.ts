@@ -225,6 +225,19 @@ function preserveClassicEvidence(stored:Profile, incoming:Profile):Pick<Profile,
   });
   return {completed,attempts:additions.length?[...stored.attempts,...additions].sort((a,b)=>a.at.localeCompare(b.at)):stored.attempts};
 }
+function preserveStudyTime(stored:Profile['activeLearningSeconds'],incoming:Profile['activeLearningSeconds']):Profile['activeLearningSeconds'] {
+  if (stored===undefined || stored===incoming) return incoming;
+  if (incoming===undefined) return stored;
+  // Each day's value is a cumulative total. Keep both dates and the
+  // larger overlapping total without adding an earlier copy twice.
+  const retained=new Map(Object.entries(incoming ?? {}));
+  for (const [day,seconds] of Object.entries(stored ?? {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(seconds) || seconds<0) continue;
+    const current=retained.get(day);
+    if (current===undefined || !Number.isFinite(current) || seconds>current) retained.set(day,seconds);
+  }
+  return Object.fromEntries(retained);
+}
 export async function saveLearningProfile(profile: Profile, consentChange?: ConsentChange, historyBase?: Pick<Profile, 'dynamicLearning' | 'exerciseVariants' | 'lessonPractice' | 'lessonLearning'>): Promise<Profile> {
   requireWritable();
   const db = await database();
@@ -252,6 +265,8 @@ export async function saveLearningProfile(profile: Profile, consentChange?: Cons
               // earned completions and attempts must not disappear in a stale tab.
               if(stored&&(stored.settings.cloudSyncAccountId??null)===(profile.settings.cloudSyncAccountId??null)){
                 Object.assign(saved,preserveClassicEvidence(stored,profile));
+                const time=preserveStudyTime(stored.activeLearningSeconds,profile.activeLearningSeconds);
+                if (time!==undefined) saved.activeLearningSeconds=time;
               }
               if (historyBase && stored) {
                 // An unrelated setting write from a stale tab must keep the
