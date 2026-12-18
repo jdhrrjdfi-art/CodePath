@@ -4,7 +4,7 @@ import { LanguageSwitch } from './LanguageSwitch';
 import { t } from "../i18n/locale";
 import { HomeGlyph, PathGlyph, CodeGlyph, StatsGlyph, SettingsGlyph } from './NavigationGlyph';
 import { Gauge, Moon, ShieldCheck, Sun } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useSelectionMotion, useSurfaceMotion } from '../appearance/motion';
 import type { Page } from '../domain/types';
 import { useLearning } from '../state/learning-context';
@@ -48,6 +48,17 @@ export function Shell({ page, routeKey, children }: { page: Page; routeKey: stri
   useEffect(()=>{if(shouldSyncBudgetAtZero(hourly?.resetAt,resetSeconds,zeroSyncedReset.current)){zeroSyncedReset.current=hourly!.resetAt!;statusRefresh.current();}},[hourly?.resetAt,resetSeconds]);
   const noModel=!profile.aiSetup||profile.aiSetup.mode==='none';
   const main = useRef<HTMLElement>(null);
+  const previousRoute = useRef(routeKey);
+  useLayoutEffect(() => {
+    if (previousRoute.current === routeKey) return;
+    previousRoute.current = routeKey;
+    // The dock follows <main> in the tab order. Keyboard users would otherwise
+    // jump past the new page when they press Tab after activating its link.
+    const active = document.activeElement;
+    if (active instanceof HTMLAnchorElement && active.matches('.mobile-nav a:focus-visible') && active.hash === routeKey) {
+      main.current?.focus({preventScroll: true});
+    }
+  }, [routeKey]);
   const nav = useRef<HTMLElement>(null);
   useSelectionMotion(nav, page);
   useSurfaceMotion(main, routeKey, 'page');
