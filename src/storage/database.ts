@@ -178,6 +178,14 @@ export class LearningHistoryConflict extends Error {
   constructor() { super('История обучения изменилась в другой вкладке. Обнови страницу перед новой попыткой: сохранённые данные не изменены.'); }
 }
 const sameStoredValue = (left: unknown, right: unknown) => left === right || JSON.stringify(left) === JSON.stringify(right);
+// Take the stored value for an unrelated edit; never replace two divergent
+// histories. Keep the caller's reference when the durable data is equivalent.
+function reconcileHistoryBranch<T>(base: T, incoming: T, stored: T): T {
+  if (sameStoredValue(incoming, stored)) return incoming;
+  if (sameStoredValue(incoming, base)) return stored;
+  if (sameStoredValue(base, stored)) return incoming;
+  throw new LearningHistoryConflict();
+}
 function preserveClassicEvidence(stored:Profile, incoming:Profile):Pick<Profile,'completed'|'attempts'> {
   const completed={...stored.completed};
   for(const [lesson,at] of Object.entries(incoming.completed)){
@@ -200,7 +208,7 @@ function preserveClassicEvidence(stored:Profile, incoming:Profile):Pick<Profile,
   });
   return {completed,attempts:additions.length?[...stored.attempts,...additions].sort((a,b)=>a.at.localeCompare(b.at)):stored.attempts};
 }
-export async function saveLearningProfile(profile: Profile, consentChange?: ConsentChange, historyBase?: Pick<Profile, 'dynamicLearning'>): Promise<Profile> {
+export async function saveLearningProfile(profile: Profile, consentChange?: ConsentChange, historyBase?: Pick<Profile, 'dynamicLearning' | 'exerciseVariants' | 'lessonPractice'>): Promise<Profile> {
   requireWritable();
   const db = await database();
   requireWritable();
@@ -231,9 +239,14 @@ export async function saveLearningProfile(profile: Profile, consentChange?: Cons
               if (historyBase && stored) {
                 // An unrelated setting write from a stale tab must keep the
                 // current history. A competing study edit must be retried.
-                if (profile.dynamicLearning === historyBase.dynamicLearning) {
-                  if (!sameStoredValue(profile.dynamicLearning, stored.dynamicLearning)) saved.dynamicLearning = stored.dynamicLearning;
-                } else if (!sameStoredValue(profile.dynamicLearning, stored.dynamicLearning) && !sameStoredValue(historyBase.dynamicLearning, stored.dynamicLearning)) throw new LearningHistoryConflict();
+                if ((stored.settings.cloudSyncAccountId ?? null) !== (profile.settings.cloudSyncAccountId ?? null)) throw new LearningHistoryConflict();
+                saved.dynamicLearning = reconcileHistoryBranch(historyBase.dynamicLearning, profile.dynamicLearning, stored.dynamicLearning);
+                if (Object.hasOwn(historyBase, 'exerciseVariants')) {
+                  saved.exerciseVariants = reconcileHistoryBranch(historyBase.exerciseVariants, profile.exerciseVariants, stored.exerciseVariants);
+                }
+                if (Object.hasOwn(historyBase, 'lessonPractice')) {
+                  saved.lessonPractice = reconcileHistoryBranch(historyBase.lessonPractice, profile.lessonPractice, stored.lessonPractice);
+                }
               }
               if (stored?.aiSetup && !sameStoredValue(saved.aiSetup, stored.aiSetup)) saved.aiSetup = stored.aiSetup;
               if (stored?.aiConsent) {
