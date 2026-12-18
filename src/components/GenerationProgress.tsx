@@ -2,7 +2,7 @@ import {dailyLimit} from '../content/provider-limit.mjs';
 import { t } from "../i18n/locale";
 import { generationPending, generationTargetKey } from '../ai/generation-jobs';
 import type { GenerationTarget } from '../ai/generation-jobs';
-import { generationLabels, useGeneration } from '../state/generation-context';
+import { generationLabels, generationProfileChanged, useGeneration } from '../state/generation-context';
 import { useLearning } from '../state/learning-context';
 import { Button } from './ui';
 import { LessonProgressRing } from './LessonProgressRing';
@@ -28,7 +28,7 @@ export function GenerationProgress({ target }: { target: GenerationTarget }) {
       const consent=t('Генерация и проверка остановлены: согласие отозвано.');
       return job.error===consent||job.error==='Генерация и проверка остановлены: согласие отозвано.'?consent:t('Подготовка остановлена');
     }
-    if(job.phase==='disconnected')return t('Связь прервалась');
+    if(job.phase==='disconnected')return t(job.error===generationProfileChanged ? generationProfileChanged : 'Связь прервалась');
     const timeout=t('Подготовка заняла слишком много времени. Попробуй ещё раз');
     if(job.error===timeout||/^(Истекло время|Модель не ответила вовремя|Подготовка заняла|This lesson took too long)/u.test(job.error))return timeout;
     if(job.error.startsWith('Модель не ответила или материал'))return t('Модель не ответила или занятие не прошло проверку');
@@ -63,7 +63,7 @@ export function GenerationProgress({ target }: { target: GenerationTarget }) {
       {job.error&&<div role={job.phase==='cancelled'?'status':'alert'}>{message()}</div>}
       {job.phase==='failed'&&<Button variant="secondary" disabled={retrying||!profile.aiConsent?.enabled} onClick={()=>void retry()}>{retrying?t('Повторяем'):t('Повторить')}</Button>}
       {generationPending(job)&&<Button variant="ghost" disabled={stopping} onClick={()=>void stop()}>{t(job.phase==='cancelling'?'Повторить отмену':'Остановить')}</Button>}
-      {job.phase==='disconnected'&&<Button variant="secondary" onClick={()=>void reconnect(job.id)}>{t('Восстановить связь')}</Button>}
+      {job.phase==='disconnected'&&<Button variant="secondary" onClick={()=>job.error===generationProfileChanged ? window.location.reload() : void reconnect(job.id)}>{t(job.error===generationProfileChanged ? 'Обновить приложение' : 'Восстановить связь')}</Button>}
     </>}
     {retryError&&<p role="alert">{t(retryError)}</p>}
   </section>;

@@ -25,6 +25,7 @@ interface GenerationState {
 }
 const GenerationContext = createContext<GenerationState | null>(null);
 export const useGeneration = () => { const value = useContext(GenerationContext); if (!value) throw new Error('GenerationProvider missing'); return value; };
+export const generationProfileChanged = 'Профиль изменился в другой вкладке. Обнови страницу и проверь сохранённый ответ ещё раз. Новый AI-запрос не нужен.';
 const pollable = (job: GenerationJob) => generationPending(job) && !['disconnected', 'cancelling'].includes(job.phase);
 
 export async function admitGenerationJob(job: GenerationJob, owner: string, request = generationRequest): Promise<GenerationJob> {
@@ -176,7 +177,11 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
               if (!aiEnabled() || (!storageWritable() || resetPending())) return;
               if (job.target.kind !== 'plan' && job.target.automatic && !current.current.profile.dynamicLearning?.programs[job.target.programId]?.guide?.enabled) { await cancel(job.id); return; }
               const normalized = stored && withLegacyPreferences(stored, current.current.profile.learningPreferences?.onboarding?.at ?? '');
-              if (JSON.stringify(normalized) !== JSON.stringify(current.current.profile)) throw new Error(t("Профиль изменился в другой вкладке. Обнови страницу и проверь сохранённый ответ ещё раз. Новый AI-запрос не нужен."));
+              if (JSON.stringify(normalized) !== JSON.stringify(current.current.profile)) {
+                // Keep the existing result resumable; do not turn a local conflict into a new model request.
+                await patch(job.id, { phase: 'disconnected', error: generationProfileChanged });
+                return;
+              }
               const state = current.current.profile.dynamicLearning;
               if (job.target.kind === 'plan') {
                 if (!state?.programs[job.id]) await current.current.dispatchDynamic({ kind: 'propose', program: { id: job.id, parentId: job.target.parentId, createdAt: new Date(job.createdAt).toISOString(), providerKind: result.result.providerKind, request: job.input.request, proposal: content as Curriculum, materials: {}, progress: {}, personalization: {enabled:true,at:new Date().toISOString()}, ...(job.target.guided ? { guide: { version: 1, enabled: true, currentNodeId: (content as Curriculum).nodes.find(node => !node.prerequisites.length)!.id, requested: [], decisions: [] } } : {}) } });
