@@ -36,6 +36,7 @@ export const projectsEnglish: Readonly<Record<string, string>> = {
   'Версии проектов на сервере': 'Project versions on the server',
   'Хранятся последние 5 версий. Восстановление добавляет копии и сохраняет текущую работу': 'The last 5 versions are retained. Restoring adds copies and preserves current work',
   'Восстановить копии версии': 'Restore copies from version',
+  "Синхронизация приостановлена: в библиотеке максимум 20 проектов. Не хватает мест: {count}. Локальные и серверные версии не перезаписаны. Экспортируй в JSON и проверь копии проектов, которые можно убрать. После освобождения места синхронизация повторится автоматически.": "Sync paused: the library holds up to 20 projects. Additional slots needed: {count}. Local and server versions have not been overwritten. Export and verify JSON backups of projects you can remove. Sync will retry automatically when space is available.",
   'Проекты сохранены на сервере': 'Projects saved on the server',
   'Синхронизировано. Конфликтующие изменения сохранены отдельными копиями': 'Synchronized. Conflicting changes are saved as separate copies',
   'Проекты для 20 языков. Доступность запуска зависит от установленного исполнителя.': 'Projects for 20 languages. Execution availability depends on the installed runtime.',

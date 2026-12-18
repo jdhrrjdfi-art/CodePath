@@ -17,8 +17,16 @@ export function checkedProject(value){
   if(new Set(value.folders).size!==value.folders.length||entries.some(([name])=>value.folders.includes(name)||paths.some(p=>p.startsWith(name+'/'))))throw new Error('Conflicting project paths');
   return {id:value.id,name:value.name.trim(),...(value.language?{language:format.id}:{}),...(format.custom?{languageTitle:format.title}:{}),entry:value.entry,files:Object.fromEntries(entries),folders:[...value.folders],stdin:value.stdin};
 }
+const MAX_PROJECTS=20;
+export class ProjectMergeCapacityError extends Error {
+  constructor(additionalSlots){
+    super('Merged projects exceed library capacity');
+    this.name='ProjectMergeCapacityError';
+    this.additionalSlots=additionalSlots;
+  }
+}
 export function checkedProjectLibrary(value){
-  if(!value||value.version!==1||!Number.isSafeInteger(value.revision)||value.revision<0||!Array.isArray(value.projects)||value.projects.length>20)throw new Error('Invalid project library');
+  if(!value||value.version!==1||!Number.isSafeInteger(value.revision)||value.revision<0||!Array.isArray(value.projects)||value.projects.length>MAX_PROJECTS)throw new Error('Invalid project library');
   const projects=value.projects.map(checkedProject);
   if(new Set(projects.map(p=>p.id)).size!==projects.length||JSON.stringify(projects).length>2000000)throw new Error('Project library limit exceeded');
   return {version:1,revision:value.revision,projects};
@@ -37,5 +45,7 @@ export function mergeProjectLibraries(base,local,remote,newId){
     else if(!left||!right){projects.push(left??right);conflicts++;}
     else{projects.push(right,{...left,id:newId(),name:left.name.slice(0,55)+' (conflict copy)'});conflicts++;}
   }
+  // Never publish a partial merge or overwrite either version to fit the limit.
+  if(projects.length>MAX_PROJECTS)throw new ProjectMergeCapacityError(projects.length-MAX_PROJECTS);
   return {library:checkedProjectLibrary({version:1,revision:local.revision,projects}),conflicts};
 }
