@@ -61,9 +61,12 @@ export function mergePortableStates(base,local,cloud){
   function merge(path,b,l,c,hasBase,hasLocal,hasCloud){
     if(hasLocal===hasCloud&&(!hasLocal||same(l,c)))return {present:hasLocal,value:l};
     if(['settings.recommendationHistory','settings.dismissedRecommendations'].includes(path)&&Array.isArray(l)&&Array.isArray(c)&&l.every(value=>typeof value==='string')&&c.every(value=>typeof value==='string'))return {present:true,value:[...new Set([...l,...c])].slice(-128)};
-    if(hasBase===hasLocal&&(!hasBase||same(l,b))&&hasCloud)return {present:true,value:c};
-    if(hasBase===hasCloud&&(!hasBase||same(c,b))&&hasLocal)return {present:true,value:l};
-    if(isRecord(l)||isRecord(c)||isRecord(b)){
+    // An unchanged side also acknowledges a deletion on the other side.
+    if(hasBase===hasLocal&&(!hasBase||same(l,b)))return {present:hasCloud,value:c};
+    if(hasBase===hasCloud&&(!hasBase||same(c,b)))return {present:hasLocal,value:l};
+    // Recurse only when both edits are records. Removing or clearing a record
+    // while the other device edits it is one conflict, not an invented {}.
+    if(isRecord(l)&&isRecord(c)&&(!hasBase||isRecord(b))){
       const result={};
       const keys=new Set([...Object.keys(isRecord(b)?b:{}),...Object.keys(isRecord(l)?l:{}),...Object.keys(isRecord(c)?c:{})]);
       for(const key of keys){
