@@ -186,6 +186,23 @@ function reconcileHistoryBranch<T>(base: T, incoming: T, stored: T): T {
   if (sameStoredValue(base, stored)) return incoming;
   throw new LearningHistoryConflict();
 }
+// Keep independent lessons from separate tabs; two incompatible edits to the
+// same lesson (including content-version changes) need a reload, not a guess.
+type TheoryHistory = Profile['lessonLearning'];
+function reconcileTheory(base: TheoryHistory, incoming: TheoryHistory, stored: TheoryHistory): TheoryHistory {
+  if (incoming === base) return stored;
+  if (sameStoredValue(incoming, stored) || sameStoredValue(base, stored)) return incoming;
+  if (sameStoredValue(incoming, base)) return stored;
+  const entries = new Map(Object.entries(stored ?? {}));
+  for (const id of new Set([...Object.keys(base ?? {}), ...Object.keys(incoming ?? {})])) {
+    const previous = base && Object.hasOwn(base, id) ? base[id] : undefined;
+    const next = incoming && Object.hasOwn(incoming, id) ? incoming[id] : undefined;
+    const merged = reconcileHistoryBranch(previous, next, entries.get(id));
+    if (merged === undefined) entries.delete(id);
+    else entries.set(id, merged);
+  }
+  return Object.fromEntries(entries);
+}
 function preserveClassicEvidence(stored:Profile, incoming:Profile):Pick<Profile,'completed'|'attempts'> {
   const completed={...stored.completed};
   for(const [lesson,at] of Object.entries(incoming.completed)){
@@ -208,7 +225,7 @@ function preserveClassicEvidence(stored:Profile, incoming:Profile):Pick<Profile,
   });
   return {completed,attempts:additions.length?[...stored.attempts,...additions].sort((a,b)=>a.at.localeCompare(b.at)):stored.attempts};
 }
-export async function saveLearningProfile(profile: Profile, consentChange?: ConsentChange, historyBase?: Pick<Profile, 'dynamicLearning' | 'exerciseVariants' | 'lessonPractice'>): Promise<Profile> {
+export async function saveLearningProfile(profile: Profile, consentChange?: ConsentChange, historyBase?: Pick<Profile, 'dynamicLearning' | 'exerciseVariants' | 'lessonPractice' | 'lessonLearning'>): Promise<Profile> {
   requireWritable();
   const db = await database();
   requireWritable();
@@ -243,6 +260,9 @@ export async function saveLearningProfile(profile: Profile, consentChange?: Cons
                 saved.dynamicLearning = reconcileHistoryBranch(historyBase.dynamicLearning, profile.dynamicLearning, stored.dynamicLearning);
                 if (Object.hasOwn(historyBase, 'exerciseVariants')) {
                   saved.exerciseVariants = reconcileHistoryBranch(historyBase.exerciseVariants, profile.exerciseVariants, stored.exerciseVariants);
+                }
+                if (Object.hasOwn(historyBase, 'lessonLearning')) {
+                  saved.lessonLearning = reconcileTheory(historyBase.lessonLearning, profile.lessonLearning, stored.lessonLearning);
                 }
                 if (Object.hasOwn(historyBase, 'lessonPractice')) {
                   saved.lessonPractice = reconcileHistoryBranch(historyBase.lessonPractice, profile.lessonPractice, stored.lessonPractice);

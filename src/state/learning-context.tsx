@@ -170,7 +170,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     }
     if (memoryOnlyProfile.current) { setSaveState('error'); return; }
     setSaveState('saving');
-    return saveLearningProfile(next, consentChange, { dynamicLearning: before.dynamicLearning, exerciseVariants: before.exerciseVariants, lessonPractice: before.lessonPractice }).then(saved => {
+    return saveLearningProfile(next, consentChange, { dynamicLearning: before.dynamicLearning, exerciseVariants: before.exerciseVariants, lessonPractice: before.lessonPractice, lessonLearning: before.lessonLearning }).then(saved => {
       committedProfile.current = saved;
       if (!canWriteProfile.current) return;
       if (saveRevision.current === revision) {
