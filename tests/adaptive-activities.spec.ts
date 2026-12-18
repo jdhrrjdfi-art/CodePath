@@ -223,3 +223,40 @@ test('legacy material and drafts remain usable while an unsupported subject has 
   expect(after.profile.local.completed).toEqual(before.profile.local.completed);
   expect(after.profile.local.attempts).toEqual(before.profile.local.attempts);
 });
+
+test('a previously accepted Python draft cannot advance a different failed submission', async ({ page }) => {
+  test.setTimeout(90000);
+  await page.route('**/api/tutor**', route => route.fulfill({ json: { available: true, providerKind: 'cloud', session: 'practice-fixture' } }));
+  await seedSyntheticProfile(page);
+  await savedProgram(page, activityMaterial());
+  await page.evaluate(async () => {
+    const { loadProfile, saveProfile } = await import('/src/storage/database.ts');
+    const { applyDynamic } = await import('/src/learning/dynamic.ts');
+    const profile = (await loadProfile())!;
+    profile.aiSetup = { mode: 'api', modelId: 'qwen3-4b-q4km', api: { provider: 'cloudflare', model: 'auto', accountId: '', apiBase: '' } };
+    await saveProfile(applyDynamic(profile, { kind: 'activity-select', programId: 'saved-adaptive', nodeId: 'rectangle-area', activityId: 'repair-area' }, '2026-10-29T12:00:00Z', 'select-repair'));
+  });
+  await page.goto('/#/studio/saved-adaptive/rectangle-area/practice');
+  await page.reload();
+  const activities = page.getByRole('region', { name: 'Задания персональной темы' });
+  const button = activities.locator('[data-feedback="check"]');
+  const correct = 'def solve(width, height):\n    return width * height';
+  const wrong = 'def solve(width, height):\n    return 0';
+  await writePython(page, correct);
+  await button.click();
+  await expect(button).toHaveText('Следующее задание');
+  await writePython(page, wrong);
+  await expect(button).toHaveText('Проверить');
+  await button.click();
+  await expect(activities.getByText('Программа работает, но возвращает другое значение', { exact: false })).toBeVisible();
+  await expect(button).toHaveText('Проверить', { timeout: 3000 });
+  await page.reload();
+  await expect(activities.getByText('Программа работает, но возвращает другое значение', { exact: false })).toBeVisible();
+  await expect(button).toHaveText('Проверить');
+  await writePython(page, correct);
+  await expect(button).toHaveText('Следующее задание');
+  await button.click();
+  await expect(activities.getByRole('heading', { name: 'Убери лишнее' })).toBeVisible();
+  const progress = (await readStoredProfile(page)).dynamicLearning!.programs['saved-adaptive'].progress['rectangle-area'];
+  expect(progress.activities!.entries['repair-area'].attempts.map(attempt => attempt.passed)).toEqual([true, false]);
+});
