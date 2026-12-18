@@ -3,7 +3,8 @@ import {Download,Upload} from 'lucide-react';
 import {useLearning} from '../state/learning-context';
 import {useAccounts} from '../accounts/account-context';
 import {accountRequest} from '../accounts/request';
-import {profileBackupBlob,readProfileBackup} from '../storage/profile-transfer';
+import {mergeBackupVariants} from '../storage/profile-import-variants';
+import {exportedProfile,profileBackupBlob,readProfileBackup} from '../storage/profile-transfer';
 import {replaceLocalProfile} from '../storage/database';
 import {accountProgress,mergeAccountProgressWithLocal} from '../accounts/progress.js';
 import {mergeDynamicLearning} from '../learning/dynamic';
@@ -49,10 +50,13 @@ export function ProfileTransferControls(){
             const next=mergeAccountProgressWithLocal(restored,accountProgress(current));
             // A history file adds progress; only reset deliberately discards saved work.
             next.dynamicLearning=mergeDynamicLearning(current.dynamicLearning,restored.dynamicLearning);
+            next.exerciseVariants=mergeBackupVariants(current.exerciseVariants,restored.exerciseVariants);
             // Imported files never replace session identity, consent or AI setup.
             next.aiConsent=current.aiConsent;next.aiSetup=current.aiSetup;next.aiSetupDemo=current.aiSetupDemo;
             next.settings.cloudSyncAccountId=current.settings.cloudSyncAccountId;
             next.settings.cloudStateRevision=current.settings.cloudStateRevision;
+            // Reject an oversized union before writing a history that can no longer be exported.
+            exportedProfile(next);
             return next;
           });
         })().catch(reason=>{setError(reason instanceof SyntaxError?'Это не файл истории CodePath':reason.message);setBusy(false);});
