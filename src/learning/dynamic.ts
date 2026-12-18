@@ -51,7 +51,15 @@ export function mergeDynamicLearning(local?: DynamicLearning, remote?: DynamicLe
       }
       progress[nodeId]={...older,...newer,quizPassedAt:newer.quizPassedAt??older.quizPassedAt,solutionViewedAt:newer.solutionViewedAt??older.solutionViewedAt,hintLevel:Math.max(older.hintLevel,newer.hintLevel),attempts:attempts(newer.attempts,older.attempts),activities:older.activities||newer.activities?{version:1,currentId:newer.activities?.currentId??older.activities!.currentId,entries,completedAt:newer.activities?.completedAt??older.activities?.completedAt}:undefined};
     }
-    programs[id]={...other,...own,materials:{...other.materials,...own.materials},progress};
+    const here=own.guide, there=other.guide;
+    // Guidance decisions are appended. Adopt an actual continuation, not a
+    // different branch or merely a newer clock. Reinforcements also extend the syllabus.
+    const follows=here && there && !here.finishedAt && own.accepted && other.accepted
+      && own.accepted.at===other.accepted.at && Array.isArray(here.decisions) && Array.isArray(there.decisions)
+      && there.decisions[here.decisions.length]?.sourceNodeId===here.currentNodeId
+      && here.decisions.every((step,i)=>step?.id && step.id===there.decisions[i]?.id);
+    programs[id]={...other,...own,...(follows?{accepted:other.accepted,guide:{...there,enabled:here.enabled&&there.enabled}}:{}),
+      materials:{...other.materials,...own.materials},progress};
   }
   const merged: DynamicLearning = { version: 1, materials: { ...remote.materials, ...local.materials }, programs };
   assertDynamicCapacity(merged);
