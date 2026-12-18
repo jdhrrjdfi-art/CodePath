@@ -40,3 +40,19 @@ export async function readProfileBackup(file:Pick<File,'name'|'size'|'text'>):Pr
   const text=await file.text().catch(()=>{throw new Error('Это не файл истории CodePath');});
   return importedProfile(JSON.parse(text));
 }
+
+export function mergeBackupStudyTime(local:Profile['activeLearningSeconds'],backup:Profile['activeLearningSeconds']):Profile['activeLearningSeconds']{
+  if(local===undefined && backup===undefined)return undefined;
+  const days=new Map<string,number>();
+  for(const snapshot of [local,backup]){
+    if(snapshot===undefined)continue;
+    if(snapshot===null||typeof snapshot!=='object'||Array.isArray(snapshot))throw new Error('Некорректный файл истории');
+    for(const [day,seconds] of Object.entries(snapshot)){
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(seconds)||seconds<0)throw new Error('Некорректный файл истории');
+      // Daily totals are cumulative snapshots, not intervals. Adding them would
+      // count a shared session twice, and inflate time on every re-import.
+      days.set(day,Math.max(days.get(day)??0,seconds));
+    }
+  }
+  return Object.fromEntries(days);
+}
