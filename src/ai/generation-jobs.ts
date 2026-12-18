@@ -37,6 +37,8 @@ export function subscribeGenerationRegistry(listener: () => void) {
   return () => { registryListeners.delete(listener); };
 }
 const identifier = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const registryCharLimit = 180_000;
+const registryJobLimit = 8;
 const programIdentifier = /^[a-zA-Z0-9-]{1,100}$/;
 export const generationPending = (job: GenerationJob) => ['waiting-model', 'generating', 'validating', 'saving', 'disconnected', 'cancelling'].includes(job.phase);
 export const generationTargetKey = (target: GenerationTarget) => target.kind === 'plan' ? 'plan:' + (target.parentId ?? target.requestKey ?? 'new') : target.kind + ':' + target.programId + ':' + target.nodeId;
@@ -87,9 +89,9 @@ function recoverLegacyStudyFacts(facts?: StudyFacts): StudyFacts | undefined {
 export async function readGenerationRegistry(): Promise<GenerationRegistry> {
   const stored = await loadSourceDraft('generation', 'jobs-v1');
   if (!stored) return { version: 1, owner: crypto.randomUUID(), jobs: [] };
-  if (stored.version !== 1 || stored.languageId !== 'generation' || stored.source.length > 180000) throw new Error('Формат задач не поддерживается. Ничего не перезаписано.');
+  if (stored.version !== 1 || stored.languageId !== 'generation' || stored.source.length > registryCharLimit) throw new Error('Формат задач не поддерживается. Ничего не перезаписано.');
   const value = JSON.parse(stored.source) as GenerationRegistry;
-  if (value.version !== 1 || !identifier.test(value.owner) || !Array.isArray(value.jobs) || value.jobs.length > 8) throw new Error('Повреждена запись задач. Старые материалы не изменены.');
+  if (value.version !== 1 || !identifier.test(value.owner) || !Array.isArray(value.jobs) || value.jobs.length > registryJobLimit) throw new Error('Повреждена запись задач. Старые материалы не изменены.');
   for (const job of value.jobs) {
     if (!identifier.test(job.id) || !identifier.test(job.serverId) || typeof job.session !== 'string' || job.session.length > 200 ||
       !Number.isFinite(job.createdAt) || !['waiting-model', 'generating', 'validating', 'saving', 'done', 'failed', 'disconnected', 'cancelling', 'cancelled'].includes(job.phase) ||
@@ -112,10 +114,35 @@ export async function readGenerationRegistry(): Promise<GenerationRegistry> {
   }
   return value;
 }
-export async function writeGenerationRegistry(value: GenerationRegistry) {
-  const source = JSON.stringify(value);
-  if (source.length > 180000) throw new Error('Лимит локального списка задач. Прежние данные сохранены.');
+// Only terminal history may be reclaimed. Pending includes disconnected jobs and
+// unconfirmed cancellations: their handles are the only way to resume the same work.
+function fitGenerationRegistry(value: GenerationRegistry, protectedId?: string) {
+  const jobs = [...value.jobs];
+  for (;;) {
+    const source = JSON.stringify({ ...value, jobs });
+    if (jobs.length <= registryJobLimit && source.length <= registryCharLimit) return { jobs, source };
+    let oldest = -1;
+    for (let i = 0; i < jobs.length; i++) {
+      if (jobs[i].id !== protectedId && !generationPending(jobs[i]) &&
+        (oldest < 0 || jobs[i].createdAt < jobs[oldest].createdAt)) oldest = i;
+    }
+    if (oldest < 0) throw new Error(jobs.length > registryJobLimit
+      ? 'Лимит фоновых задач. Сначала заверши или отмени текущие.'
+      : 'Лимит локального списка задач. Прежние данные сохранены.');
+    jobs.splice(oldest, 1);
+  }
+}
+
+export function prepareGenerationAdmission(value: GenerationRegistry, job: GenerationJob): GenerationRegistry {
+  const { jobs } = fitGenerationRegistry({ ...value, jobs: [...value.jobs, job] }, job.id);
+  return { ...value, jobs };
+}
+
+export async function writeGenerationRegistry(value: GenerationRegistry, protectedId?: string) {
+  const { jobs, source } = fitGenerationRegistry(value, protectedId);
   await saveSourceDraft('generation', 'jobs-v1', source);
+  // Observers must see the same history as a subsequent reload, but only after commit.
+  value.jobs = jobs;
   notifyRegistryListeners();
   try { registryUpdates?.postMessage('changed'); } catch {}
 }

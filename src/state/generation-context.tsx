@@ -2,7 +2,7 @@ import {resetPending,onResetIntent} from '../accounts/reset-session';
 import { t } from "../i18n/locale";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { generationEnvelope, generationPending, generationRequest, generationTargetKey, generationTargetsMatch, readGenerationRegistry, subscribeGenerationRegistry, withGenerationLock, writeGenerationRegistry } from '../ai/generation-jobs';
+import { generationEnvelope, generationPending, generationRequest, generationTargetKey, generationTargetsMatch, prepareGenerationAdmission, readGenerationRegistry, subscribeGenerationRegistry, withGenerationLock, writeGenerationRegistry } from '../ai/generation-jobs';
 import type { GenerationInput, GenerationJob, GenerationPhase, GenerationRegistry, GenerationTarget } from '../ai/generation-jobs';
 import { dynamicContext, validateGeneratedCurriculum, validateModelMaterial } from '../content/dynamic-contract.mjs';
 import { validateGuidance, validateNovelMaterial } from '../content/dynamic-guidance.mjs';
@@ -69,7 +69,7 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
     if (changes.phase === 'cancelling' && !generationPending(job)) return false;
     // A poll started before Stop must not resurrect work or erase its cancellation error.
     if (job.phase === 'cancelling' && !cancellation) return false;
-    Object.assign(job, changes); await writeGenerationRegistry(value); observe(value); return { job, owner: value.owner };
+    Object.assign(job, changes); await writeGenerationRegistry(value, job.id); observe(value); return { job, owner: value.owner };
   }), [observe]);
   const cancel = useCallback((id: string) => {
     pollers.current.get(id)?.abort();
@@ -228,25 +228,12 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
       await withGenerationLock('registry', async () => {
         const permission=await loadProfile();
         if (!permission?.aiConsent?.enabled || permission.aiSetup?.mode==='none' || resetPending()) throw new Error(t("Согласие отозвано или не сохранено. Обнови страницу перед новым запросом."));
-        const value = await readGenerationRegistry();
+        const previous = await readGenerationRegistry();
         if(resetPending()) return;
         const matchTarget=target.kind==='plan'&&!target.parentId&&!target.requestKey
           ? {...target,requestKey:input.request.subject.kind+':'+input.request.subject.key} : target;
-        if (value.jobs.some(job => generationPending(job) && generationTargetsMatch(job, matchTarget))) { observe(value); return; }
-        if (target.kind !== 'plan' && target.automatic) {
-          const stored = await loadProfile();
-          const state = stored?.dynamicLearning;
-          const program = state?.programs[target.programId];
-          const work = program && state ? guidedWork(program, state) : null;
-          if (!work || generationTargetKey(work.target) !== generationTargetKey(target) || JSON.stringify(work.input) !== JSON.stringify(input)) throw new Error(t("Автоматический запрос уже начат, остановлен или устарел."));
-          await current.current.dispatchDynamic({ kind: 'guided-reserve', programId: target.programId, key: work.key });
-          const confirmed = await loadProfile();
-          if (resetPending() || !confirmed?.aiConsent?.enabled || !confirmed.dynamicLearning?.programs[target.programId]?.guide?.enabled || !confirmed.dynamicLearning.programs[target.programId].guide?.requested.includes(work.key)) throw new Error(t("Разрешение автоматического запроса не сохранено. Запрос не отправлен."));
-        }
-        const kept = value.jobs.filter(job => generationPending(job));
-        const completedSlots = Math.max(0, 7 - kept.length);
-        value.jobs = [...(completedSlots ? value.jobs.filter(job => !generationPending(job)).slice(-completedSlots) : []), ...kept];
-        if (value.jobs.length >= 8) throw new Error(t("Лимит фоновых задач. Сначала заверши или отмени текущие."));
+        if (previous.jobs.some(job => generationPending(job) && generationTargetsMatch(job, matchTarget))) { observe(previous); return; }
+        const requestedInput = input;
         const id = crypto.randomUUID();
         // Apply preferences only to new material. Existing lessons and retry IDs are immutable.
         if(input.intent==='curriculum-material'){
@@ -256,7 +243,19 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
             revisionNote:lessonMinutes?('Target lesson duration: '+lessonMinutes+' minutes. '+note).slice(0,1000):note};
         }
         const job: GenerationJob = { id, serverId: id, session, input, target, phase: 'waiting-model', createdAt: Date.now() };
-        value.jobs.push(job); await writeGenerationRegistry(value); observe(value);
+        // Refuse impossible admissions before consuming a guided step's one-shot key.
+        const value = prepareGenerationAdmission(previous, job);
+        if (target.kind !== 'plan' && target.automatic) {
+          const stored = await loadProfile();
+          const state = stored?.dynamicLearning;
+          const program = state?.programs[target.programId];
+          const work = program && state ? guidedWork(program, state) : null;
+          if (!work || generationTargetKey(work.target) !== generationTargetKey(target) || JSON.stringify(work.input) !== JSON.stringify(requestedInput)) throw new Error(t("Автоматический запрос уже начат, остановлен или устарел."));
+          await current.current.dispatchDynamic({ kind: 'guided-reserve', programId: target.programId, key: work.key });
+          const confirmed = await loadProfile();
+          if (resetPending() || !confirmed?.aiConsent?.enabled || !confirmed.dynamicLearning?.programs[target.programId]?.guide?.enabled || !confirmed.dynamicLearning.programs[target.programId].guide?.requested.includes(work.key)) throw new Error(t("Разрешение автоматического запроса не сохранено. Запрос не отправлен."));
+        }
+        await writeGenerationRegistry(value, job.id); observe(value);
         if (!storageWritable() || resetPending()) return;
         try {
           const latest = await loadProfile();
@@ -271,9 +270,9 @@ export function GenerationProvider({ children }: { children: ReactNode }) {
         if ((!aiEnabled() || !storageWritable() || resetPending()) && generationPending(job)) {
           Object.assign(job, await cancelGenerationJob(job, value.owner));
         }
-        if (storageWritable()&&!resetPending()) { await writeGenerationRegistry(value); observe({ ...value }); }
+        if (storageWritable()&&!resetPending()) { await writeGenerationRegistry(value, job.id); observe({ ...value }); }
       });
-    } catch (problem) { setError((problem as Error).message); }
+    } catch (problem) { setError(t((problem as Error).message)); }
   }
   async function reconnect(id: string) { await patch(id, { phase: 'waiting-model', error: undefined }); }
   return <GenerationContext.Provider value={{ ready: registry !== null, jobs: registry?.jobs ?? [], error, start, cancel, reconnect, stopForModeChange }}>{children}</GenerationContext.Provider>;
