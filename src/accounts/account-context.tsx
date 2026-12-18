@@ -158,7 +158,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
         }else{
           const migrated=reconcileLegacyPortableState(localState,response.state,base.settings.cloudStateRevision??0,response.stateRevision??0);conflicts=migrated.conflicts;
           const restored=preservePrivateCode(base,migrated.state);
-          next={...next,...restored,dynamicLearning:mergeDynamicLearning(migrated.state.dynamicLearning,restored.dynamicLearning)};
+          next={...next,...restored};
           migratedSnapshot=JSON.stringify(response.state);migratedLocalVersion=migrated.pending?Math.max(1,localVersion??0):0;migratedSyncedVersion=0;
         }
       }else if(response.state&&!hasPendingLocalChanges){
@@ -168,7 +168,9 @@ export function AccountProvider({children}:{children:ReactNode}) {
       } else if(response.state&&hasPendingLocalChanges){
         let snapshot:PortableState|undefined;try{snapshot=typeof migratedSnapshot==='string'?JSON.parse(migratedSnapshot) as PortableState:undefined;}catch{}
         const reconciled=mergePortableStates(snapshot,localState,response.state);conflicts=reconciled.conflicts;
-        next={...next,...preservePrivateCode(base,reconciled.state),dynamicLearning:mergeDynamicLearning(reconciled.state.dynamicLearning,base.dynamicLearning)};
+        // Reconcile portable fields first, then prefer the hydrated copies of matching attempts.
+        const restored=preservePrivateCode(base,reconciled.state);
+        next={...next,...restored,dynamicLearning:mergeDynamicLearning(restored.dynamicLearning,base.dynamicLearning)};
       }
       next=importedProfile(next);
       // Older cloud snapshots omitted customAccent even when the learner had
