@@ -33,11 +33,14 @@ export function Sheet({ open, title, onClose, children, footer, iconClose = fals
     return () => {
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('keydown', escape);
+      // A non-modal popover may finish closing after focus has moved to another control.
+      const focused = document.activeElement;
+      const restoreFocus = mode === 'modal' || !focused || focused === document.body || element.contains(focused);
       element.close();
       if(reposition){window.removeEventListener('resize',reposition);window.removeEventListener('scroll',reposition,true);}
       delete element.dataset.anchored;element.style.removeProperty('left');element.style.removeProperty('right');element.style.removeProperty('top');element.style.removeProperty('width');
       if (mode === 'modal') document.body.style.overflow = overflow;
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+      if (restoreFocus && previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
     };
   }, [present, mode, anchorElement]);
   return present ? createPortal(<dialog ref={dialog} className={'sheet ' + className} aria-labelledby={headingId}
