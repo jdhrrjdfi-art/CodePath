@@ -299,15 +299,37 @@ test('a confirmed reset of a synthetic generating profile aborts the task and ca
   const close = await backend(context, async (_input, signal) => { calls++; signal.addEventListener('abort', () => aborted++); return new Promise(() => {}); });
   try {
     await seedSyntheticProfile(page); await begin(page); await expect.poll(() => calls).toBe(1);
+    const beforeReset = await readRecords(page);
+    expect(beforeReset.drafts['source:generation:jobs-v1']).toBeDefined();
+    expect(beforeReset.drafts['source:python:playground']).toBeDefined();
+
     await page.goto('/#/settings'); await page.getByRole('button', { name: 'Сбросить все данные', exact: true }).click();
     await page.getByRole('textbox', { name: 'Введи СБРОС для подтверждения', exact: true }).fill('СБРОС');
     await page.getByRole('button', { name: 'Подтвердить полный сброс', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'С чего начнём?', exact: true })).toBeVisible();
-    await page.getByRole('button',{name:'Начать настройку',exact:true}).click();
-    await expect(page.getByRole('heading', { name: 'Что хочешь освоить?', exact: true })).toBeVisible();
     await expect.poll(() => aborted).toBe(1);
-    await page.reload(); expect((await readRecords(page)).drafts).toEqual({});
-    expect((await readRecords(page)).profile).toEqual({ __codepath_storage_epoch__: expect.any(String) }); expect(calls).toBe(1);
+    const reset = await readRecords(page);
+    expect(reset.drafts).toEqual({});
+    expect(reset.profile).toEqual({ __codepath_storage_epoch__: expect.any(String) });
+
+    // Starting setup deliberately persists a fresh draft, not the reset profile.
+    await page.getByRole('button',{name:'Начать настройку',exact:true}).click();
+    const firstSetupStep = page.getByRole('heading', { name: 'Что хочешь освоить?', exact: true });
+    await expect(firstSetupStep).toBeVisible();
+    const blankDraft = { version: 1, step: 'groups', interests: [], level: 'beginner', goal: { choice: 'none', customMinutes: '' } };
+    await expect.poll(async () => (await readStoredProfile(page))?.onboardingDraft).toEqual(blankDraft);
+    await page.reload();
+    await expect(firstSetupStep).toBeVisible();
+    const reloaded = await readRecords(page);
+    expect(reloaded.drafts).toEqual({});
+    expect(reloaded.profile).toEqual({ ...reset.profile, local: expect.any(Object) });
+    const fresh = await readStoredProfile(page);
+    expect(fresh.onboardingDraft).toEqual(blankDraft);
+    expect(fresh.completed).toEqual({});
+    expect(fresh.attempts).toEqual([]);
+    expect(fresh.aiConsent).toBeUndefined();
+    expect(fresh.dynamicLearning).toBeUndefined();
+    expect(calls).toBe(1);
   } finally { await close(); }
 });
 
