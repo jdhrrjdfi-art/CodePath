@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAccounts, type ProjectSyncReply } from './account-context';
 import { loadProjectLibrary, loadProjectSyncMeta, saveProjectSyncMeta } from '../storage/database';
-import { mergeProjectLibraries, ProjectMergeCapacityError } from '../content/project-sync.mjs';
+import { mergeProjectLibrariesForSync, ProjectMergeCapacityError } from '../content/project-sync.mjs';
 import { validateProjectLibrary, type ProjectLibrary } from '../learning/projects';
 
 import { t } from '../i18n/locale';
@@ -23,7 +23,7 @@ export function useProjectSync(scope:string,library:ProjectLibrary|null,onRemote
         let remote=await account.projects({action:'read'},controller.signal);valid();
         let merged:ProjectLibrary=local,conflicts=0,acceptedWithoutConflicts=false;
         for(let attempt=0;attempt<3;attempt++){
-          const next=mergeProjectLibraries(meta.base,local,validateProjectLibrary(remote.library),()=>crypto.randomUUID());
+          const next=await mergeProjectLibrariesForSync(meta.base,local,validateProjectLibrary(remote.library));valid();
           merged=validateProjectLibrary(next.library);conflicts=next.conflicts;
           if(JSON.stringify(merged.projects)===JSON.stringify(remote.library.projects))break;
           remote=await account.projects({action:'write',baseRevision:remote.revision,library:merged},controller.signal);valid();

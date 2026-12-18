@@ -35,17 +35,43 @@ export const projectSignature=project=>project?JSON.stringify([project.name,proj
 export function mergeProjectLibraries(base,local,remote,newId){
   base=checkedProjectLibrary(base);local=checkedProjectLibrary(local);remote=checkedProjectLibrary(remote);
   const byId=library=>new Map(library.projects.map(p=>[p.id,p]));
-  const before=byId(base),mine=byId(local),theirs=byId(remote),projects=[];let conflicts=0;
+  const before=byId(base),mine=byId(local),theirs=byId(remote),projects=[],copies=new Set();let conflicts=0;
   for(const id of new Set([...before.keys(),...mine.keys(),...theirs.keys()])){
+    if(copies.has(id))continue; // A previously accepted remote copy was already included in its original position.
     const old=before.get(id),left=mine.get(id),right=theirs.get(id);
     const a=projectSignature(left),b=projectSignature(right),original=projectSignature(old);
     if(a===b){if(left)projects.push(left);}
     else if(a===original){if(right)projects.push(right);}
     else if(b===original){if(left)projects.push(left);}
     else if(!left||!right){projects.push(left??right);conflicts++;}
-    else{projects.push(right,{...left,id:newId(),name:left.name.slice(0,55)+' (conflict copy)'});conflicts++;}
+    else{
+      const copy={...left,name:left.name.slice(0,55)+' (conflict copy)'},stem=newId(id);
+      // Reuse only an equivalent remote-only copy. Never overwrite an edited
+      // copy or absorb a project that was already in this client's history.
+      let serial=0,copyId=stem;
+      while(before.has(copyId)||mine.has(copyId)||theirs.has(copyId)||copies.has(copyId)){
+        const candidate=theirs.get(copyId);
+        if(candidate&&!before.has(copyId)&&!mine.has(copyId)&&!copies.has(copyId)&&projectSignature(candidate)===projectSignature(copy))break;
+        copyId=stem+'-'+(++serial);
+      }
+      copies.add(copyId);
+      projects.push(right,theirs.get(copyId)??{...copy,id:copyId});conflicts++;
+    }
   }
   // Never publish a partial merge or overwrite either version to fit the limit.
   if(projects.length>MAX_PROJECTS)throw new ProjectMergeCapacityError(projects.length-MAX_PROJECTS);
   return {library:checkedProjectLibrary({version:1,revision:local.revision,projects}),conflicts};
+}
+
+// The copy ID must survive a lost write response and a full browser restart.
+// Hash project IDs, never source code. The suffix loop above handles occupied IDs.
+export async function mergeProjectLibrariesForSync(base,local,remote){
+  const ids=new Map();
+  if(globalThis.crypto?.subtle){
+    await Promise.all(local.projects.map(async ({id})=>{
+      const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id));
+      ids.set(id,'conflict-'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join(''));
+    }));
+  }
+  return mergeProjectLibraries(base,local,remote,id=>ids.get(id)??crypto.randomUUID());
 }
