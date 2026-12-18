@@ -48,7 +48,10 @@ function ProjectDesk({ scope }: { scope: string }) {
   const project = library?.projects.find(item => item.id === selected);
   const language = project?.language ?? 'python';
   const format = projectLanguage(project??{});
-  const server = useServerExecution(scope + ':' + JSON.stringify(project));
+  const executionIdentity = scope + ':' + JSON.stringify(project);
+  const invalidatePython = runtime.invalidate;
+  useEffect(() => { invalidatePython(); }, [executionIdentity, invalidatePython]);
+  const server = useServerExecution(executionIdentity);
   const {catalog,checked,remote:serverMode,browser,refreshCatalog,local}=useScriptExecution(language,project?.files[project.entry]??'',project?.stdin??'',scope+':'+selected+':'+project?.entry);
   const cannotRun=language!=='python'&&!serverMode&&!browser;
   const consoleRun=browser?local:server;
