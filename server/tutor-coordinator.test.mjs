@@ -46,9 +46,10 @@ it('keeps a completed job through feedback failure, duplicate submission and rec
   env.TUTOR_JOBS={idFromName:identity,get(id){
    if(!objects.has(id.name)){
     const sqlite=new DatabaseSync(':memory:');databases.push(sqlite);const data=new Map();
+    let alarmAt=null;
     const ctx={id,blockConcurrencyWhile:fn=>fn(),storage:{
      async get(key){return data.get(key)},async put(key,value){data.set(key,structuredClone(value))},
-     async deleteAll(){data.clear()},async setAlarm(){},async deleteAlarm(){},
+     async deleteAll(){data.clear()},async setAlarm(time){alarmAt=time},async getAlarm(){return alarmAt},async deleteAlarm(){alarmAt=null},
      sql:{exec(query,...values){const statement=sqlite.prepare(query);
       if(statement.columns().length)return {toArray:()=>statement.all(...values)};
       statement.run(...values);return {toArray:()=>[]};
@@ -67,6 +68,30 @@ it('keeps a completed job through feedback failure, duplicate submission and rec
     return target.fetch(request);
    }};
   }};
+  // An admission write can lose its alarm. The identical manual POST must
+  // leave one real wake, not an indefinitely queued job or another inference.
+  {
+   const id=randomUUID(),owner=randomUUID(),stub=env.TUTOR_JOBS.get(identity(id)),{ctx,instance}=objects.get(id);
+   let due=null,failNext=true;
+   ctx.storage.getAlarm=async()=>due;
+   ctx.storage.setAlarm=async time=>{if(failNext){failNext=false;throw Error('Transient alarm failure')}due=time};
+   const headers={'content-type':'application/json','x-codepath-job-owner':owner,'x-codepath-server-model':'auto'};
+   const url='https://internal/api/tutor/jobs/'+id;
+   const body=JSON.stringify({consent:true,intent:'curriculum-plan',question:'Synthetic plan',languageId:'dynamic',completedLessonIds:[],learningRequest,
+    planFormat:'ten-lessons-v1',lessonFormat:'activities-v2',curriculum:null,nodeId:null,revisionNote:''});
+   const submit=()=>stub.fetch(new Request(url,{method:'POST',headers,body}));
+   expect((await submit()).status).toBe(500);
+   expect(due).toBeNull();expect(await ctx.storage.get('request')).toBeUndefined();
+   const retry=await submit();expect(retry.ok).toBe(true);
+   expect((await retry.json()).state).toBe('waiting-model');
+   expect(due).toBeTypeOf('number');
+   // A queued record left by an earlier version with no underlying alarm.
+   due=null;expect((await submit()).ok).toBe(true);expect(due).toBeTypeOf('number');
+   const scheduled=due;expect((await submit()).ok).toBe(true);expect(due).toBe(scheduled);
+   due=null;await instance.alarm();
+   expect((await (await submit()).json()).state).toBe('generated');
+   expect(calls).toBe(1);
+  }
   for(const mode of ['ok','metrics-failed','cancelled']){
    feedbackUnavailable=mode!=='ok';
    cancelDuringFeedback=null;
@@ -116,7 +141,7 @@ it('keeps a completed job through feedback failure, duplicate submission and rec
    await ctx.storage.put('request',{...record,state:'cancelled'});
    expect(await read()).not.toHaveProperty('result');
   }
-  expect(calls).toBe(3);
+  expect(calls).toBe(4);
   const routes=await(await env.TUTOR_JOBS.get(identity('service-dispatch-v1')).fetch(new Request('https://internal/internal/service-inference'))).json();
   expect(routes.routes.some(route=>route.lastValidation?.passed===true)).toBe(true);
  }finally{

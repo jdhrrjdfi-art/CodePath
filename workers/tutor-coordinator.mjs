@@ -65,11 +65,21 @@ export class TutorJob extends DurableObject {
     }
     if(body.length>131072)return json(413,{error:'Запрос слишком большой'});
     const fingerprint=await hash(model+'\n'+body+'\n'+JSON.stringify(providerConfig));
-    if(record){if(record.ownerHash!==ownerHash||record.fingerprint!==fingerprint)return json(409,{error:'Задача уже существует'});return this.status(id,owner,record);}
+    if(record){
+     if(record.ownerHash!==ownerHash||record.fingerprint!==fingerprint)return json(409,{error:'Задача уже существует'});
+     // Only an explicit identical submission can repair a missing wake on
+     // a previously admitted job. Never restart running or terminal work.
+     if(record.state==='waiting-model'&&Date.now()<record.expiresAt&&(await this.ctx.storage.getAlarm())===null){
+      await this.ctx.storage.setAlarm(Date.now()+1);
+     }
+     return this.status(id,owner,record);
+    }
     const secret=this.env.CODEPATH_JOB_SECRET;if(typeof secret!=='string'||secret.length<32)return json(503,{error:'Сервис задач не настроен'});
     const sealed=await sealAiKey(secret,id,JSON.stringify({body,owner,providerConfig}));const now=Date.now();
-    await this.ctx.storage.put('request',{id,ownerHash,fingerprint,model,principal,sealed,state:'waiting-model',createdAt:now,expiresAt:now+1800000});
+    // blockConcurrencyWhile keeps the alarm handler out until admission finishes.
+    // A failed alarm write must not leave a durable but unscheduled job.
     await this.ctx.storage.setAlarm(now+1);
+    await this.ctx.storage.put('request',{id,ownerHash,fingerprint,model,principal,sealed,state:'waiting-model',createdAt:now,expiresAt:now+1800000});
     return json(202,{id,state:'waiting-model',createdAt:now,expiresAt:now+1800000});
    }
    if(!record||record.ownerHash!==ownerHash)return json(404,{error:'Задача не найдена'});
