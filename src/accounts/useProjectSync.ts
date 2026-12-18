@@ -6,6 +6,9 @@ import { validateProjectLibrary, type ProjectLibrary } from '../learning/project
 
 import { t } from '../i18n/locale';
 
+const projectSyncDeadlineMs=12000;
+const projectSyncTimeout='Сервер не ответил вовремя. Синхронизация проектов повторится автоматически.';
+
 export function useProjectSync(scope:string,library:ProjectLibrary|null,onRemote:(value:ProjectLibrary,expectedRevision:number)=>Promise<boolean>){
   const account=useAccounts(),latest=useRef({library,onRemote});latest.current={library,onRemote};
   const [status,setStatus]=useState<string|ProjectMergeCapacityError>(''),[history,setHistory]=useState<ProjectSyncReply['history']>([]);
@@ -14,19 +17,21 @@ export function useProjectSync(scope:string,library:ProjectLibrary|null,onRemote
     if(account.mode!=='real'||!account.user||scope!=='account:'+account.user.id)return;
     const controller=new AbortController();let retry:ReturnType<typeof setTimeout>|undefined;
     const valid=()=>{controller.signal.throwIfAborted();};
+    // Every retry starts with a fresh read: a timed-out write may already be saved.
+    const request=(body:Record<string,unknown>)=>account.projects(body,AbortSignal.any([controller.signal,AbortSignal.timeout(projectSyncDeadlineMs)]));
     const sync=async()=>{
       if(inFlight.current){pending.current=true;return;}
       if(!latest.current.library)return;
       inFlight.current=true;pending.current=false;
       try{
         const local=await loadProjectLibrary(scope),meta=await loadProjectSyncMeta(scope);valid();
-        let remote=await account.projects({action:'read'},controller.signal);valid();
+        let remote=await request({action:'read'});valid();
         let merged:ProjectLibrary=local,conflicts=0,acceptedWithoutConflicts=false;
         for(let attempt=0;attempt<3;attempt++){
           const next=await mergeProjectLibrariesForSync(meta.base,local,validateProjectLibrary(remote.library));valid();
           merged=validateProjectLibrary(next.library);conflicts=next.conflicts;
           if(JSON.stringify(merged.projects)===JSON.stringify(remote.library.projects))break;
-          remote=await account.projects({action:'write',baseRevision:remote.revision,library:merged},controller.signal);valid();
+          remote=await request({action:'write',baseRevision:remote.revision,library:merged});valid();
           if(!remote.conflict){
             acceptedWithoutConflicts=conflicts===0&&JSON.stringify(remote.library.projects)===JSON.stringify(merged.projects);
             break;
@@ -52,12 +57,12 @@ export function useProjectSync(scope:string,library:ProjectLibrary|null,onRemote
         }
         await saveProjectSyncMeta(scope,{version:1,remoteRevision:remote.revision,base:remote.library});valid();
         setHistory(remote.history??[]);setStatus(conflicts?'Синхронизировано. Конфликтующие изменения сохранены отдельными копиями':'Проекты сохранены на сервере');
-      }catch(error){if(!controller.signal.aborted)setStatus(error instanceof ProjectMergeCapacityError?error:(error as Error).message);}
+      }catch(error){if(!controller.signal.aborted)setStatus(error instanceof DOMException&&error.name==='TimeoutError'?projectSyncTimeout:error instanceof ProjectMergeCapacityError?error:(error as Error).message);}
       finally{inFlight.current=false;if(pending.current&&!controller.signal.aborted)retry=setTimeout(()=>void sync(),1200);}
     };
     synchronize.current=sync;void sync();
-    const focus=()=>void sync(),interval=setInterval(focus,30000);window.addEventListener('focus',focus);
-    return()=>{controller.abort();clearTimeout(retry);clearInterval(interval);window.removeEventListener('focus',focus);synchronize.current=async()=>{};};
+    const focus=()=>void sync(),interval=setInterval(focus,30000);window.addEventListener('focus',focus);window.addEventListener('online',focus);
+    return()=>{controller.abort();clearTimeout(retry);clearInterval(interval);window.removeEventListener('focus',focus);window.removeEventListener('online',focus);synchronize.current=async()=>{};};
   },[scope,account.mode,account.user?.id,account.projects]);
   useEffect(()=>{const timer=setTimeout(()=>void synchronize.current(),1200);return()=>clearTimeout(timer);},[library?.revision]);
   const message=status instanceof ProjectMergeCapacityError
