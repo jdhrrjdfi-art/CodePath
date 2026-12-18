@@ -34,14 +34,19 @@ test('live wave overlap, cleanup, theme persistence and responsive navigation',a
 });
 test.describe('Android shell',()=>{
  test.use({userAgent:'Mozilla/5.0 Android CodePathAndroidRemote/1',viewport:{width:390,height:844}});
- test('app only horizon and useful home content',async({page},info)=>{
+ test('mobile code intro and useful home content',async({page},info)=>{
    await seedSyntheticProfile(page,{interfaceLanguage:'en'});
    await page.goto('/?preview=startup#/');
-   const arc=page.locator('.startup-arc');
-   await expect(arc).toHaveCSS('animation-name','mobile-horizon');
-   await page.waitForTimeout(3400);
-   await page.screenshot({path:info.outputPath('arc.png')});
-   await expect(arc).toHaveCount(0);
+   const scene=page.locator('.startup-code');
+   await expect(scene).toHaveAttribute('data-ready','true');
+   await expect(scene).toHaveAttribute('data-stage','field');
+   await page.screenshot({path:info.outputPath('mobile-code.png')});
+   await expect(page.locator('.startup-motto')).toHaveText('It all starts with one line');
+  await page.waitForFunction(() => {
+    const motto = document.querySelector('.startup-motto');
+    return motto && Number(getComputedStyle(motto).opacity) > .95;
+  });
+   await expect(scene).toHaveCount(0);
    await expect(page.locator('.app-tools')).toHaveCount(0);
    await expect(page.locator('.home-advice-card')).toHaveCount(3);
    await expect(page.locator('.interest-home-grid .interest-home-card')).toHaveCount(1);

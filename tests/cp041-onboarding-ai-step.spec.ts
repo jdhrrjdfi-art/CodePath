@@ -22,7 +22,7 @@ async function openAiStep(page: Page, width: number) {
 }
 
 test('AI setup has no outer tile or step meter; setup stays blocked until a connection exists in Russian and English', async ({ page }, info) => {
-  await page.route('**/api/tutor/status', route => route.fulfill({ json: { available: false, busy: false } }));
+  await page.route('**/api/tutor/status?model=auto&routes=1', route => route.fulfill({ json: { available: false, busy: false } }));
   await openAiStep(page, 1440);
 
   const surface = page.locator('#ai-settings.onboarding-ai-settings');
@@ -42,28 +42,33 @@ test('AI setup has no outer tile or step meter; setup stays blocked until a conn
   expect(desktopColumns).toBe(2);
   await expect(surface.getByRole('radio', { name: /На этом устройстве|On this device/ })).toHaveCount(0);
   await expect(page.locator('.setup-stage-label, .onboarding-progress-track')).toHaveCount(0);
-  await expect(page.getByText('Подключи ИИ, чтобы завершить настройку. Выбери способ выше и нажми «Подключить»')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Проверить снова' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Завершить настройку' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Продолжить без ИИ' })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('cp041-onboarding-ai-desktop.png'), fullPage: true });
 
   await page.getByRole('button', { name: 'EN - English' }).click();
-  await expect(page.getByText('Connect AI to finish setup. Choose a method above and select Connect')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Finish setup' })).toBeDisabled();
 });
 
 test('a successful mocked AI connection enables onboarding completion on mobile', async ({ page }, info) => {
   let available = false;
-  await page.route('**/api/tutor/status', route => route.fulfill({ json: { available, busy: false } }));
+  await page.route('**/api/tutor/status?model=auto&routes=1', route => route.fulfill({ json: { available, session: available ? 'synthetic' : null, engine: 'cloudflare', model: 'auto', service: { routes: [{ cooldownUntil: 0 }] } } }));
   await openAiStep(page, 390);
   await expect(page.getByRole('radio',{name:/На сервере/})).toBeChecked();
-  await expect(page.getByRole('button', {name:'Подключить',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button', {name:'Завершить настройку'})).toBeDisabled();
   available = true;
   await page.getByRole('button', {name:'Проверить снова'}).click();
+  await expect(page.getByText('Подключено', { exact: true })).toBeVisible();
+  await page.getByRole('radio', { name: /Через API/ }).click();
+  await expect(page.locator('#ai-settings input')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Завершить настройку' })).toBeDisabled();
+  await page.getByLabel('API-ключ').fill('unknown-fixture');
+  await expect(page.getByText(/Не удалось распознать ключ/)).toBeVisible();
   await page.getByRole('radio', { name: /На сервере/ }).click();
-  await page.getByRole('button', { name: 'Подключить', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Завершить настройку' })).toBeEnabled();
-  await expect(page.getByText('Подключи ИИ, чтобы завершить настройку. Выбери способ выше и нажми «Подключить»')).toHaveCount(0);
+  await expect(page.locator('#ai-settings input')).toHaveCount(0);
   const grid = await page.locator('.ai-setup-options').evaluate(element => getComputedStyle(element).gridTemplateColumns);
   expect(grid.split(' ').filter(Boolean).length).toBe(1);
   await page.screenshot({ path: info.outputPath('cp041-onboarding-ai-mobile-connected.png'), fullPage: true });

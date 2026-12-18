@@ -92,6 +92,10 @@ test('Google sign-in asks for a username, hides the sign-in tile and syncs autom
   const dialog=page.getByRole('dialog');
   const input=dialog.getByRole('textbox',{name:'Имя пользователя'});
   await expect(dialog.locator('.username-field > span')).toHaveText('@');
+  await input.focus();
+  await expect(dialog.locator('.username-field')).toHaveCSS('outline-style','solid');
+  await expect(input).toHaveCSS('outline-style','none');
+  await expect(input).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
   await input.fill('@taken');await input.press('Enter');
   await expect(dialog.locator('.profile-name-status')).toHaveText('Ник занят');
   expect(usernameRequests).toBe(0);

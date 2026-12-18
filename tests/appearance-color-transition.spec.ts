@@ -135,3 +135,20 @@ test('reduced motion applies the selected theme without running color interpolat
   const state = await page.evaluate(() => ({ motion: document.documentElement.dataset.motion, duration: document.documentElement.style.getPropertyValue('--appearance-color-duration'), theme: document.documentElement.dataset.theme }));
   expect(state).toEqual({ motion: 'off', duration: '0ms', theme: 'light' });
 });
+
+test('a single colour wheel tap reveals the new accent from the tap position', async ({page}) => {
+  await prepare(page);
+  await page.locator('.custom-theme-option').click();
+  const wheel = page.locator('.color-wheel');
+  await wheel.scrollIntoViewIfNeeded();
+  await expect(page.locator('.custom-theme-palette-disclosure')).toHaveAttribute('data-open','true');
+  const previous = await page.locator('html').getAttribute('data-custom-accent');
+  await wheel.click({position:{x:58,y:74}});
+  await expect(page.locator('html')).not.toHaveAttribute('data-custom-accent',previous!);
+  const clip = () => page.evaluate(()=>Array.from(document.querySelectorAll<HTMLElement>('.palette-surface'))
+    .find(layer => layer.style.clipPath.startsWith('circle('))?.style.clipPath);
+  await expect.poll(clip).toMatch(/^circle\(/);
+  const initial = await clip();
+  await expect.poll(clip).not.toBe(initial);
+  await expect(page.locator('.palette-surface')).toHaveCount(0);
+});

@@ -62,6 +62,7 @@ it('schedules 100 concurrent synthetic learners without starvation or duplicate 
     request.args.messages[1].content=JSON.stringify({id:i});
     await router.infer(request,signal());return Date.now()-start;
   }));
+  expect(new Set(run.mock.calls.slice(0,8).map(([model])=>model)).size).toBe(6);
   expect(peak).toBe(8);expect(calls.size).toBe(100);expect(run).toHaveBeenCalledTimes(100);
   console.log('100 synthetic requests, peak='+peak+', p95='+times.sort((a,b)=>a-b)[94]+' ms');
 });
@@ -124,4 +125,14 @@ it('restores quality evidence and cooldowns after the dispatcher is recreated',a
  expect(restored.snapshot().find(route=>route.model===selected.routed.model).lastValidation).toEqual({passed:false,reason:'duplicate-options'});
  expect((await restored.infer(input('two'),signal())).routed.model).not.toBe(selected.routed.model);
  expect(JSON.stringify(records.get('service-health-v1'))).not.toContain('learner');
+});
+
+it('routes around two overloaded models and leaves both on cooldown',async()=>{
+  const run=vi.fn().mockRejectedValueOnce({status:429}).mockRejectedValueOnce({status:503}).mockResolvedValue(ok);
+  const router=new ServiceRouter({AI:{run}});
+  const result=await router.infer(input('learner'),signal());
+  const models=run.mock.calls.map(([model])=>model);
+  expect(new Set(models).size).toBe(3);
+  expect(result.routed.model).toBe(models[2]);
+  expect(router.snapshot().filter(r=>r.cooldownUntil>Date.now())).toHaveLength(2);
 });

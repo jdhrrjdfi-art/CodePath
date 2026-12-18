@@ -86,10 +86,13 @@ test('guest cannot connect a server API or save its key',async({page})=>{
  await expect(page.getByText('Войди в аккаунт для подключения API',{exact:true})).toBeVisible();
  const after=await readStoredProfile(page);expect(after.aiSetup).toEqual(before.aiSetup);expect(JSON.stringify(after)).not.toContain('synthetic-new-key');
 });
-test('changing API provider clears the transient key and remains disabled for a guest',async({page})=>{
+test('inferred API provider remains disabled for a guest and mode change clears the transient key',async({page})=>{
  const backend=await setupBackend(page);await seedSyntheticProfile(page);await page.goto('/#/onboarding?step=ai');await page.getByRole('radio',{name:/Через API/}).click();
- await page.getByLabel('API-ключ',{exact:true}).fill('placeholder');
- await page.getByRole('combobox',{name:'Провайдер',exact:true}).click();await page.getByRole('option',{name:'Google Gemini',exact:true}).click();
+ await expect(page.getByRole('combobox',{name:'Провайдер'})).toHaveCount(0);
+ await page.getByLabel('API-ключ',{exact:true}).fill('AIza'+'placeholder');
+ await expect(page.getByText('Google Gemini',{exact:true})).toBeVisible();
+ await page.getByRole('radio',{name:/На сервере/}).click();
+ await page.getByRole('radio',{name:/Через API/}).click();
  await expect(page.getByLabel('API-ключ',{exact:true})).toHaveValue('');
  await page.getByLabel('Модель',{exact:true}).fill('google/model');
  await expect(page.getByRole('button',{name:'Подключить',exact:true})).toBeDisabled();
