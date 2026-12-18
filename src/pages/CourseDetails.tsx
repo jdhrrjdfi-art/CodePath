@@ -6,7 +6,7 @@ import { taskTypes } from '../domain/learning';
 import { courseProgress } from '../learning/course-progress';
 import { openLesson } from '../learning/navigation';
 import { getCourseModules, getLanguageTitles } from '../content/catalog';
-import { recommendLesson } from '../adaptive/recommendation';
+import { lastActiveCourseLesson } from '../learning/my-path';
 import { useCourseSelection } from './Course';
 import { Button, ProgressBar, TopicIcon } from '../components/ui';
 
@@ -14,7 +14,7 @@ export function CourseDetails({ course }: { course: Course }) {
   const { profile,path,activate } = useCourseSelection();
   const active = path.activeCourse?.id === course.id;
   const progress = courseProgress(profile, course.id);
-  const next = recommendLesson(profile, course.id);
+  const next = lastActiveCourseLesson(profile, course);
   const modules = getCourseModules(course.id);
   const duration = progress.lessons.reduce((total, lesson) => total + lesson.duration, 0);
   const fromCatalog = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('from') === 'catalog';
