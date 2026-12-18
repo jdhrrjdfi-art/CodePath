@@ -4,11 +4,15 @@ import type {DynamicProgram} from '../domain/dynamic';
 import {dynamicReady} from './dynamic';
 
 export function nextPersonalNodeId(program:DynamicProgram){
+  // Keep the current lesson while guidance is pending, but do not treat a
+  // confirmed finish (or a manually completed program) as another lesson.
+  if(program.guide?.finishedAt)return undefined;
   const nodes=program.accepted?.curriculum.nodes??[];
   const current=nodes.find(node=>node.id===program.guide?.currentNodeId)?.id;
   const complete=(id:string)=>Boolean(program.progress[id]?.activities?program.progress[id]?.activities?.completedAt:program.progress[id]?.quizPassedAt);
   if(current&&(program.guide?.enabled||!complete(current)))return current;
-  return nodes.find(node=>dynamicReady(program,node.id)&&!complete(node.id))?.id??current??nodes[0]?.id;
+  const next=nodes.find(node=>dynamicReady(program,node.id)&&!complete(node.id))?.id;
+  return next??(program.providerKind==='prepared'?nodes[0]?.id:undefined);
 }
 
 export const pageHref = (page: Page) => page === 'home' ? '#/' : '#/' + page;

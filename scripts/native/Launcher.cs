@@ -17,7 +17,51 @@ internal static class Program {
     private static bool Ready(string url){try{var request=(HttpWebRequest)WebRequest.Create(url+"/native-health");request.Proxy=null;request.Timeout=1000;using(var response=request.GetResponse())using(var reader=new StreamReader(response.GetResponseStream())){var data=new char[4097];int n=reader.ReadBlock(data,0,data.Length);if(n==data.Length)return false;var value=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(new string(data,0,n));return value.ContainsKey("app")&&(string)value["app"]=="CodePath"&&value.ContainsKey("buildId")&&(string)value["buildId"]==ManifestHash&&value.ContainsKey("ready")&&value["ready"] is bool&&(bool)value["ready"];}}catch{return false;}}
     private static void WaitReady(OwnedRuntime runtime,string url){for(int i=0;i<300;i++){if(runtime.Child.HasExited)throw new InvalidOperationException("Application process stopped: "+runtime.Diagnostics);if(Ready(url))return;Thread.Sleep(100);}throw new TimeoutException("Application startup timed out");}
     private static Process StartWindow(string root,string url,bool smoke){string runtime=Path.Combine(root,"runtime"),dotnet=Path.Combine(runtime,"dotnet.exe"),dll=Path.Combine(root,"CodePath.UI.dll");if(!File.Exists(dotnet)||!File.Exists(dll))throw new FileNotFoundException("Application files are incomplete");var start=new ProcessStartInfo(dotnet,"\""+dll+"\" "+(smoke?"--smoke ":"")+"\""+url+"\""){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden};start.EnvironmentVariables["DOTNET_ROOT"]=runtime;start.EnvironmentVariables["DOTNET_MULTILEVEL_LOOKUP"]="0";return Process.Start(start);}
-    [STAThread] private static int Main(string[] args){bool silent=Array.IndexOf(args,"--verify-only")>=0||Array.IndexOf(args,"--smoke")>=0;try{string root=AppDomain.CurrentDomain.BaseDirectory;Verify(root);if(Array.IndexOf(args,"--verify-only")>=0)return 0;bool smoke=Array.IndexOf(args,"--smoke")>=0;string url=smoke?"http://127.0.0.1:15173":"http://127.0.0.1:5173";OwnedRuntime runtime=null;try{if(!Ready(url)){runtime=new OwnedRuntime(root,smoke);WaitReady(runtime,url);}using(var window=StartWindow(root,url,smoke)){if(smoke){if(!window.WaitForExit(60000)){window.Kill();throw new TimeoutException("Embedded WebView2 smoke timed out");}if(window.ExitCode!=0)throw new InvalidOperationException("Embedded WebView2 smoke failed with exit code "+window.ExitCode);}else window.WaitForExit();}}finally{if(runtime!=null)runtime.Dispose();}return 0;}catch(Exception ex){if(silent){Console.Error.WriteLine(ex.GetType().Name+": "+ex.Message);return 1;}MessageBox.Show("Не удалось открыть CodePath. "+ex.Message,"CodePath",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}}
+    private static int RunWindow(string root,bool smoke){
+        string url=smoke?"http://127.0.0.1:15173":"http://127.0.0.1:5173";
+        OwnedRuntime runtime=null;
+        try {
+            if(!Ready(url)){runtime=new OwnedRuntime(root,smoke);WaitReady(runtime,url);}
+            using(var window=StartWindow(root,url,smoke)){
+                if(smoke){
+                    if(!window.WaitForExit(60000)){window.Kill();throw new TimeoutException("Embedded WebView2 smoke timed out");}
+                    if(window.ExitCode!=0)throw new InvalidOperationException("Embedded WebView2 smoke failed with exit code "+window.ExitCode);
+                }else window.WaitForExit();
+            }
+        }finally{if(runtime!=null)runtime.Dispose();}
+        return 0;
+    }
+    [STAThread] private static int Main(string[] args){
+        bool smoke=Array.IndexOf(args,"--smoke")>=0, verify=Array.IndexOf(args,"--verify-only")>=0;
+        try {
+            string root=AppDomain.CurrentDomain.BaseDirectory;Verify(root);
+            if(verify)return 0;
+            if(smoke)return RunWindow(root,true);
+            // A second window must not borrow a backend whose lifetime belongs to the first window.
+            using(var instance=InteractiveInstance.TryOpen(ManifestHash,Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData))){
+                if(instance==null){MessageBox.Show("CodePath уже открыт. Переключись на его окно на панели задач.","CodePath",MessageBoxButtons.OK,MessageBoxIcon.Information);return 0;}
+                return RunWindow(root,false);
+            }
+        }catch(Exception ex){
+            if(smoke||verify){Console.Error.WriteLine(ex.GetType().Name+": "+ex.Message);return 1;}
+            MessageBox.Show("Не удалось открыть CodePath. "+ex.Message,"CodePath",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;
+        }
+    }
+}
+internal static class InteractiveInstance {
+    internal static IDisposable TryOpen(string buildId,string localProfile){
+        string profile=Path.GetFullPath(localProfile).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar).ToUpperInvariant();
+        string name;
+        using(var hash=SHA256.Create()){
+            byte[] digest=hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(buildId+"\0"+profile));
+            name=@"Local\CodePath.Interactive."+BitConverter.ToString(digest).Replace("-","");
+        }
+        bool created;
+        // Kernel object lifetime (including process exit), not thread ownership or a permanent lock file.
+        var handle=new Mutex(false,name,out created);
+        if(created)return handle;
+        handle.Dispose();return null;
+    }
 }
 internal sealed class OwnedRuntime : IDisposable {
     private IntPtr job;internal Process Child;internal string Diagnostics="";

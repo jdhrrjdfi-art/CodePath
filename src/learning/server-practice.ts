@@ -4,6 +4,23 @@ import { eventHandlerMissing, runtimePracticeFiles, variableOutputMissing } from
 import { t } from '../i18n/locale';
 import type { DynamicMaterial, FormulaCheck, RuntimeVerification, GeneratedMaterial } from '../domain/dynamic';
 type Executor=(input:ExecutionInput,signal:AbortSignal)=>Promise<ServerExecutionResult>;
+// Use the same isolated Python runtime as the sandbox, including its server
+// preference and browser fallback when no standalone executor is configured.
+const executePractice:Executor=async(input,signal)=>{
+  if(input.language!=='python')return executeOnServer(input,signal);
+  const {PythonSession}=await import('../runtime/python/session');
+  signal.throwIfAborted();
+  const session=new PythonSession();
+  const abort=()=>session.dispose();
+  signal.addEventListener('abort',abort,{once:true});
+  try {
+    const {[input.entry]:code,...files}=input.files;
+    const result=await session.run(code,()=>{},{files,filename:input.entry,stdin:input.stdin});
+    signal.throwIfAborted();
+    const stderr=result.error?.includes(variableOutputMissing)?variableOutputMissing:result.stderr||result.error||'';
+    return {status:result.status==='stopped'?'canceled':result.status,stdout:result.stdout,stderr,exitCode:result.status==='success'?0:1};
+  } finally {signal.removeEventListener('abort',abort);session.dispose();}
+};
 // Called only for the authenticated generation-job envelope, never a model
 // content field or imported profile. Old servers keep the browser preflight.
 export async function serverMaterialValidation(raw:unknown,content:DynamicMaterial,proof:unknown):Promise<GeneratedMaterial['validation']>{
@@ -14,7 +31,7 @@ export async function serverMaterialValidation(raw:unknown,content:DynamicMateri
  if(hash!==value.contentSha256)return;
  return {version:1,at:value.at,referencePassed:true,negativeRejected:true,activitySetVersion:1};
 }
-export async function checkServerPractice(verification:RuntimeVerification,activityId:string,source:string,signal:AbortSignal,execute:Executor=executeOnServer):Promise<FormulaCheck>{
+export async function checkServerPractice(verification:RuntimeVerification,activityId:string,source:string,signal:AbortSignal,execute:Executor=executePractice):Promise<FormulaCheck>{
   const format=executionLanguages.find(item=>item.id===verification.language),task=verification.checks.find(item=>item.activityId===activityId);
   if(!format||!task)throw new Error('Для этого задания нет проверяемого контракта');
   const rows:FormulaCheck['rows']=[];let error:string|null=null;
@@ -33,7 +50,7 @@ export async function checkServerPractice(verification:RuntimeVerification,activ
   }
   return {assessment:'execution',activityId,passed:error===null&&rows.length===task.tests.length&&rows.every(row=>row.passed),rows,error};
 }
-export async function preflightServerMaterial(content:DynamicMaterial,signal:AbortSignal,execute:Executor=executeOnServer):Promise<GeneratedMaterial['validation']>{
+export async function preflightServerMaterial(content:DynamicMaterial,signal:AbortSignal,execute:Executor=executePractice):Promise<GeneratedMaterial['validation']>{
   if(content.practice.kind!=='model-review-v1'||!content.practice.verification)return undefined;
   // Reuse identical isolated runs only within this publication check. Never
   // reuse a model verdict or a previous student's/program's execution result.

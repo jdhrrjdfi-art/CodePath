@@ -59,7 +59,7 @@ test('a synthetic IndexedDB read error cannot replace saved data with a fresh pr
   await expect(page.getByRole('alert')).toContainText('Не удалось прочитать локальный профиль');
   expect(await readRecords(page)).toEqual(before);
   await configureLanguageHome(page,'JavaScript',false);
-  await expect(page.getByRole('heading', { name: 'JavaScript', level:1, exact: true })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Направление JavaScript', exact: true }).getByRole('heading', { name: 'JavaScript', exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('остаются только в памяти');
   expect(await page.evaluate(() => (window as any).syntheticProfileWrites)).toBe(0);
   expect(await readRecords(page)).toEqual(before);

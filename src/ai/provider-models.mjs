@@ -7,3 +7,7 @@ export function apiModelId(provider,value){
  if(typeof model!=='string'||!model||model.length>200||!/^[@A-Za-z0-9][A-Za-z0-9._:/-]*$/.test(model))throw new Error('Choose a valid model ID');
  return model;
 }
+
+// Editable suggestions for the connection form only.
+/** @type {Record<string,string|undefined>} */
+export const suggestedApiModels={...defaultApiModels,openai:'gpt-4.1-mini',google:'gemini-2.5-flash',anthropic:'claude-sonnet-4-6'};

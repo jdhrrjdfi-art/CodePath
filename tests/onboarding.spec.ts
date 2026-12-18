@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { mockAiSetup, readStoredProfile } from './onboarding-helpers';
+import { finishAvailableGuestSetup, mockAiSetup, readStoredProfile, retryUnavailableGuestSetup } from './onboarding-helpers';
 import { solutions } from './solutions';
 import type { Profile } from '../src/domain/types';
 
@@ -13,11 +13,7 @@ async function expandLanguages(page: Page) {
 }
 async function finishSetup(page: Page) {
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();
-  const server=page.getByRole('radio',{name:/На сервере/});
-  if(await server.count())await server.click();
-  await page.getByRole('button',{name:'Подключить',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Подключено',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Завершить настройку',exact:true}).click();
+  await finishAvailableGuestSetup(page);
 }
 test.beforeEach(async ({page}) => mockAiSetup(page));
 
@@ -32,9 +28,9 @@ test('first screen has no defaults; multiple interests persist and Python select
   await page.getByRole('button', { name: 'Python', exact: true }).click();
   await expandLanguages(page);
   await page.getByRole('button', { name: 'TypeScript', exact: true }).click();
+  await page.getByRole('button',{name:'Любой язык',exact:true}).click();
   await page.getByRole('textbox',{name:'Название',exact:true}).fill('Основы информатики');
   await page.getByRole('button',{name:'Добавить',exact:true}).click();
-  await page.getByRole('radio', { name: 'Уже знаком с основами', exact: true }).click();
   await finishSetup(page);
   await expect(page.locator('main[data-page="home"]')).toBeVisible();
   await expect.poll(async () => (await readStoredProfile(page)).learningPreferences?.interests.length).toBe(3);
@@ -43,7 +39,7 @@ test('first screen has no defaults; multiple interests persist and Python select
   expect(stored.learningPreferences?.interests).toEqual([
     { kind: 'language', languageId: 'typescript' }, { kind: 'language', languageId: 'python' }, expect.objectContaining({ kind: 'custom', title: 'Основы информатики' }),
   ]);
-  expect(stored.learningPreferences?.experience).toBe('familiar');
+  expect(stored.learningPreferences?.experience).toBe('beginner');
   expect(stored.learningPreferences?.dailyGoal).toBeNull();
   expect(stored.selectedCourseId).toBe('python-basics');
   expect(stored.completed).toEqual({});
@@ -54,17 +50,13 @@ test('first screen has no defaults; multiple interests persist and Python select
 });
 
 test('onboarding cannot finish without AI and settings can add or remove interests without deleting history', async ({ page }) => {
+  const tutor=await mockAiSetup(page,false);
   await page.goto('/');
   await page.getByRole('button',{name:'Начать настройку',exact:true}).click();
   await allLanguages(page);
   await page.getByRole('button', { name: 'Python', exact: true }).click();
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
-  await expect(page.getByRole('button',{name:'Завершить настройку',exact:true})).toBeDisabled();
-  await expect(page.getByRole('status')).toContainText('Подключи ИИ, чтобы завершить настройку');
-  await page.getByRole('radio',{name:/Через API|На сервере/}).first().click();
-  await page.getByRole('button',{name:'Подключить',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Подключено',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Завершить настройку',exact:true}).click();
+  await retryUnavailableGuestSetup(page,tutor);
   await page.goto('/');
   await page.getByRole('button', { name: 'Изменить выбор', exact: true }).click();
   const dialog=page.getByRole('dialog',{name:'Изменить предпочтения'});
@@ -153,6 +145,7 @@ test('storage failure is honest and onboarding remains usable in memory', async 
 });
 
 test('onboarding, empty home and preferences are responsive and accessible in both themes', async ({ page }) => {
+  const tutor=await mockAiSetup(page,false);
   test.setTimeout(150000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const widths=[320,390,768,1024,1440];
@@ -181,12 +174,9 @@ test('onboarding, empty home and preferences are responsive and accessible in bo
   await audit('interests-light');
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();
   await expect(page.getByRole('button',{name:'Завершить настройку',exact:true})).toBeDisabled();
-  await expect(page.getByRole('status')).toContainText('Подключи ИИ, чтобы завершить настройку');
+  await expect(page.getByRole('status').filter({hasText:'Не удалось связаться с ИИ'})).toBeVisible();
   await audit('ai-required-light');
-  await page.getByRole('radio',{name:/На сервере|Через API/}).first().click();
-  await page.getByRole('button',{name:'Подключить',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Подключено',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Завершить настройку',exact:true}).click();
+  await retryUnavailableGuestSetup(page,tutor);
   await page.goto('/');
   await page.getByRole('button',{name:'Изменить выбор',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Изменить предпочтения'})).toBeVisible();

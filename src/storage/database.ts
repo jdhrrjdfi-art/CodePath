@@ -174,7 +174,41 @@ export async function resetLocalData(): Promise<void> {
 }
 
 export type ConsentChange = 'general' | 'automatic' | 'mode';
-export async function saveLearningProfile(profile: Profile, consentChange?: ConsentChange): Promise<Profile> {
+export class LearningHistoryConflict extends Error {
+  constructor() { super('История обучения изменилась в другой вкладке. Обнови страницу перед новой попыткой: сохранённые данные не изменены.'); }
+}
+const sameStoredValue = (left: unknown, right: unknown) => left === right || JSON.stringify(left) === JSON.stringify(right);
+// Take the stored value for an unrelated edit; never replace two divergent
+// histories. Keep the caller's reference when the durable data is equivalent.
+function reconcileHistoryBranch<T>(base: T, incoming: T, stored: T): T {
+  if (sameStoredValue(incoming, stored)) return incoming;
+  if (sameStoredValue(incoming, base)) return stored;
+  if (sameStoredValue(base, stored)) return incoming;
+  throw new LearningHistoryConflict();
+}
+function preserveClassicEvidence(stored:Profile, incoming:Profile):Pick<Profile,'completed'|'attempts'> {
+  const completed={...stored.completed};
+  for(const [lesson,at] of Object.entries(incoming.completed)){
+    const previous=Date.parse(completed[lesson]), next=Date.parse(at);
+    if(!Object.hasOwn(completed,lesson)||(Number.isFinite(next)&&(!Number.isFinite(previous)||next>previous))){
+      Object.defineProperty(completed,lesson,{value:at,enumerable:true,writable:true,configurable:true});
+    }
+  }
+  // Snapshots from separate tabs share earlier attempts; do not count them twice.
+  const remaining=new Map<string,number>();
+  for(const item of stored.attempts){
+    const key=JSON.stringify(item);
+    remaining.set(key,(remaining.get(key)??0)+1);
+  }
+  const additions=incoming.attempts.filter(item=>{
+    const key=JSON.stringify(item),copies=remaining.get(key)??0;
+    if(!copies)return true;
+    remaining.set(key,copies-1);
+    return false;
+  });
+  return {completed,attempts:additions.length?[...stored.attempts,...additions].sort((a,b)=>a.at.localeCompare(b.at)):stored.attempts};
+}
+export async function saveLearningProfile(profile: Profile, consentChange?: ConsentChange, historyBase?: Pick<Profile, 'dynamicLearning' | 'exerciseVariants' | 'lessonPractice'>): Promise<Profile> {
   requireWritable();
   const db = await database();
   requireWritable();
@@ -197,10 +231,32 @@ export async function saveLearningProfile(profile: Profile, consentChange?: Cons
             else if (consentChange === 'general') saved = { ...(stored ?? profile), aiConsent: profile.aiConsent };
             else {
               saved = { ...profile };
-              if (stored?.aiSetup) saved.aiSetup = stored.aiSetup;
-              if (stored?.aiConsent) saved.aiConsent = stored.aiConsent;
-              else delete saved.aiConsent;
+              // Settings and ordinary study saves carry whole snapshots, but
+              // earned completions and attempts must not disappear in a stale tab.
+              if(stored&&(stored.settings.cloudSyncAccountId??null)===(profile.settings.cloudSyncAccountId??null)){
+                Object.assign(saved,preserveClassicEvidence(stored,profile));
+              }
+              if (historyBase && stored) {
+                // An unrelated setting write from a stale tab must keep the
+                // current history. A competing study edit must be retried.
+                if ((stored.settings.cloudSyncAccountId ?? null) !== (profile.settings.cloudSyncAccountId ?? null)) throw new LearningHistoryConflict();
+                saved.dynamicLearning = reconcileHistoryBranch(historyBase.dynamicLearning, profile.dynamicLearning, stored.dynamicLearning);
+                if (Object.hasOwn(historyBase, 'exerciseVariants')) {
+                  saved.exerciseVariants = reconcileHistoryBranch(historyBase.exerciseVariants, profile.exerciseVariants, stored.exerciseVariants);
+                }
+                if (Object.hasOwn(historyBase, 'lessonPractice')) {
+                  saved.lessonPractice = reconcileHistoryBranch(historyBase.lessonPractice, profile.lessonPractice, stored.lessonPractice);
+                }
+              }
+              if (stored?.aiSetup && !sameStoredValue(saved.aiSetup, stored.aiSetup)) saved.aiSetup = stored.aiSetup;
+              if (stored?.aiConsent) {
+                if (!sameStoredValue(saved.aiConsent, stored.aiConsent)) saved.aiConsent = stored.aiConsent;
+              } else delete saved.aiConsent;
             }
+            // The stored history was already validated above. Do not parse it
+            // twice when a write only changes a setting or permission.
+            const unchangedHistory = saved.dynamicLearning === stored?.dynamicLearning;
+            if (!isRestorableProfile(unchangedHistory ? { ...saved, dynamicLearning: undefined } : saved)) throw new Error('Новый профиль нельзя восстановить. Прежние данные не изменены.');
             store.put(saved, 'local');
           } catch (problem) { failure = problem; transaction.abort(); }
         };
@@ -220,11 +276,11 @@ export async function saveLearningProfile(profile: Profile, consentChange?: Cons
 export const loadProfile = () => read<Profile>('profile', 'local');
 export const loadScopedProfile=(scope:string)=>read<Profile>('profile','scope:'+scope);
 // Replace only the profile. Drafts stay intact; an epoch barrier rejects old-tab writes.
-export async function replaceLocalProfile(next:Profile):Promise<void>{
-  if(!isRestorableProfile(next))throw new Error('Некорректный профиль');
+export async function replaceLocalProfile(next:Profile|((current:Profile|undefined)=>Profile)):Promise<void>{
+  if(typeof next!=='function'&&!isRestorableProfile(next))throw new Error('Некорректный профиль');
   requireWritable();const db=await database();requireWritable();
-  await new Promise<void>((resolve,reject)=>{
-    const transaction=db.transaction('profile','readwrite'),store=transaction.objectStore('profile');let failure:unknown;
+  const saved=await new Promise<Profile>((resolve,reject)=>{
+    const transaction=db.transaction('profile','readwrite'),store=transaction.objectStore('profile');let failure:unknown,replacement:Profile|undefined;
     const generation=store.get(epochKey);
     generation.onsuccess=()=>{
       try{
@@ -232,17 +288,22 @@ export async function replaceLocalProfile(next:Profile):Promise<void>{
         const old=store.get('local');
         old.onsuccess=()=>{
           try{
+            // File imports must merge against the snapshot read under this
+            // write transaction, not an earlier read that another tab can overtake.
+            replacement=typeof next==='function'?next(old.result):next;
+            if(typeof next==='function'&&!isRestorableProfile(replacement))throw new Error('Некорректный профиль');
             const legacyOwner=store.get('meta:draft-legacy-scope');
             legacyOwner.onsuccess=()=>{if(legacyOwner.result===undefined)store.put(old.result?.settings?.cloudSyncAccountId?'account:'+old.result.settings.cloudSyncAccountId:'guest','meta:draft-legacy-scope');};
             if(old.result&&isRestorableProfile(old.result))store.put(old.result,'scope:'+(old.result.settings.cloudSyncAccountId?'account:'+old.result.settings.cloudSyncAccountId:'guest'));
-            store.put(next,'local');store.put(crypto.randomUUID(),epochKey);
+            store.put(replacement,'local');store.put(crypto.randomUUID(),epochKey);
           }catch(error){failure=error;transaction.abort();}
         };
       }catch(error){failure=error;transaction.abort();}
     };
-    transaction.oncomplete=()=>resolve();transaction.onerror=transaction.onabort=()=>reject(failure??transaction.error??new Error('Замена профиля не выполнена'));
+    transaction.oncomplete=()=>replacement?resolve(replacement):reject(new Error('Замена профиля не выполнена'));
+    transaction.onerror=transaction.onabort=()=>reject(failure??transaction.error??new Error('Замена профиля не выполнена'));
   });
-  paused=true;try{channel?.postMessage('profile-replaced');}catch{}emit({kind:'profile-replaced',settings:{theme:next.settings.theme,appearance:next.settings.appearance}});
+  paused=true;try{channel?.postMessage('profile-replaced');}catch{}emit({kind:'profile-replaced',settings:{theme:saved.settings.theme,appearance:saved.settings.appearance}});
 }
 export const saveProfile = (profile: Profile) => write('profile', 'local', profile);
 // Claim legacy drafts once, without exposing them to another account or deleting them.

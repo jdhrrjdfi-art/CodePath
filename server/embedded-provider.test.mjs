@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -176,6 +176,35 @@ it.each(['exit', 'close'])('ignores a readiness response after the worker emitte
  await expect(provider.whenStopped()).resolves.toBeUndefined();
 });
 
+it.each(['exit','close'])('reloads on a new request after a ready worker emits %s without repeating the interrupted request',async event=>{
+ const children=[];let completions=0,started,rejectAttempt;
+ const entered=new Promise(resolve=>{started=resolve;});
+ const reply={day:'one',week:'two',month:'three'};
+ const provider=new EmbeddedProvider({resourceRoot:'controlled',platform:'win32',architecture:'x64',
+  verifyBundle:async()=>({executable:'C:/controlled/llama-server.exe',model:'C:/controlled/model.gguf'}),
+  spawnProcess:()=>{const child=new EventEmitter();child.kill=()=>child.emit('exit',0);children.push(child);return child;},
+  fetchImpl:async url=>{
+   if(url.endsWith('/v1/models'))return Response.json({data:[{id:'codepath-embedded'}]});
+   if(url.endsWith('/apply-template'))return Response.json({prompt:'synthetic'});
+   completions++;
+   if(completions===1)return new Promise((_,reject)=>{rejectAttempt=reject;started();});
+   return Response.json({content:JSON.stringify(reply),stop_type:'eos',truncated:false});
+  },
+ });providers.push(provider);
+ const running=provider.respond({forecast:true},new AbortController().signal);
+ const interrupted=expect(running).rejects.toThrow('Synthetic disconnected worker');
+ await entered;
+ children[0].emit(event,null,'SIGTERM');
+ rejectAttempt(new TypeError('Synthetic disconnected worker'));
+ await interrupted;
+ expect(await provider.status()).toMatchObject({state:'model-idle',available:true,connectionVerified:false});
+ expect(await provider.status()).toMatchObject({state:'model-idle'});expect(children).toHaveLength(1);expect(completions).toBe(1);
+ expect(await provider.respond({forecast:true},new AbortController().signal)).toEqual(reply);
+ children[0].emit(event==='exit'?'close':'exit',null);
+ expect(await provider.status()).toMatchObject({state:'model-visible',connectionVerified:true});
+ expect(children).toHaveLength(2);expect(completions).toBe(2);
+});
+
 it('waits for a stopping worker to exit before launching another', async () => {
  const children=[];
  const provider=new EmbeddedProvider({resourceRoot:'controlled',platform:'win32',architecture:'x64',
@@ -194,4 +223,40 @@ it('waits for a stopping worker to exit before launching another', async () => {
  children[0].emit('exit',0);
  await reload;
  expect(children).toHaveLength(2);
+});
+
+
+it('recovers from a slow intentional stop only when the former worker actually exits',async()=>{
+ vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
+ const children=[];let completions=0;
+ const reply={day:'one',week:'two',month:'three'};
+ const provider=new EmbeddedProvider({resourceRoot:'controlled',platform:'win32',architecture:'x64',
+  verifyBundle:async()=>({executable:'C:/controlled/llama-server.exe',model:'C:/controlled/model.gguf'}),
+  spawnProcess:()=>{
+   const child=new EventEmitter();
+   child.kill=()=>{if(child!==children[0])child.emit('exit',0);};
+   children.push(child);return child;
+  },
+  fetchImpl:async url=>{
+   if(url.endsWith('/v1/models'))return Response.json({data:[{id:'codepath-embedded'}]});
+   if(url.endsWith('/apply-template'))return Response.json({prompt:'synthetic'});
+   completions++;
+   return Response.json({content:JSON.stringify(reply),stop_type:'eos',truncated:false});
+  },
+ });
+ try{
+  await provider.prepare();
+  expect(provider.sleep()).toBe(true);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await provider.status()).toMatchObject({state:'engine-failed',available:false});
+  expect(provider.sleep()).toBe(true);
+  expect(await provider.status()).toMatchObject({state:'engine-failed',available:false});
+  await expect(provider.respond({forecast:true},new AbortController().signal)).rejects.toThrow('Previous owned model has not stopped');
+  expect(children).toHaveLength(1);expect(completions).toBe(0);
+  children[0].emit('exit',0);
+  expect(await provider.status()).toMatchObject({state:'model-idle',available:true});
+  expect(children).toHaveLength(1);expect(completions).toBe(0);
+  expect(await provider.respond({forecast:true},new AbortController().signal)).toEqual(reply);
+  expect(children).toHaveLength(2);expect(completions).toBe(1);
+ }finally{provider.dispose();vi.useRealTimers();}
 });

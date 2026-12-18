@@ -9,6 +9,9 @@ test('two devices retain both conflicting sources, restore copies and isolate an
  const db=new DatabaseSync(':memory:');db.exec("PRAGMA foreign_keys=ON; CREATE TABLE account_users(id TEXT PRIMARY KEY); INSERT INTO account_users VALUES('student'),('other');");
  const store=new AccountProjects(db),contexts:BrowserContext[]=[];
  const progress={version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}};
+ // An emoji spans each of the old and the available UTF-16 truncation boundaries.
+ const restoredPrefix='A'.repeat(54)+'🤖'+'b'.repeat(18);
+ const projectName=restoredPrefix+'🚀tail', restoredName=restoredPrefix+' (v1)';
  async function device(){
    const context=await browser.newContext();contexts.push(context);const page=await context.newPage();
    const profile=await seedSyntheticProfile(page);let user='student',offline=false;
@@ -37,9 +40,9 @@ test('two devices retain both conflicting sources, restore copies and isolate an
  const sources=()=>store.read('student').library.projects.map((project:{files:Record<string,string>})=>Object.values(project.files).join('\n'));
  try{
    const a=await device();await a.page.getByRole('combobox',{name:'Язык проекта',exact:true}).click();await a.page.getByRole('option',{name:'JavaScript',exact:true}).click();
-   await a.page.getByRole('textbox',{name:'Название нового проекта',exact:true}).fill('Shared');await a.page.getByRole('button',{name:'Создать проект',exact:true}).click();
+   await a.page.getByRole('textbox',{name:'Название нового проекта',exact:true}).fill(projectName);await a.page.getByRole('button',{name:'Создать проект',exact:true}).click();
    await expect.poll(()=>store.read('student').library.projects.length).toBe(1);
-   const b=await device();await expect(b.page.getByRole('button',{name:'Shared',exact:true})).toBeVisible();
+   const b=await device();await expect(b.page.getByRole('button',{name:projectName,exact:true})).toBeVisible();
    await expect(b.page.getByText('Проекты сохранены на сервере',{exact:true})).toBeVisible();
    b.setOffline(true);await edit(b.page,'console.log("from-b");');
    await edit(a.page,'console.log("from-a");');await expect.poll(sources).toContain('console.log("from-a");');
@@ -50,7 +53,18 @@ test('two devices retain both conflicting sources, restore copies and isolate an
    await b.page.getByText('Версии проектов на сервере',{exact:true}).click();
    await b.page.getByRole('button',{name:'Восстановить копии версии 1',exact:true}).click();
    await expect.poll(()=>sources().length).toBe(3);
-   await b.page.reload();await expect(b.page.getByRole('button',{name:'Shared',exact:true})).toBeVisible();
+   expect(store.read('student').library.projects.find(project=>project.name.endsWith(' (v1)'))?.name).toBe(restoredName);
+   await b.page.getByRole('button',{name:restoredName,exact:true}).click();
+   const downloading=b.page.waitForEvent('download');
+   await b.page.getByRole('button',{name:'Экспорт проекта',exact:true}).click();
+   const stream=await (await downloading).createReadStream();
+   if(!stream)throw new Error('A local project export should have a readable JSON stream');
+   const chunks:Buffer[]=[];
+   for await(const chunk of stream)chunks.push(Buffer.from(chunk));
+   const exported=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+   expect(exported.name).toBe(restoredName);
+   expect(exported.files).toEqual(store.read('student',1).library.projects[0].files);
+   await b.page.reload();await expect(b.page.getByRole('button',{name:projectName,exact:true})).toBeVisible();
    b.switchUser('other');await b.page.evaluate(()=>window.dispatchEvent(new Event('focus')));
    await expect(b.page.locator('.topbar .profile-identity')).toContainText('other');
    await expect(b.page.getByRole('textbox',{name:'Редактор javascript',exact:true})).toHaveCount(0);

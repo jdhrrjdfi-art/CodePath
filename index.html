@@ -27,11 +27,26 @@
         --accent: var(--startup-accent, #c1ec87);
         --accent-original: var(--startup-accent-original, var(--accent));
       }
+      .no-js-intro { max-width: 42rem; margin: 8vh auto; padding: 0 1.25rem; font: 1.125rem/1.65 system-ui, sans-serif; }
+      .no-js-intro h1 { line-height: 1.2; }
+      .no-js-intro nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+      .no-js-intro a { color: var(--accent, #c1ec87); }
     </style>
     <script src="/startup-theme.js"></script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
+    <noscript>
+      <main class="no-js-intro">
+        <h1>CodePath - учиться программированию через практику</h1>
+        <p>Чтобы открыть уроки и редактор кода, включите JavaScript в браузере. Руководство и сведения о проекте доступны без него.</p>
+        <nav aria-label="Справка">
+          <a href="/guide/">Как пользоваться</a>
+          <a href="/about/">О проекте</a>
+          <a href="/privacy/">Данные и приватность</a>
+        </nav>
+      </main>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -116,7 +116,12 @@ test('installed model requires no download and all four models are shown', async
   expect(after.onboardingDraft).toEqual(before.onboardingDraft);
   expect(after.completed).toEqual(before.completed);
   await expect(page.locator('.ai-setup')).not.toContainText(/демо|предпросмотр|В EXE/);
-  await page.getByRole('button', { name: 'Назад', exact: true }).click();
+  // Preview URLs have no setup history. Exercise Back from a real setup step.
+  await page.goto('/#/onboarding');
+  await ensurePythonSelected(page);
+  await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
+  await expect(page.locator('.setup-actions-inner')).toHaveAttribute('data-step', 'ai');
+  await page.goBack();
   await expect(page.locator('.setup-actions-inner')).toHaveAttribute('data-step', 'interests');
   await expect(page.locator('.sidebar')).toHaveCount(0);
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
@@ -171,7 +176,8 @@ test('API key is submitted only on connect, cleared afterwards and never saved t
   expect(backend.selections[0]).toMatchObject({ mode: 'api', provider: 'openrouter', apiKey: 'placeholder' });
   expect(JSON.stringify(await readStoredProfile(page))).not.toContain('placeholder');
   await page.locator('.language-switch').getByRole('button', { name: 'EN - English', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'API connection' })).toBeVisible();
+  await expect(page.getByLabel('API key', { exact: true })).toHaveValue('');
+  await expect(page.getByText('The key stays in server memory until restart', { exact: true })).toBeVisible();
 });
 
 for(const provider of ['google','anthropic','compatible'])test(provider+' connection requires model and consent, clears its key and preserves history',async({page})=>{
@@ -188,7 +194,11 @@ for(const provider of ['google','anthropic','compatible'])test(provider+' connec
   await page.getByLabel('API-ключ',{exact:true}).fill('placeholder');
   const connect=page.getByRole('button',{name:'Подключить',exact:true});
   await expect(connect).toBeDisabled();
-  await page.getByLabel('ID модели',{exact:true}).fill('chosen-model');
+  if (provider !== 'compatible') await page.locator('.model-choice summary').click();
+  const modelInput = page.getByLabel('ID модели',{exact:true});
+  await modelInput.fill('');
+  await expect(connect).toBeDisabled();
+  await modelInput.fill('chosen-model');
   await expect(connect).toBeDisabled();
   await page.getByRole('checkbox',{name:'Разрешаю запросы по тарифу моего API-провайдера',exact:true}).check();
   await connect.click();
@@ -201,6 +211,7 @@ for(const provider of ['google','anthropic','compatible'])test(provider+' connec
   await expect.poll(async()=>(await readStoredProfile(page)).aiSetup?.api?.provider).toBe(provider);
   await page.goto('/#/onboarding?step=ai');
   await expect(page.getByLabel('Провайдер',{exact:true})).toHaveValue(provider);
+  if (provider !== 'compatible') await page.locator('.model-choice summary').click();
   await expect(page.getByLabel('ID модели',{exact:true})).toHaveValue('chosen-model');
   await expect(page.getByLabel('API-ключ',{exact:true})).toHaveValue('');
   expect(backend.selections).toHaveLength(1);
@@ -247,17 +258,15 @@ test('onboarding requires a connected AI before completion', async ({ page }) =>
   const backend = await setupBackend(page);
   await page.goto('/');
   await page.getByRole('button',{name:'Начать настройку',exact:true}).click();
-  await page.locator('.language-group-card').first().click();
-  await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
   await ensurePythonSelected(page);
-  await page.getByRole('radio', { name: 'Уже знаком с основами', exact: true }).click();
-  await expect(page.getByRole('radio', { name: 'Уже знаком с основами', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('radio', { name: 'Уже знаком с основами', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
   await expect(page.locator('.setup-actions-inner')).toHaveAttribute('data-step', 'ai');
   await expect(page.getByRole('radio', { name: /Пока без ИИ/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Завершить настройку', exact: true })).toBeDisabled();
   await page.getByRole('radio', { name: /Через API/ }).click();
   await page.getByLabel('API-ключ', { exact: true }).fill('synthetic-test-key');
+  await page.locator('.model-choice summary').click();
   await page.getByLabel('ID модели', { exact: true }).fill('test/model');
   await page.getByRole('checkbox', { name: 'Разрешаю запросы по тарифу моего API-провайдера', exact: true }).check();
   await page.getByRole('button', { name: 'Подключить', exact: true }).click();
@@ -265,5 +274,5 @@ test('onboarding requires a connected AI before completion', async ({ page }) =>
   await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
   await expect(page.locator('.setup-screen')).toHaveCount(0);
   expect(backend.selections).toEqual([expect.objectContaining({ mode: 'api', model: 'test/model' })]);
-  expect((await readStoredProfile(page)).learningPreferences.experience).toBe('familiar');
+  expect((await readStoredProfile(page)).learningPreferences.experience).toBe('beginner');
 });

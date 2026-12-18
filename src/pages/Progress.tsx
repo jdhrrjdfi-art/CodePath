@@ -40,7 +40,7 @@ export function Progress({knowledge=false}:{knowledge?:boolean}) {
       : {icon:BarChart3,label:'Заданий проверено',value:stats.attempts},
     {icon:BookOpen,label:'Уроков пройдено',value:stats.lessons},
     {icon:CheckCheck,label:'Заданий выполнено',value:stats.tasks},
-    {icon:Target,label:'Верных ответов',value:stats.accuracy?stats.accuracy+'%':null},
+    {icon:Target,label:'Верных ответов',value:stats.accuracy===null?null:stats.accuracy+'%'},
   ].filter(item=>item.value);
   return <div className="progress-page statistics-page">
     <header className="statistics-heading"><BarChart3 size={29} aria-hidden="true"/><h1>{t(knowledge?'Мои знания':'Твоя статистика')}</h1></header>
@@ -90,7 +90,7 @@ export function Progress({knowledge=false}:{knowledge?:boolean}) {
         </div>)}
       </section>}
     </div>}
-    {answerBuckets.length>=2&&answerBuckets.some(item=>item.passed>0)&&<section className="statistics-section panel">
+    {answerBuckets.length>=2&&<section className="statistics-section panel">
       <h2>{t('Динамика ответов')}</h2><p>{t('Доля верных ответов')}</p>
       <div key={period} className="statistics-line"><div className="statistics-line-axis" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div><div className="statistics-line-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`${t('Доля верных ответов по датам:')} ${answerBuckets[0].label} · ${answerBuckets.at(-1)!.label}`}><line x1="8" x2="92" y1="10" y2="10" stroke="var(--border)" strokeDasharray="1 2"/><line x1="8" x2="92" y1="50" y2="50" stroke="var(--border)" strokeDasharray="1 2"/><line x1="8" x2="92" y1="90" y2="90" stroke="var(--border)" strokeDasharray="1 2"/><polygon points={`8,90 ${points} 92,90`} fill="var(--accent-soft)"/><polyline strokeLinejoin="round" points={points} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>{answerBuckets.map((item,index)=><path key={index} d={`M${8+index*84/(answerBuckets.length-1)} ${90-item.passed/item.attempts*80}h.001`} stroke="var(--accent)" strokeLinecap="round" strokeWidth="8" vectorEffect="non-scaling-stroke"><title>{item.label}: {Math.round(item.passed/item.attempts*100)}% {t('верно')} ({item.passed} {t('из')} {item.attempts})</title></path>)}</svg><div className="statistics-line-dates" aria-hidden="true"><span>{answerBuckets[0].label}</span><span>{answerBuckets.at(-1)!.label}</span></div></div></div>
     </section>}

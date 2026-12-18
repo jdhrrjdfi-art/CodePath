@@ -7,15 +7,23 @@ import {isWasiLanguage,runWasiProgram} from './wasi-runner';
 export function useScriptExecution(languageId:string,sourceText:string,stdin:string,identity='',browserOnly=false) {
   const [catalog,setCatalog]=useState<RuntimeCatalog|null>(null);
   const [checked,setChecked]=useState(false);
+  const [catalogAttempt,setCatalogAttempt]=useState(0);
   const [local,setLocal]=useState<{busy:boolean;result?:Awaited<ReturnType<typeof runBrowserScript>>;error?:string}>({busy:false});
   const running=useRef<AbortController|null>(null);
   useEffect(()=>{
     if(browserOnly)return;
     const controller=new AbortController();
     void executionCatalog(AbortSignal.any([controller.signal,AbortSignal.timeout(6000)]))
-      .then(setCatalog).catch(()=>{}).finally(()=>{if(!controller.signal.aborted)setChecked(true);});
+      .then(value=>{if(!controller.signal.aborted)setCatalog(value);})
+      .catch(()=>{if(!controller.signal.aborted)setCatalog(null);})
+      .finally(()=>{if(!controller.signal.aborted)setChecked(true);});
     return()=>controller.abort();
-  },[browserOnly]);
+  },[browserOnly,catalogAttempt]);
+  const refreshCatalog=()=>{
+    if(browserOnly||!checked)return;
+    setChecked(false);
+    setCatalogAttempt(value=>value+1);
+  };
   useEffect(()=>{
     setLocal({busy:false});
     return()=>{running.current?.abort();running.current=null;};
@@ -39,5 +47,5 @@ export function useScriptExecution(languageId:string,sourceText:string,stdin:str
       if(!controller.signal.aborted)setLocal({busy:false,error:error instanceof Error?error.message:t('Ошибка программы')});
     }finally{if(running.current===controller)running.current=null;}
   };
-  return {catalog,checked,remote,browser,ready,local:{...local,stop,run:runLocal}};
+  return {catalog,checked,remote,browser,ready,refreshCatalog,local:{...local,stop,run:runLocal}};
 }

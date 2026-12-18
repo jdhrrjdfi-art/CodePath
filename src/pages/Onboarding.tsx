@@ -35,7 +35,7 @@ export function Onboarding() {
   const parameters = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
   const welcomeAfterLogout = parameters.get('welcome') === '1';
   const preview = parameters.get('step') === 'ai' || parameters.get('preview') === 'ai';
-  const { profile, saveAiSetup, finishOnboarding, updateSettings, saveOnboardingDraft, storageError } = useLearning();
+  const { profile, saveAiSetup, finishOnboarding, updateSettings, saveOnboardingDraft, storageError, saveState } = useLearning();
   const { user } = useAccounts();
   const [connection, setConnection] = useState<AiSetupChoice>();
   const entry = !preview && !welcomeAfterLogout && location.hash === '#/onboarding' ? history.state?.setupStep : undefined;
@@ -70,6 +70,7 @@ export function Onboarding() {
   const [scene, setScene] = useState<SetupScene>();
   const [error, setError] = useState<string | null>(null);
   const surface = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null);
+  const navigationRevision = useRef(0);
   useEffect(() => () => { delete document.documentElement.dataset.onboardingDirection; }, []);
   useLayoutEffect(() => {
     if (welcome) return;
@@ -91,6 +92,9 @@ export function Onboarding() {
       const target: SetupStep = event.state?.setupStep;
       if (!target || location.hash !== '#/onboarding') return;
       // A second browser click can arrive before the film reveals the next step.
+      navigationRevision.current++;
+      advancing.current = false;
+      setStepSaving(false);
       setScene(undefined);
       delete document.documentElement.dataset.onboardingDirection;
       setError(null);
@@ -113,31 +117,59 @@ export function Onboarding() {
     if (!preview) history.pushState({ ...history.state, setupStep: target }, '', '#/onboarding');
   }
 
+  const advancing = useRef(false);
+  const [stepSaving, setStepSaving] = useState(false);
+  const draftPending = !preview && (stepSaving || saveState === 'saving');
+  const draftStatus = preview ? '' : draftPending ? t('Сохраняем…') :
+    profile.onboardingDraft && saveState === 'saved' ? t('Все изменения сохранены') : '';
+
   function change(next: OnboardingDraft, direction?: 'forward' | 'back') {
-    if (scene) return;
+    if (scene || advancing.current) return;
     const stepChanged = next.step !== draft.step;
-    const target = steps.find(value => value === next.step);
-    if (stepChanged && target) pushStep(target);
-    const directionForStep = direction ?? (target && steps.indexOf(target) > stepIndex ? 'forward' : 'back');
-    const apply = () => { setDraft(next); setError(null); };
-    if (stepChanged && typeof Element.prototype.animate === 'function' && document.documentElement.dataset.motionLevel !== 'minimal' && document.documentElement.dataset.motion === 'on' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const root = document.documentElement;
-      const origin = surface.current?.querySelector<HTMLElement>(
-        '.language-group-card[aria-pressed=true],.interest-option[aria-pressed=true]'
-      ) ?? surface.current?.querySelector<HTMLElement>('.chosen-custom-languages button,.preferences-course[aria-pressed=true]');
-      const title = origin?.querySelector('strong')?.textContent ?? origin?.getAttribute('aria-label') ?? 'CodePath';
-      const film = step === 'groups'
-        ? {kind: draft.groupId ?? 'web', title}
-        : {kind:'language', title, language:title.toLowerCase()};
-      root.dataset.onboardingDirection = directionForStep;
-      setScene({
-        ...film, origin: origin?.getBoundingClientRect(), reveal: apply,
-        finish: () => { delete root.dataset.onboardingDirection; setScene(undefined); }
-      });
-    } else {
-      apply();
+    const present = () => {
+      advancing.current = false;
+      setStepSaving(false);
+      const target = steps.find(value => value === next.step);
+      if (stepChanged && target) pushStep(target);
+      const directionForStep = direction ?? (target && steps.indexOf(target) > stepIndex ? 'forward' : 'back');
+      const apply = () => { setDraft(next); setError(null); };
+      if (stepChanged && typeof Element.prototype.animate === 'function' && document.documentElement.dataset.motionLevel !== 'minimal' && document.documentElement.dataset.motion === 'on' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const root = document.documentElement;
+        const origin = surface.current?.querySelector<HTMLElement>(
+          '.language-group-card[aria-pressed=true],.interest-option[aria-pressed=true]'
+        ) ?? surface.current?.querySelector<HTMLElement>('.chosen-custom-languages button,.preferences-course[aria-pressed=true]');
+        const title = origin?.querySelector('strong')?.textContent ?? origin?.getAttribute('aria-label') ?? 'CodePath';
+        const film = step === 'groups'
+          ? {kind: draft.groupId ?? 'web', title}
+          : {kind:'language', title, language:title.toLowerCase()};
+        root.dataset.onboardingDirection = directionForStep;
+        setScene({
+          ...film, origin: origin?.getBoundingClientRect(), reveal: apply,
+          finish: () => { delete root.dataset.onboardingDirection; setScene(undefined); }
+        });
+      } else {
+        apply();
+      }
+    };
+    if (preview || !stepChanged) {
+      if (!preview) void saveOnboardingDraft(next);
+      present();
+      return;
     }
-    if (!preview) saveOnboardingDraft(next);
+    // Keep individual choices responsive, but don't present a resumed step
+    // before its IndexedDB transaction settles. Storage failures keep the
+    // existing in-memory flow, with no misleading saved indicator.
+    const revision = navigationRevision.current;
+    advancing.current = true;
+    setStepSaving(true);
+    void Promise.resolve().then(() => saveOnboardingDraft(next)).then(() => {
+      if (revision === navigationRevision.current && surface.current?.isConnected) present();
+    }).catch((problem) => {
+      if (revision !== navigationRevision.current || !surface.current?.isConnected) return;
+      advancing.current = false;
+      setStepSaving(false);
+      setError(problem instanceof Error ? problem.message : t('Не удалось сохранить настройки'));
+    });
   }
   const finishing = useRef(false);
   async function finish() {
@@ -208,6 +240,7 @@ export function Onboarding() {
           <CodeMonogram />
           <h1 ref={heading} tabIndex={-1}>{question.slice(0, split).join(' ')} <span>{question.slice(split).join(' ')}</span></h1>
           <p className="setup-hint">{hint}</p>
+          <span className="visually-hidden" role="status">{draftStatus}</span>
           <AndroidTesterAccess />
         </div>
         <div className="setup-surface" ref={surface}>
@@ -227,7 +260,7 @@ export function Onboarding() {
           </div>
           <div className="setup-actions-inner" data-step={step}>
             <Button type="button"
-              disabled={step === 'interests' && interests.length === 0 || step === 'ai' && !connection}
+              disabled={draftPending || step === 'interests' && interests.length === 0 || step === 'ai' && !connection}
               onClick={() => step === 'ai' ? void finish() : change({ ...draft, ai: undefined, step: step === 'groups' ? 'interests' : 'ai' })}>
               {step === 'ai' ? t('Завершить настройку') : t('Продолжить')}<ArrowRight size={16} />
             </Button>

@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {build} from 'rolldown';
+import {build,rolldown} from 'rolldown';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -7,6 +7,17 @@ import {pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 import {learningRequest,tenLessonCurriculum} from '../tests/dynamic-fixtures.mjs';
+
+it('builds a single Worker module without the native Python runtime',async()=>{
+ const bundle=await rolldown({input:'workers/tutor-coordinator.mjs',platform:'browser',
+  external:id=>id.startsWith('cloudflare:')||id.startsWith('node:')});
+ try{
+  const {output}=await bundle.generate({file:'worker.mjs',format:'esm'});
+  expect(output).toHaveLength(1);
+  expect(output[0].type).toBe('chunk');
+  expect(output[0].moduleIds.filter(id=>/pyodide|local-lesson-check|python-lesson-check/i.test(id))).toEqual([]);
+ }finally{await bundle.close();}
+});
 
 it('keeps a completed job through feedback failure, duplicate submission and recovery',async()=>{
  const directory=await mkdtemp(path.join(tmpdir(),'codepath-coordinator-')),objects=new Map(),databases=[];
@@ -68,7 +79,28 @@ it('keeps a completed job through feedback failure, duplicate submission and rec
    })}));
    if(mode==='cancelled')cancelDuringFeedback=()=>stub.fetch(new Request(url,{method:'DELETE',headers}));
    expect((await create()).status).toBe(202);
-   await objects.get(id).instance.alarm();
+   const instance=objects.get(id).instance;
+   if(mode==='ok'){
+    // A status poll and an idempotent resubmit can race the inner POST after durable admission.
+    const forward=instance.forward.bind(instance);
+    const entered=Promise.withResolvers(),resume=Promise.withResolvers();
+    instance.forward=async(request,...args)=>{
+     if(request.method==='POST'){entered.resolve();await resume.promise;}
+     return forward(request,...args);
+    };
+    const run=instance.alarm();
+    try{
+     await entered.promise;
+     const poll=await stub.fetch(new Request(url,{headers}));
+     expect(poll.status).toBe(200);
+     expect(await poll.json()).toMatchObject({id,state:'waiting-model'});
+     const duplicate=await create();
+     expect(duplicate.status).toBe(200);
+     expect(await duplicate.json()).toMatchObject({id,state:'waiting-model'});
+     const denied=await stub.fetch(new Request(url,{headers:{...headers,'x-codepath-job-owner':randomUUID()}}));
+     expect(denied.status).toBe(404);
+    }finally{resume.resolve();await run;}
+   }else await instance.alarm();
    const read=async()=>await(await stub.fetch(new Request(url,{headers}))).json();
    const first=await read();
    if(mode==='cancelled'){expect(first.state).toBe('cancelled');expect(first).not.toHaveProperty('result');continue;}

@@ -1,6 +1,8 @@
 import {expect,test,type Page} from '@playwright/test';
 import {seedSyntheticProfile,readRecords} from './controls-helpers';
 
+const profileTrigger = (page: Page) => page.getByRole('banner').locator('button.profile-identity');
+
 async function accounts(page:Page,signedIn=true,provider:'email'|'google'='email'){
   let user:any=null;
   const updates:string[]=[],codes:string[]=[];
@@ -20,13 +22,13 @@ async function accounts(page:Page,signedIn=true,provider:'email'|'google'='email
   await seedSyntheticProfile(page);
   if(signedIn)user={id:'synthetic-account',username:'Student',admin:false,provider,linkedProviders:[provider],avatar:null};
   await page.reload({waitUntil:'commit'});
-  if(signedIn){await expect(page.locator('.sidebar .profile-identity > span:last-child')).toHaveText('Student');await expect.poll(async()=>{try{return ((await readRecords(page)).profile.local as any)?.settings?.cloudSyncAccountId;}catch{return null;}}).toBe('synthetic-account');}
+  if(signedIn){await expect(profileTrigger(page)).toHaveAccessibleName('Student');await expect.poll(async()=>{try{return ((await readRecords(page)).profile.local as any)?.settings?.cloudSyncAccountId;}catch{return null;}}).toBe('synthetic-account');}
   return {updates,codes};
 }
 
 test('profile has a headerless editor, pencil avatar and saves nickname on submit',async({page},info)=>{
   const api=await accounts(page);
-  const profile=page.locator('.sidebar .profile-identity');await expect(profile.locator('> span:last-child')).toHaveText('Student');
+  const profile=profileTrigger(page);await expect(profile).toHaveAccessibleName('Student');
   await profile.click();const dialog=page.locator('.account-profile-sheet');
   await expect(dialog).toBeVisible();await expect(dialog.locator('.sheet-heading')).toHaveCount(0);
   await expect(dialog.locator('.profile-avatar-pencil')).toBeVisible();await expect(dialog.getByRole('heading',{name:'Интеграции'})).toBeVisible();
@@ -37,13 +39,14 @@ test('profile has a headerless editor, pencil avatar and saves nickname on submi
   expect(avatar).not.toBeNull();expect(nickname).not.toBeNull();
   await field.fill('Student2');await expect(dialog.locator('.profile-name-status')).toHaveText('Ник свободен');
   await dialog.getByRole('button',{name:'Сохранить',exact:true}).click();await expect.poll(()=>api.updates).toEqual(['Student2']);
-  await expect(profile.locator('> span:last-child')).toHaveText('Student2');await expect(dialog).toBeVisible();
+  await expect(profile).toHaveAccessibleName('Student2');await expect(dialog).toBeVisible();
   await page.screenshot({path:info.outputPath('profile-editor.png')});
 });
 
 test('six email digits verify once, animate success and return home without a submit button',async({page})=>{
   const api=await accounts(page,false);
-  await page.locator('.sidebar').getByRole('button',{name:'Войти по почте',exact:true}).click();
+  await profileTrigger(page).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Войти по почте',exact:true}).click();
   await page.getByRole('textbox',{name:'Твоя почта'}).fill('student@example.test');await page.getByRole('button',{name:'Получить код',exact:true}).click();
   await expect(page.locator('.email-code-cell')).toHaveCount(6);
   await expect(page.getByRole('button',{name:'Войти',exact:true})).toHaveCount(0);
@@ -69,14 +72,14 @@ test('signed-in import preserves account identity and imports learning evidence'
 
 test('Google integration exposes the actual visible click target and guests have a neutral name',async({page})=>{
   await accounts(page);
-  await page.locator('.sidebar .profile-identity').click();
+  await profileTrigger(page).click();
   const target=page.locator('.profile-google-link');
   await expect(target).toHaveCSS('opacity','1');
   expect(await target.evaluate(element=>getComputedStyle(element).position)).not.toBe('absolute');
   await expect(target.getByRole('button',{name:'Google',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Выйти из аккаунта',exact:true}).click();
   await page.goto('/#/settings');
-  await expect(page.locator('.sidebar .profile-identity > span:last-child')).toHaveText('Гость');
+  await expect(profileTrigger(page)).toHaveAccessibleName('Гость');
 });
 
 test('Discord authorization failures are visible after returning from the provider',async({page})=>{
@@ -100,7 +103,7 @@ test('all pages share the logo accent, navigation has no dots and website sounds
 
 test('account switching opens the saved-account controls without leaving the profile',async({page})=>{
   await accounts(page);
-  await page.locator('.sidebar .profile-identity').click();await page.getByRole('button',{name:'Сменить аккаунт',exact:true}).click();
+  await profileTrigger(page).click();await page.getByRole('button',{name:'Сменить аккаунт',exact:true}).click();
   const dialog=page.locator('.account-profile-sheet');await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading',{name:'Сменить аккаунт',exact:true})).toBeVisible();
   await expect(dialog.getByRole('button',{name:'Добавить аккаунт',exact:true})).toBeVisible();
@@ -117,7 +120,7 @@ test('public introduction and guide are readable without JavaScript',async({brow
 
 test('email can be added as a second sign-in method without leaving the current profile',async({page})=>{
   await accounts(page,true,'google');
-  await page.locator('.sidebar .profile-identity').click();
+  await profileTrigger(page).click();
   await page.locator('.profile-integrations').getByRole('button',{name:'e-mail',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Привязать почту',exact:true})).toBeVisible();
   await page.getByRole('textbox',{name:'Твоя почта',exact:true}).fill('student@example.test');
@@ -139,7 +142,7 @@ test('language selection visibly travels, reverses and respects reduced motion',
   });
   expect(Math.max(...samples)-Math.min(...samples)).toBeGreaterThan(8);
   await expect(switcher).toHaveAttribute('data-language','en');
-  await switcher.getByRole('button',{name:'RU - Русский',exact:true}).click();
+  await switcher.getByRole('button',{name:'RU - Russian',exact:true}).click();
   await expect(switcher).toHaveAttribute('data-language','ru');
   await page.setViewportSize({width:390,height:844});
   await switcher.getByRole('button',{name:'EN - English',exact:true}).click();
@@ -147,7 +150,7 @@ test('language selection visibly travels, reverses and respects reduced motion',
     const plate=await indicator.boundingBox(),button=await switcher.getByRole('button',{name:'EN - English',exact:true}).boundingBox();
     return Math.abs(plate!.x-button!.x);
   }).toBeLessThan(1);
-  await switcher.getByRole('button',{name:'RU - Русский',exact:true}).click();
+  await switcher.getByRole('button',{name:'RU - Russian',exact:true}).click();
   await page.emulateMedia({reducedMotion:'reduce'});
   await switcher.getByRole('button',{name:'EN - English',exact:true}).click();
   expect(await indicator.evaluate(element=>element.getAnimations().filter(a=>a.playState==='running').length)).toBe(0);
@@ -157,7 +160,7 @@ test('language selection visibly travels, reverses and respects reduced motion',
 
 test('profile layers and control release have measured intermediate poses',async({page})=>{
   await accounts(page);
-  await page.locator('.sidebar .profile-identity').click();
+  await profileTrigger(page).click();
   const dialog=page.locator('.account-profile-sheet');await expect(dialog).toBeVisible();
   const poses=await dialog.evaluate(element=>{
     const animation=element.getAnimations().find(a=>(a as CSSAnimation).animationName==='sheet-arrive');
@@ -195,7 +198,7 @@ test('settings do not duplicate the account and linked Google is centered like t
  await accounts(page,true,'google');
  await expect(page.locator('.settings-account')).toHaveCount(0);
  await expect(page.locator('.settings-page .profile-identity')).toHaveCount(0);
- await page.locator('.sidebar .profile-identity').click();
+ await profileTrigger(page).click();
  const google=page.locator('.profile-integration').filter({hasText:'Google'});await expect(google).toBeVisible();
  await expect(google).toHaveClass(/is-linked/);
  await expect(google).toHaveCSS('justify-content','center');
@@ -206,7 +209,7 @@ test('settings do not duplicate the account and linked Google is centered like t
 });
 
 test('linked provider colors are correct and profile integration tiles stay still',async({page})=>{
- await accounts(page,true,'google');await page.locator('.sidebar .profile-identity').click();const google=page.locator('.profile-integration').filter({hasText:'Google'});
+ await accounts(page,true,'google');await profileTrigger(page).click();const google=page.locator('.profile-integration').filter({hasText:'Google'});
  await expect(google.locator('.google-logo-monochrome')).toBeVisible();
  const colors=await google.evaluate(e=>({logo:getComputedStyle(e.querySelector('.google-logo-monochrome path')!).fill,text:getComputedStyle(e).color,check:getComputedStyle(e.querySelector('svg[aria-label]')!).color}));
  expect(colors.logo).toBe(colors.text);expect(['rgb(130, 217, 155)','rgb(36, 125, 65)']).toContain(colors.check);
@@ -236,14 +239,14 @@ test('snow survives cloud round trips and older saves cannot roll back a newer t
 
 test('settings entry fades the existing navigation highlight instead of removing it instantly',async({page})=>{
  await accounts(page,false);await page.locator('.animated-navigation').getByRole('link',{name:'Главная',exact:true}).click();const plate=page.locator('.navigation-indicator');await expect(plate).toHaveCSS('opacity','1');
- await page.locator('.sidebar .profile-settings').click();await expect(plate).toHaveAttribute('data-visible','false');
+ await page.getByRole('banner').getByRole('link',{name:'Настройки',exact:true}).click();await expect(plate).toHaveAttribute('data-visible','false');
  const samples=await plate.evaluate(async e=>{const values:number[]=[];for(let i=0;i<10;i++){await new Promise(requestAnimationFrame);values.push(Number(getComputedStyle(e).opacity));}return values;});
  expect(samples.some(v=>v>0&&v<1)).toBe(true);await expect(plate).toHaveCSS('opacity','0');
 });
 
 test('a successful account sync clears its earlier service error without deleting the profile',async({page})=>{
  await accounts(page);let fail=true;await page.route('**/api/accounts/progress',route=>{if(fail)return route.fulfill({status:503,json:{error:'Сервис аккаунтов временно недоступен'}});return route.fulfill({json:{progress:{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:null,stateRevision:0}});});
- await page.locator('.sidebar .profile-identity').click();await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await profileTrigger(page).click();await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await expect(page.locator('.account-error')).toHaveText('Сервис аккаунтов временно недоступен');
  fail=false;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await expect(page.locator('.account-error')).toHaveCount(0);
  await page.locator('.account-profile-sheet .profile-name-edit').click();
@@ -251,7 +254,7 @@ test('a successful account sync clears its earlier service error without deletin
 });
 
 test('nickname feedback shows Saved or a conflict directly below the field',async({page})=>{
- await accounts(page);await page.locator('.sidebar .profile-identity').click();await page.locator('.account-profile-sheet .profile-name-edit').click();const field=page.locator('#profile-nickname');
+ await accounts(page);await profileTrigger(page).click();await page.locator('.account-profile-sheet .profile-name-edit').click();const field=page.locator('#profile-nickname');
  await field.fill('TakenName');await expect(page.locator('.profile-name-status')).toHaveText('Ник занят');await expect(page.locator('.profile-name-status')).toHaveAttribute('role','status');
  await field.fill('Student2');await expect(page.locator('.profile-name-status')).toHaveText('Ник свободен');await page.getByRole('button',{name:'Сохранить',exact:true}).click();
  await expect(page.locator('.profile-name-display')).toContainText('@Student2');
@@ -260,5 +263,5 @@ test('nickname feedback shows Saved or a conflict directly below the field',asyn
 test('taps do not select control names while text fields remain selectable',async({page})=>{
  await accounts(page);const button=page.locator('.theme-option').first();await button.dblclick();
  expect(await button.evaluate(e=>getComputedStyle(e).userSelect)).toBe('none');expect(await page.evaluate(()=>getSelection()?.toString())).toBe('');
- await page.locator('.sidebar .profile-identity').click();await page.locator('.account-profile-sheet .profile-name-edit').click();const field=page.locator('#profile-nickname');await expect(field).toHaveCSS('user-select','text');await field.selectText();expect(await field.evaluate(e=>(e as HTMLInputElement).selectionEnd!-(e as HTMLInputElement).selectionStart!)).toBeGreaterThan(0);
+ await profileTrigger(page).click();await page.locator('.account-profile-sheet .profile-name-edit').click();const field=page.locator('#profile-nickname');await expect(field).toHaveCSS('user-select','text');await field.selectText();expect(await field.evaluate(e=>(e as HTMLInputElement).selectionEnd!-(e as HTMLInputElement).selectionStart!)).toBeGreaterThan(0);
 });

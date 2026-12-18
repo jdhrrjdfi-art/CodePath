@@ -25,7 +25,8 @@ test('standalone email login uses the account bridge and opens the code entry fo
   });
   await page.route('**/api/accounts/**', route => route.abort());
   await page.goto('/#/settings');
-  const email = page.getByRole('button', { name: 'Войти по почте', exact: true }).first();
+  await page.getByRole('banner').getByRole('button', { name: 'Гость', exact: true }).click();
+  const email = page.getByRole('dialog').getByRole('button', { name: 'Войти по почте', exact: true });
   await expect(email).toBeEnabled();
   await email.click();
   await page.getByLabel('Твоя почта').fill('synthetic@example.test');

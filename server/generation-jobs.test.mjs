@@ -26,6 +26,22 @@ it('restores completed jobs for their owner and fails interrupted jobs without r
   expect(() => restored.get(id, randomUUID())).toThrow('Задача не найдена');
   expect(calls).toBe(1);
 });
+it('does not resurrect an expired preparation in storage when its aborted worker finishes', async () => {
+  const records = new Map();
+  const store = { load: () => [], save: record => records.set(record.id, structuredClone(record)), remove: id => records.delete(id) };
+  let now = 0, work;
+  const release = vi.fn();
+  const registry = new GenerationJobs({ provider: { respond: () => new Promise(() => {}) }, acquire: () => release, timeoutMs: 10000, ttlMs: 1000, now: () => now, store, hold: promise => { work = promise; } });
+  registries.push(registry);
+  const id = randomUUID();
+  registry.create(id, randomUUID(), { intent: 'curriculum-plan' });
+  expect(records.has(id)).toBe(true);
+  now = 1001;
+  registry.prune();
+  await work;
+  expect(records.has(id)).toBe(false);
+  expect(release).toHaveBeenCalledOnce();
+});
 it('registers background work until the result is ready and saved', async () => {
   let finish, held;
   const saved = new Map();
@@ -163,6 +179,51 @@ it('only explicit cancellation aborts the model and a cancellation tombstone blo
   const late = randomUUID(); await connection.send('DELETE', late);
   expect((await (await connection.send('POST', late, input)).json()).state).toBe('cancelled'); expect(calls).toBe(1);
 });
+it('does not report an acknowledged cancellation as failed when the worker cannot write again', async () => {
+  let work;
+  const save = vi.fn().mockImplementationOnce(() => {}).mockImplementationOnce(() => {})
+    .mockImplementation(() => { throw new Error('storage unavailable'); });
+  const release = vi.fn();
+  const registry = new GenerationJobs({
+    provider: { respond: () => new Promise(() => {}) }, acquire: () => release,
+    timeoutMs: 1000, store: { load: () => [], save }, hold: promise => { work = promise; },
+  });
+  registries.push(registry);
+  const id = randomUUID(), owner = randomUUID();
+  registry.create(id, owner, { intent: 'curriculum-plan' });
+  const cancelled = registry.cancel(id, owner);
+  expect(cancelled.state).toBe('cancelled');
+  await work;
+  expect(registry.get(id, owner)).toEqual(cancelled);
+  expect(release).toHaveBeenCalledOnce();
+});
+it('clears obsolete failure details when a failed preparation is explicitly cancelled', async () => {
+  const connection = await connect({ kind: 'local', respond: async () => ({ ...curriculum, passed: true }) });
+  const id = randomUUID();
+  await connection.send('POST', id, input);
+  await expect.poll(async () => (await (await connection.send('GET', id)).json()).state).toBe('failed');
+  expect(await (await connection.send('GET', id)).json()).toMatchObject({ validationStage: 'content-contract' });
+  const response = await (await connection.send('DELETE', id)).json();
+  expect(response.state).toBe('cancelled');
+  expect(response).not.toHaveProperty('error');
+  expect(response).not.toHaveProperty('validationReason');
+  expect(await (await connection.send('GET', id)).json()).toEqual(response);
+});
+it('reports an unavailable model distinctly when it becomes unavailable before preparation starts', async () => {
+  const status = vi.fn().mockResolvedValueOnce({ available: true }).mockResolvedValue({
+    available: false, state: 'model-missing', detail: 'private local model details',
+  });
+  const respond = vi.fn();
+  const connection = await connect({ kind: 'local', status, respond });
+  const id = randomUUID();
+  expect((await connection.send('POST', id, input)).status).toBe(202);
+  await expect.poll(async () => (await (await connection.send('GET', id)).json()).state).toBe('failed');
+  const job = await (await connection.send('GET', id)).json();
+  expect(job.error).toContain('ИИ-наставник сейчас недоступен');
+  expect(job).not.toHaveProperty('result');
+  expect(JSON.stringify(job)).not.toContain('private local model details');
+  expect(respond).not.toHaveBeenCalled();
+});
 it('never exposes partial, invalid or timed-out answers; shares provider concurrency and quota', async () => {
   const bad = await connect({ kind: 'local', respond: async () => ({ ...curriculum, passed: true }) });
   const id = randomUUID(); await bad.send('POST', id, input);
@@ -193,4 +254,5 @@ it('bounds retention, memory and lifetime without persisting private job data to
   const small = new GenerationJobs({ provider: { respond: async () => curriculum }, acquire: () => () => {}, providerKind: 'local', timeoutMs: 1000, maxResultBytes: 10 }); registries.push(small);
   const smallId = randomUUID(); small.create(smallId, owner, context);
   await expect.poll(() => small.get(smallId, owner).state).toBe('failed'); expect(small.get(smallId, owner).result).toBeUndefined();
+  expect(small.get(smallId, owner).error).toContain('Материал превышает допустимый размер');
 });

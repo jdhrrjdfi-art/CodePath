@@ -34,7 +34,7 @@ test('automatic admission stops retrying a failed connection and offers manual r
   expect(checks).toBe(count);expect(posts).toBe(0);
   available=true;
   await page.getByRole('button',{name:'Проверить снова',exact:true}).click();
-  await page.getByRole('region',{name:'ИИ ведёт программу',exact:true}).getByRole('button',{name:'Продолжить обучение',exact:true}).click();
+  await page.getByRole('region',{name:'ИИ ведёт программу',exact:true}).getByRole('button',{name:'Повторить подготовку',exact:true}).click();
   await expect.poll(()=>posts).toBe(1);
   await page.waitForTimeout(1000);
   expect(posts).toBe(1);

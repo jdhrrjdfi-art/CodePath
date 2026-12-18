@@ -1,3 +1,4 @@
+import {revisePythonDraft} from './compact-lesson.mjs';
 import {dailyLimit} from '../src/content/provider-limit.mjs';
 import {generateGroundedLesson,groundedOutputCandidate,isCompiledOutputLesson} from './grounded-lesson.mjs';
 import { createHash } from 'node:crypto';
@@ -6,12 +7,15 @@ import { correctedCurriculum, correctedMaterial } from './generated-material.mjs
 import {materialExecutor,verifyGeneratedMaterial} from './material-execution.mjs';
 import {generateNodeEventLesson,nodeEventLessonField} from './node-event-lesson.mjs';
 import {generateZigPrintLesson,isZigPrintLesson} from './zig-print-lesson.mjs';
+import {normalizedLanguage} from '../src/content/execution-contract.mjs';
 import {generatePythonVariableLesson,isPythonVariableLesson} from './python-variable-lesson.mjs';
 
 export const jobIdentifier = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const digest = value => createHash('sha256').update(value).digest('hex');
 const failure = (status, message) => Object.assign(new Error(message), { status });
 const terminal = new Set(['generated', 'failed', 'cancelled']);
+const modelUnavailable = 'ИИ-наставник сейчас недоступен. Проверь подключение в настройках ИИ и повтори запрос.';
+const oversizedResult = 'Материал превышает допустимый размер. Он не опубликован; прежняя работа сохранена.';
 
 // Only fixed codes reach the polling API. Model text and execution diagnostics
 // can contain source, local paths or private content.
@@ -98,8 +102,8 @@ export function validationReason(error) {
 }
 
 export class GenerationJobs {
-  constructor({ provider, acquire, providerKind, execution=null, timeoutMs, ttlMs = 1800000, capacity = 8, maxResultBytes = 64000, now = Date.now, store = null, hold = null }) {
-    Object.assign(this, { provider, acquire, providerKind, execution, timeoutMs, ttlMs, capacity, maxResultBytes, now, store, hold });
+  constructor({ provider, acquire, providerKind, execution=null, loadLocalPythonCheck=null, timeoutMs, ttlMs = 1800000, capacity = 8, maxResultBytes = 64000, now = Date.now, store = null, hold = null }) {
+    Object.assign(this, { provider, acquire, providerKind, execution, loadLocalPythonCheck, timeoutMs, ttlMs, capacity, maxResultBytes, now, store, hold });
     this.records = new Map();
     for (const saved of store?.load() ?? []) {
       if (saved.expiresAt <= now()) { store.remove(saved.id); continue; }
@@ -148,6 +152,7 @@ export class GenerationJobs {
     this.records.set(id, job);
     try { this.persist(job); } catch (error) { this.records.delete(id); release(); throw error; }
     const work = this.run(job, context, release).catch(() => {
+      if (job.state === 'cancelled' || this.records.get(job.id) !== job) return;
       job.state = 'failed';
       job.error = 'Не удалось сохранить результат. Повтори запрос вручную.';
       delete job.result;
@@ -163,9 +168,10 @@ export class GenerationJobs {
       if (this.provider.status) {
         while (true) {
           signal.throwIfAborted();
-          const status = await Promise.race([this.provider.status(), aborted]);
-          if (status.available) break;
-          if (status.state !== 'model-loading') throw new Error('Model unavailable');
+          const probe = Promise.resolve().then(() => this.provider.status()).catch(() => null);
+          const status = await Promise.race([probe, aborted]);
+          if (status?.available === true) break;
+          if (status?.state !== 'model-loading') throw Object.assign(new Error('Model unavailable'), { code: 'MODEL_UNAVAILABLE' });
           await Promise.race([new Promise(resolve => setTimeout(resolve, 250)), aborted]);
         }
       }
@@ -181,14 +187,39 @@ export class GenerationJobs {
         job.state='validating';
         return response;
       };
+      const remoteExecution=this.execution && context.runtimeLanguage && context.intent==='curriculum-material';
       try {
-        const executable=this.execution&&context.runtimeLanguage&&context.intent==='curriculum-material';
-        const execute=executable?materialExecutor(this.execution,'generation:'+job.id):null;
+        let localPython=false, grounded=false;
+        if(this.provider.engine==='embedded' && context.intent==='curriculum-material' && context.lessonFormat==='activities-v2' &&
+           context.learningRequest.subject.kind==='language' && normalizedLanguage(context.learningRequest.subject.title).id==='python'){
+          validationStage='lesson-route';
+          const route=await Promise.race([respond({...context,runtimeLanguage:'python',groundedEligibility:true,classifyPython:true}),aborted]);
+          // Legacy adapters can only distinguish literal output from other topics.
+          const skill=['input','arithmetic','loop'].includes(route?.skill)?'general':route?.skill;
+          const legacy=this.execution && context.runtimeLanguage==='python' && typeof route?.outputOnly==='boolean';
+          if(!route || Object.keys(route).length!==1 || (!legacy && !['script','output','variable','general'].includes(skill)))throw new Error('Invalid Python lesson route');
+          grounded=legacy && route.outputOnly;
+          localPython=!legacy && skill!=='general' && !remoteExecution;
+          context={...context,pythonSkill:legacy?'general':skill,runtimeLanguage:'python',
+            ...(skill==='general'?{lessonTransport:'compact-v1',pythonTopic:route.skill}:{})};
+        }
+        const executable=localPython || remoteExecution;
+        let execute=null;
+        if(localPython){
+          try {
+            // Only the native host supplies this checker. The Worker bundle does not load Pyodide.
+            execute=await Promise.race([this.loadLocalPythonCheck?.(),aborted]);
+            if(typeof execute!=='function')throw new TypeError('Missing local Python checker');
+          } catch(error) {
+            signal.throwIfAborted();
+            throw Object.assign(new Error('Local Python checker unavailable',{cause:error}),{code:'EXECUTION_UNAVAILABLE'});
+          }
+        }else if(remoteExecution)execute=materialExecutor(this.execution,'generation:'+job.id);
         const compiledOutput=executable&&this.provider.engine==='embedded'&&isCompiledOutputLesson(context);
-        let grounded=false;
+
         // Activate only the native output-lesson route exercised by live QA.
         // Other engines and richer topics retain their current wire protocol.
-        if(executable&&!compiledOutput&&context.lessonFormat==='activities-v2'&&this.provider.engine==='embedded'&&groundedOutputCandidate(context)){
+        if(executable&&!context.pythonSkill&&!compiledOutput&&context.lessonFormat==='activities-v2'&&this.provider.engine==='embedded'&&groundedOutputCandidate(context)){
           validationStage='lesson-route';
           const route=await Promise.race([respond({...context,groundedEligibility:true}),aborted]);
           if(!route||Object.keys(route).join(',')!=='outputOnly'||typeof route.outputOnly!=='boolean')throw new Error('Invalid lesson route');
@@ -210,6 +241,7 @@ export class GenerationJobs {
         }else{
           validationStage='model-content';
           const output=await Promise.race([respond(context),aborted]);
+          if(context.pythonSkill==='general')await Promise.race([revisePythonDraft(output,context,respond,signal),aborted]);
           signal.throwIfAborted();job.state='validating';
           validationStage='content-contract';
           const provider={respond,engine:this.provider.engine};
@@ -223,9 +255,9 @@ export class GenerationJobs {
         throw Object.assign(new Error('Generated content failed independent contract validation'), { code: 'CONTENT_VALIDATION', validationStage, validationReason: validationReason(error) });
       }
       if(context.runtimeLanguage && context.intent === 'curriculum-material' && content.practice?.verification?.language !== context.runtimeLanguage) throw Object.assign(new Error('Missing runtime tests'),{code:'CONTENT_VALIDATION'});
-      const executionValidation=this.execution&&context.runtimeLanguage&&context.intent==='curriculum-material'?{version:1,language:context.runtimeLanguage,at:new Date(this.now()).toISOString(),contentSha256:digest(JSON.stringify(content))}:undefined;
+      const executionValidation=remoteExecution?{version:1,language:context.runtimeLanguage,at:new Date(this.now()).toISOString(),contentSha256:digest(JSON.stringify(content))}:undefined;
       const result = { source: 'external-model', providerKind: this.provider?.kind ?? this.providerKind, content,...(executionValidation?{executionValidation}:{}) };
-      if (Buffer.byteLength(JSON.stringify(result)) > this.maxResultBytes) throw new Error('Result exceeded limit');
+      if (Buffer.byteLength(JSON.stringify(result)) > this.maxResultBytes) throw Object.assign(new Error('Result exceeded limit'), { code: 'RESULT_TOO_LARGE' });
       signal.throwIfAborted();
       job.result = result;
       job.state = 'generated';
@@ -237,10 +269,22 @@ export class GenerationJobs {
           job.validationReason=error.validationReason;
         }
         const providerStatus=Number.isInteger(error?.status)&&error.status>=400&&error.status<=599?error.status:null;
-        job.error = error?.code === 'DAILY_ALLOCATION' ? dailyLimit : error?.code === 'PROVIDER_QUOTA' ? 'Квота провайдера сейчас недоступна. Подготовленные уроки и сохранённые материалы работают; платного переключения и автоматического повтора нет.' : error?.code === 'EXECUTION_UNAVAILABLE' ? 'Исполнитель сейчас недоступен, поэтому проверить урок не удалось. Материал не опубликован, прежняя работа сохранена' : error?.code === 'CONTENT_VALIDATION' ? 'ИИ ответил, но материал нарушил формат, доступность задания или проверяемый контракт. Такой урок не опубликован. Прежняя работа сохранена; повтор возможен только по твоей кнопке.' : providerStatus ? 'Провайдер вернул HTTP ' + providerStatus + '. Ответ урока не получен; материал не опубликован, автоматического повтора нет.' : signal.aborted ? 'Истекло время ожидания модели. Частичный материал не опубликован. Повтори запрос вручную.' : 'Модель не ответила или материал не прошёл проверку структуры и практики. Прежняя работа сохранена.';
+        job.error = signal.aborted ? 'Истекло время ожидания модели. Частичный материал не опубликован. Повтори запрос вручную.'
+          : error?.code === 'DAILY_ALLOCATION' ? dailyLimit
+          : error?.code === 'PROVIDER_QUOTA' ? 'Квота провайдера сейчас недоступна. Подготовленные уроки и сохранённые материалы работают; платного переключения и автоматического повтора нет.'
+          : error?.code === 'MODEL_UNAVAILABLE' ? modelUnavailable
+          : error?.code === 'RESULT_TOO_LARGE' ? oversizedResult
+          : error?.code === 'EXECUTION_UNAVAILABLE' ? 'Исполнитель сейчас недоступен, поэтому проверить урок не удалось. Материал не опубликован, прежняя работа сохранена'
+          : error?.code === 'CONTENT_VALIDATION' ? 'ИИ ответил, но материал нарушил формат, доступность задания или проверяемый контракт. Такой урок не опубликован. Прежняя работа сохранена; повтор возможен только по твоей кнопке.'
+          : providerStatus ? 'Провайдер вернул HTTP ' + providerStatus + '. Ответ урока не получен; материал не опубликован, автоматического повтора нет.'
+          : 'Модель не ответила или материал не прошёл проверку структуры и практики. Прежняя работа сохранена.';
       }
       delete job.result;
-    } finally { clearTimeout(timeout); try { this.persist(job); } finally { release(); } }
+    } finally {
+      clearTimeout(timeout);
+      // Expiry can remove or replace this record while the aborted worker unwinds.
+      try { if (this.records.get(job.id) === job) this.persist(job); } finally { release(); }
+    }
   }
   persist(job) {
     if (!this.store) return;
@@ -258,6 +302,9 @@ export class GenerationJobs {
     }
     job.state = 'cancelled';
     delete job.result;
+    delete job.error;
+    delete job.validationStage;
+    delete job.validationReason;
     job.controller?.abort();
     this.persist(job);
     return this.public(job);

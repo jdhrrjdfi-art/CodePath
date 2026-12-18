@@ -1,5 +1,5 @@
 import { t } from "../i18n/locale";
-import { useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useSurfaceMotion, useTileReorder } from '../appearance/motion';
 import { ArrowLeft, Plus, X } from 'lucide-react';
 import type { LearningInterest } from '../domain/preferences';
@@ -25,10 +25,31 @@ function languageDetails(interest: LearningInterest) {
   const languageId = interest.languageId;
   return languages.find(language => language.id === languageId);
 }
+type LeavingLanguage = { key: string; title: string };
+
+function LeavingLanguageChip({ item, onFinish }: { item: LeavingLanguage; onFinish: (key: string) => void }) {
+  const chip = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const target = chip.current;
+    if (!target) return;
+    const duration = Math.min(240, Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--enter-duration')) || 180);
+    const animation = target.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-8px)' }], { duration, easing: 'ease-in' });
+    let active = true;
+    const finish = () => { if (active) onFinish(item.key); };
+    void animation.finished.then(finish, finish);
+    return () => { active = false; animation.cancel(); };
+  }, [item.key, onFinish]);
+  return <button ref={chip} type="button" aria-hidden="true" disabled tabIndex={-1} data-removing="true">
+    <span dir="auto">{item.title}</span><X aria-hidden="true" size={16}/>
+  </button>;
+}
 export function InterestPicker({ selected: storedSelection, onChange, variant = 'settings', groupId, concise = false }: { selected: LearningInterest[]; onChange: (interests: LearningInterest[]) => void; variant?: 'settings' | 'onboarding' | 'compact'; groupId?: string; concise?: boolean }) {
   const selected = chosenInterests(storedSelection);
   const [filter, setFilter] = useState(groupId ?? (variant === 'onboarding' ? 'all' : 'groups')), [customTitle, setCustomTitle] = useState('');
   const surface = useRef<HTMLDivElement>(null);
+  const addLanguageButton = useRef<HTMLButtonElement>(null);
+  const [leaving, setLeaving] = useState<LeavingLanguage[]>([]);
+  const finishLeaving = useCallback((key: string) => setLeaving(items => items.filter(item => item.key !== key)), []);
   useSurfaceMotion(surface, filter);
   const captureOrder = useTileReorder(surface);
   const selectedLanguages = selected.filter(interest => interest.kind === 'language');
@@ -85,18 +106,19 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
     onChange([...selected, { kind: 'custom', id: crypto.randomUUID(), subjectKind: 'language', title }]);
     setEditingLanguage(false); setCustomTitle(''); setCustomError('');
   }
-  const customChoices = customLanguages.length > 0 && <div className="chosen-custom-languages">
+  const customChoices = (customLanguages.length > 0 || leaving.length > 0) && <div className="chosen-custom-languages">
     {customLanguages.map(({key, title}) => <button type="button" key={key} data-interest={key} aria-pressed="true"
       title={title} aria-label={title} onClick={event => {
-        const target=event.currentTarget;
-        if(target.dataset.removing)return;
-        if(document.documentElement.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches){onChange(selected.filter(item=>interestKey(item)!==key));return;}
-        target.dataset.removing='true';
-        const animation=target.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-8px)'}],{duration:Math.min(240,Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--enter-duration'))||180),easing:'ease-in'});
-        void animation.finished.then(()=>onChange(selected.filter(item=>interestKey(item)!==key)),()=>onChange(selected.filter(item=>interestKey(item)!==key)));
+        if (document.documentElement.dataset.motion === 'on' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          setLeaving(items => [...items, { key, title }]);
+        }
+        if (event.detail === 0) addLanguageButton.current?.focus({ preventScroll: true });
+        // The selection is authoritative now; the outgoing chip never writes back to the draft.
+        onChange(selected.filter(item => interestKey(item) !== key));
       }}>
       <span dir="auto">{title}</span><X aria-hidden="true" size={16}/>
     </button>)}
+    {leaving.map(item => <LeavingLanguageChip key={item.key} item={item} onFinish={finishLeaving}/>)}
   </div>;
   const languageForm = editingLanguage && <section className="custom-interest" aria-label={t("Свой язык программирования")}>
       <div className="custom-interest-fields">
@@ -109,13 +131,13 @@ export function InterestPicker({ selected: storedSelection, onChange, variant = 
   return <div ref={surface} className={'interest-picker choice-picker' + (variant === 'onboarding' ? ' interest-picker-tiles' : variant === 'compact' ? ' interest-picker-compact' : '')}>
     {variant !== 'onboarding' && groupId === undefined && <div className="interest-filter"><Select label={t("Показать языки")} value={filter} options={industries} onChange={showGroup} /></div>}
     {variant !== 'onboarding' && groupId === undefined && (filter === 'groups' ? <LanguageGroupChoices onChoose={showGroup} selectedLanguageIds={selectedLanguages.map(interest => interest.languageId)} /> : <div className="interest-group-back"><Button type="button" variant="ghost" onClick={() => showGroup('groups')}><ArrowLeft size={16} />{t("Все группы")}</Button></div>)}
-    {variant!=='onboarding'&&<button type="button" className="button button-secondary add-language" aria-label={t('Любой язык')} aria-expanded={editingLanguage} onClick={()=>setEditingLanguage(open=>!open)}>+</button>}
+    {variant!=='onboarding'&&<button ref={addLanguageButton} type="button" className="button button-secondary add-language" aria-label={t('Любой язык')} aria-expanded={editingLanguage} onClick={()=>setEditingLanguage(open=>!open)}>+</button>}
     {variant!=='onboarding' && <>{languageForm}{customChoices}</>}
     {groups.map(group => <fieldset key={group.title} className="interest-group">
       {variant==='onboarding'&&group.options===visibleLanguages
         ? <legend className="language-picker-legend language-picker-open">
             <span>{t('Языки программирования')}</span>
-            <button className="language-picker-add" type="button" aria-label={t('Любой язык')} title={t('Любой язык')} aria-expanded={editingLanguage}
+            <button ref={addLanguageButton} className="language-picker-add" type="button" aria-label={t('Любой язык')} title={t('Любой язык')} aria-expanded={editingLanguage}
               onClick={()=>setEditingLanguage(open=>!open)}><Plus aria-hidden="true" size={20}/></button>
           </legend>
         : <legend tabIndex={-1}>{group.title}</legend>}

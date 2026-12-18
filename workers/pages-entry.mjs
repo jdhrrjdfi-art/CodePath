@@ -489,18 +489,35 @@ async function accounts(request, env, pathname) {
 }
 
 async function progress(request, env, session, input) {
-  const row = await env.DB.prepare('SELECT * FROM account_progress WHERE user_id=?').bind(session.id).first();
-  let prefs = await env.DB.prepare('SELECT * FROM account_preferences WHERE user_id=?').bind(session.id).first();
-  if (input.action === 'read') return json(200, { progress: row ? JSON.parse(row.data) : emptyProgress(), revision: row?.revision ?? 0, state: prefs ? JSON.parse(prefs.data) : null, stateRevision: prefs?.revision ?? 0 });
+  const readProgress = () => env.DB.prepare('SELECT * FROM account_progress WHERE user_id=?').bind(session.id).first();
+  const readPrefs = () => env.DB.prepare('SELECT * FROM account_preferences WHERE user_id=?').bind(session.id).first();
+  if (input.action === 'read') {
+    const [row,prefs] = await Promise.all([readProgress(),readPrefs()]);
+    return json(200, { progress: row ? JSON.parse(row.data) : emptyProgress(), revision: row?.revision ?? 0, state: prefs ? JSON.parse(prefs.data) : null, stateRevision: prefs?.revision ?? 0 });
+  }
   if (input.action !== 'merge') throw fail(400, 'Некорректный запрос');
-  let merged, state;
-  try { merged = mergeAccountProgress(row ? JSON.parse(row.data) : emptyProgress(), accountProgress(input.progress)); }
-  catch { throw fail(400, 'Некорректный прогресс'); }
-  const serialized = JSON.stringify(merged);
-  if (serialized.length > 1_800_000) throw fail(413, 'Прогресс слишком большой для синхронизации');
-  let conflict = false;
+  let incoming, state;
+  try { incoming = accountProgress(input.progress); } catch { throw fail(400, 'Некорректный прогресс'); }
   if (input.state !== undefined) {
     try { state = JSON.stringify(portableState(input.state)); } catch { throw fail(400, 'Некорректные настройки'); }
+  }
+  let merged, revision;
+  // A concurrent writer may have changed the progress after the SELECT.
+  // Compare-and-set the whole document, then recompute the merge on a conflict.
+  for (let attempt=0; attempt<6; attempt++) {
+    const row = await readProgress();
+    try { merged = mergeAccountProgress(row ? JSON.parse(row.data) : emptyProgress(), incoming); }
+    catch { throw fail(400, 'Некорректный прогресс'); }
+    const serialized = JSON.stringify(merged);
+    if (serialized.length > 1_800_000) throw fail(413, 'Прогресс слишком большой для синхронизации');
+    const written = row
+      ? await env.DB.prepare('UPDATE account_progress SET data=?,revision=revision+1,updated_at=? WHERE user_id=? AND revision=? RETURNING revision').bind(serialized,Date.now(),session.id,row.revision).first()
+      : await env.DB.prepare('INSERT INTO account_progress(user_id,data,revision,updated_at) VALUES(?,?,1,?) ON CONFLICT(user_id) DO NOTHING RETURNING revision').bind(session.id,serialized,Date.now()).first();
+    if (written) { revision = written.revision; break; }
+  }
+  if (revision === undefined) throw fail(409, 'Прогресс изменился при синхронизации. Попробуй ещё раз.');
+  let prefs = await readPrefs(), conflict = false;
+  if (input.state !== undefined) {
     if (input.baseStateRevision !== (prefs?.revision ?? 0)) conflict = true;
     else if (state !== prefs?.data) {
       // Compare-and-set in the write itself. Concurrent tabs can both read the
@@ -509,38 +526,47 @@ async function progress(request, env, session, input) {
         ? await env.DB.prepare('UPDATE account_preferences SET data=?,revision=revision+1 WHERE user_id=? AND revision=? RETURNING revision').bind(state,session.id,input.baseStateRevision).first()
         : await env.DB.prepare('INSERT INTO account_preferences(user_id,data,revision) VALUES(?,?,1) ON CONFLICT(user_id) DO NOTHING RETURNING revision').bind(session.id,state).first();
       if (!written) conflict = true;
-      prefs = await env.DB.prepare('SELECT * FROM account_preferences WHERE user_id=?').bind(session.id).first();
+      prefs = await readPrefs();
     }
   }
-  const revision = (row?.revision ?? 0) + 1;
-  await env.DB.prepare('INSERT INTO account_progress(user_id,data,revision,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,revision=excluded.revision,updated_at=excluded.updated_at').bind(session.id, serialized, revision, Date.now()).run();
   return json(200, { progress: merged, revision, state: prefs ? JSON.parse(prefs.data) : null, stateRevision: prefs?.revision ?? 0, conflict });
 }
 
 async function projects(env, session, input) {
-  const existing = await env.DB.prepare('SELECT revision,data FROM account_projects WHERE user_id=?').bind(session.id).first();
   const read = async revision => {
-    const row = revision === undefined ? existing : await env.DB.prepare('SELECT revision,data FROM account_project_versions WHERE user_id=? AND revision=?').bind(session.id, revision).first();
+    const row = revision === undefined
+      ? await env.DB.prepare('SELECT revision,data FROM account_projects WHERE user_id=?').bind(session.id).first()
+      : await env.DB.prepare('SELECT revision,data FROM account_project_versions WHERE user_id=? AND revision=?').bind(session.id, revision).first();
     if (revision !== undefined && !row) throw fail(404, 'Версия проектов не найдена');
     let library = { version: 1, revision: 0, projects: [] };
     if (row) { try { library = checkedProjectLibrary(JSON.parse(row.data)); } catch { throw fail(500, 'Не удалось прочитать проекты'); } }
-    const history = await env.DB.prepare('SELECT revision,updated_at AS updatedAt FROM account_project_versions WHERE user_id=? ORDER BY revision DESC').bind(session.id).all();
-    return { revision: row?.revision ?? 0, library, history: history.results ?? [] };
+    return { revision: row?.revision ?? 0, library, history: await history() };
+  };
+  const history = async () => {
+    const result = await env.DB.prepare('SELECT revision,updated_at AS updatedAt FROM account_project_versions WHERE user_id=? ORDER BY revision DESC').bind(session.id).all();
+    return result.results ?? [];
   };
   if (input.action === 'read') return json(200, await read(input.revision));
   if (input.action !== 'write' || !Number.isSafeInteger(input.baseRevision) || input.baseRevision < 0) throw fail(400, 'Некорректный запрос проектов');
   let library;
   try { library = checkedProjectLibrary(input.library); } catch { throw fail(400, 'Некорректные проекты'); }
-  const current = await read(undefined);
+  const current = await read();
   if (current.revision !== input.baseRevision) return json(200, { ...current, conflict: true });
-  const revision = current.revision + 1, data = JSON.stringify({ ...library, revision });
+  const revision = current.revision + 1, data = JSON.stringify({ ...library, revision }), time = Date.now();
   if (data.length > 8_000_000) throw fail(413, 'Слишком большой список проектов');
-  await env.DB.batch([
-    env.DB.prepare('INSERT INTO account_projects(user_id,revision,data,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,data=excluded.data,updated_at=excluded.updated_at').bind(session.id, revision, data, Date.now()),
-    env.DB.prepare('INSERT INTO account_project_versions(user_id,revision,data,updated_at) VALUES(?,?,?,?)').bind(session.id, revision, data, Date.now()),
+  // Both writes check the same pre-update revision inside the atomic batch.
+  // Insert history first so neither can apply to an outdated library.
+  const args = [session.id, revision, data, time, session.id, input.baseRevision];
+  const [saved] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO account_project_versions(user_id,revision,data,updated_at) SELECT ?,?,?,?
+      WHERE COALESCE((SELECT revision FROM account_projects WHERE user_id=?),0)=? RETURNING revision`).bind(...args),
+    env.DB.prepare(`INSERT INTO account_projects(user_id,revision,data,updated_at) SELECT ?,?,?,?
+      WHERE COALESCE((SELECT revision FROM account_projects WHERE user_id=?),0)=?
+      ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,data=excluded.data,updated_at=excluded.updated_at`).bind(...args),
     env.DB.prepare('DELETE FROM account_project_versions WHERE user_id=? AND revision NOT IN (SELECT revision FROM account_project_versions WHERE user_id=? ORDER BY revision DESC LIMIT 5)').bind(session.id, session.id),
   ]);
-  return json(200, { revision, library: { ...library, revision }, history: (await read(undefined)).history, conflict: false });
+  if (!saved.results?.length) return json(200, { ...(await read()), conflict: true });
+  return json(200, { revision, library: { ...library, revision }, history: await history(), conflict: false });
 }
 
 const serverModels = ['@cf/qwen/qwen3.8-27b','@cf/qwen/qwen2.5-coder-32b-instruct','@cf/meta/llama-3.3-70b-instruct-fp8-fast','@cf/google/gemma-4-26b-a4b-it','@cf/ibm-granite/granite-4.0-h-micro','@cf/openai/gpt-oss-20b','auto'];

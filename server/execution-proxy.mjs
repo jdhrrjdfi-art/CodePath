@@ -7,8 +7,16 @@ export class ExecutionProxy {
     Object.assign(this,{endpoint:url.origin,credential,fetchImpl});
   }
   async request(method,path,owner,body,receipt,signal){
-    const response=await this.fetchImpl(this.endpoint+path,{method,redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+this.credential,'Content-Type':'application/json','X-Execution-Owner':owner,...(receipt?{'X-Execution-Receipt':receipt}:{})},...(body?{body:JSON.stringify(body)}:{})});
-    return boundedExecutionJson(response);
+    let response;
+    try{
+      response=await this.fetchImpl(this.endpoint+path,{method,redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+this.credential,'Content-Type':'application/json','X-Execution-Owner':owner,...(receipt?{'X-Execution-Receipt':receipt}:{})},...(body?{body:JSON.stringify(body)}:{})});
+      return await boundedExecutionJson(response);
+    }catch(error){
+      signal?.throwIfAborted();
+      if(response?.status===429)throw Object.assign(new Error('Execution queue is full'),{code:'EXECUTION_QUEUE_FULL'});
+      if(!response||response.status>=500||response.ok)throw Object.assign(new Error('Execution service unavailable'),{code:'EXECUTION_SERVICE_UNAVAILABLE'});
+      throw error;
+    }
   }
   catalog(){return this.request('GET','/catalog','service');}
   create(owner,body,signal){return this.request('POST','/jobs',owner,body,null,signal);}

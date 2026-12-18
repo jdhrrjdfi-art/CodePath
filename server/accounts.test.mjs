@@ -8,6 +8,7 @@ import { Accounts } from './accounts.mjs';
 import {AccountSessionResolver} from './account-session.mjs';
 import {ExecutionQueue} from './execution-queue.mjs';
 import {createTutorServer} from './app.mjs';
+import {listenForHttpTests} from './test-http.mjs';
 import {executionLanguages} from '../src/content/execution-contract.mjs';
 import {validatedAvatar} from './avatar.mjs';
 import { googleIdentityVerifier } from './google-identity.mjs';
@@ -22,7 +23,7 @@ async function fixture({adminSubjects=[],ownerEmail='',claims={},now=()=>Date.no
   cleanup.push(()=>rmSync(directory,{recursive:true,force:true}));
   let accounts;
   const server=createServer((req,res)=>void accounts.handle(req,res));
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  await listenForHttpTests(server);
   const origin='http://127.0.0.1:'+server.address().port;
   const options={clientId,databaseFile:path.join(directory,'accounts.sqlite'),origins:[origin],adminSubjects,ownerEmail,now,sender,github,githubFetch,discord,discordFetch,verifyIdentity:async(value,nonce)=>{
     if(!['alice','bob','owner'].includes(value)||nonce.length<32)throw new Error();
@@ -56,7 +57,7 @@ it('binds executions to the authoritative account service and rejects other user
  const api=await fixture(),alice=await api.login('alice'),bob=await api.login('bob');
  const resolver=new AccountSessionResolver({endpoint:api.origin,origin:api.origin});
  const queue=new ExecutionQueue({adapter:{catalog:async()=>executionLanguages.map(x=>({...x,available:true})),run:async()=>({status:'success',stdout:'2\n',stderr:'',exitCode:0})}});cleanup.push(()=>queue.close());
- const app=createTutorServer({origin:api.origin,execution:queue,accountSessions:resolver});await new Promise(resolve=>app.listen(0,'127.0.0.1',resolve));cleanup.push(async()=>{app.closeAllConnections();await new Promise(resolve=>app.close(resolve));});
+ const app=createTutorServer({origin:api.origin,execution:queue,accountSessions:resolver});await listenForHttpTests(app);cleanup.push(async()=>{app.closeAllConnections();await new Promise(resolve=>app.close(resolve));});
  // The queue facade supplies the catalog in the same shape as the private worker.
  queue.catalog=()=>queue.adapter.catalog();
  const base='http://127.0.0.1:'+app.address().port,catalog=await(await fetch(base+'/api/tutor/executions')).json();

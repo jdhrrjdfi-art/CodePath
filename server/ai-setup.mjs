@@ -78,7 +78,7 @@ export class AiSetup {
   async catalog() {
     const entries = await Promise.all(models.map(async model => ({ id: model.id, title: model.filename.replace('.gguf', ''), bytes: model.bytes,
       installed: !(this.download?.modelId === model.id && ['downloading','verifying'].includes(this.download.state)) && Boolean(await this.locate(model.id, { metadataOnly:true })), source: model.source, license: model.license })));
-    return { models: entries, mode: this.mode, modelId: this.modelId, engine: this.engine, external: this.external, subscription: { configured: false, available: false }, download: this.publicDownload() };
+    return { serverSelection:true, models: entries, mode: this.mode, modelId: this.modelId, engine: this.engine, external: this.external, subscription: { configured: false, available: false }, download: this.publicDownload() };
   }
   publicDownload() { if (!this.download) return null; const { modelId, state, percent } = this.download; return { modelId, state, percent }; }
   startDownload(id) {
@@ -119,6 +119,13 @@ export class AiSetup {
     let provider;
     try {
       await this.ensureCandidateStopped();
+      if (input.mode === 'server') {
+        // Only the host chooses the installed model. Never accept a client endpoint here.
+        const {models: entries} = await this.catalog();
+        const selected = entries.find(m => m.installed && m.id === this.modelId) ?? entries.find(m => m.installed);
+        if (!selected) throw new Error('Server model unavailable');
+        input = {mode:'local', modelId:selected.id};
+      }
       if (input.mode === 'none') provider = null;
       else if (input.mode === 'external') {
         if (!['lmstudio', 'ollama', 'llamacpp'].includes(input.engine)) throw new Error('Choose a local server');

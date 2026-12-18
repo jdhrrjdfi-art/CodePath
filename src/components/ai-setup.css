@@ -113,3 +113,34 @@
     animation:stage-settle var(--enter-duration) var(--ease-surface) backwards;
   }
 }
+/* Compact connection controls for the device and remote setup flow. */
+.compact-ai.ai-setup { gap: 14px; }
+.compact-ai.ai-setup > .ai-setup-options { grid-template-columns: repeat(auto-fit,minmax(min(100%, 170px),1fr)); gap: 10px; }
+.compact-ai.ai-setup > .ai-setup-options > .ai-setup-option {
+  min-height: 0; padding: 15px 40px 15px 16px; gap: 5px 10px;
+  display: grid; grid-template-columns: auto 1fr; align-items: center;
+}
+.compact-ai .ai-setup-option > svg { width: 21px; height: 21px; }
+.compact-ai .ai-setup-option > span:not(.ai-setup-choice) { grid-column: 1/-1; line-height: 1.35; }
+.compact-ai .api-grid, .compact-ai .ai-settings-fields {
+  display: grid; grid-template-columns: minmax(0,2fr) minmax(0,3fr); gap: 10px 14px; align-items: start;
+}
+.compact-ai .api-grid > *, .compact-ai .model-choice { grid-column: 1/-1; min-width: 0; }
+.compact-ai .api-grid > label:nth-child(-n+2), .compact-ai .ai-settings-fields .ai-settings-key { grid-column: auto; }
+.compact-ai .ai-setup-detail label { gap: 6px; }
+.compact-ai .ai-setup-detail :is(input:not([type="checkbox"]),select) { min-height: 42px; padding: 9px 12px; font: inherit; }
+.compact-ai .model-choice summary { cursor: pointer; color: var(--muted); overflow-wrap: anywhere; padding-block: 5px; }
+.compact-ai .api-note, .compact-ai .model-choice, .compact-ai .ai-setup-confirm { font-size: var(--font-ui-small); }
+.compact-ai .api-grid > button { justify-self: start; min-width: 155px; }
+.compact-ai .ai-settings-controls:has(.ai-settings-fields:empty):has(.ai-settings-actions:empty):not(:has(p,[role=status])) { display: none; }
+@media(max-width: 640px) {
+  .compact-ai .api-grid, .compact-ai .ai-settings-fields { grid-template-columns: minmax(0,1fr); }
+  .compact-ai.ai-setup > .ai-setup-options > .ai-setup-option { display: flex; padding: 12px; align-items: start; }
+  .compact-ai .ai-setup-option strong { font-size: 15px; }
+  .compact-ai .ai-setup-option > span:not(.ai-setup-choice) { display: none; }
+  .compact-ai .api-grid > button { width: 100%; }
+}
+
+@media(min-width: 850px) {
+  .compact-ai .ai-settings-fields { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}

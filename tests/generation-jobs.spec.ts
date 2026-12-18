@@ -7,7 +7,11 @@ import {resumeLegacyMaterial} from './generation-job-mock';
 import { readRecords, seedSyntheticProfile } from './controls-helpers';
 import { readStoredProfile } from './onboarding-helpers';
 
-async function backend(context: BrowserContext, respond: (context: any, signal: AbortSignal) => Promise<unknown>) {
+async function backend(context: BrowserContext, respond: (context: any, signal: AbortSignal) => Promise<unknown>, network: {
+  onJobPost?: (intent: string) => void;
+  beforeAdmissionResponse?: () => Promise<void>;
+  onDelete?: () => void;
+} = {}) {
   await context.route('**/api/accounts/**',route=>{
     const path=new URL(route.request().url()).pathname;
     return route.fulfill({json:path.endsWith('/config')?{configured:false,clientId:''}:path.endsWith('/me')?{user:null,csrf:null}:{ok:true}});
@@ -16,9 +20,16 @@ async function backend(context: BrowserContext, respond: (context: any, signal: 
   const server = createTutorServer({ origin, provider: { kind: 'local', respond }, generationTimeoutMs: 30000 });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + (server.address() as { port: number }).port;
-  await context.route(/\/api\/tutor(?:\/status|\/jobs\/[a-f0-9-]+)?$/, async route => {
-    try { const response = await route.fetch({ url: base + new URL(route.request().url()).pathname }); await route.fulfill({ response }); }
-    catch { await route.abort().catch(() => {}); }
+  await context.route(/\/api\/tutor(?:\/status|\/jobs\/[a-f0-9-]+)?(?:\?.*)?$/, async route => {
+    try {
+      const request = route.request(), pathname = new URL(request.url()).pathname;
+      const admission = request.method() === 'POST' && pathname.startsWith('/api/tutor/jobs/');
+      if (admission) network.onJobPost?.(request.postDataJSON().intent);
+      const response = await route.fetch({ url: base + pathname + new URL(request.url()).search });
+      if (admission && network.beforeAdmissionResponse) await network.beforeAdmissionResponse();
+      if (request.method() === 'DELETE') network.onDelete?.();
+      await route.fulfill({ response });
+    } catch { await route.abort().catch(() => {}); }
   });
   return async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); };
 }
@@ -44,15 +55,32 @@ async function revokeAiConsent(page:Page){
   await page.evaluate(async()=>{
     const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
     const profile=(await loadProfile())!;
-    if(!profile.aiSetup)await saveProfile({...profile,aiSetup:{mode:'api',modelId:'qwen3-4b-q4km',api:{provider:'cloudflare',model:'@cf/qwen/qwen3.8-27b',apiBase:'',accountId:''}}});
+    // The synthetic legacy profile already grants consent but lacks the mode used by Settings.
+    if(!profile.aiSetup)await saveProfile({...profile,aiSetup:{mode:'local',modelId:'qwen3-4b-q4km'}});
   });
-  await page.reload();
   await page.goto('/#/settings?section=ai');
-  const consent=page.getByRole('checkbox',{name:/Разрешаю ИИ-обработку/});
-  await expect(consent).toBeChecked();
-  await page.screenshot({path:'test-results/cp041-ai-consent-settings.png',fullPage:true});
-  await consent.uncheck();
-  await expect.poll(async()=>(await readStoredProfile(page)).aiConsent?.enabled).toBe(false);
+  await page.reload();
+  const disable=page.getByRole('button',{name:'Отключить ИИ',exact:true});
+  await expect(disable).toBeEnabled();
+  expect((await readStoredProfile(page)).aiConsent?.enabled).toBe(true);
+  await page.screenshot({path:test.info().outputPath('ai-consent-settings.png'),fullPage:true});
+  await disable.click();
+  await expect.poll(async()=>{
+    const profile=await readStoredProfile(page);
+    return {enabled:profile.aiConsent?.enabled,mode:profile.aiSetup?.mode};
+  }).toEqual({enabled:false,mode:'none'});
+}
+
+async function openTwoChapterPractice(page:Page){
+  const theory=page.getByRole('article',{name:'Теория персональной темы',exact:true});
+  await expect(theory.getByRole('navigation',{name:'Содержание теории',exact:true}).getByRole('button')).toHaveCount(2);
+  await expect(theory.locator('.study-chapter-count')).toHaveText('Глава 1 / 2');
+  const practice=theory.getByRole('link',{name:'Перейти к заданиям',exact:true});
+  await expect(practice).toHaveCount(0);
+  await theory.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await expect(theory.locator('.study-chapter-count')).toHaveText('Глава 2 / 2');
+  await practice.click();
+  await expect(page.getByRole('region',{name:'Задания персональной темы',exact:true})).toBeVisible();
 }
 async function nextActivity(page:Page,kind:'single'|'multiple',answers:string[]){
   for(const answer of answers) await page.getByRole(kind==='single'?'radio':'checkbox',{name:answer,exact:true}).check();
@@ -85,7 +113,7 @@ test('server jobs survive routes, reload and browser tab switching; a real edito
     await page.goto('/#/settings'); resolveMaterial(activityMaterial());
     await expect.poll(async () => Object.keys((await readStoredProfile(page)).dynamicLearning?.materials ?? {}).length, { timeout: 60000 }).toBe(1);
     await page.goto(topicUrl);
-    await page.getByRole('link', { name: 'Перейти к заданиям', exact: true }).click();
+    await openTwoChapterPractice(page);
     await nextActivity(page,'single',['Через return']);
     await nextActivity(page,'multiple',['Функция может возвращать число','Аргументы могут изменяться при каждом вызове']);
     await nextActivity(page,'single',['print не возвращает площадь из функции']);
@@ -105,7 +133,7 @@ test('server jobs survive routes, reload and browser tab switching; a real edito
     await page.getByRole('button', { name: 'Запустить', exact: true }).click();
     await expect(page.getByText('ordinary Python works', { exact: true })).toBeVisible();
     await page.goto(topicUrl); await page.reload();
-    await page.getByRole('link', { name: 'Перейти к заданиям', exact: true }).click();
+    await openTwoChapterPractice(page);
     await expect(page.getByRole('heading',{name:'Исправь вычисление',exact:true})).toBeVisible();
     await expect(page.locator('.monaco-editor')).toContainText('return height * width');
     const after = await readStoredProfile(page); expect(after.completed).toEqual(before.completed); expect(after.attempts).toEqual(before.attempts);
@@ -126,23 +154,58 @@ test('English generation and cancellation statuses follow a locale change withou
   await expect.poll(()=>aborted).toBe(1);expect(calls).toBe(1);
  }finally{await close();}
 });
-test('two app tabs attach to one pending request, including after reload', async ({ page, context }) => {
-  let finish!: (value: unknown) => void, calls = 0;
-  const close = await backend(context, async () => { calls++; return new Promise(resolve => { finish = resolve; }); });
+test('two app tabs resume one plan, then request the first guided lesson once', async ({ page, context }) => {
+  let finish!: (value: unknown) => void;
+  const intents: string[] = [];
+  const close = await backend(context, async (input) => {
+    if (input.intent === 'curriculum-plan') return new Promise(resolve => { finish = resolve; });
+    return new Promise(() => {});
+  }, { onJobPost: intent => { intents.push(intent); } });
   try {
     await seedSyntheticProfile(page);
     const second = await context.newPage(); await second.goto('/#/studio');
     await expect(second.getByRole('combobox', { name: 'Что изучать', exact: true })).toBeVisible();
     await page.bringToFront();
-    await begin(page); await expect.poll(() => calls).toBe(1);
+    await begin(page); await expect.poll(() => [...intents]).toEqual(['curriculum-plan']);
     await expect(second.getByRole('button', { name: 'Готовим программу', exact: true })).toBeDisabled();
     await expect(second.getByRole('region', { name: 'Состояние генерации', exact: true })).toBeVisible();
     await second.reload();
     await expect(second.getByRole('button', { name: 'Готовим программу', exact: true })).toBeDisabled();
-    expect(calls).toBe(1); finish(curriculum);
+    expect(intents).toEqual(['curriculum-plan']);
+    finish(curriculum);
     await expect.poll(async () => Object.keys((await readStoredProfile(page)).dynamicLearning?.programs ?? {}).length).toBe(1);
-    expect(calls).toBe(1); await second.close();
+    await expect.poll(() => [...intents]).toEqual(['curriculum-plan', 'curriculum-material']);
+    await second.close();
   } finally { await close(); }
+});
+
+test('Stop during delayed admission cancels the accepted server job', async ({ page, context }) => {
+  let postAccepted = 0, deletes = 0, modelCalls = 0, modelStops = 0;
+  let releaseAdmission!: () => void;
+  const admission = new Promise<void>(resolve => { releaseAdmission = resolve; });
+  const close = await backend(context, async (_input, signal) => {
+    modelCalls++;
+    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => {
+      modelStops++;
+      reject(new Error('fixture explicitly stopped'));
+    }, { once: true }));
+  }, {
+    beforeAdmissionResponse: async () => { postAccepted++; await admission; },
+    onDelete: () => { deletes++; },
+  });
+  try {
+    await seedSyntheticProfile(page);
+    await begin(page);
+    await expect.poll(() => postAccepted).toBe(1);
+    const stop = page.getByRole('button', { name: 'Остановить', exact: true });
+    await stop.click();
+    await expect(stop).toBeDisabled();
+    expect(deletes).toBe(0);
+    releaseAdmission();
+    await expect.poll(() => [deletes, modelStops]).toEqual([1, 1]);
+    await expect(page.getByRole('status').filter({ hasText: 'Подготовка остановлена' })).toBeVisible();
+    expect(modelCalls).toBe(1);
+  } finally { releaseAdmission(); await close(); }
 });
 test('explicit cancellation and consent revocation abort jobs without publishing; errors never receive a false completion', async ({ page, context }) => {
   let calls = 0, aborted = 0;
@@ -218,10 +281,15 @@ test('revoking consent in another app tab cancels the model and prevents a stale
     const other = await context.newPage(); await revokeAiConsent(other);
     await expect.poll(() => aborted).toBe(1);
     await expect.poll(async()=>(await readStoredProfile(page)).aiConsent?.enabled).toBe(false);
-  await openLearningOptions(page);
-  await expect(page.getByRole('button', { name: 'Продолжить обучение', exact: true })).toBeDisabled();
-    await expectJobError(page,'согласие отозвано',false,'status');
-    await page.screenshot({ path: 'test-results/cp041-generation-consent-revoked.png', fullPage: true });
+    await expect(page.getByRole('heading',{name:'Подключи ИИ, чтобы начать занятие',exact:true})).toBeVisible();
+    await expect(page.getByRole('link',{name:'Настройки ИИ',exact:true})).toHaveAttribute('href','#/settings?section=ai');
+    await expect(page.getByRole('button',{name:'Продолжить обучение',exact:true})).toHaveCount(0);
+    // Turning AI off now removes the workspace, so check cancellation in the persisted job instead of its old banner.
+    await expect.poll(()=>page.evaluate(async()=>{
+      const {readGenerationRegistry}=await import('/src/ai/generation-jobs.ts');
+      return (await readGenerationRegistry()).jobs.map(job=>[job.input.intent,job.phase]);
+    })).toEqual([['curriculum-plan','cancelled']]);
+    await page.screenshot({path:test.info().outputPath('generation-consent-revoked.png'),fullPage:true});
     expect(calls).toBe(1); expect((await readStoredProfile(page)).dynamicLearning).toBeUndefined(); await other.close();
   } finally { await close(); }
 });
@@ -234,7 +302,7 @@ test('a confirmed reset of a synthetic generating profile aborts the task and ca
     await page.goto('/#/settings'); await page.getByRole('button', { name: 'Сбросить все данные', exact: true }).click();
     await page.getByRole('textbox', { name: 'Введи СБРОС для подтверждения', exact: true }).fill('СБРОС');
     await page.getByRole('button', { name: 'Подтвердить полный сброс', exact: true }).click();
-    await expect(page.getByRole('heading', { name: /Научиться программировать/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'С чего начнём?', exact: true })).toBeVisible();
     await page.getByRole('button',{name:'Начать настройку',exact:true}).click();
     await expect(page.getByRole('heading', { name: 'Что хочешь освоить?', exact: true })).toBeVisible();
     await expect.poll(() => aborted).toBe(1);
@@ -283,4 +351,17 @@ test('retry cancellation confirms the same job without starting another generati
     await expect(page.getByRole('status').filter({hasText:'Подготовка остановлена'})).toBeVisible();
     expect(count).toBe(1);
   }finally{await close();}
+});
+
+
+test('lost tutor model points to AI settings without exposing provider detail', async ({ page, context }) => {
+  const close = await backend(context, async () => {
+    throw Object.assign(new Error('private fixture diagnostic'), { code: 'MODEL_UNAVAILABLE' });
+  });
+  try {
+    await seedSyntheticProfile(page);
+    await begin(page);
+    await expectJobError(page,'ИИ-наставник недоступен. Проверь подключение в настройках ИИ');
+    await expect(page.getByText('private fixture diagnostic')).toHaveCount(0);
+  } finally { await close(); }
 });

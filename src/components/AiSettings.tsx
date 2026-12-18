@@ -9,6 +9,7 @@ import { useAccounts } from '../accounts/account-context';
 import { accountRequest } from '../accounts/request';
 import type { AiSetupChoice } from '../domain/preferences';
 import { apiProvider } from '../ai/api-provider';
+import { suggestedApiModels } from '../ai/provider-models.mjs';
 import { t } from '../i18n/locale';
 import { Button } from './ui';
 import { AiSetup } from './AiSetup';
@@ -73,7 +74,7 @@ export function AiSettings({ onboarding = false, onConnectionChange }: Props = {
   }, [choice, saveAiSetup, onboarding, onConnectionChange]);
   if (!isAndroidPreview()) return <WebAiSettings key={account.user?.id} onboarding={onboarding} onConnectionChange={onConnectionChange} beforeDisable={beforeDisable} />;
   return <section className={'settings-section' + (onboarding ? ' onboarding-ai-settings' : '')} id="ai-settings">
-    <h2>{t('Настройки ИИ')}</h2>
+    {!onboarding && <h2>{t('Настройки ИИ')}</h2>}
     {!onboarding && profile.aiConsent?.enabled && <Button variant="secondary" onClick={() => void beforeDisable()}>{t('Отключить ИИ')}</Button>}
     <AiSetup beforeDisable={beforeDisable} value={choice} onChange={setChoice} onReady={ready}/>
   </section>;
@@ -126,7 +127,7 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable }: Props 
   const configured = enabled && profile.aiSetup?.api?.provider === 'cloudflare';
   const personal = enabled && reuse && saved?.active && profile.aiSetup?.api?.provider === provider &&
     status?.engine === provider && (preview ? status?.setupMode === 'api' : status?.model === model.trim());
-  const connected = api ? personal : service && !saved?.active && (configured || (onboarding && !profile.aiSetup));
+  const connected = api ? personal && !error : service && !saved?.active && (configured || (onboarding && !profile.aiSetup));
   useEffect(() => {
     if (!connected || busy) return onConnectionChange?.(undefined);
     if (profile.aiSetup) return onConnectionChange?.(profile.aiSetup);
@@ -195,7 +196,7 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable }: Props 
       <section className="ai-setup-detail ai-settings-controls" data-private>
         {api && <div className="ai-settings-fields">
           <label>{t('API-ключ')}<input type="password" value={key} maxLength={512} disabled={busy} autoComplete="off" onChange={event => { setKey(event.target.value); setError(''); }}/></label>
-          <label>{t('Модель')}<input value={model} maxLength={120} disabled={busy} onChange={event => { setModel(event.target.value); setError(''); }} placeholder="model-id"/></label>
+          <label>{t('Модель')}<input value={model} maxLength={120} disabled={busy} onChange={event => { setModel(event.target.value); setError(''); }} placeholder={provider ? suggestedApiModels[provider] ?? "model-id" : "model-id"}/></label>
           {provider && <strong>{providers[provider]}</strong>}
           {key.trim() && !provider && <p role="status" className="ai-settings-help">{t('Не удалось распознать ключ. Проверь ключ и название модели.')}</p>}
           <p className="ai-settings-help">{preview ? t('Ключ действует до перезапуска сервера. Запросы могут быть платными.') : t('Ключ хранится зашифрованным в аккаунте. Запросы выполняются по условиям провайдера и могут быть платными.')}</p>

@@ -25,3 +25,18 @@ export function importedProfile(input:unknown):Profile{
   result.settings.editor=editorPreferences(result.settings.editor);
   return result;
 }
+
+// checkedJson caps compact JSON at 1.8M UTF-16 units; UTF-8 takes at most three
+// bytes per unit (a supplementary character uses four bytes for two units).
+export const PROFILE_BACKUP_MAX_BYTES=3*1_800_000;
+export function profileBackupBlob(profile:Profile):Blob{
+  const blob=new Blob([JSON.stringify(exportedProfile(profile))],{type:'application/json'});
+  if(blob.size>PROFILE_BACKUP_MAX_BYTES)throw new Error('Файл истории слишком большой');
+  return blob;
+}
+export async function readProfileBackup(file:Pick<File,'name'|'size'|'text'>):Promise<Profile>{
+  if(!/\.json$/iu.test(file.name)||!file.size)throw new Error('Это не файл истории CodePath');
+  if(file.size>PROFILE_BACKUP_MAX_BYTES)throw new Error('Файл истории слишком большой');
+  const text=await file.text().catch(()=>{throw new Error('Это не файл истории CodePath');});
+  return importedProfile(JSON.parse(text));
+}

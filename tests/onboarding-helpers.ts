@@ -1,12 +1,36 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-export async function mockAiSetup(page:Page){
+export async function mockAiSetup(page:Page, initialServerReady=true){
+  let serverReady=initialServerReady;
   // Browser setup tests exercise the real onboarding UI with a deterministic,
   // synthetic server availability response. This does not represent live AI.
-  await page.route('**/api/tutor/status', route=>route.fulfill({json:{available:true,serverNow:Date.now()}}));
+  await page.route(/\/api\/tutor\/status(?:\?.*)?$/, route=>route.fulfill({json:{
+    available:serverReady,configured:true,providerKind:'local',engine:'cloudflare',model:'auto',
+    state:serverReady?'configured':'server-unavailable',
+    session:serverReady?'synthetic-tutor':null,serverNow:Date.now(),
+  }}));
   await page.route('**/api/tutor/setup', route=>route.fulfill({json:{session:'synthetic-setup',mode:'none',modelId:'qwen3-4b-q4km',engine:null,download:null,models:[{id:'qwen3-4b-q4km',title:'Synthetic local model',bytes:1,installed:true,source:'https://example.com',license:'test'}]}}));
   await page.route('**/api/tutor/setup/select', route=>route.fulfill({json:{mode:route.request().postDataJSON().mode}}));
+  return {setServerReady(value:boolean){serverReady=value;}};
+}
+
+export async function finishAvailableGuestSetup(page:Page) {
+  await expect(page.getByRole('radio',{name:/На сервере/})).toHaveAttribute('aria-checked','true');
+  const finish=page.getByRole('button',{name:'Завершить настройку',exact:true});
+  await expect(finish).toBeEnabled();
+  // A ready built-in server no longer requires a second Connect action.
+  await expect(page.getByRole('button',{name:'Подключить',exact:true})).toHaveCount(0);
+  await finish.click();
+  await expect(page.locator('.setup-screen')).toHaveCount(0);
+}
+
+export async function retryUnavailableGuestSetup(page:Page, tutor:Awaited<ReturnType<typeof mockAiSetup>>) {
+  await expect(page.getByRole('button',{name:'Завершить настройку',exact:true})).toBeDisabled();
+  await expect(page.getByRole('status').filter({hasText:'Не удалось связаться с ИИ'})).toBeVisible();
+  tutor.setServerReady(true);
+  await page.getByRole('button',{name:'Проверить снова',exact:true}).click();
+  await finishAvailableGuestSetup(page);
 }
 export async function configureLanguageHome(page: Page, language: 'JavaScript' | 'Python', localAi = false) {
   await mockAiSetup(page);
@@ -22,12 +46,7 @@ export async function configureLanguageHome(page: Page, language: 'JavaScript' |
   // In web E2E there is no downloadable local model. Use the local fake status
   // route above to test the server connection flow without claiming live AI.
   void localAi;
-  const serverOption=page.getByRole('radio',{name:/На сервере/});
-  if(await serverOption.count())await serverOption.click();
-  await page.getByRole('button', { name: 'Подключить', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Подключено', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
-  await expect(page.locator('.setup-screen')).toHaveCount(0);
+  await finishAvailableGuestSetup(page);
 }
 export async function configureWebCourse(page: Page) {
   // The workshop is now supplemental. These prepared-course scenarios exercise

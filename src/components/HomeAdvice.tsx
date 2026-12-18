@@ -221,7 +221,8 @@ function deviceAdvice(request: Request, signal: AbortSignal): Promise<Advice[]> 
 }
 
 export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
-  const { profile, updateSettings } = useLearning(), generation = useGeneration();
+  const { profile, updateSettings, storageSessionIssue, saveState } = useLearning(), generation = useGeneration();
+  const memoryOnly = Boolean(storageSessionIssue) || saveState === 'error';
   const [cached, setCached] = useState<{ signature: string; advice: Advice[] }>();
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -233,7 +234,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   const pool = { candidates: study.map(({ id, title }) => ({ id, title })), facts };
   const locale = currentInterfaceLanguage(), setup = profile.aiSetup;
   const offline = isAndroidPreview() && !isAndroidSharedServer();
-  const enabled = Boolean(setup && setup.mode !== 'none' && profile.aiConsent?.enabled &&
+  const enabled = Boolean(!memoryOnly && setup && setup.mode !== 'none' && profile.aiConsent?.enabled &&
     (!offline || setup.mode === 'local' && hasDeviceAssistant()));
   const block = generation.jobs.some(generationPending);
   const completedNodes = Object.values(profile.dynamicLearning?.programs ?? {}).flatMap(program =>
@@ -264,7 +265,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     const generationObserver = new MutationObserver(startLocal);
     generationObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-device-generating'] });
     document.addEventListener('visibilitychange', onVisibility);
-    if (study.length) void Promise.all([loadKey(), loadSourceDraft('home-advice', 'latest').catch(() => undefined)]).then(([key, stored]) => {
+    if (study.length) void Promise.all([loadKey(), memoryOnly ? Promise.resolve(undefined) : loadSourceDraft('home-advice', 'latest').catch(() => undefined)]).then(([key, stored]) => {
       if (controller.signal.aborted || running.current || localRecommendationFor.current===signature) return;
       let entry: { key?: string; at?: number; advice?: unknown } | undefined;
       try { entry = stored ? JSON.parse(stored.source) : undefined; }
@@ -281,7 +282,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     }).catch(() => { if (!controller.signal.aborted) setError('Не удалось получить рекомендацию. Попробуй ещё раз'); });
     const unlisten = onResetIntent(() => { controller.abort(); running.current?.abort(); setCached(undefined); });
     return () => { window.clearTimeout(timer); generationObserver.disconnect(); document.removeEventListener('visibilitychange', onVisibility); unlisten(); controller.abort(); running.current?.abort(); running.current = null; };
-  }, [signature, enabled, block, profile.settings.cloudSyncAccountId]);
+  }, [signature, enabled, block, profile.settings.cloudSyncAccountId, memoryOnly]);
 
   async function recommend(allowAi = true, rotate = false) {
     const current=rotate?visible[0]?.id:undefined;
@@ -332,7 +333,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
       if (!controller.signal.aborted) {
         setCached({ signature, advice });
         setRevision(value => value + 1);
-        if (storageWritable()) void saveSourceDraft('home-advice', 'latest', JSON.stringify({ key, advice, at: Date.now() })).catch(() => {});
+        if (!memoryOnly && storageWritable()) void saveSourceDraft('home-advice', 'latest', JSON.stringify({ key, advice, at: Date.now() })).catch(() => {});
       }
     } catch (problem) {
       if (!controller.signal.aborted && request.candidates.length > 0) {
