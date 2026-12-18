@@ -103,7 +103,8 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
       }
     }
     if (request.method !== 'POST' || request.url !== '/api/tutor' && !jobId) return send(404, { error: 'Не найдено' });
-    if (!allowedOrigin(request.headers.origin) || request.headers['x-codepath-session'] !== session || request.headers['content-type'] !== 'application/json') return send(403, { error: 'Нет разрешения на запрос' });
+    if (!allowedOrigin(request.headers.origin) || request.headers['content-type'] !== 'application/json') return send(403, { error: 'Нет разрешения на запрос' });
+    if (request.headers['x-codepath-session'] !== session) return send(403, { error: 'Нет разрешения на запрос', code: 'TUTOR_SESSION_CHANGED' });
     if (!provider) return send(503, { error: 'ИИ-наставник пока не подключён' });
     const requestSession = session;
     let size = 0;
@@ -115,7 +116,7 @@ export function createTutorServer({ provider = null, setupManager = null, accoun
         chunks.push(chunk);
       }
       const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      if (requestSession !== session) return send(409, { error: 'Подключение ИИ изменилось - обнови статус перед отправкой' });
+      if (requestSession !== session) return send(409, { error: 'Подключение ИИ изменилось - обнови статус перед отправкой', code: 'TUTOR_SESSION_CHANGED' });
       if (input.interfaceLanguage !== undefined && !['ru', 'en'].includes(input.interfaceLanguage)) return send(400, { error: 'Invalid interface language' });
       if (input.consent !== true || !intents.has(input.intent) || !boundedText(input.question, 1000) || !input.question.trim() ||
         !boundedText(input.languageId, 50) || !Array.isArray(input.completedLessonIds) || input.completedLessonIds.length > 30) return send(400, { error: 'Проверь согласие и поля запроса' });
