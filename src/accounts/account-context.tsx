@@ -54,7 +54,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
   const inFlight=useRef(false);
   const queuedSync=useRef(false);
   const syncError=useRef<string|null>(null);
-  const bootstrapping=useRef(false),lastState=useRef<string|null>(null),lastStateAccountId=useRef<string|null>(null);
+  const replacingOnSignOut=useRef(false),profileRead=useRef<AbortController|null>(null),lastState=useRef<string|null>(null),lastStateAccountId=useRef<string|null>(null);
   const show=useCallback(()=>{setMenuMode(false);setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
   const showMenu=useCallback((anchor:HTMLElement)=>{setMenuAnchor(anchor);setMenuMode(true);setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
   const [registering,setRegistering]=useState(false);
@@ -132,15 +132,20 @@ export function AccountProvider({children}:{children:ReactNode}) {
       if(retry)window.setTimeout(()=>void sync(),1200);
     }
   },[]);
+  // A focus refresh can return a new user object for the same session. Keep its
+  // read, but cancel it as soon as the account or the writable profile changes.
+  useEffect(()=>()=>{profileRead.current?.abort();profileRead.current=null;},
+    [mode,learning.ready,learning.storageSessionIssue,learning.profile.settings.cloudSyncAccountId,user?.id]);
   useEffect(()=>{
-    if(resetPending()||mode!=='real'||!learning.ready||learning.storageSessionIssue||bootstrapping.current)return;
+    if(resetPending()||mode!=='real'||!learning.ready||learning.storageSessionIssue||replacingOnSignOut.current||profileRead.current)return;
     const bound=learning.profile.settings.cloudSyncAccountId;
     if(user?.id===bound||(!user&&!bound))return;
-    bootstrapping.current=true;
+    const abort=new AbortController();profileRead.current=abort;
+    const currentScope=()=>!abort.signal.aborted&&!resetPending()&&userRef.current?.id===user?.id&&!learningRef.current.storageSessionIssue;
     void (async()=>{
-      if(!user){await replaceLocalProfile(await loadScopedProfile('guest')??createProfile());return;}
-      const response=await request<{progress:AccountProgress;state?:PortableState|null;stateRevision?:number}>('progress',{action:'read'},csrfRef.current,user.id);
-      if(resetPending()||userRef.current?.id!==user.id)return;
+      if(!user){const guest=await loadScopedProfile('guest')??createProfile();if(currentScope())await replaceLocalProfile(guest);return;}
+      const response=await request<{progress:AccountProgress;state?:PortableState|null;stateRevision?:number}>('progress',{action:'read'},csrfRef.current,user.id,abort.signal);
+      if(!currentScope())return;
       const scoped=await loadScopedProfile('account:'+user.id);
       const cached=scoped?.settings.cloudSyncAccountId===user.id?scoped:undefined;
       const base=cached??(response.state?createProfile():bound?await loadScopedProfile('guest')??createProfile():learningRef.current.profile);
@@ -182,8 +187,8 @@ export function AccountProvider({children}:{children:ReactNode}) {
       }
       next.settings={...next.settings,forecastAi:cached?.settings.forecastAi,cloudSyncAccountId:user.id,cloudStateRevision:response.stateRevision??0,localMutationVersion:migratedLocalVersion,lastSyncedMutationVersion:migratedSyncedVersion,lastSyncedSnapshot:migratedSnapshot,syncConflicts:conflicts.length?[...(base.settings.syncConflicts??[]),...conflicts.map(conflict=>({...conflict,detectedAt:new Date().toISOString()}))].slice(-25):base.settings.syncConflicts};
       if(cached?.aiConsent)next.aiConsent=cached.aiConsent;
-      await replaceLocalProfile(next);
-    })().catch(reason=>{bootstrapping.current=false;setError(reason.message);});
+      if(currentScope())await replaceLocalProfile(next);
+    })().catch(reason=>{if(!abort.signal.aborted){profileRead.current=null;setError(reason.message);}});
   },[mode,learning.ready,learning.storageSessionIssue,learning.profile.settings.cloudSyncAccountId,user]);
   const syncEnabled=Boolean(user&&learning.profile.settings.cloudSyncAccountId===user.id);
   useEffect(()=>{
@@ -290,11 +295,11 @@ export function AccountProvider({children}:{children:ReactNode}) {
       await sync();await request('logout',{},csrf,user.id);
       // The profile replacement triggers a reload. Set its destination first and
       // keep the session effect from starting a second guest transaction.
-      bootstrapping.current=true;
+      replacingOnSignOut.current=true;
       setUser(null);userRef.current=null;setCsrf('');setOpen(false);googleApi()?.disableAutoSelect();
       history.replaceState(history.state,'',switchAccount?'#/?signin=choose':'#/onboarding?welcome=1');
       await replaceLocalProfile(await loadScopedProfile('guest')??createProfile());
-    }catch(reason){bootstrapping.current=false;setOpen(true);setError(reason instanceof Error?reason.message:'Не удалось выйти');}
+    }catch(reason){replacingOnSignOut.current=false;setOpen(true);setError(reason instanceof Error?reason.message:'Не удалось выйти');}
     finally{setBusy(false);}
   };
   const openSwitcher=async()=>{
