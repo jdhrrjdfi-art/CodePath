@@ -69,6 +69,7 @@ function WorkspaceEditor({ initial, temporary, id, starter, lesson, mode }: Work
   const workbenchLayout = useWorkbenchLayout();
   const [files, setFiles] = useState(initial);
   const [file, setFile] = useState<FileName>(lesson?.topic === 'CSS' ? 'css' : lesson?.topic === 'JavaScript' || mode === 'javascript' ? 'javascript' : 'html');
+  const panelTabs = useRef<HTMLDivElement>(null);
   const [mobileView, setMobileView] = useState<'task' | 'code' | 'preview' | 'mentor'>('code');
   const [resetOpen, setResetOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState(t("Все изменения сохранены"));
@@ -115,14 +116,14 @@ function WorkspaceEditor({ initial, temporary, id, starter, lesson, mode }: Work
   function execute(check = false) {
     void prepareSound(appearanceSettings(profile.settings.appearance).sounds);
     runtime.run(files, check ? lesson?.tests : []);
-    if (window.innerWidth <= 760) setMobileView('preview');
+    if (panelTabs.current?.offsetWidth) setMobileView('preview');
   }
   return <div data-workbench-layout={workbenchLayout} className={`learning-page practice-studio ${lesson ? '' : 'free-workspace'}`}>
     <div className="workspace-heading"><div className="workspace-title"><a href={course ? courseHref(course.id) : '#/'} className="icon-button" aria-label={t("Назад")}><ArrowLeft size={19} /></a><div><div className="workspace-eyebrow">{lesson ? ["", (course?.title.toLocaleUpperCase('ru')), t(" / ЗАНЯТИЕ "), (lessonIndex + 1), t(" ИЗ "), (courseLessons.length), ""].join('') : 'HTML / CSS / JAVASCRIPT'}</div><h1>{lesson?.title ?? (mode === 'javascript' ? t("Песочница JavaScript") : t("Веб-песочница"))}</h1></div></div><div className="workspace-actions studio-header-actions">{!isAndroidPreview() && (<button className="icon-button" aria-label={t("Скачать код")} title={t("Скачать все файлы в JSON")} onClick={() => downloadJson(`codepath-${id}.json`, files)}><Download size={18} /></button>)}<Button variant="secondary" onClick={() => setMobileView("mentor")}><Sparkles size={16} />{t("Спросить ИИ")}</Button></div></div>
 
     {lesson && !getLessonFlow(lesson.id) && <div className="workspace-theory-access"><TheoryReference title={lesson.title} theory={lesson.theory} /></div>}
     {!lesson && <p className="playground-support">{mode === 'javascript' ? t("JavaScript выполняется в веб-среде. HTML и CSS доступны для страницы; этот черновик независим от общей веб-песочницы.") : t("Эта песочница выполняет только HTML, CSS и JavaScript. Python доступен отдельно в выборе среды.")}</p>}
-    <div className="mobile-workspace-tabs" aria-label={t("Панели рабочего пространства")}>{lesson && <button aria-pressed={mobileView === 'task'} onClick={() => setMobileView('task')}><BookOpen size={16} />{t("Задание")}</button>}<button data-guide-panel="code" aria-pressed={mobileView === 'code'} onClick={() => setMobileView('code')}><CodeXml size={16} />{t("Код")}</button><button data-guide-panel="preview" aria-pressed={mobileView === 'preview'} onClick={() => setMobileView('preview')}><Eye size={16} />{t("Результат")}</button><button aria-pressed={mobileView === "mentor"} onClick={() => setMobileView("mentor")}><Sparkles size={16} />{t("ИИ")}</button></div>
+    <div ref={panelTabs} className="mobile-workspace-tabs" aria-label={t("Панели рабочего пространства")}>{lesson && <button aria-pressed={mobileView === 'task'} onClick={() => setMobileView('task')}><BookOpen size={16} />{t("Задание")}</button>}<button data-guide-panel="code" aria-pressed={mobileView === 'code'} onClick={() => setMobileView('code')}><CodeXml size={16} />{t("Код")}</button><button data-guide-panel="preview" aria-pressed={mobileView === 'preview'} onClick={() => setMobileView('preview')}><Eye size={16} />{t("Результат")}</button><button aria-pressed={mobileView === "mentor"} onClick={() => setMobileView("mentor")}><Sparkles size={16} />{t("ИИ")}</button></div>
     <div className="workspace-layout practice-grid" data-mobile-view={mobileView}>
       {lesson && <TaskPanel lesson={lesson} onEdit={() => setMobileView('code')} />}
       <section className="code-panel" aria-label={t("Редактор кода")}>
