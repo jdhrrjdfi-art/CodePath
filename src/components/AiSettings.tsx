@@ -62,8 +62,8 @@ export function AiSettings({ onboarding = false, onConnectionChange }: Props = {
   const [choice, setChoice] = useState(profile.aiSetup ?? profile.aiSetupDemo);
   const beforeDisable = async () => {
     const previous = profile.aiSetup ?? choice;
-    if (!previous) return;
-    await saveAiSetup({ ...previous, mode: 'none' });
+    // Legacy profiles can grant consent before saving a setup choice.
+    await saveAiSetup(previous ? { ...previous, mode: 'none' } : { mode: 'none', modelId: serverChoice.modelId });
     const saved = await loadProfile();
     if (saved?.aiSetup?.mode !== 'none' || saved.aiConsent?.enabled) throw new Error('Permission revocation not saved');
     await generation.stopForModeChange();
