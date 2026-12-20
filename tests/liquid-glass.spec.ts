@@ -30,14 +30,15 @@ test('glass follows a reversal, settles after release and refits the new viewpor
   await seedSyntheticProfile(page, { theme: 'dark' });
   await page.goto('/#/');
   const card = page.locator('.interest-home-card').first();
-  await expect(card.locator('feComposite')).toHaveCount(1);
+  await expect(card.locator('feDisplacementMap')).toHaveCount(1);
+  await expect(card.locator('feComposite')).toHaveCount(0);
   const fitted = () => card.evaluate(el => {
     const filter = el.querySelector('filter')!;
     const image = new Image();
     image.src = filter.querySelector('feImage')!.getAttribute('href')!;
     return image.decode().then(() => getComputedStyle(el).backdropFilter.includes(filter.id) &&
-      image.naturalWidth === (el as HTMLElement).offsetWidth &&
-      image.naturalHeight === (el as HTMLElement).offsetHeight);
+      image.naturalWidth === Math.ceil((el as HTMLElement).offsetWidth / 2) &&
+      image.naturalHeight === Math.ceil((el as HTMLElement).offsetHeight / 2));
   });
   await card.hover();
   await expect.poll(fitted).toBe(true);
@@ -67,13 +68,9 @@ test('glass tracks the pressed tile, releases on cancellation and respects reduc
   const bounds = (await tile.boundingBox())!;
   const left = bounds.x + 20, y = bounds.y + bounds.height / 2;
   await page.mouse.move(left, y);
-  await expect.poll(() => tile.evaluate(el => el.style.getPropertyValue('--glass-x'))).toMatch(/px$/);
-  const shineY = () => tile.evaluate(el => el.style.getPropertyValue('--glass-y'));
-  await expect.poll(shineY).toMatch(/px$/);
-  const startY = await shineY();
+  // Hover must not continuously repaint the tile or move a spotlight.
   await page.mouse.move(left, y + 16);
-  await expect.poll(shineY).not.toBe(startY);
-  await page.mouse.move(left, y);
+  expect(await tile.evaluate(el => el.style.getPropertyValue('--glass-contact'))).toBe('');
   await page.mouse.down();
   await expect(tile).toHaveAttribute('data-glass-held', '');
   await expect.poll(async () => (await tile.boundingBox())!.width).toBeGreaterThan(bounds.width + 1);
@@ -88,8 +85,7 @@ test('glass tracks the pressed tile, releases on cancellation and respects reduc
   await expect.poll(async () => Math.abs((await tile.boundingBox())!.width - bounds.width)).toBeLessThan(.5);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await tile.hover();
-  expect(await tile.evaluate(el => el.style.getPropertyValue('--glass-x'))).toBe('');
-  expect(await shineY()).toBe('');
+  expect(await tile.evaluate(el => el.style.getPropertyValue('--glass-contact'))).toBe('');
   await page.mouse.down();
   await expect(page.locator('[data-glass-held]')).toHaveCount(0);
   expect(await tile.evaluate(el => el.getAnimations().some(a => a.id === 'codepath-press'))).toBe(false);
@@ -110,14 +106,47 @@ test('glass stays on the background in both themes and fits a narrow screen', as
     await expect(card).toHaveCSS('backdrop-filter', /blur\(.+cp-glass-rim/);
     await expect(card).toHaveCSS('filter', 'none');
     await expect(card).toHaveCSS('background-image', /radial-gradient/);
-    const rim = await card.evaluate(el => {
-      const style = getComputedStyle(el, '::before');
-      return [style.maskComposite.split(',')[0], style.pointerEvents, style.borderRadius === getComputedStyle(el).borderRadius];
-    });
-    expect(rim).toEqual(['exclude', 'none', true]);
+    for (const selector of ['.home-advice-card','.nav-item','.sidebar-hour-limit']) {
+      const rim = await page.locator(selector).first().evaluate(el => getComputedStyle(el, '::before').content);
+      expect(rim).toBe('none');
+    }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   }
   await expect(page.locator('#cp-glass-rim feDisplacementMap')).toHaveCount(1);
+});
+
+test('home glass remains visible during a theme change and loading stays inside its own card', async ({ page }) => {
+  await seedSyntheticProfile(page, {theme: 'dark'});
+  await page.goto('/#/');
+  const card = page.locator('.interest-home-card').first();
+  await expect(card).toBeVisible();
+  await page.locator('.topbar [data-palette-control]').first().click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('.palette-ui-group')).toHaveCount(0);
+  await expect(card).toHaveCSS('backdrop-filter', /cp-glass-rim/);
+  await expect(page.locator('html')).not.toHaveAttribute('data-home-reveal', 'true');
+  await expect(page.locator('.app-shell')).toHaveCSS('opacity','1');
+  const toggle = page.locator('.topbar [data-palette-control]').first();
+  await toggle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await toggle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('html')).not.toHaveAttribute('data-home-reveal', 'true');
+  await expect(page.locator('.app-shell')).toHaveCSS('opacity','1');
+  // Recreate the loading layout without a model call or changes to user data.
+  const sizes = await card.evaluate(el => {
+    const grid = el.parentElement!;
+    grid.classList.remove('single-interest');
+    const peer = el.cloneNode(true) as HTMLElement;
+    peer.querySelector('svg[focusable=false] defs')?.parentElement?.remove();
+    grid.append(peer);
+    const before = peer.offsetHeight;
+    el.querySelector('.card-progress')!.insertAdjacentHTML('beforeend',
+      '<section class="generation-progress"><div class="lesson-progress-loading"><p role="status">Модель создаёт материал</p></div><button class="button">Остановить</button></section>');
+    return [before,peer.offsetHeight,el.querySelector('.generation-progress')!.getBoundingClientRect().height];
+  });
+  expect(sizes[1]).toBe(sizes[0]);
+  expect(sizes[2]).toBeLessThan(80);
 });
 
 test('glass bends a stripe at the rim while the middle stays aligned', async ({ page }) => {

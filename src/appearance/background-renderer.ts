@@ -108,10 +108,12 @@ export function drawBackground(context: CanvasRenderingContext2D, width: number,
   if (options.preset === 'flow') {
     const bands = compact ? 2 : 3;
     const rim = context.createLinearGradient(0, 0, width, 0);
-    // Keep the flow visible as it passes under the refractive surfaces.
+    // Thin strokes look disproportionately dark on a pale backdrop.
+    const light = clamp(lightThemeMix, 0, 1);
+    const edgeOpacity = (.46 - .34 * light) * strength;
     rim.addColorStop(0, color(rgb, 0));
-    rim.addColorStop(.18, color(rgb, .28 * strength));
-    rim.addColorStop(.58, color(prism, .46 * strength));
+    rim.addColorStop(.18, color(rgb, .61 * edgeOpacity));
+    rim.addColorStop(.58, color(prism, edgeOpacity));
     rim.addColorStop(1, color(alternate, 0));
     for (let index = 0; index < bands; index++) {
       const phase = time * .24 + index * .85;
@@ -119,7 +121,7 @@ export function drawBackground(context: CanvasRenderingContext2D, width: number,
       const wave = Math.sin(phase + 1.7) * height * .2;
       const gradient = context.createLinearGradient(0, y, width, height - y);
       gradient.addColorStop(0, color(rgb, 0));
-      gradient.addColorStop(.27, color(index % 2 ? alternate : rgb, .16 * strength));
+      gradient.addColorStop(.27, color(index % 2 ? alternate : rgb, (.16 - .04 * light) * strength));
       gradient.addColorStop(.64, color(prism, .115 * strength));
       gradient.addColorStop(1, color(alternate, 0));
       context.beginPath(); context.moveTo(-width * .15, y);
@@ -250,7 +252,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     const started = performance.now();
     // A wave already interpolates the palette spatially. Never start another
     // timed colour fade on the first plain frame following the reveal.
-    if(renderer.waves){
+    if(renderer.waves || document.documentElement?.dataset.homeReveal === 'true'){
       const signature=`${options.accent}:${options.theme}`;
       if(paletteSignature!==signature||transitionDuration){
         paletteSignature=signature;

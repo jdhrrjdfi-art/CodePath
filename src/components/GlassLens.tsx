@@ -1,19 +1,18 @@
 import { memo, useLayoutEffect, useId, useRef, useState } from 'react';
 
-// The two maps share a rounded-rectangle normal field. Only geometry and
-// studio light are cached. The browser refracts the actual scene each frame.
-function lensMaps(width: number, height: number, radius: number) {
+// Store only displacement. Sample at half resolution on each axis.
+// The browser interpolates the smooth vector field over the live background.
+function lensMap(w: number, h: number, r: number) {
+  const width = Math.ceil(w / 2), height = Math.ceil(h / 2), radius = r / 2;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const offsets = ctx.createImageData(width, height);
-  const reflection = ctx.createImageData(width, height);
-  const depth = Math.min(radius, height * .26, 23);
-  const travel = depth * 1.32;
+  const depth = Math.min(radius, height * .26, 12);
+  const travel = depth * 1.55;
   const ior = 1.48;
-  const f0 = ((ior - 1) / (ior + 1)) ** 2;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = 4 * (y * width + x);
     offsets.data[i] = offsets.data[i + 1] = 128;
@@ -33,44 +32,23 @@ function lensMaps(width: number, height: number, radius: number) {
     const bend = Math.min(1, Math.tan(angle) * (.76 + .24 * cos));
     offsets.data[i] -= nx * bend * 127 * height / width;
     offsets.data[i + 1] -= ny * bend * 127;
-
-    // Pixels outside the contour can be exposed while a shared profile
-    // stretches to fit a new aspect ratio. Never light that region.
-    if (inset < 0) continue;
-    // Schlick reflectance plus two opposing soft light sources. Vary the
-    // incident direction across the face so glints wrap around the corners.
-    const fresnel = f0 + (1 - f0) * (1 - cos) ** 5;
-    const light = -.54 * nx - .84 * ny;
-    const along = .5 + .5 * Math.cos(5 * (u / width - v / height));
-    const specular = Math.max(0, Math.abs(light) * sin * .78 + cos * .626) ** 16;
-    const edge = Math.exp(-inset * 1.15);
-    const power = (light > 0 ? 1 : .78) * (.4 + .6 * along);
-    const alpha = power * (edge * .72 + fresnel * sin + specular * .38);
-    reflection.data[i] = light > 0 ? 222 : 255;
-    reflection.data[i + 1] = light > 0 ? 243 : 229;
-    reflection.data[i + 2] = 255;
-    reflection.data[i + 3] = 255 * Math.min(.85, alpha);
   }
   ctx.putImageData(offsets, 0, 0);
-  const displacement = canvas.toDataURL();
-  ctx.putImageData(reflection, 0, 0);
-  return { displacement, light: canvas.toDataURL(), scale: 2 * travel / height };
+  return { displacement: canvas.toDataURL(), scale: 2 * travel / height };
 }
 
-const maps = new Map<string, ReturnType<typeof lensMaps>>();
+const maps = new Map<string, ReturnType<typeof lensMap>>();
 function profile(id: string, width: number, height: number, radius: number) {
   const key = [width, height, radius].join(':');
   if (!maps.has(key)) {
     if (maps.size >= 16) maps.delete(maps.keys().next().value!);
-    maps.set(key, lensMaps(width, height, radius));
+    maps.set(key, lensMap(width, height, radius));
   }
   const map = maps.get(key);
   if (!map) return null;
   return <filter key={id} id={id} primitiveUnits="objectBoundingBox" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
     <feImage href={map.displacement} width="1" height="1" preserveAspectRatio="none" result="rim" />
-    <feDisplacementMap in="SourceGraphic" in2="rim" scale={map.scale} xChannelSelector="R" yChannelSelector="G" result="scene" />
-    <feImage href={map.light} width="1" height="1" preserveAspectRatio="none" result="light" />
-    <feComposite in="light" in2="scene" operator="over" />
+    <feDisplacementMap in="SourceGraphic" in2="rim" scale={map.scale} xChannelSelector="R" yChannelSelector="G" />
   </filter>;
 }
 

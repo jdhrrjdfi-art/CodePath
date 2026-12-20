@@ -11,6 +11,36 @@ interface Surface {host:HTMLDivElement;body:HTMLDivElement;key:string}
 interface PaletteMask {svg:SVGSVGElement;mask:SVGMaskElement;group:SVGGElement;base:SVGRectElement;circles:Map<PaletteWave,SVGCircleElement>}
 interface Layers {liveWelcome:boolean;width:number;height:number;masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
 let layers:Layers|undefined;
+let homeReveal: ViewTransition | undefined;
+
+// The home screen contains live refractive backdrops. Capture the composed
+// page once instead of rebuilding it in two shadow roots with filters off.
+function revealHome(change: () => void) {
+  const root = document.documentElement;
+  const point = origin && performance.now() - origin.at < 1500 ? origin : {x: innerWidth - 48, y: 32};
+  origin = undefined;
+  const {x, y} = point;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  homeReveal?.skipTransition();
+  const transition = document.startViewTransition(() => {
+    // Batch style changes with React after the old frame has been captured.
+    root.dataset.homeReveal = 'true';
+    root.style.setProperty('--reveal-center', x + 'px ' + y + 'px');
+    root.style.setProperty('--reveal-radius', Math.ceil(radius + 4) + 'px');
+    root.style.setProperty('--reveal-time', Math.round(570 * motionSpeedMultiplier(root.dataset.motionSpeed)) + 'ms');
+    change();
+  });
+  homeReveal = transition;
+  // A replacement or hidden tab can skip capture; the update still commits.
+  void transition.ready.catch(() => {});
+  const finish = () => {
+    if (homeReveal !== transition) return;
+    homeReveal = undefined;
+    delete root.dataset.homeReveal;
+    for (const key of ['--reveal-center','--reveal-radius','--reveal-time']) root.style.removeProperty(key);
+  };
+  void transition.finished.then(finish, finish);
+}
 export function rememberPaletteOrigin(element:Element,event:Pick<MouseEvent,'detail'|'clientX'|'clientY'>){
   const box=element.getBoundingClientRect();origin={x:event.detail?event.clientX:box.x+box.width/2,y:event.detail?event.clientY:box.y+box.height/2,at:performance.now()};
 }
@@ -181,10 +211,11 @@ function clear(current:Layers){
   if(layers!==current)return;layers=undefined;cancelAnimationFrame(current.frame);current.observer.disconnect();current.finishBackground();
   current.content.style.opacity=current.opacity;for(const surfaces of current.surfaces.values())surfaces.forEach(surface=>{surface.host.remove();});for(const definition of current.masks.values())definition.svg.remove();current.uiGroup.remove();current.backgroundGroup.remove();delete document.documentElement.dataset.paletteTransition;
 }
-function stop(){if(layers)clear(layers);}
+function stop(){if(layers)clear(layers);homeReveal?.skipTransition();}
 window.addEventListener('hashchange',stop);window.addEventListener('resize',stop);
 window.addEventListener('blur',stop);
 document.addEventListener('pointerdown',event=>{
+  if(homeReveal && event.target instanceof Element && !event.target.closest('[data-palette-control]'))homeReveal.skipTransition();
   if(!layers||!(event.target instanceof Element)||event.target.closest('[data-palette-control],.theme-option,.accent-option'))return;
   // An imprecise tap in a palette gutter is not a new action: keep every front.
   if(event.target.closest('button,a[href],input,textarea,select,[role="button"],[role="switch"],[role="slider"],[contenteditable="true"]'))stop();
@@ -208,6 +239,7 @@ function update(current:Layers,now:number){
   current.frame=requestAnimationFrame(time=>update(current,time));
 }
 window.addEventListener('scroll',()=>{
+  homeReveal?.skipTransition();
   if(!layers)return;
   layers.scrollX=window.scrollX;
   layers.scrollY=window.scrollY;
@@ -219,6 +251,12 @@ export function transitionPalette(commit:()=>void,apply:()=>void){
     return applyPaletteSmoothly(commit,apply);
   }
   const root=document.documentElement,change=()=>{flushSync(commit);apply();},content=document.querySelector<HTMLElement>('.app-shell,.setup-screen'),backdrop=document.querySelector<HTMLElement>('.app-backdrop'),canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
+  if (!layers && typeof document.startViewTransition === 'function' && content?.querySelector('.interest-home') &&
+      !document.querySelector('dialog[open]') && root.dataset.motion === 'on' && root.dataset.motionLevel !== 'minimal' &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    revealHome(change);
+    return;
+  }
   if(!content||!backdrop||!canvas||!CSS.supports('mask-composite','intersect')||!('adoptedStyleSheets' in ShadowRoot.prototype)||document.querySelector('.monaco-editor,.iframe-container,.theory-example iframe')||root.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches){stop();change();return;}
   if(!layers){
     const width=innerWidth,height=innerHeight,scrollX=window.scrollX,scrollY=window.scrollY;

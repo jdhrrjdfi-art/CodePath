@@ -39,8 +39,6 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
     const pull = Math.tanh(distance / 76);
     const dx = deltaX / (distance || 1) * pull, dy = deltaY / (distance || 1) * pull;
     tile.style.setProperty('--glass-contact', x + 'px ' + y + 'px');
-    tile.style.setProperty('--glass-x', x + 'px');
-    tile.style.setProperty('--glass-y', y + 'px');
     if (!pose) {
       if (distance < 4) return;
       const style = getComputedStyle(tile);
@@ -86,8 +84,6 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
     delete tile.dataset.glassPull;
     tile.style.removeProperty('--glass-stretch');
     tile.style.removeProperty('--glass-contact');
-    tile.style.removeProperty('--glass-x');
-    tile.style.removeProperty('--glass-y');
     tile.style.removeProperty('--glass-pull');
   };
   return { dispose, velocity };
@@ -103,36 +99,6 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     const root = document.documentElement.dataset;
     return root.motion === 'on' && root.motionLevel !== 'minimal' && !reduced.matches;
   };
-  // Follow a mouse over a single tile. Touch uses the held contact instead.
-  let lit: HTMLElement | undefined, shineFrame = 0, mouseX = 0, mouseY = 0;
-  const clearShine = () => {
-    cancelAnimationFrame(shineFrame);
-    shineFrame = 0;
-    lit?.style.removeProperty('--glass-x');
-    lit?.style.removeProperty('--glass-y');
-    lit?.removeEventListener('pointerleave', clearShine);
-    lit = undefined;
-  };
-  const shine = (event: PointerEvent) => {
-    if (pressed || event.pointerType !== 'mouse' || !(event.target instanceof Element) || !glassEnabled()) return;
-    if (!lit || !lit.contains(event.target)) {
-      const tile = event.target.closest(glassControls);
-      if (!(tile instanceof HTMLElement) || tile.matches(':disabled') ||
-          tile.closest('[inert],[data-motion-ignore],.monaco-editor')) return;
-      clearShine();
-      lit = tile;
-      tile.addEventListener('pointerleave', clearShine);
-    }
-    mouseX = event.clientX;
-    mouseY = event.clientY;
-    if (!shineFrame) shineFrame = requestAnimationFrame(() => {
-      shineFrame = 0;
-      if (!lit) return;
-      const bounds = lit.getBoundingClientRect();
-      lit.style.setProperty('--glass-x', Math.round(mouseX - bounds.left) + 'px');
-      lit.style.setProperty('--glass-y', Math.round(mouseY - bounds.top) + 'px');
-    });
-  };
   let released: Element | null = null, releasedAt = 0;
   const motionTarget = (target: EventTarget | null) => {
     if (!(target instanceof Element)) return null;
@@ -144,7 +110,6 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     return element.closest('.choice-card') ?? element;
   };
   const cancelPress = () => {
-    clearShine();
     held?.dispose(); held = undefined;
     if (pressed) stopSurfaceMotion(pressed);
     pressed = null;
@@ -229,7 +194,6 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   }
   document.addEventListener('click', handle, true); document.addEventListener('change', handle, true);
   document.addEventListener('pointerdown', pointerDown, true);
-  document.addEventListener('pointermove', shine, { capture: true, passive: true });
   reduced.addEventListener('change', cancelPress);
   document.addEventListener('pointerup', pointerUp, true);
   document.addEventListener('pointercancel', pointerUp, true);
@@ -237,7 +201,6 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   const visibility = () => { if (document.hidden) removeAnimations(); };
   document.addEventListener('visibilitychange', visibility);
   return () => {
-    document.removeEventListener('pointermove', shine, true);
     reduced.removeEventListener('change', cancelPress);
     document.removeEventListener('click', handle, true); document.removeEventListener('change', handle, true);
     document.removeEventListener('pointerdown', pointerDown, true); document.removeEventListener('pointerup', pointerUp, true);

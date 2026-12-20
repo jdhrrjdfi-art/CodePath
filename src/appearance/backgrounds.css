@@ -641,7 +641,31 @@ html[data-platform="android-preview"] .app-shell .mobile-nav a:focus:not(:focus-
 :root[data-theme="dark"] .language-icon[src$="/rust.svg"] { filter: brightness(1.8) saturate(1.12); }
 :root[data-theme="light"] .language-search input::placeholder { color: var(--muted); opacity: 1; }
 
-.interest-home-grid { gap: clamp(10px, 2vw, 16px); }
+.interest-home-grid { gap: clamp(10px, 2vw, 16px); align-items:start; }
+/* Keep in-progress actions in the same reading plane as the course title. */
+.interest-home-card .card-progress:has(.generation-progress) {
+  justify-items:stretch;
+  margin-top:10px;
+}
+.interest-home-card .card-progress .generation-progress {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px 12px;
+  padding:0;
+  border:0;
+  font-size:var(--font-ui-small);
+}
+.interest-home-card .generation-progress .lesson-progress-loading {
+  display:flex;
+  align-items:center;
+  flex:1 1 175px;
+  gap:10px;
+  padding:0;
+}
+.interest-home-card .generation-progress .lesson-progress-ring {width:40px;flex:none}
+.interest-home-card .generation-progress :is(p,.button) {margin:0}
+.interest-home-card .generation-progress .button {min-height:40px;padding:6px 12px}
 .app-shell .interest-home-grid .interest-home-card {
   min-height: 106px; padding: clamp(11px, 2.5vw, 18px);
   border-radius: 17px;
@@ -1202,6 +1226,21 @@ html[data-theme="light"] .profile-save-state { color:#1d6533; }
 html[data-welcome-scene][data-palette-transition] {transition-duration:0s!important}
 html[data-palette-transition] .entry-snow { z-index:2147483001; }
 html[data-palette-transition] { user-select:none;-webkit-user-select:none; }
+/* Keep the outgoing frame intact. Only the new frame needs a moving clip. */
+html[data-home-reveal] { transition-duration:0s!important; }
+html[data-home-reveal]::view-transition { pointer-events:none; }
+html[data-home-reveal] .app-shell * { transition-property:transform,translate,scale,opacity!important; }
+html[data-home-reveal]::view-transition-group(root),
+html[data-home-reveal]::view-transition-old(root) { animation:none; }
+html[data-home-reveal]::view-transition-old(root),
+html[data-home-reveal]::view-transition-new(root) { mix-blend-mode:normal; }
+html[data-home-reveal]::view-transition-new(root) {
+  animation:home-theme-reveal var(--reveal-time) cubic-bezier(.28,.04,.38,1) both;
+}
+@keyframes home-theme-reveal {
+  from { clip-path:circle(0px at var(--reveal-center)); }
+  to { clip-path:circle(var(--reveal-radius) at var(--reveal-center)); }
+}
 html[data-palette-transition] :is(.app-shell,.setup-screen) * { backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transition-property:transform,translate,scale,opacity!important; }
 .palette-backdrop-wave { position:absolute;inset:0;z-index:0;pointer-events:none; }
 
@@ -1623,7 +1662,8 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
 .app-shell .interest-home .home-advice-card {display:flex;flex-direction:column;gap:12px;padding:18px;border-radius:22px;
  background:linear-gradient(135deg,var(--accent-soft),transparent 68%),var(--glass-tile);border:1px solid var(--border)}
 .app-shell .interest-home .home-advice-card:is([data-kind="course"], :hover, :focus-within) {background:linear-gradient(115deg,var(--tile-paint),var(--glass-tile));border-color:var(--tile-line)}
-.home-advice-card .home-advice-title {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px}
+.home-advice-card .home-advice-title {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:10px}
+.home-advice-title h3 {align-self:center;overflow-wrap:anywhere}
 .home-advice-card .home-advice-title h3 {font-size:clamp(17px,1.4vw,21px);line-height:1.2;min-width:0}
 .advice-symbol,.statistics-page .stat-icon {display:grid;place-items:center;background:var(--tile-paint);border:1px solid var(--accent-border);border-radius:14px;width:38px;height:38px;color:var(--text)}
 .advice-symbol svg {width:19px;height:19px}
@@ -1752,13 +1792,13 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
 }
 :root[data-theme] {
   --tile-face:transparent;
-  --tile-rim:rgb(246 249 255 / 12%);
-  --tile-blur:blur(2px);
-  --tile-shadow:0 10px 24px -12px #08041470,0 2px 5px #0804141c;
+  --tile-rim:rgb(238 244 255 / 14%);
+  --tile-blur:blur(3px);
+  --tile-shadow:inset 0 1px 0 #ffffff12,0 5px 14px -8px #05031159;
 }
 :root[data-theme=light] {
-  --tile-rim:rgb(82 74 110 / 20%);
-  --tile-shadow:0 10px 24px -12px #43345e38,0 2px 5px #4932570c;
+  --tile-rim:rgb(255 255 255 / 54%);
+  --tile-shadow:inset 0 -1px 0 #5360840d,0 6px 18px -9px #192b4d33;
 }
 :root:has(#cp-glass-rim) {
   --glass-card:url(#cp-glass-rim);
@@ -1778,6 +1818,11 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   --glass-light:0%;
   --muted:color-mix(in srgb,var(--text) 88%,transparent);
   --tile-optics:var(--glass-card, );
+  &:is(.interest-home-card,.home-advice-card,.nav-item,.sidebar-hour-limit) {
+    --tile-face:rgb(245 249 255 / 4%);
+    --tile-blur:blur(4px);
+    &:where([data-theme=light] *) { --tile-face:rgb(255 255 255 / 22%); }
+  }
   &:is(.language-group-card,.language-choice-card,.choice-card,.ai-setup-option,.motion-preview-card,.motion-preview-result,
        .interest-home-card,.path-course-card,.preferences-course,.playground-choice,.stat-card,.interface-font-card) {
     --tile-optics:var(--glass-wide, );
@@ -1788,33 +1833,25 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   &:is(.nav-item,.sidebar-hour-limit,.preferences-step,.account-switch-option,.ai-setup-model) {
     border-radius:16px;
   }
+  /* Nested controls already sit on refracted content. */
+  &.home-advice-card :is(.button,.icon-button,.advice-symbol) {
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+    box-shadow:none;
+  }
+  &.home-advice-card :is(.button-secondary,.icon-button) {
+    border-color:transparent;
+    background:color-mix(in srgb,var(--text) 6%,transparent);
+    &:hover { background:color-mix(in srgb,var(--text) 11%,transparent); }
+  }
+  &.home-advice-card .button { border-radius:999px; }
+  &.home-advice-card .icon-button { border-radius:50%; }
   background:
     radial-gradient(ellipse 80px 60px at var(--glass-contact),color-mix(in srgb,white var(--glass-light),transparent),transparent),
-    radial-gradient(ellipse 155px 110px at var(--glass-x,-180px) var(--glass-y,0px),#fff1fc17,transparent),
-    radial-gradient(ellipse 140px 95px at calc(100% - var(--glass-x,-180px)) calc(100% - var(--glass-y,0px)),#ccedff0d,transparent),
-    linear-gradient(165deg,#ffffff10,transparent 26% 77%,#ffffff08),
     var(--tile-face);
   border:1px solid var(--tile-rim);
   border-radius:26px;
-  box-shadow:inset 0 1px 1px #ffffff16,inset 0 -1px 2px #e8dcff0f,var(--tile-shadow);
-  /* Keep the reflection on a one-pixel ring. The center samples only the backdrop. */
-  @supports (mask-composite:exclude) and ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
-    &:not(.interest-overview,.learning-overview-card,.settings-section,.statistics-chart,.study-chapter-card,.study-program-card,.prepared-course-overview)::before {
-      content:"";
-      position:absolute;
-      inset:0;
-      height:auto;
-      padding:1px;
-      border-radius:inherit;
-      pointer-events:none;
-      background:
-        radial-gradient(circle 115px at var(--glass-x,-130px) var(--glass-y,0px),#fff,transparent),
-        radial-gradient(circle 95px at calc(100% - var(--glass-x,-130px)) calc(100% - var(--glass-y,0px)),#c4eeff85,transparent),
-        linear-gradient(135deg,#fff5 1%,#d0faff1f 12%,transparent 29% 68%,#f3ceff1c 85%,#fff4 99%);
-      mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
-      mask-composite:exclude;
-    }
-  }
+  box-shadow:var(--tile-shadow);
   -webkit-backdrop-filter:var(--tile-blur);
   backdrop-filter:var(--tile-blur) var(--tile-optics, );
   /* Full sections can span many screens. Keep their reading plane flat. */
@@ -1859,10 +1896,9 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
     --tile-face:var(--panel);
   }
   @media (prefers-reduced-transparency:reduce) {
-    --tile-blur:blur(3px);
+    &:is(.interest-home-card,.home-advice-card) { --tile-blur:blur(5px); }
   }
   @media (forced-colors:active) {
-    &::before { content:none; }
     --tile-face:var(--panel);
     background-image:none;
     backdrop-filter:none;
