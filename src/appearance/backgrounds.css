@@ -1226,21 +1226,9 @@ html[data-theme="light"] .profile-save-state { color:#1d6533; }
 html[data-welcome-scene][data-palette-transition] {transition-duration:0s!important}
 html[data-palette-transition] .entry-snow { z-index:2147483001; }
 html[data-palette-transition] { user-select:none;-webkit-user-select:none; }
-/* Keep the outgoing frame intact. Only the new frame needs a moving clip. */
+/* The old palette is clipped independently of the live layout. */
 html[data-home-reveal] { transition-duration:0s!important; }
-html[data-home-reveal]::view-transition { pointer-events:none; }
 html[data-home-reveal] .app-shell * { transition-property:transform,translate,scale,opacity!important; }
-html[data-home-reveal]::view-transition-group(root),
-html[data-home-reveal]::view-transition-old(root) { animation:none; }
-html[data-home-reveal]::view-transition-old(root),
-html[data-home-reveal]::view-transition-new(root) { mix-blend-mode:normal; }
-html[data-home-reveal]::view-transition-new(root) {
-  animation:home-theme-reveal var(--reveal-time) cubic-bezier(.28,.04,.38,1) both;
-}
-@keyframes home-theme-reveal {
-  from { clip-path:circle(0px at var(--reveal-center)); }
-  to { clip-path:circle(var(--reveal-radius) at var(--reveal-center)); }
-}
 html[data-palette-transition] :is(.app-shell,.setup-screen) * { backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transition-property:transform,translate,scale,opacity!important; }
 .palette-backdrop-wave { position:absolute;inset:0;z-index:0;pointer-events:none; }
 
@@ -1514,13 +1502,12 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
 
 .statistics-page {gap:18px;max-width:1040px;}
 .statistics-chart,.statistics-section {padding:20px 22px;border-color:color-mix(in srgb,var(--border) 72%,transparent);box-shadow:none;}
-.statistics-cards {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:12px 4px;border-block:1px solid color-mix(in srgb,var(--border) 72%,transparent);background:transparent;}
-.statistics-card {display:grid;grid-template-columns:auto 1fr;align-content:center;column-gap:10px;row-gap:3px;min-height:78px;padding:8px 18px;border:0;border-radius:0;background:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;}
-.statistics-card + .statistics-card {border-left:1px solid color-mix(in srgb,var(--border) 62%,transparent);}
+.statistics-cards {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;}
+.statistics-card {display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;column-gap:10px;row-gap:3px;min-height:78px;padding:12px 18px;overflow-wrap:anywhere;}
 .statistics-card svg {grid-row:1 / span 2;width:17px;color:var(--accent);}
 .statistics-card strong {font-size:clamp(20px,2.6vw,28px);line-height:1.1;}
 .statistics-card > span:not(.stat-icon) {color:var(--muted);}
-@media(max-width:640px){.statistics-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.statistics-card:nth-child(3){border-left:0}.statistics-card:nth-child(n+3){border-top:1px solid color-mix(in srgb,var(--border) 62%,transparent)}.preferences-sheet .preferences-course-list{grid-template-columns:1fr}}
+@media(max-width:640px){.statistics-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.preferences-sheet .preferences-course-list{grid-template-columns:1fr}}
 .preferences-sheet .interest-option {height:100%;min-height:104px;align-items:start;}
 .account-profile-popover {inset:auto;width:min(380px,calc(100vw - 16px));height:fit-content;max-height:calc(100dvh - 16px);margin:0;border-radius:17px;transform-origin:top right;}
 .account-profile-popover .sheet-content {padding:12px 14px;}
@@ -1686,8 +1673,7 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
   box-shadow:inset 0 1px 0 #fff,0 5px 18px #273b5509;
   backdrop-filter:none;-webkit-backdrop-filter:none;
 }
-:root[data-theme="light"] .app-shell .interest-home .home-advice-card:is([data-kind="course"], :hover, :focus-within),
-:root[data-theme] .my-path-page .path-personal-program {
+:root[data-theme="light"] .app-shell .interest-home .home-advice-card:is([data-kind="course"], :hover, :focus-within) {
   background:linear-gradient(126deg,var(--tile-paint),var(--shell-island) 78%);
   border:1px solid var(--tile-line);
 }
@@ -1791,12 +1777,13 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   inherits: false;
 }
 :root[data-theme] {
-  --tile-face:transparent;
+  --tile-face:rgb(245 249 255 / 4%);
   --tile-rim:rgb(238 244 255 / 14%);
-  --tile-blur:blur(3px);
+  --tile-blur:blur(4px);
   --tile-shadow:inset 0 1px 0 #ffffff12,0 5px 14px -8px #05031159;
 }
 :root[data-theme=light] {
+  --tile-face:rgb(255 255 255 / 22%);
   --tile-rim:rgb(255 255 255 / 54%);
   --tile-shadow:inset 0 -1px 0 #5360840d,0 6px 18px -9px #192b4d33;
 }
@@ -1812,40 +1799,44 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   .path-course-card, .path-interest-card, .playground-choice, .learning-overview-card, .skill-card, .course-header-card,
   .screen-library-card, .stat-card, .statistics-card, .statistics-chart, .progress-summary, .playground-banner,
   .motion-preview-card, .motion-preview-result, .nav-item, .sidebar-hour-limit, .study-chapter-card, .study-program-card,
-  .course-overview, .interest-overview, .prepared-course-overview, .ai-setup-model, .account-switch-option
+  .course-overview, .interest-overview, .prepared-course-overview, .ai-setup-model, .account-switch-option,
+  .path-personal-program, .path-module, .statistics-intro, .statistics-section, .statistics-pro-grid > div,
+  .progress-empty, .empty-state.panel, .guided-course-status, .dynamic-form, .dynamic-program, .dynamic-theory,
+  .dynamic-activities, .dynamic-result, .native-lesson-panel, .theory-content, .screen-block,
+  .workbench-layout-choices > button, .project-files, .account-providers, .ai-setup-detail
 ) {
   --glass-contact:50% 50%;
   --glass-light:0%;
   --muted:color-mix(in srgb,var(--text) 88%,transparent);
   --tile-optics:var(--glass-card, );
-  &:is(.interest-home-card,.home-advice-card,.nav-item,.sidebar-hour-limit) {
-    --tile-face:rgb(245 249 255 / 4%);
-    --tile-blur:blur(4px);
-    &:where([data-theme=light] *) { --tile-face:rgb(255 255 255 / 22%); }
-  }
   &:is(.language-group-card,.language-choice-card,.choice-card,.ai-setup-option,.motion-preview-card,.motion-preview-result,
-       .interest-home-card,.path-course-card,.preferences-course,.playground-choice,.stat-card,.interface-font-card) {
+       .interest-home-card,.path-course-card,.preferences-course,.playground-choice,.stat-card,.interface-font-card,
+       .statistics-intro,.statistics-card,.statistics-pro-grid > div,.workbench-layout-choices > button) {
     --tile-optics:var(--glass-wide, );
   }
-  &:is(.nav-item,.sidebar-hour-limit,.preferences-step,.account-switch-option,.ai-setup-model,.interest-home-card:only-child) {
+  &:is(.nav-item,.sidebar-hour-limit,.preferences-step,.account-switch-option,.ai-setup-model,.interest-home-card:only-child,
+       .path-personal-program,.path-module,.guided-course-status) {
     --tile-optics:var(--glass-bar, );
   }
   &:is(.nav-item,.sidebar-hour-limit,.preferences-step,.account-switch-option,.ai-setup-model) {
     border-radius:16px;
   }
   /* Nested controls already sit on refracted content. */
-  &.home-advice-card :is(.button,.icon-button,.advice-symbol) {
-    -webkit-backdrop-filter:none;
-    backdrop-filter:none;
-    box-shadow:none;
+  &:is(.home-advice-card,.path-personal-program,.statistics-intro,.statistics-section,.course-header-card,
+       .screen-library-card,.guided-course-status,.ai-setup-detail,.path-course-card,.course-card,.playground-banner) {
+    & :is(.button,.icon-button,.advice-symbol) {
+      -webkit-backdrop-filter:none;
+      backdrop-filter:none;
+      box-shadow:none;
+    }
+    & :is(.button-secondary,.icon-button) {
+      border-color:transparent;
+      background:color-mix(in srgb,var(--text) 6%,transparent);
+      &:hover { background:color-mix(in srgb,var(--text) 11%,transparent); }
+    }
+    & .button:not(.card-progress > .button) { border-radius:999px; }
+    & .icon-button { border-radius:50%; }
   }
-  &.home-advice-card :is(.button-secondary,.icon-button) {
-    border-color:transparent;
-    background:color-mix(in srgb,var(--text) 6%,transparent);
-    &:hover { background:color-mix(in srgb,var(--text) 11%,transparent); }
-  }
-  &.home-advice-card .button { border-radius:999px; }
-  &.home-advice-card .icon-button { border-radius:50%; }
   background:
     radial-gradient(ellipse 80px 60px at var(--glass-contact),color-mix(in srgb,white var(--glass-light),transparent),transparent),
     var(--tile-face);
@@ -1855,8 +1846,10 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   -webkit-backdrop-filter:var(--tile-blur);
   backdrop-filter:var(--tile-blur) var(--tile-optics, );
   /* Full sections can span many screens. Keep their reading plane flat. */
-  &:is(.settings-section,.study-chapter-card,.study-program-card,.statistics-chart,.prepared-course-overview) {
-    backdrop-filter:var(--tile-blur);
+  &:is(.settings-section,.study-chapter-card,.study-program-card,.statistics-chart,.prepared-course-overview,
+       .dynamic-form,.dynamic-program,.dynamic-activities,.dynamic-theory,.dynamic-result,.native-lesson-panel,
+       .theory-content,.screen-block,.project-files,.path-module[open]) {
+    --tile-optics: ;
   }
   @media (prefers-reduced-motion:no-preference) {
     &:where([data-motion=on]:not([data-motion-level=minimal]) *):is(button,a,label,[role=button],[aria-pressed],[aria-checked],.path-course-card,.interest-home-card,.language-choice-card) {
@@ -1896,7 +1889,7 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
     --tile-face:var(--panel);
   }
   @media (prefers-reduced-transparency:reduce) {
-    &:is(.interest-home-card,.home-advice-card) { --tile-blur:blur(5px); }
+    &:not(.nav-item,.sidebar-hour-limit,.preferences-step,.account-switch-option,.ai-setup-model) { --tile-blur:blur(5px); }
   }
   @media (forced-colors:active) {
     --tile-face:var(--panel);

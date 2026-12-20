@@ -101,7 +101,6 @@
 .setup-actions .onboarding-count { margin-right: auto; font-size: var(--font-ui-small); color: var(--muted); }
 .setup-header .icon-button { min-width: 48px; min-height: 48px; border: 1px solid var(--border); border-radius: 15px; background: var(--panel); color: var(--muted); }
 .setup-header .icon-button:hover { border-color: var(--accent); color: var(--accent); }
-.setup-skip-link:not(:focus) { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; padding: 0; }
 @media (hover: hover) and (pointer: fine) {
   .choice-picker .choice-card:hover { border-color: var(--accent); background: var(--panel-hover); }
   .choice-picker .choice-card.chosen:hover { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }

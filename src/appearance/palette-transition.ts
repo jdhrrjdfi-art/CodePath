@@ -11,36 +11,63 @@ interface Surface {host:HTMLDivElement;body:HTMLDivElement;key:string}
 interface PaletteMask {svg:SVGSVGElement;mask:SVGMaskElement;group:SVGGElement;base:SVGRectElement;circles:Map<PaletteWave,SVGCircleElement>}
 interface Layers {liveWelcome:boolean;width:number;height:number;masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
 let layers:Layers|undefined;
-let homeReveal: ViewTransition | undefined;
+let homeReveal: {stop: () => void} | undefined;
 
-// The home screen contains live refractive backdrops. Capture the composed
-// page once instead of rebuilding it in two shadow roots with filters off.
-function revealHome(change: () => void) {
+function paletteHost(className: string, styles: CSSStyleSheet) {
+  const root=document.documentElement,host=document.createElement('div');host.className=className;host.setAttribute('aria-hidden','true');host.inert=true;
+  for(const attribute of root.attributes)if(!['class','id','data-palette-transition'].includes(attribute.name))host.setAttribute(attribute.name,attribute.value);
+  // The transition surface is rendered in a shadow root, so it cannot inherit
+  // the inline design tokens from <html>. Copy them before cloning the UI;
+  // otherwise the live page can briefly show fallback gray surfaces and text.
+  for(let index=0;index<root.style.length;index++){
+    const property=root.style.item(index);
+    if(property.startsWith('--'))host.style.setProperty(property,root.style.getPropertyValue(property));
+  }
+  const shadow=host.attachShadow({mode:'closed'});shadow.adoptedStyleSheets=[styles];
+  const body=document.createElement('div');body.className='palette-body';
+  return {host, body, shadow};
+}
+
+// Keep the live page and its sticky header in their normal coordinate space.
+// The outgoing palette is a single inert, viewport-sized layer with a round hole.
+function revealHome(change: () => void, app: HTMLElement) {
+  homeReveal?.stop();
   const root = document.documentElement;
   const point = origin && performance.now() - origin.at < 1500 ? origin : {x: innerWidth - 48, y: 32};
   origin = undefined;
-  const {x, y} = point;
-  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-  homeReveal?.skipTransition();
-  const transition = document.startViewTransition(() => {
-    // Batch style changes with React after the old frame has been captured.
-    root.dataset.homeReveal = 'true';
-    root.style.setProperty('--reveal-center', x + 'px ' + y + 'px');
-    root.style.setProperty('--reveal-radius', Math.ceil(radius + 4) + 'px');
-    root.style.setProperty('--reveal-time', Math.round(570 * motionSpeedMultiplier(root.dataset.motionSpeed)) + 'ms');
-    change();
-  });
-  homeReveal = transition;
-  // A replacement or hidden tab can skip capture; the update still commits.
-  void transition.ready.catch(() => {});
-  const finish = () => {
-    if (homeReveal !== transition) return;
+  const {x, y} = point, w = innerWidth, h = innerHeight;
+  const radius = Math.ceil(Math.hypot(Math.max(x, w - x), Math.max(y, h - y))) + 4;
+  const {host,body,shadow} = paletteHost('home-palette',surfaceSheet());
+  const outgoing = cloneTemplate(app);
+  outgoing.querySelector('.skip-link')?.remove();
+  host.style.setProperty('--palette-top', -scrollY + 'px');
+  host.style.setProperty('--palette-left', -scrollX + 'px');
+  body.append(outgoing);
+  shadow.append(body);
+  document.body.append(host);
+  root.dataset.homeReveal = 'true';
+  const hole = (r: number) => 'path(evenodd, "M0 0H' + w + 'V' + h + 'H0Z M' + (x-r) + ' ' + y +
+    'a' + r + ' ' + r + ' 0 1 0 ' + (2*r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2*r) + ' 0Z")';
+  const stop = () => {
+    if (homeReveal?.stop !== stop) return;
     homeReveal = undefined;
+    host.remove();
     delete root.dataset.homeReveal;
-    for (const key of ['--reveal-center','--reveal-radius','--reveal-time']) root.style.removeProperty(key);
   };
-  void transition.finished.then(finish, finish);
+  homeReveal = {stop};
+  try {
+    change();
+    const wipe = host.animate([{clipPath:hole(.01)}, {clipPath:hole(radius)}], {
+      duration: Math.round(570 * motionSpeedMultiplier(root.dataset.motionSpeed)),
+      easing: 'cubic-bezier(.28,.04,.38,1)', fill: 'both'
+    });
+    void wipe.finished.then(stop,stop);
+  } catch (error) {
+    stop();
+    throw error;
+  }
 }
+
 export function rememberPaletteOrigin(element:Element,event:Pick<MouseEvent,'detail'|'clientX'|'clientY'>){
   const box=element.getBoundingClientRect();origin={x:event.detail?event.clientX:box.x+box.width/2,y:event.detail?event.clientY:box.y+box.height/2,at:performance.now()};
 }
@@ -58,7 +85,8 @@ function surfaceSheet(){
     .palette-body>#root{position:relative;top:var(--palette-top,0px);left:var(--palette-left,0px)}
     .palette-body>.app-backdrop{position:absolute!important;inset:0!important;z-index:0!important;}
     .palette-body :is(.app-shell,.setup-screen){opacity:1!important;}
-    *,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
+    *,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;}
+    :host(:not(.home-palette)) *, :host(:not(.home-palette)) *::before, :host(:not(.home-palette)) *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
   `);return sheet;
 }
 const warm=()=>{surfaceSheet();for(const s of document.styleSheets)if(s.href&&!cssSources.has(s.href)&&new URL(s.href).origin===location.origin){const href=s.href;void fetch(href).then(r=>{if(!r.ok||!r.headers.get('content-type')?.includes('text/css'))throw new Error('Stylesheet not available');return r.text();}).then(css=>{cssSources.set(href,css.replace(/url\((['\"]?)([^)'\"]+)\1\)/g,(all,q:string,url:string)=>url.startsWith('data:')?all:`url(${q}${new URL(url,href).href}${q})`));surfaceSheet();}).catch(()=>{});}};
@@ -98,17 +126,8 @@ function paletteMask(current:Layers,key:string){
   const value:PaletteMask={svg,mask,group,base,circles:new Map()};current.masks.set(key,value);return value;
 }
 function createSurface(current:Layers,key:string,background:boolean):Surface{
-  const root=document.documentElement,host=document.createElement('div');host.className=background?'palette-surface palette-background':'palette-surface';host.dataset.palette=key;host.setAttribute('aria-hidden','true');host.inert=true;
-  for(const attribute of root.attributes)if(!['class','id','data-palette-transition'].includes(attribute.name))host.setAttribute(attribute.name,attribute.value);
-  // The transition surface is rendered in a shadow root, so it cannot inherit
-  // the inline design tokens from <html>. Copy them before cloning the UI;
-  // otherwise the live page can briefly show fallback gray surfaces and text.
-  for(let index=0;index<root.style.length;index++){
-    const property=root.style.item(index);
-    if(property.startsWith('--'))host.style.setProperty(property,root.style.getPropertyValue(property));
-  }
-  const shadow=host.attachShadow({mode:'closed'});shadow.adoptedStyleSheets=[current.sheet];
-  const body=document.createElement('div');body.className='palette-body';
+  const {host, body, shadow} = paletteHost(background ? 'palette-surface palette-background' : 'palette-surface', current.sheet);
+  host.dataset.palette = key;
   if(background){const backdrop=document.createElement('div');backdrop.className='app-backdrop';backdrop.dataset.background=current.backdrop.dataset.background;body.append(backdrop);}
   else {
     // Only a visible picker needs fresh inline swatches and marker coordinates.
@@ -211,11 +230,11 @@ function clear(current:Layers){
   if(layers!==current)return;layers=undefined;cancelAnimationFrame(current.frame);current.observer.disconnect();current.finishBackground();
   current.content.style.opacity=current.opacity;for(const surfaces of current.surfaces.values())surfaces.forEach(surface=>{surface.host.remove();});for(const definition of current.masks.values())definition.svg.remove();current.uiGroup.remove();current.backgroundGroup.remove();delete document.documentElement.dataset.paletteTransition;
 }
-function stop(){if(layers)clear(layers);homeReveal?.skipTransition();}
+function stop(){if(layers)clear(layers);homeReveal?.stop();}
 window.addEventListener('hashchange',stop);window.addEventListener('resize',stop);
 window.addEventListener('blur',stop);
 document.addEventListener('pointerdown',event=>{
-  if(homeReveal && event.target instanceof Element && !event.target.closest('[data-palette-control]'))homeReveal.skipTransition();
+  if(homeReveal && event.target instanceof Element && !event.target.closest('[data-palette-control]'))homeReveal.stop();
   if(!layers||!(event.target instanceof Element)||event.target.closest('[data-palette-control],.theme-option,.accent-option'))return;
   // An imprecise tap in a palette gutter is not a new action: keep every front.
   if(event.target.closest('button,a[href],input,textarea,select,[role="button"],[role="switch"],[role="slider"],[contenteditable="true"]'))stop();
@@ -239,7 +258,7 @@ function update(current:Layers,now:number){
   current.frame=requestAnimationFrame(time=>update(current,time));
 }
 window.addEventListener('scroll',()=>{
-  homeReveal?.skipTransition();
+  homeReveal?.stop();
   if(!layers)return;
   layers.scrollX=window.scrollX;
   layers.scrollY=window.scrollY;
@@ -251,10 +270,11 @@ export function transitionPalette(commit:()=>void,apply:()=>void){
     return applyPaletteSmoothly(commit,apply);
   }
   const root=document.documentElement,change=()=>{flushSync(commit);apply();},content=document.querySelector<HTMLElement>('.app-shell,.setup-screen'),backdrop=document.querySelector<HTMLElement>('.app-backdrop'),canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
-  if (!layers && typeof document.startViewTransition === 'function' && content?.querySelector('.interest-home') &&
+  const app = document.getElementById('root');
+  if (!layers && app && canClipCircle && 'adoptedStyleSheets' in ShadowRoot.prototype && content?.querySelector('.interest-home') &&
       !document.querySelector('dialog[open]') && root.dataset.motion === 'on' && root.dataset.motionLevel !== 'minimal' &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    revealHome(change);
+    revealHome(change, app);
     return;
   }
   if(!content||!backdrop||!canvas||!CSS.supports('mask-composite','intersect')||!('adoptedStyleSheets' in ShadowRoot.prototype)||document.querySelector('.monaco-editor,.iframe-container,.theory-example iframe')||root.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches){stop();change();return;}

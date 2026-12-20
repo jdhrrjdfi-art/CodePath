@@ -149,6 +149,61 @@ test('home glass remains visible during a theme change and loading stays inside 
   expect(sizes[2]).toBeLessThan(80);
 });
 
+test('glass matches home on path, courses, playground, progress and settings', async ({ page }) => {
+  await seedSyntheticProfile(page, {theme:'dark'});
+  const surface = async (selector: string) => page.locator(selector).first().evaluate(el => {
+    const style = getComputedStyle(el);
+    return [style.backgroundColor,style.borderTop,style.borderRadius,style.boxShadow,style.backdropFilter.split(' ')[0]];
+  });
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:844});
+    await page.goto('/#/');
+    await page.locator('.interest-home-card').first().evaluate(async el => {
+      await Promise.all(el.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished));
+    });
+    const home = await surface('.interest-home-card');
+    for (const [path, selector] of [
+      ['learn','.path-personal-program'], ['learn/courses/web-workshop','.course-header-card'],
+      ['playground','.playground-choice'], ['progress','.statistics-intro,.statistics-card'],
+      ['settings','.settings-section:not(.onboarding-ai-settings)']
+    ]) {
+      await page.goto('/#/' + path);
+      await expect.poll(() => surface(selector), {message: selector}).toEqual(home);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+        {message: path + ' at ' + width}).toBeLessThanOrEqual(0);
+    }
+    if (width === 1440) {
+      await page.goto('/#/');
+      await page.locator('.topbar [data-palette-control]').first().click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+      await expect(page.locator('.home-palette')).toHaveCount(0);
+    }
+  }
+});
+
+test('theme wave keeps the header fixed and the keyboard shortcut out of the frame', async ({page}) => {
+  await seedSyntheticProfile(page,{theme:'dark'});
+  await page.goto('/#/');
+  const skip = page.locator('.skip-link');
+  const header = page.locator('.topbar');
+  await expect(header).toBeVisible();
+  const y = (await header.boundingBox())!.y;
+  for (const theme of ['light','dark']) {
+    await page.locator('.topbar button[data-palette-control]').first().click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+    await expect(page.locator('.home-palette')).toHaveCount(1);
+    expect(await skip.evaluate(el => el.getBoundingClientRect().height)).toBe(0);
+    expect((await header.boundingBox())!.y).toBe(y);
+    await expect(page.locator('.home-palette')).toHaveCount(0);
+    expect((await header.boundingBox())!.y).toBe(y);
+  }
+  await skip.focus();
+  await expect(skip).toBeInViewport();
+  await skip.press('Enter');
+  await expect(page.locator('main')).toBeFocused();
+  expect(await skip.evaluate(el => el.getBoundingClientRect().height)).toBe(0);
+});
+
 test('glass bends a stripe at the rim while the middle stays aligned', async ({ page }) => {
   await page.goto('/#/onboarding?welcome=1');
   await page.locator('#cp-glass-wide').waitFor({ state: 'attached' });
@@ -158,10 +213,14 @@ test('glass bends a stripe at the rim while the middle stays aligned', async ({ 
     host.style.cssText = `display:block;position:fixed;inset:0 auto auto 0;z-index:2147483646;
       width:360px;height:152px;min-height:0;padding:0;
       background:linear-gradient(90deg,#4285d1 32px,#ffba12 32px 52px,#4285d1 52px 170px,#ffba12 170px 190px,#4285d1 190px)`;
-    host.innerHTML = '<div class="motion-preview-card" style="position:absolute;left:20px;top:20px;width:320px;height:112px;animation:none"></div>';
+    host.innerHTML = '<div style="height:16px;background:var(--tile-face)"></div>' +
+      '<div class="motion-preview-card" style="position:absolute;left:20px;top:20px;width:320px;height:112px;animation:none"></div>';
     document.body.append(host);
+    // Keep the same frost on both stripes, with displacement only on the card.
+    const reference = host.firstElementChild as HTMLElement;
+    reference.style.backdropFilter = getComputedStyle(host.lastElementChild!).backdropFilter.split(' ')[0];
   });
-  // Only refraction brings yellow to x=27. Check both flat colours against the unobstructed source.
+  // Only refraction brings the bright yellow band to x=27.
   await expect.poll(async () => {
     const png = await page.screenshot({ scale: 'css', clip: { x: 0, y: 0, width: 360, height: 152 } });
     return page.evaluate(async data => {
