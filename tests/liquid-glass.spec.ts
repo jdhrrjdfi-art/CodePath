@@ -37,6 +37,12 @@ test('glass tracks the pressed tile, releases on cancellation and respects reduc
   const left = bounds.x + 20, y = bounds.y + bounds.height / 2;
   await page.mouse.move(left, y);
   await expect.poll(() => tile.evaluate(el => el.style.getPropertyValue('--glass-x'))).toMatch(/px$/);
+  const shineY = () => tile.evaluate(el => el.style.getPropertyValue('--glass-y'));
+  await expect.poll(shineY).toMatch(/px$/);
+  const startY = await shineY();
+  await page.mouse.move(left, y + 16);
+  await expect.poll(shineY).not.toBe(startY);
+  await page.mouse.move(left, y);
   await page.mouse.down();
   await expect(tile).toHaveAttribute('data-glass-held', '');
   await expect.poll(async () => (await tile.boundingBox())!.width).toBeGreaterThan(bounds.width + 1);
@@ -52,6 +58,7 @@ test('glass tracks the pressed tile, releases on cancellation and respects reduc
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await tile.hover();
   expect(await tile.evaluate(el => el.style.getPropertyValue('--glass-x'))).toBe('');
+  expect(await shineY()).toBe('');
   await page.mouse.down();
   await expect(page.locator('[data-glass-held]')).toHaveCount(0);
   expect(await tile.evaluate(el => el.getAnimations().some(a => a.id === 'codepath-press'))).toBe(false);
@@ -72,6 +79,11 @@ test('glass stays on the background in both themes and fits a narrow screen', as
     await expect(card).toHaveCSS('backdrop-filter', /blur\(.+cp-glass-rim/);
     await expect(card).toHaveCSS('filter', 'none');
     await expect(card).toHaveCSS('background-image', /radial-gradient/);
+    const rim = await card.evaluate(el => {
+      const style = getComputedStyle(el, '::before');
+      return [style.maskComposite.split(',')[0], style.pointerEvents, style.borderRadius === getComputedStyle(el).borderRadius];
+    });
+    expect(rim).toEqual(['exclude', 'none', true]);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   }
   await expect(page.locator('#cp-glass-rim feDisplacementMap')).toHaveCount(1);

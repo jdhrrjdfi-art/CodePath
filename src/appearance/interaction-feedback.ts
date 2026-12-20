@@ -94,11 +94,12 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     return root.motion === 'on' && root.motionLevel !== 'minimal' && !reduced.matches;
   };
   // Follow a mouse over a single tile. Touch uses the held contact instead.
-  let lit: HTMLElement | undefined, shineFrame = 0, mouseX = 0;
+  let lit: HTMLElement | undefined, shineFrame = 0, mouseX = 0, mouseY = 0;
   const clearShine = () => {
     cancelAnimationFrame(shineFrame);
     shineFrame = 0;
     lit?.style.removeProperty('--glass-x');
+    lit?.style.removeProperty('--glass-y');
     lit?.removeEventListener('pointerleave', clearShine);
     lit = undefined;
   };
@@ -113,9 +114,13 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
       tile.addEventListener('pointerleave', clearShine);
     }
     mouseX = event.clientX;
+    mouseY = event.clientY;
     if (!shineFrame) shineFrame = requestAnimationFrame(() => {
       shineFrame = 0;
-      if (lit) lit.style.setProperty('--glass-x', Math.round(mouseX - lit.getBoundingClientRect().left) + 'px');
+      if (!lit) return;
+      const bounds = lit.getBoundingClientRect();
+      lit.style.setProperty('--glass-x', Math.round(mouseX - bounds.left) + 'px');
+      lit.style.setProperty('--glass-y', Math.round(mouseY - bounds.top) + 'px');
     });
   };
   let released: Element | null = null, releasedAt = 0;
