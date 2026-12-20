@@ -204,6 +204,38 @@ test('theme wave keeps the header fixed and the keyboard shortcut out of the fra
   expect(await skip.evaluate(el => el.getBoundingClientRect().height)).toBe(0);
 });
 
+test('rapid toolbar reversals preserve previous wave radii across sections', async ({page}) => {
+  await seedSyntheticProfile(page,{theme:'dark'});
+  for (const path of ['','learn','progress','settings','playground']) {
+    await page.goto('/#/' + path);
+    const toggle = page.locator('.topbar button[data-palette-control]');
+    await toggle.click();
+    const result = await toggle.evaluate(button => {
+      const hosts = new Set<Element>();
+      const fronts = [];
+      for (let i = 0; i < 6; i++) {
+        const host = document.querySelector('.home-palette')!;
+        hosts.add(host);
+        const animation = host.getAnimations()[0];
+        const effect = animation.effect as KeyframeEffect;
+        const frames = effect.getKeyframes();
+        const first = String(frames[0].clipPath);
+        fronts.push((first.match(/M/g) ?? []).length);
+        if (i === 5) break;
+        // Press twice before the first frame and verify the fronts don't cancel.
+        if (i === 1 && new Set(first.match(/M\s*-?[\d.]+/g)).size !== 2) throw new Error('Coincident fronts');
+        animation.currentTime = i === 0 ? 0 : Number(effect.getTiming().duration) / 8;
+        (button as HTMLButtonElement).click();
+      }
+      return {fronts, copies:hosts.size};
+    });
+    // Odd counts include the outer viewport rectangle in the even-odd path.
+    expect(result, path).toEqual({fronts:[2,2,4,4,6,6],copies:2});
+    await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+    await expect(page.locator('.home-palette')).toHaveCount(0);
+  }
+});
+
 test('glass bends a stripe at the rim while the middle stays aligned', async ({ page }) => {
   await page.goto('/#/onboarding?welcome=1');
   await page.locator('#cp-glass-wide').waitFor({ state: 'attached' });

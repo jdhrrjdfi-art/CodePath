@@ -3,7 +3,7 @@ import {motionSpeedMultiplier} from './motion-presets';
 import {beginBackgroundWaves,paletteRadius} from './background-renderer';
 import {activePaints,settleCoveredWaves,type PalettePaint,type PaletteWave,type PaletteWaves} from './palette-waves';
 
-let origin:{x:number;y:number;at:number}|undefined;
+let origin:{x:number;y:number;at:number;toolbar:boolean}|undefined;
 let sheet:CSSStyleSheet|undefined,signature='';
 const cssSources=new Map<string,string>();
 
@@ -11,7 +11,7 @@ interface Surface {host:HTMLDivElement;body:HTMLDivElement;key:string}
 interface PaletteMask {svg:SVGSVGElement;mask:SVGMaskElement;group:SVGGElement;base:SVGRectElement;circles:Map<PaletteWave,SVGCircleElement>}
 interface Layers {liveWelcome:boolean;width:number;height:number;masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
 let layers:Layers|undefined;
-let homeReveal: {stop: () => void} | undefined;
+let themeReveal: ReturnType<typeof beginThemeReveal> | undefined;
 
 function paletteHost(className: string, styles: CSSStyleSheet) {
   const root=document.documentElement,host=document.createElement('div');host.className=className;host.setAttribute('aria-hidden','true');host.inert=true;
@@ -28,48 +28,68 @@ function paletteHost(className: string, styles: CSSStyleSheet) {
   return {host, body, shadow};
 }
 
-// Keep the live page and its sticky header in their normal coordinate space.
-// The outgoing palette is a single inert, viewport-sized layer with a round hole.
-function revealHome(change: () => void, app: HTMLElement) {
-  homeReveal?.stop();
+// The live page always shows the newest theme. Each older front flips which
+// theme is visible, so one even-odd clip can draw the whole burst of rings.
+function beginThemeReveal(app: HTMLElement) {
   const root = document.documentElement;
-  const point = origin && performance.now() - origin.at < 1500 ? origin : {x: innerWidth - 48, y: 32};
-  origin = undefined;
-  const {x, y} = point, w = innerWidth, h = innerHeight;
-  const radius = Math.ceil(Math.hypot(Math.max(x, w - x), Math.max(y, h - y))) + 4;
-  const {host,body,shadow} = paletteHost('home-palette',surfaceSheet());
-  const outgoing = cloneTemplate(app);
-  outgoing.querySelector('.skip-link')?.remove();
-  host.style.setProperty('--palette-top', -scrollY + 'px');
-  host.style.setProperty('--palette-left', -scrollX + 'px');
-  body.append(outgoing);
-  shadow.append(body);
-  document.body.append(host);
-  root.dataset.homeReveal = 'true';
-  const hole = (r: number) => 'path(evenodd, "M0 0H' + w + 'V' + h + 'H0Z M' + (x-r) + ' ' + y +
-    'a' + r + ' ' + r + ' 0 1 0 ' + (2*r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2*r) + ' 0Z")';
+  const {x,y} = origin ?? {x: innerWidth - 48, y: 32};
+  const w = innerWidth, h = innerHeight;
+  const radius = Math.ceil(Math.hypot(Math.max(x, w-x), Math.max(y, h-y))) + 4;
+  const duration = Math.round(570 * motionSpeedMultiplier(root.dataset.motionSpeed));
+  const snapshots = new Map<string, HTMLDivElement>();
+  let starts: number[] = [];
+  let animation: Animation | undefined;
   const stop = () => {
-    if (homeReveal?.stop !== stop) return;
-    homeReveal = undefined;
-    host.remove();
+    if (themeReveal?.stop !== stop) return;
+    themeReveal = undefined;
+    animation?.cancel();
+    snapshots.forEach(host => host.remove());
     delete root.dataset.homeReveal;
   };
-  homeReveal = {stop};
-  try {
-    change();
-    const wipe = host.animate([{clipPath:hole(.01)}, {clipPath:hole(radius)}], {
-      duration: Math.round(570 * motionSpeedMultiplier(root.dataset.motionSpeed)),
-      easing: 'cubic-bezier(.28,.04,.38,1)', fill: 'both'
-    });
-    void wipe.finished.then(stop,stop);
-  } catch (error) {
-    stop();
-    throw error;
+  function clipAt(time: number) {
+    let path = starts.length % 2 ? 'M0 0H' + w + 'V' + h + 'H0Z' : '';
+    for (const start of starts) {
+      const t = Math.min(1, Math.max(0, (time-start)/duration));
+      const r = Math.max(.01, radius*t*t*(3-2*t));
+      path += 'M' + (x-r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + (2*r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2*r) + ' 0Z';
+    }
+    return 'path(evenodd, "' + path + '")';
   }
+  function advance(change: () => void) {
+    const theme = root.dataset.theme!;
+    let host = snapshots.get(theme);
+    if (!host) {
+      const layer = paletteHost('home-palette',surfaceSheet());
+      host = layer.host;
+      const outgoing = cloneTemplate(app);
+      outgoing.querySelector('.skip-link')?.remove();
+      layer.body.append(outgoing);
+      layer.shadow.append(layer.body);
+      host.style.setProperty('--palette-top', -scrollY + 'px');
+      host.style.setProperty('--palette-left', -scrollX + 'px');
+      snapshots.set(theme,host);
+    }
+    // Two presses can arrive in one frame. Identical circles would cancel
+    // in an even-odd path, so keep at least one sample between fronts.
+    const elapsed = Math.max(duration/32, Number(animation?.currentTime ?? 0));
+    animation?.cancel();
+    snapshots.forEach(layer => layer.remove());
+    if (!root.dataset.homeReveal) root.dataset.homeReveal = 'true';
+    change();
+    if (root.dataset.theme === theme) return stop();
+    document.body.append(host);
+    // Preserve the rendered phase of each unfinished front.
+    starts = starts.map(s => s-elapsed).filter(s => s > -duration);
+    starts.push(0);
+    const frames = Array.from({length: 33}, (_, i) => ({clipPath: clipAt(duration*i/32)}));
+    const wipe = host.animate(frames, {duration,fill:'both'});
+    animation = wipe;
+    wipe.onfinish = () => { if (animation === wipe) stop(); };
+  }
+  return {stop,advance};
 }
-
 export function rememberPaletteOrigin(element:Element,event:Pick<MouseEvent,'detail'|'clientX'|'clientY'>){
-  const box=element.getBoundingClientRect();origin={x:event.detail?event.clientX:box.x+box.width/2,y:event.detail?event.clientY:box.y+box.height/2,at:performance.now()};
+  const box=element.getBoundingClientRect();origin={toolbar:element.matches('.topbar [data-palette-control]'),x:event.detail?event.clientX:box.x+box.width/2,y:event.detail?event.clientY:box.y+box.height/2,at:performance.now()};
 }
 function surfaceSheet(){
   const key=Array.from(document.styleSheets,s=>s.href??s.ownerNode?.textContent??'').join('|')+cssSources.size;
@@ -230,11 +250,11 @@ function clear(current:Layers){
   if(layers!==current)return;layers=undefined;cancelAnimationFrame(current.frame);current.observer.disconnect();current.finishBackground();
   current.content.style.opacity=current.opacity;for(const surfaces of current.surfaces.values())surfaces.forEach(surface=>{surface.host.remove();});for(const definition of current.masks.values())definition.svg.remove();current.uiGroup.remove();current.backgroundGroup.remove();delete document.documentElement.dataset.paletteTransition;
 }
-function stop(){if(layers)clear(layers);homeReveal?.stop();}
+function stop(){if(layers)clear(layers);themeReveal?.stop();}
 window.addEventListener('hashchange',stop);window.addEventListener('resize',stop);
 window.addEventListener('blur',stop);
 document.addEventListener('pointerdown',event=>{
-  if(homeReveal && event.target instanceof Element && !event.target.closest('[data-palette-control]'))homeReveal.stop();
+  if(themeReveal && event.target instanceof Element && !event.target.closest('[data-palette-control]'))themeReveal.stop();
   if(!layers||!(event.target instanceof Element)||event.target.closest('[data-palette-control],.theme-option,.accent-option'))return;
   // An imprecise tap in a palette gutter is not a new action: keep every front.
   if(event.target.closest('button,a[href],input,textarea,select,[role="button"],[role="switch"],[role="slider"],[contenteditable="true"]'))stop();
@@ -258,7 +278,7 @@ function update(current:Layers,now:number){
   current.frame=requestAnimationFrame(time=>update(current,time));
 }
 window.addEventListener('scroll',()=>{
-  homeReveal?.stop();
+  themeReveal?.stop();
   if(!layers)return;
   layers.scrollX=window.scrollX;
   layers.scrollY=window.scrollY;
@@ -271,12 +291,15 @@ export function transitionPalette(commit:()=>void,apply:()=>void){
   }
   const root=document.documentElement,change=()=>{flushSync(commit);apply();},content=document.querySelector<HTMLElement>('.app-shell,.setup-screen'),backdrop=document.querySelector<HTMLElement>('.app-backdrop'),canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
   const app = document.getElementById('root');
-  if (!layers && app && canClipCircle && 'adoptedStyleSheets' in ShadowRoot.prototype && content?.querySelector('.interest-home') &&
-      !document.querySelector('dialog[open]') && root.dataset.motion === 'on' && root.dataset.motionLevel !== 'minimal' &&
+  if (!layers && app && canClipCircle && 'adoptedStyleSheets' in ShadowRoot.prototype && content?.matches('.app-shell') && (origin?.toolbar ?? true) &&
+      !document.querySelector('dialog[open],.monaco-editor,iframe') && root.dataset.motion === 'on' && root.dataset.motionLevel !== 'minimal' &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    revealHome(change, app);
+    const reveal = themeReveal ??= beginThemeReveal(app);
+    origin = undefined;
+    try { reveal.advance(change); } catch (error) { reveal.stop(); throw error; }
     return;
   }
+  themeReveal?.stop();
   if(!content||!backdrop||!canvas||!CSS.supports('mask-composite','intersect')||!('adoptedStyleSheets' in ShadowRoot.prototype)||document.querySelector('.monaco-editor,.iframe-container,.theory-example iframe')||root.dataset.motion!=='on'||matchMedia('(prefers-reduced-motion: reduce)').matches){stop();change();return;}
   if(!layers){
     const width=innerWidth,height=innerHeight,scrollX=window.scrollX,scrollY=window.scrollY;
