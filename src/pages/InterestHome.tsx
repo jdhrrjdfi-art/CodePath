@@ -1,4 +1,5 @@
 import { Compass } from 'lucide-react';
+import { GlassLens } from '../components/GlassLens';
 import { AnimatedTitle } from '../components/AnimatedTitle';
 import { HomeAdvice } from '../components/HomeAdvice';
 import type {LearningInterest} from '../domain/preferences';
@@ -34,6 +35,7 @@ export function InterestHome({interestsOverride}:{interestsOverride?:LearningInt
         <div className="interest-home-card-top"><span className="interest-home-icon" aria-hidden="true"><InterestIcon interest={item.interest} /></span></div>
         <h2>{item.title}</h2>
         <ContinueLearning cardAction courseId={item.interest.kind==='course'?item.interest.courseId:item.interest.kind==='direction'&&item.interest.directionId==='computer-science'?'cs-foundations':undefined} language={item.interest.kind==='language'?item.interest.languageId:'custom-language'} title={item.title} subjectKind={item.interest.kind==='language'?'language':item.interest.kind==='custom'?item.interest.subjectKind:'topic'} subjectKey={item.key}/>
+        <GlassLens />
       </article>)}
     </section>
     <GuidedProgramList excludeProgramIds={interests.flatMap(item=>{const language=item.interest.kind==='language'?item.interest.languageId:item.interest.kind==='custom'?'custom:'+item.interest.id:item.key;const program=activeLearningProgram(profile,language,item.title,item.interest.kind==='language'?'language':item.interest.kind==='custom'?item.interest.subjectKind:'topic');return program?[program.id]:[];})}/>

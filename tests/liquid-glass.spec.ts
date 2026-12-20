@@ -26,6 +26,37 @@ test('dragging cards and ordinary buttons stretches them without exposing the hi
   }
 });
 
+test('glass follows a reversal, settles after release and refits the new viewport', async ({ page }) => {
+  await seedSyntheticProfile(page, { theme: 'dark' });
+  await page.goto('/#/');
+  const card = page.locator('.interest-home-card').first();
+  await expect(card.locator('feComposite')).toHaveCount(1);
+  const fitted = () => card.evaluate(el => {
+    const filter = el.querySelector('filter')!;
+    const image = new Image();
+    image.src = filter.querySelector('feImage')!.getAttribute('href')!;
+    return image.decode().then(() => getComputedStyle(el).backdropFilter.includes(filter.id) &&
+      image.naturalWidth === (el as HTMLElement).offsetWidth &&
+      image.naturalHeight === (el as HTMLElement).offsetHeight);
+  });
+  await card.hover();
+  await expect.poll(fitted).toBe(true);
+  const rect = (await card.boundingBox())!;
+  const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+  const translation = () => card.evaluate(el => parseFloat(getComputedStyle(el).translate) || 0);
+  await page.mouse.down();
+  await page.mouse.move(x + 130, y, { steps: 4 });
+  await expect.poll(translation).toBeGreaterThan(7);
+  await page.mouse.move(x - 130, y, { steps: 4 });
+  await expect.poll(translation).toBeLessThan(-7);
+  await page.mouse.move(1, 1);
+  await page.mouse.up();
+  await expect.poll(translation).toBe(0);
+  await expect(card).not.toHaveAttribute('data-glass-pull', '');
+  await page.setViewportSize({ width: 390, height: 820 });
+  await expect.poll(fitted).toBe(true);
+});
+
 test('glass tracks the pressed tile, releases on cancellation and respects reduced motion', async ({ page }) => {
   await page.goto('/#/onboarding?welcome=1');
   await page.getByRole('button', { name: 'Начать настройку' }).click();

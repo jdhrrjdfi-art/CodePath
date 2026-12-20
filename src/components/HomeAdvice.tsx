@@ -1,4 +1,5 @@
 import { fetchTutor } from '../ai/tutor-fetch';
+import { GlassLens } from './GlassLens';
 import {dailyLimit} from '../content/provider-limit.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Palette, Image, Timer, MessagesSquare, ChartColumn, Terminal, MapPinned, RefreshCw, X } from 'lucide-react';
@@ -386,6 +387,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
       <div className="home-advice-title"><span aria-hidden="true" className="advice-symbol"><AdviceIcon id={id} /></span><h3>{candidate.title}</h3><button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button></div><p>{reason}</p>
       <div className="home-advice-action" onClickCapture={() => {if(candidate.href)recordRecommendation(candidate.id);}}>{candidate.href ? <a className="button button-secondary" href={candidate.href}>{t(candidate.href.startsWith('#/settings')?'Попробовать':'Продолжить')}</a>
         : <ContinueLearning language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}</div>
+      <GlassLens />
     </article>)}</div>
   </section>;
 }

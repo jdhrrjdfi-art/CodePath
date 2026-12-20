@@ -3,53 +3,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { appearanceColorDuration, appearanceSettings, appearanceTokens, resolvedTheme } from '../appearance/settings';
 import { startBackground, type BackgroundOptions } from '../appearance/background-renderer';
 import { useLearning } from '../state/learning-context';
-
-// Shared profiles keep a narrow lens on wide controls and a deeper one on cards.
-// The maps contain only geometry. The browser samples the live backdrop itself.
-function glassProfile(id: string, width: number, height: number, radius: number) {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const offsets = ctx.createImageData(width, height);
-  const depth = Math.min(radius, height * .24);
-  const scale = 2 * depth / height;
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const u = x + .5 - width / 2, v = y + .5 - height / 2;
-    const dx = Math.max(0, Math.abs(u) - (width / 2 - radius));
-    const dy = Math.max(0, Math.abs(v) - (height / 2 - radius));
-    const distance = Math.hypot(dx, dy);
-    const nx = Math.sign(u) * dx / (distance || 1), ny = Math.sign(v) * dy / (distance || 1);
-    // Circular bevel, with refraction from air into glass (n ≈ 1.5).
-    const t = Math.max(0, Math.min(1, 1 - (radius - distance) / depth));
-    const slope = t * t * (2 - t);
-    const angle = Math.asin(slope) - Math.asin(slope / 1.5);
-    const bend = Math.tanh(2.65 * Math.tan(angle));
-    const i = 4 * (y * width + x);
-    offsets.data[i] = 128 - nx * bend * 127 * height / width;
-    offsets.data[i + 1] = 128 - ny * bend * 127;
-    offsets.data[i + 3] = 255;
-  }
-  ctx.putImageData(offsets, 0, 0);
-  return <filter key={id} id={id} primitiveUnits="objectBoundingBox" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-    <feImage href={canvas.toDataURL()} width="1" height="1" preserveAspectRatio="none" result="rim" />
-    <feDisplacementMap in="SourceGraphic" in2="rim" scale={scale} xChannelSelector="R" yChannelSelector="G" />
-  </filter>;
-}
-
-const GlassOptics = memo(function GlassOptics() {
-  const [profiles] = useState(() => typeof SVGFEDisplacementMapElement !== 'undefined' &&
-    CSS.supports('backdrop-filter', 'url(#cp-glass-rim)') && [
-      glassProfile('cp-glass-rim', 320, 200, 18),
-      glassProfile('cp-glass-wide', 320, 112, 18),
-      glassProfile('cp-glass-bar', 270, 46, 16),
-    ]);
-  if (!profiles) return null;
-  return <svg width="0" height="0" style={{position:'absolute'}} aria-hidden="true" focusable="false">
-    <defs>{profiles}</defs>
-  </svg>;
-});
+import { GlassOptics } from './GlassLens';
 
 // A single layer spans the opening shot and welcome so flakes keep their paths.
 const EntrySnow = memo(function EntrySnow() {

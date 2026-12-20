@@ -23,9 +23,9 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
   if (!box.width || !box.height) return;
   const root = document.documentElement.dataset;
   const timing = motionTiming(root.motionLevel, root.motionStyle, root.motionSpeed);
-  const limit = timing.rich ? 14 : 10;
+  const limit = timing.rich ? 16 : 12;
   const velocity = [0, 0, 0, 0];
-  const frequency = 42 * (timing.rich ? 250 : 220) / timing.duration;
+  const frequency = 30 * (timing.rich ? 250 : 220) / timing.duration;
   let pose: number[] | undefined, last = 0;
   let frame = 0, point = down;
   const update = (now: number) => {
@@ -33,11 +33,16 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
     if (!tile.isConnected) return;
     const x = Math.max(0, Math.min(box.width, point.clientX - box.left));
     const y = Math.max(0, Math.min(box.height, point.clientY - box.top));
-    const dx = Math.tanh((point.clientX - down.clientX) / 68);
-    const dy = Math.tanh((point.clientY - down.clientY) / 68);
+    // A radial limit prevents diagonal pulls from gaining extra travel.
+    const deltaX = point.clientX - down.clientX, deltaY = point.clientY - down.clientY;
+    const distance = Math.hypot(deltaX, deltaY);
+    const pull = Math.tanh(distance / 76);
+    const dx = deltaX / (distance || 1) * pull, dy = deltaY / (distance || 1) * pull;
     tile.style.setProperty('--glass-contact', x + 'px ' + y + 'px');
+    tile.style.setProperty('--glass-x', x + 'px');
+    tile.style.setProperty('--glass-y', y + 'px');
     if (!pose) {
-      if (Math.hypot(dx, dy) < .06) return;
+      if (distance < 4) return;
       const style = getComputedStyle(tile);
       const [sx, sy = sx] = style.scale.split(' ').map(n => Number(n) || 1);
       const [tx, ty = 0] = style.translate.split(' ').map(n => parseFloat(n) || 0);
@@ -46,15 +51,18 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
       stopSurfaceMotion(tile);
       tile.dataset.glassPull = '';
     }
-    const sx = Math.min(.18, 2 * limit / box.width) * Math.abs(dx);
-    const sy = Math.min(.18, 2 * limit / box.height) * Math.abs(dy);
-    const lift = Math.min(.045, 7 / Math.max(box.width, box.height)) * (1 - Math.max(Math.abs(dx), Math.abs(dy)));
-    const target = [limit * dx, limit * dy, 1 + lift + sx - sy * .16, 1 + lift + sy - sx * .16];
+    // The near edge stretches first. Keep the trailing side anchored while
+    // the slower center catches up, with compression across the drag axis.
+    const sx = Math.min(.13, 1.8 * limit / box.width) * Math.abs(dx);
+    const sy = Math.min(.13, 1.8 * limit / box.height) * Math.abs(dy);
+    const lift = Math.min(.045, 7 / Math.max(box.width, box.height)) * (1 - pull);
+    const target = [limit * dx, limit * dy, (1 + lift + sx) / (1 + sy * .38), (1 + lift + sy) / (1 + sx * .38)];
     const dt = Math.min((now - last) / 1000, .032);
     last = now;
     let moving = false;
     for (let i = 0; i < pose.length; i++) {
-      const next = springStep(pose[i] - target[i], velocity[i], dt, frequency, .88);
+      const next = springStep(pose[i] - target[i], velocity[i], dt,
+        i < 2 ? frequency : frequency * 1.55, i < 2 ? .78 : .7);
       pose[i] = target[i] + next.offset;
       velocity[i] = next.velocity;
       if (Math.abs(next.offset) + Math.abs(next.velocity) / frequency > (i < 2 ? .02 : .0001)) moving = true;
@@ -78,6 +86,8 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
     delete tile.dataset.glassPull;
     tile.style.removeProperty('--glass-stretch');
     tile.style.removeProperty('--glass-contact');
+    tile.style.removeProperty('--glass-x');
+    tile.style.removeProperty('--glass-y');
     tile.style.removeProperty('--glass-pull');
   };
   return { dispose, velocity };

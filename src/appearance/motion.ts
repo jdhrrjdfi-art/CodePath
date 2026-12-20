@@ -64,14 +64,15 @@ export function surfaceMotion(element: Element | null, event: MotionEvent, delay
         const style = getComputedStyle(element);
         const [x, y = 0] = style.translate.split(' ').map(n => parseFloat(n) || 0);
         const [sx, sy = sx] = style.scale.split(' ').map(n => Number(n) || 1);
-        const damping = timing.preset === 'spring' ? .66 : timing.preset === 'airy' ? .8 : .9;
+        const damping = timing.preset === 'spring' ? .55 : timing.preset === 'airy' ? .68 : .74;
         const duration = plan.options.duration / 1000;
         const frequency = 7.5 / (damping * duration);
         // Bake the return into one compositor animation, preserving the drag velocity.
         plan.options.easing = 'linear';
         plan.frames = Array.from({ length: 31 }, (_, frame) => {
           const sample = (offset: number, axis: number) => frame === 30 ? 0 :
-            springStep(offset, velocity?.[axis] ?? 0, frame * duration / 30, frequency, damping).offset;
+            springStep(offset, velocity?.[axis] ?? 0, frame * duration / 30,
+              axis < 2 ? frequency : frequency * 1.35, axis < 2 ? damping : damping - .07).offset;
           return {
             scale: (1 + sample(sx - 1, 2)) + ' ' + (1 + sample(sy - 1, 3)),
             ...(pulled ? { translate: sample(x, 0) + 'px ' + sample(y, 1) + 'px' } : {}),
