@@ -5,7 +5,7 @@ import { useInterfaceLanguage } from './i18n/locale';
 import { DynamicLearning } from './pages/DynamicLearning';
 import { PreparedCourse } from './pages/PreparedCourse';
 import { NativeLesson } from './pages/NativeLesson';
-import { isAndroidPreview, isAndroidSharedServer } from './platform/environment';
+import { isAndroidPreview, isAndroidSharedServer, isLocalAccountDemo } from './platform/environment';
 import { PersonalProgram } from './pages/PersonalProgram';
 import { ProgramPractice } from './pages/ProgramPractice';
 import { SkillPath } from './pages/SkillPath';
@@ -41,7 +41,9 @@ function Application() {
   useInterfaceLanguage();
   const [hash, setHash] = useState(window.location.hash);
   const { ready, selectCourse, profile, storageSessionIssue, storageError } = useLearning();
-  const startupPreview = new URLSearchParams(window.location.search).get('preview') === 'startup';
+  const preview = new URLSearchParams(window.location.search).get('preview');
+  const startupPreview = preview === 'startup';
+  const homePreview = preview === 'home' && isLocalAccountDemo();
   const startupMinimal = profile.settings.appearance?.motionLevel === 'minimal';
   const [startupPhase, setStartupPhase] = useState<'hidden' | 'opening' | 'leaving'>('hidden');
   const startupDone = useRef(false);
@@ -61,8 +63,9 @@ function Application() {
   const page = pageFromRoute(route);
   const lesson = page === 'learn' && lessonId ? getLesson(lessonId) : undefined;
   const course = page === 'learn' && segment === 'courses' && courseId ? getCourse(courseId) : undefined;
-  const onboarding = ready && page === 'home' && (route === 'onboarding' || needsOnboarding(profile));
-  const onboardingSettings = page === 'settings' && (new URLSearchParams(hash.split('?')[1] ?? '').get('from') === 'onboarding' || needsOnboarding(profile));
+  const setupRequired = !homePreview && needsOnboarding(profile);
+  const onboarding = ready && page === 'home' && (route === 'onboarding' || setupRequired);
+  const onboardingSettings = page === 'settings' && (new URLSearchParams(hash.split('?')[1] ?? '').get('from') === 'onboarding' || setupRequired);
   useEffect(() => {
     if (ready && !storageSessionIssue && page === 'learn') {
       const selected = lesson?.courseId;
@@ -102,7 +105,7 @@ function Application() {
   if (storageSessionIssue) return <div className="storage-session-screen"><h1>{t("Хранилище временно недоступно")}</h1><p role="alert">{storageSessionIssue}</p><Button onClick={() => window.location.reload()}>{t("Обновить приложение")}</Button></div>;
   let content;
   if (!ready) content = <Loading />;
-  else if (page === 'home') content = onboarding ? <Onboarding key={/[?&](?:preview|step)=ai(?:&|$)/.test(hash) ? 'ai-setup' : hash.includes('welcome=1') ? 'welcome' : 'setup'} /> : <Home />;
+  else if (page === 'home') content = onboarding ? <Onboarding key={/[?&](?:preview|step)=ai(?:&|$)/.test(hash) ? 'ai-setup' : hash.includes('welcome=1') ? 'welcome' : 'setup'} /> : <Home previewDraft={homePreview && needsOnboarding(profile)} />;
   else if (page === 'learn') {
     if (route === 'learn' && segment === 'device-lesson' && isAndroidPreview() && !isAndroidSharedServer()) {
       const params = new URLSearchParams(hash.split('?')[1] ?? '');

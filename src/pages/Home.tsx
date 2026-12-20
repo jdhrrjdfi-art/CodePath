@@ -28,11 +28,12 @@ function CodeIllustration() {
   </div>;
 }
 
-export function Home() {
+export function Home({ previewDraft = false }: { previewDraft?: boolean }) {
   const { profile } = useLearning();
-  const interests = chosenInterests(profile.learningPreferences?.interests ?? []);
+  const draft = previewDraft ? profile.onboardingDraft?.interests : undefined;
+  const interests = chosenInterests(draft ?? profile.learningPreferences?.interests ?? []);
   const course = isSupplementaryCourse(profile.selectedCourseId) ? undefined : getSelectedCourse(profile.selectedCourseId);
-  if (interests.length) return <InterestHome />;
+  if (interests.length) return <InterestHome interestsOverride={draft} />;
   if(course?.status==='planned')return <InterestHome interestsOverride={[{kind:'course',courseId:course.id}]}/>;
   if (!course) return <div className="home-page"><CourseContextEmpty course={course} missingCourseId={!course && !isSupplementaryCourse(profile.selectedCourseId) ? profile.selectedCourseId : null} hasInterests={Boolean(interests.length)} /><HomeAdvice/><GuidedProgramList /><InterestOverview /></div>;
   return <><HomeAdvice/><AvailableCourseHome course={course}/><GuidedProgramList/></>;

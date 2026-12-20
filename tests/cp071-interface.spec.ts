@@ -34,7 +34,7 @@ test('onboarding keeps provider controls separate and advances without a back bu
   await page.getByRole('button',{name:'JavaScript',exact:true}).click();
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();
   await expect(page.getByRole('button',{name:'Назад',exact:true})).toHaveCount(0);
-  await expect(page.locator('a.setup-settings-link')).toHaveAccessibleName('Настройки');
+  await expect(page.getByRole('link',{name:'Настройки',exact:true})).toHaveCount(0);
   await expect(page.locator('.ai-setup-option')).toHaveCount(2);
 });
 
@@ -214,7 +214,7 @@ test('Welcome keeps the code scene through all setup steps and restores the wall
   expect(await original!.evaluate(node => node.isConnected)).toBe(true);
   await expect(canvas).toHaveAttribute('data-animation','still');
   await expect(page.locator('.app-backdrop')).toHaveCSS('visibility','hidden');
-  await main.locator('.setup-settings-link').click();
+  await page.goto('/#/settings?from=onboarding');
   await expect(canvas).toHaveAttribute('data-animation','running');
   await expect(page.locator('.app-backdrop')).toHaveCSS('visibility','visible');
   expect(await page.evaluate(()=>document.documentElement.hasAttribute('data-welcome-scene'))).toBe(false);
@@ -369,19 +369,27 @@ test('Language tiles match the settings sample and move into selection order', a
   await extra.click();
   await expect(extra).toHaveAttribute('aria-pressed','false');
   const target = page.getByRole('button',{name:'TypeScript',exact:true});
-  const before = (await target.boundingBox())!;
   await target.click();
+  // Hover intentionally pins the hit area. Inspect the reorder outside the pointer.
+  await page.mouse.move(0, 0);
   await expect(languages.first()).toHaveAccessibleName('TypeScript');
-  const during = await target.evaluate(el => {
+  const { before, during, after } = await target.evaluate(el => {
     const move = el.getAnimations().find(animation => animation.id === 'codepath-reorder')!;
     move.pause();
-    move.currentTime = Number(move.effect!.getTiming().duration) * .3;
-    const top = el.getBoundingClientRect().top;
+    // Sample one tile in one frame so a scroll or another layout pass cannot shift the comparison.
+    const sample = (progress: number) => {
+      move.currentTime = Number(move.effect!.getTiming().duration) * progress;
+      const { x, y } = el.getBoundingClientRect();
+      return { x, y };
+    };
+    const positions = { before: sample(0), during: sample(.15), after: sample(1) };
     move.finish();
-    return top;
+    return positions;
   });
-  expect(during).toBeLessThan(before.y);
-  expect(during).toBeGreaterThan((await target.boundingBox())!.y);
+  // A wider grid can place both positions in the same row.
+  const distance = (point: typeof before) => Math.hypot(point.x - after.x, point.y - after.y);
+  expect(distance(during)).toBeLessThan(distance(before));
+  expect(distance(during)).toBeGreaterThan(0);
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.getByRole('button',{name:'Python',exact:true}).click();
   await expect(languages.first()).toHaveAccessibleName('Python');
@@ -389,7 +397,7 @@ test('Language tiles match the settings sample and move into selection order', a
   await page.getByRole('button',{name:'Продолжить'}).click();
   await expect(page.locator('main[data-step=ai]')).toBeVisible();
   await expect(page.locator('.setup-film')).toHaveCount(0);
-  await page.locator('.setup-settings-link').click();
+  await page.goto('/#/settings?from=onboarding');
   const sample = await glass('.motion-preview-card');
   for (const tile of [direction, language, course]) expect(tile).toEqual(sample);
 });

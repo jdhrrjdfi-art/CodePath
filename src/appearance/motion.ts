@@ -9,6 +9,8 @@ export const motionTiles = [
   '.path-course-card', '.path-interest-card', '.playground-choice', '.learning-overview-card', '.skill-card', '.course-header-card',
   '.screen-library-card', '.stat-card', '.statistics-card', '.statistics-chart', '.progress-summary', '.playground-banner',
 ].join(', ');
+export const glassControls = motionTiles + ', .typing-style-choice, .nav-item, .ai-setup-model, .account-switch-option';
+export const elasticControls = glassControls + ', button, a.button, [role="button"], [role="tab"], [role="switch"], summary';
 const active = new Set<Animation>();
 const reorders = new Set<Animation>();
 export function stopSurfaceMotion(element?: Element) {
@@ -23,7 +25,19 @@ export function settleLanguageSearch(field: HTMLElement) {
   }
 }
 
-export function surfaceMotion(element: Element | null, event: MotionEvent, delay = 0) {
+// Exact damped spring step. Time is in seconds, independent of the refresh rate.
+export function springStep(offset: number, velocity: number, time: number, frequency: number, damping: number) {
+  const decay = damping * frequency;
+  const rate = frequency * Math.sqrt(1 - damping * damping);
+  const envelope = Math.exp(-decay * time);
+  const cos = Math.cos(rate * time), sin = Math.sin(rate * time) / rate;
+  return {
+    offset: envelope * (offset * cos + (velocity + decay * offset) * sin),
+    velocity: envelope * (velocity * cos - (decay * velocity + frequency * frequency * offset) * sin),
+  };
+}
+
+export function surfaceMotion(element: Element | null, event: MotionEvent, delay = 0, velocity?: number[]) {
   const root = document.documentElement, level = root.dataset.motionLevel;
   if (!element || !element.isConnected || root.dataset.motion !== 'on' || document.hidden ||
     matchMedia('(prefers-reduced-motion: reduce)').matches || typeof element.animate !== 'function') return () => {};
@@ -35,6 +49,36 @@ export function surfaceMotion(element: Element | null, event: MotionEvent, delay
   // Read the interrupted pose before cancelling, so rapid presses reverse smoothly.
   if (!stationary && level !== 'minimal' && (event === 'press' || event === 'release')) {
     plan.frames[0] = { scale: getComputedStyle(element).scale };
+    if (element.matches(elasticControls)) {
+      // Limit growth in pixels so even an entire row stays inside the grid gap.
+      const bounds = element.getBoundingClientRect();
+      const timing = motionTiming(level, root.dataset.motionStyle, root.dataset.motionSpeed);
+      const grow = Math.min(timing.rich ? .065 : .045, (timing.rich ? 10 : 7) / Math.max(1, bounds.width, bounds.height));
+      if (event === 'press') {
+        const returning = element.getAnimations().some(a => a.id === 'codepath-release');
+        plan.frames = returning
+          ? [{ ...plan.frames[0], translate: getComputedStyle(element).translate }, { scale: String(1 + grow), translate: 'none' }]
+          : [plan.frames[0], { scale: String(1 + grow) }];
+      } else {
+        const pulled = element.hasAttribute('data-glass-pull');
+        const style = getComputedStyle(element);
+        const [x, y = 0] = style.translate.split(' ').map(n => parseFloat(n) || 0);
+        const [sx, sy = sx] = style.scale.split(' ').map(n => Number(n) || 1);
+        const damping = timing.preset === 'spring' ? .66 : timing.preset === 'airy' ? .8 : .9;
+        const duration = plan.options.duration / 1000;
+        const frequency = 7.5 / (damping * duration);
+        // Bake the return into one compositor animation, preserving the drag velocity.
+        plan.options.easing = 'linear';
+        plan.frames = Array.from({ length: 31 }, (_, frame) => {
+          const sample = (offset: number, axis: number) => frame === 30 ? 0 :
+            springStep(offset, velocity?.[axis] ?? 0, frame * duration / 30, frequency, damping).offset;
+          return {
+            scale: (1 + sample(sx - 1, 2)) + ' ' + (1 + sample(sy - 1, 3)),
+            ...(pulled ? { translate: sample(x, 0) + 'px ' + sample(y, 1) + 'px' } : {}),
+          };
+        });
+      }
+    }
   }
   stopSurfaceMotion(element);
   while (active.size >= 24) { const oldest = active.values().next().value; oldest?.cancel(); if (oldest) active.delete(oldest); }

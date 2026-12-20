@@ -1,0 +1,109 @@
+import { expect, test } from '@playwright/test';
+import { seedSyntheticProfile } from './controls-helpers';
+
+test('dragging cards and ordinary buttons stretches them without exposing the hidden action', async ({ page }) => {
+  await seedSyntheticProfile(page, { theme: 'dark' });
+  await page.goto('/#/');
+  const card = page.locator('.interest-home-card').first();
+  const action = card.locator('.card-progress > button');
+  await expect(action).toBeEnabled();
+  const initial = page.url();
+  for (const control of [card, page.locator('.profile-identity').first()]) {
+    await control.hover();
+    const rect = (await control.boundingBox())!;
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    await page.mouse.down();
+    await page.mouse.move(x + rect.width / 2 + 50, y, { steps: 8 });
+    await expect(control).toHaveAttribute('data-glass-pull', '');
+    await expect.poll(async () => (await control.boundingBox())!.width).toBeGreaterThan(rect.width + 5);
+    await expect.poll(async () => parseFloat(await control.evaluate(e => getComputedStyle(e).translate))).toBeGreaterThan(6);
+    await expect(action).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(action).toHaveCSS('transform', 'none');
+    await page.mouse.up();
+    await expect.poll(async () => Math.abs((await control.boundingBox())!.width - rect.width)).toBeLessThan(.5);
+    await expect(page.locator('[data-glass-held],[data-glass-pull]')).toHaveCount(0);
+    expect(page.url()).toBe(initial);
+  }
+});
+
+test('glass tracks the pressed tile, releases on cancellation and respects reduced motion', async ({ page }) => {
+  await page.goto('/#/onboarding?welcome=1');
+  await page.getByRole('button', { name: 'Начать настройку' }).click();
+  const tile = page.locator('.language-group-card').first();
+  await expect(tile).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute('data-welcome-transition', 'true');
+  await tile.hover();
+  const bounds = (await tile.boundingBox())!;
+  const left = bounds.x + 20, y = bounds.y + bounds.height / 2;
+  await page.mouse.move(left, y);
+  await expect.poll(() => tile.evaluate(el => el.style.getPropertyValue('--glass-x'))).toMatch(/px$/);
+  await page.mouse.down();
+  await expect(tile).toHaveAttribute('data-glass-held', '');
+  await expect.poll(async () => (await tile.boundingBox())!.width).toBeGreaterThan(bounds.width + 1);
+  const first = await tile.evaluate(el => getComputedStyle(el).getPropertyValue('--glass-contact'));
+  await page.mouse.move(left + 70, y + 8);
+  await expect.poll(() => tile.evaluate(el => getComputedStyle(el).getPropertyValue('--glass-contact'))).not.toBe(first);
+  await expect.poll(() => tile.evaluate(el => getComputedStyle(el).getPropertyValue('--glass-light'))).toBe('4%');
+  await tile.dispatchEvent('pointercancel', { isPrimary: true });
+  await expect(page.locator('[data-glass-held]')).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs((await tile.boundingBox())!.width - bounds.width)).toBeLessThan(.5);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await tile.hover();
+  expect(await tile.evaluate(el => el.style.getPropertyValue('--glass-x'))).toBe('');
+  await page.mouse.down();
+  await expect(page.locator('[data-glass-held]')).toHaveCount(0);
+  expect(await tile.evaluate(el => el.getAnimations().some(a => a.id === 'codepath-press'))).toBe(false);
+  await page.mouse.up();
+  await expect(tile).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('glass stays on the background in both themes and fits a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/?preview=home#/');
+  const card = page.locator('.home-advice-card').first();
+  await expect(card).toBeVisible();
+  for (const theme of ['dark', 'light']) {
+    if (await page.locator('html').getAttribute('data-theme') !== theme) {
+      await page.locator('.topbar [data-palette-control]').first().click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    }
+    await expect(card).toHaveCSS('backdrop-filter', /blur\(.+cp-glass-rim/);
+    await expect(card).toHaveCSS('filter', 'none');
+    await expect(card).toHaveCSS('background-image', /radial-gradient/);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  }
+  await expect(page.locator('#cp-glass-rim feDisplacementMap')).toHaveCount(1);
+});
+
+test('glass bends a stripe at the rim while the middle stays aligned', async ({ page }) => {
+  await page.goto('/#/onboarding?welcome=1');
+  await page.locator('#cp-glass-wide').waitFor({ state: 'attached' });
+  await page.evaluate(() => {
+    const host = document.createElement('div');
+    host.className = 'app-shell';
+    host.style.cssText = `display:block;position:fixed;inset:0 auto auto 0;z-index:2147483646;
+      width:360px;height:152px;min-height:0;padding:0;
+      background:linear-gradient(90deg,#4285d1 32px,#ffba12 32px 52px,#4285d1 52px 170px,#ffba12 170px 190px,#4285d1 190px)`;
+    host.innerHTML = '<div class="motion-preview-card" style="position:absolute;left:20px;top:20px;width:320px;height:112px;animation:none"></div>';
+    document.body.append(host);
+  });
+  // Only refraction brings yellow to x=27. Check both flat colours against the unobstructed source.
+  await expect.poll(async () => {
+    const png = await page.screenshot({ scale: 'css', clip: { x: 0, y: 0, width: 360, height: 152 } });
+    return page.evaluate(async data => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const source = ctx.getImageData(0, 8, 200, 1).data;
+      const row = ctx.getImageData(0, 76, 200, 1).data;
+      const red = (x: number) => row[4 * x];
+      const unchanged = (x: number) => [0, 1, 2].every(c => Math.abs(row[4 * x + c] - source[4 * x + c]) <= 2);
+      return unchanged(80) && unchanged(180) && red(27) - red(80) > 95 &&
+        red(175) - red(165) > 100 && red(175) - red(195) > 100;
+    }, png.toString('base64'));
+  }).toBe(true);
+});

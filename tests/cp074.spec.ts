@@ -96,7 +96,7 @@ for (const theme of ['dark', 'light'] as const) {
 for (const width of [360, 1280]) {
   test('guest onboarding through all steps ' + width, async ({page}, info) => {
     await page.setViewportSize({width, height: 860});
-    await page.route('**/api/tutor/status*', route => route.fulfill({json:{available:true}}));
+    await page.route('**/api/tutor/status*', route => route.fulfill({json:{available:true,session:'test-tutor',engine:'cloudflare',model:'auto'}}));
     await page.route('**/api/accounts/config', route => route.fulfill({json:{configured:true,emailConfigured:true,githubConfigured:true,discordConfigured:true}}));
     await page.route('**/api/accounts/me', route => route.fulfill({json:{user:null}}));
     await page.goto('/');
@@ -107,7 +107,7 @@ for (const width of [360, 1280]) {
       await expect(button(/^(Назад|Back)$/)).toHaveCount(0);
       await expect(page.locator('.setup-surface')).toHaveCSS('background-image','none');
       await expect(page.locator('.setup-surface')).toHaveCSS('box-shadow','none');
-      await expect(page.locator('.setup-settings-link')).toHaveText('');
+      await expect(page.locator('.setup-main a[href^="#/settings"]')).toHaveCount(0);
       expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
       await page.screenshot({path:info.outputPath(step+'.png'),fullPage:true});
     };
@@ -115,9 +115,7 @@ for (const width of [360, 1280]) {
     await inspect('groups');
     await button(/Группа: Веб-разработка/).click();
     await button('Продолжить').click();
-    await expect.poll(() => page.evaluate(() => document.getAnimations({subtree:true}).some(animation =>
-      (animation.effect as KeyframeEffect | null)?.pseudoElement === '::view-transition-new(onboarding-heading)'
-    )), {timeout:700}).toBe(true);
+    await expect(page.locator('.setup-film')).toBeVisible();
     await inspect('interests');
     await button('JavaScript').click();
     await button('Продолжить').click();

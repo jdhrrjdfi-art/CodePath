@@ -5,7 +5,7 @@ import { GoogleAccountPanel } from '../components/GoogleAccountPanel';
 import { t } from "../i18n/locale";
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowRight, Moon, Settings, ShieldCheck, Sun } from 'lucide-react';
+import { ArrowRight, Moon, ShieldCheck, Sun } from 'lucide-react';
 import type { AiSetupChoice, OnboardingDraft } from '../domain/preferences';
 import { restoreOnboardingDraft } from '../learning/preferences';
 import { InterestPicker } from '../components/InterestPicker';
@@ -253,9 +253,6 @@ export function Onboarding() {
         </div>
         <div className="setup-actions">
           <div className="setup-utilities">
-            <a onClick={replaceSetupPanel} className="setup-settings-link" href="#/settings?from=onboarding" aria-label={t('Настройки')} title={t('Настройки')}>
-              <Settings size={18} aria-hidden="true" />
-            </a>
             <GoogleAccountPanel />
           </div>
           <div className="setup-actions-inner" data-step={step}>

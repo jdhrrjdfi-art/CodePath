@@ -278,7 +278,6 @@ html[data-theme] dialog.sheet.account-guest-screen[open] {
 @media(max-width:520px){
   .setup-main[data-step] .setup-actions {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
   .setup-main[data-step] .setup-actions .setup-utilities {display:contents}
-  .setup-main[data-step] .setup-settings-link {grid-column:1/-1;justify-self:start}
   .setup-main[data-step] .google-account-panel {grid-column:1;max-width:100%}
   .setup-main[data-step] .setup-actions-inner {grid-column:2;margin:0}
   .setup-main[data-step] .setup-actions-inner .button-primary {padding-inline:10px;max-width:140px;white-space:normal;font-size:14px}
@@ -350,7 +349,8 @@ html[data-theme] dialog.sheet.account-guest-screen[open] {
 .welcome-monogram canvas:not([data-ready]),.welcome-monogram canvas[data-ready]+svg {display:none}
 /* Hold hit areas still when a pointer grazes an edge. Animate only the icon. */
 html .setup-screen.onboarding-scene button:is(:hover,:active,:focus-visible) {
-  transform:none!important;translate:none!important;scale:none!important;
+  transform:none!important;
+  translate:none;
 }
 @media(prefers-reduced-motion:no-preference) {
   html[data-motion=on]:not([data-motion-level=minimal]) .onboarding-scene {
@@ -449,6 +449,7 @@ html:has(.onboarding-scene) .app-backdrop .winter-snow i {animation-play-state:p
 }
 .onboarding-steps .setup-main .setup-actions .setup-actions-inner {margin:0;order:-1}
 .onboarding-steps .setup-main[data-step] .setup-actions .setup-utilities {display:flex;align-items:center;gap:8px}
+.onboarding-steps .setup-main[data-step] .setup-actions .setup-utilities:empty {display:none}
 .onboarding-steps .setup-main .setup-utilities .account-providers {padding:0}
 .onboarding-steps .setup-main .account-providers>strong {display:none}
 .onboarding-steps .setup-actions-inner .button-primary:disabled {border-radius:18px;min-height:60px;padding:16px 26px;font-size:16px;gap:26px}

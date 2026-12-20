@@ -55,6 +55,32 @@ test.beforeEach(async ({ context, baseURL }) => {
   });
 });
 
+test('local home preview preserves unfinished onboarding when the tutor is unavailable', async ({ page }) => {
+  await page.route('**/api/tutor/status*', route => route.fulfill({ status: 502 }));
+  await page.goto('/');
+  await start(page).click();
+  await group(page).click();
+  await next(page).click();
+  await python(page).click();
+  await next(page).click();
+  await expect(page.getByRole('button', { name: 'Проверить снова' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Завершить настройку' })).toBeDisabled();
+  await expect(page.locator('.setup-main a[href^="#/settings"]')).toHaveCount(0);
+  const before = await readStoredProfile(page);
+  await page.goto('/?preview=home#/');
+  await expect(page.locator('main[data-page="home"] .interest-home-card h2')).toHaveText('Python');
+  await expect(page.locator('.topbar-settings')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.interest-home')).toBeVisible();
+  const after = await readStoredProfile(page);
+  expect(after.onboardingDraft).toEqual(before.onboardingDraft);
+  expect(after.learningPreferences.onboarding).toBeNull();
+  expect(after.aiSetup).toEqual(before.aiSetup);
+  expect(after.aiConsent).toEqual(before.aiConsent);
+  await page.goto('/#/');
+  await expect(page.locator('.setup-main')).toHaveAttribute('data-step', 'ai');
+});
+
 test('first-time guest can visit settings and reopen the tab without losing onboarding choices', async ({ page, context }) => {
   await page.goto('/');
   await start(page).click();
@@ -75,7 +101,8 @@ test('first-time guest can visit settings and reopen the tab without losing onbo
   await page.getByRole('button', { name: 'Любой язык', exact: true }).click();
   await page.getByRole('textbox', { name: 'Название', exact: true }).fill('Zig fixture');
   await page.getByRole('button', { name: 'Добавить', exact: true }).click();
-  await page.getByRole('link', { name: 'Настройки', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Настройки', exact: true })).toHaveCount(0);
+  await page.goto('/#/settings?from=onboarding');
   await expect(page.getByRole('heading', { name: 'Ваше пространство', exact: true })).toBeVisible();
   await closeSettings(page).click();
   await expect(page.getByRole('heading', { name: 'Какие языки изучать?', exact: true })).toBeVisible();
@@ -122,18 +149,18 @@ test('first-time guest reset requires confirmation and intentionally discards th
   await group(page).click();
   await next(page).click();
   await python(page).click();
-  const settings = page.getByRole('link', { name: 'Настройки', exact: true });
+  await expect(page.getByRole('link', { name: 'Настройки', exact: true })).toHaveCount(0);
   const reset = page.getByRole('button', { name: 'Сбросить все данные', exact: true });
   const dialog = page.getByRole('dialog', { name: 'Сбросить все данные?', exact: true });
   const confirm = dialog.getByRole('button', { name: 'Подтвердить полный сброс', exact: true });
-  await settings.click();
+  await page.goto('/#/settings?from=onboarding');
   await reset.click();
   await expect(confirm).toBeDisabled();
   await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
   await closeSettings(page).click();
   await expect(python(page)).toHaveAttribute('aria-pressed', 'true');
 
-  await settings.click();
+  await page.goto('/#/settings?from=onboarding');
   await reset.click();
   await dialog.getByRole('textbox', { name: 'Введи СБРОС для подтверждения', exact: true }).fill('СБРОС');
   await confirm.click();

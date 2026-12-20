@@ -1,5 +1,25 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { stopSurfaceMotion, surfaceMotion } from './motion';
+import { springStep, stopSurfaceMotion, surfaceMotion } from './motion';
+
+it('keeps spring position and velocity continuous across frame rates and reversals', () => {
+  const run = (fps: number) => {
+    let position = 0, velocity = 0;
+    for (const target of [14, -14, 0]) {
+      for (let i = 0; i < fps / 10; i++) {
+        const step = springStep(position - target, velocity, 1 / fps, 42, .88);
+        position = target + step.offset;
+        velocity = step.velocity;
+      }
+    }
+    return { position, velocity };
+  };
+  const result = run(60);
+  for (const fps of [30, 90, 120]) {
+    expect(run(fps).position).toBeCloseTo(result.position, 8);
+    expect(run(fps).velocity).toBeCloseTo(result.velocity, 8);
+  }
+  expect(Math.abs(result.position)).toBeLessThan(1);
+});
 
 afterEach(() => { stopSurfaceMotion(); vi.unstubAllGlobals(); });
 function environment(level = 'rich', reduced = false, hidden = false) {

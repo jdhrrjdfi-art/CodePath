@@ -108,13 +108,20 @@ export function drawBackground(context: CanvasRenderingContext2D, width: number,
   if (options.preset === 'flow') {
     const bands = compact ? 2 : 3;
     const rim = context.createLinearGradient(0, 0, width, 0);
-    rim.addColorStop(0, color(rgb, 0)); rim.addColorStop(.46, color(prism, .12 * strength)); rim.addColorStop(1, color(alternate, 0));
+    // Keep the flow visible as it passes under the refractive surfaces.
+    rim.addColorStop(0, color(rgb, 0));
+    rim.addColorStop(.18, color(rgb, .28 * strength));
+    rim.addColorStop(.58, color(prism, .46 * strength));
+    rim.addColorStop(1, color(alternate, 0));
     for (let index = 0; index < bands; index++) {
       const phase = time * .24 + index * .85;
       const y = height * (.2 + index * .13) + Math.sin(phase) * height * .13;
       const wave = Math.sin(phase + 1.7) * height * .2;
       const gradient = context.createLinearGradient(0, y, width, height - y);
-      gradient.addColorStop(0, color(rgb, 0)); gradient.addColorStop(.27, color(index % 2 ? alternate : rgb, .035 * strength)); gradient.addColorStop(.64, color(prism, .018 * strength)); gradient.addColorStop(1, color(alternate, 0));
+      gradient.addColorStop(0, color(rgb, 0));
+      gradient.addColorStop(.27, color(index % 2 ? alternate : rgb, .16 * strength));
+      gradient.addColorStop(.64, color(prism, .115 * strength));
+      gradient.addColorStop(1, color(alternate, 0));
       context.beginPath(); context.moveTo(-width * .15, y);
       context.bezierCurveTo(width * .25, y - wave, width * .52, y + wave, width * 1.15, height * .85 - y * .2);
       context.lineTo(width * 1.15, height * .85 - y * .2 + height * .09);
