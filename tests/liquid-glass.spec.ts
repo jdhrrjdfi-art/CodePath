@@ -204,6 +204,55 @@ test('theme wave keeps the header fixed and the keyboard shortcut out of the fra
   expect(await skip.evaluate(el => el.getBoundingClientRect().height)).toBe(0);
 });
 
+test('theme wave keeps motion visible on the outgoing side and preserves the live wallpaper', async ({page}) => {
+  await seedSyntheticProfile(page,{theme:'dark'});
+  await page.goto('/#/');
+  const toggle = page.locator('.topbar button[data-palette-control]');
+  await expect(toggle).toBeVisible();
+  const wallpaper = await page.locator('.app-backdrop-canvas').elementHandle();
+  await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:10px;top:210px;width:20px;height:20px;z-index:9999;background:rgb(255,0,0)';
+    document.querySelector('.app-shell')!.append(probe);
+    probe.animate([{transform:'translateX(0px)'},{transform:'translateX(100px)'}],
+      {duration:1000,iterations:Infinity});
+  });
+  await toggle.click();
+  // Hold just the wave for a deterministic sample, leaving the probe running.
+  await page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      const effect = animation.effect;
+      if (effect instanceof KeyframeEffect && effect.getKeyframes()[0]?.clipPath) {
+        animation.pause();
+        animation.currentTime = Number(effect.getTiming().duration) * .3;
+      }
+    }
+  });
+  const redPosition = async () => {
+    const shot = await page.screenshot({scale:'css',clip:{x:0,y:216,width:145,height:6}});
+    return page.evaluate(async png => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + png;
+      await image.decode();
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.drawImage(image,0,0);
+      const data = ctx.getImageData(0,2,145,1).data;
+      for (let i=0;i<data.length;i+=4) if (data[i]>245 && data[i+1]<10 && data[i+2]<10) return i/4;
+      return -1;
+    },shot.toString('base64'));
+  };
+  const first = await redPosition();
+  expect(first).toBeGreaterThan(0);
+  await expect.poll(async () => {
+    const next = await redPosition();
+    return next > 0 && Math.abs(next-first)>8;
+  }).toBe(true);
+  await expect(page.locator('.home-palette')).toHaveCount(1);
+  expect(await wallpaper!.evaluate(el => el.isConnected && el.dataset.animation === 'running')).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.palette-backdrop-wave,.home-palette')).toHaveCount(0);
+});
+
 test('rapid toolbar reversals preserve previous wave radii across sections', async ({page}) => {
   await seedSyntheticProfile(page,{theme:'dark'});
   for (const path of ['','learn','progress','settings','playground']) {
@@ -211,6 +260,12 @@ test('rapid toolbar reversals preserve previous wave radii across sections', asy
     const toggle = page.locator('.topbar button[data-palette-control]');
     await toggle.click();
     const result = await toggle.evaluate(button => {
+      const live = button.closest('.app-shell')!.getAnimations().find(a =>
+        a.effect instanceof KeyframeEffect && a.effect.getKeyframes()[0]?.clipPath)!;
+      live.currentTime = 0;
+      const rect = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.x + rect.width/2 + 5,rect.y + rect.height/2);
+      if (!button.contains(hit)) throw new Error('First frame blocks the second click');
       const hosts = new Set<Element>();
       const fronts = [];
       for (let i = 0; i < 6; i++) {
@@ -230,7 +285,7 @@ test('rapid toolbar reversals preserve previous wave radii across sections', asy
       return {fronts, copies:hosts.size};
     });
     // Odd counts include the outer viewport rectangle in the even-odd path.
-    expect(result, path).toEqual({fronts:[2,2,4,4,6,6],copies:2});
+    expect(result, path).toEqual({fronts:[2,2,4,4,6,6],copies:1});
     await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
     await expect(page.locator('.home-palette')).toHaveCount(0);
   }

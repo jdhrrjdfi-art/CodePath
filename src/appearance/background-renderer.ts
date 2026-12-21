@@ -334,7 +334,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     if(!canAnimate()){clearSchedule();last=0;}
     canvas.dataset.animation = canAnimate() ? 'running' : 'still';
     // Attribute notifications from repeated presses must not draw extra full frames.
-    if (!document.hidden && !(frame && renderer.waves)) paint();
+    if (!document.hidden && !(frame && (renderer.waves || document.documentElement?.dataset.homeReveal))) paint();
     if (canAnimate()&&!frame) frame = requestAnimationFrame(tick);
   };
   const resize = () => {

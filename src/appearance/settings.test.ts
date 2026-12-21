@@ -57,6 +57,18 @@ describe('complete appearance palettes and compatible preferences', () => {
     expect(environment.transitions.map(animation => animation.finish.mock.calls.length)).toEqual([1, 1, 1, 0, 0]);
     expect(environment.motion.finish).not.toHaveBeenCalled();
   });
+  it('does not notify motion observers when only the palette changes', () => {
+    paletteEnvironment();
+    applyAppearance('dark', undefined, false);
+    const dataset = document.documentElement.dataset;
+    const changes: string[] = [];
+    for (const key of ['motion','motionStyle','motionSpeed','motionLevel']) {
+      const value = dataset[key];
+      Object.defineProperty(dataset,key,{get:() => value,set:() => changes.push(key)});
+    }
+    applyAppearance('light', undefined, false);
+    expect(changes).toEqual([]);
+  });
   it('switches light and dark palettes atomically to preserve text contrast', () => {
     paletteEnvironment('light');
     applyAppearance('dark', undefined, false);

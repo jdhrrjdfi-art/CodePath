@@ -7,7 +7,7 @@ let origin:{x:number;y:number;at:number;toolbar:boolean}|undefined;
 let sheet:CSSStyleSheet|undefined,signature='';
 const cssSources=new Map<string,string>();
 
-interface Surface {host:HTMLDivElement;body:HTMLDivElement;key:string}
+interface Surface {host:HTMLDivElement;body:HTMLDivElement;key:string;remove:()=>void}
 interface PaletteMask {svg:SVGSVGElement;mask:SVGMaskElement;group:SVGGElement;base:SVGRectElement;circles:Map<PaletteWave,SVGCircleElement>}
 interface Layers {liveWelcome:boolean;width:number;height:number;masks:Map<string,PaletteMask>;model:PaletteWaves;surfaces:Map<string,Surface[]>;template:HTMLElement;sheet:CSSStyleSheet;content:HTMLElement;opacity:string;backdrop:HTMLElement;uiGroup:HTMLDivElement;backgroundGroup:HTMLDivElement;scrollX:number;scrollY:number;pendingScroll:boolean;frame:number;finishBackground:()=>void;observer:MutationObserver}
 let layers:Layers|undefined;
@@ -28,68 +28,179 @@ function paletteHost(className: string, styles: CSSStyleSheet) {
   return {host, body, shadow};
 }
 
+// Shadow styles suppress automatic entrances. Follow the original clocks
+// instead, so a running spinner or transform never restarts on the old side.
+function mirrorMotion(source: HTMLElement, copy: HTMLElement) {
+  function counterpart(node: Node): Node | undefined {
+    if (node === source) return copy;
+    const parent = node.parentNode;
+    if (!parent) return;
+    const mirror = counterpart(parent);
+    return mirror?.childNodes[Array.prototype.indexOf.call(parent.childNodes,node)];
+  }
+  const following = new Map<Animation,Animation>();
+  function follow(animation: Animation) {
+    const effect = animation.effect;
+    if (following.has(animation) || !(effect instanceof KeyframeEffect) || !effect.target) return;
+    const target = counterpart(effect.target);
+    if (!(target instanceof Element)) return;
+    const frames = effect.getKeyframes();
+    if (!frames.length || frames.some(frame => 'clipPath' in frame || 'color' in frame || 'backgroundColor' in frame)) return;
+    const twin = target.animate(frames, {...effect.getTiming(),pseudoElement:effect.pseudoElement});
+    twin.playbackRate = animation.playbackRate;
+    if (animation.startTime !== null) twin.startTime = animation.startTime;
+    else twin.currentTime = animation.currentTime;
+    if (animation.playState === 'paused') twin.pause();
+    following.set(animation,twin);
+  }
+  source.getAnimations({subtree:true}).forEach(follow);
+  const started = (event: Event) => {
+    if (event.target instanceof Element) event.target.getAnimations().forEach(follow);
+  };
+  source.addEventListener('animationstart',started);
+  const changes = new MutationObserver(records => {
+    for (const {target} of records) {
+      const twin = counterpart(target);
+      if (target instanceof HTMLElement && twin instanceof HTMLElement) twin.style.cssText = target.style.cssText;
+      if (target instanceof Text && twin instanceof Text) twin.data = target.data;
+    }
+  });
+  changes.observe(source,{subtree:true,attributes:true,attributeFilter:['style'],characterData:true});
+  return () => {
+    source.removeEventListener('animationstart',started);
+    changes.disconnect();
+    following.forEach(animation => animation.cancel());
+  };
+}
+
 // The live page always shows the newest theme. Each older front flips which
 // theme is visible, so one even-odd clip can draw the whole burst of rings.
-function beginThemeReveal(app: HTMLElement) {
+function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement) {
   const root = document.documentElement;
   const {x,y} = origin ?? {x: innerWidth - 48, y: 32};
   const w = innerWidth, h = innerHeight;
   const radius = Math.ceil(Math.hypot(Math.max(x, w-x), Math.max(y, h-y))) + 4;
   const duration = Math.round(570 * motionSpeedMultiplier(root.dataset.motionSpeed));
-  const snapshots = new Map<string, HTMLDivElement>();
+  // Only the outgoing foreground needs an alternate colour. Keep the actual
+  // wallpaper canvas and snowfall above both CSS backgrounds, below both UIs.
+  const {host,body,shadow} = paletteHost('home-palette',surfaceSheet());
+  const panels = Array.from(content.querySelectorAll<HTMLElement>('.settings-page > .settings-section'));
+  const bounds = panels.map(panel => panel.getBoundingClientRect());
+  const shell = content.cloneNode(true) as HTMLElement;
+  const container = document.createElement('div');
+  container.id = 'root';
+  container.append(shell);
+  body.append(container);
+  shadow.append(body);
+  // The only canvases inside the settings UI are static preset thumbnails.
+  // Copy just those previews, never the live full-screen canvas.
+  const originals = content.querySelectorAll<HTMLCanvasElement>('canvas.background-thumbnail');
+  shell.querySelectorAll<HTMLCanvasElement>('canvas.background-thumbnail').forEach((canvas,i) => {
+    if (originals[i]) canvas.getContext('2d')?.drawImage(originals[i],0,0);
+  });
+  const paper = document.createElement('div');
+  paper.className = 'palette-backdrop-wave';
+  let foreground: Animation | undefined, background: Animation | undefined;
+  const left = scrollX;
+  const initialOffset = scrollY;
+  let offset = initialOffset;
+  const offsets = () => {
+    host.style.setProperty('--palette-top', -offset + 'px');
+    host.style.setProperty('--palette-left', -left + 'px');
+  };
+  offsets();
+  const mirror = mirrorMotion(content,shell);
+  const twins = shell.querySelectorAll<HTMLElement>('.settings-page > .settings-section');
+  const cull = () => {
+    const delta = offset - initialOffset;
+    bounds.forEach(({top,bottom,height},i) => {
+      const away = bottom < delta - 140 || top > delta + h + 140;
+      if (twins[i].hasAttribute('data-reveal-offscreen') === away) return;
+      twins[i].toggleAttribute('data-reveal-offscreen',away);
+      twins[i].style.setProperty('--reveal-panel-size',height + 'px');
+    });
+  };
+  cull();
+  const backgrounds = new Map<string,string>();
   let starts: number[] = [];
   let animation: Animation | undefined;
   const stop = () => {
     if (themeReveal?.stop !== stop) return;
     themeReveal = undefined;
     animation?.cancel();
-    snapshots.forEach(host => host.remove());
+    foreground?.cancel();
+    background?.cancel();
+    mirror();
+    paper.remove();
+    host.remove();
     delete root.dataset.homeReveal;
   };
-  function clipAt(time: number) {
-    let path = starts.length % 2 ? 'M0 0H' + w + 'V' + h + 'H0Z' : '';
+  function clipAt(time: number, live = false) {
+    const top = live ? offset : 0;
+    const cy = y + top;
+    let path = Boolean(starts.length % 2) !== live ? 'M0 ' + top + 'H' + w + 'V' + (h+top) + 'H0Z' : '';
     for (const start of starts) {
       const t = Math.min(1, Math.max(0, (time-start)/duration));
-      const r = Math.max(.01, radius*t*t*(3-2*t));
-      path += 'M' + (x-r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + (2*r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2*r) + ' 0Z';
+      // clip-path also limits pointer hit testing. Keep the switch inside
+      // the new colour even before the first frame has been presented.
+      const r = 42 + (radius-42)*t*t*(3-2*t);
+      if (live && starts.length === 1) return 'circle(' + r + 'px at ' + x + 'px ' + cy + 'px)';
+      path += 'M' + (x-r) + ' ' + cy + 'a' + r + ' ' + r + ' 0 1 0 ' + (2*r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2*r) + ' 0Z';
     }
     return 'path(evenodd, "' + path + '")';
   }
   function advance(change: () => void) {
     const theme = root.dataset.theme!;
-    let host = snapshots.get(theme);
-    if (!host) {
-      const layer = paletteHost('home-palette',surfaceSheet());
-      host = layer.host;
-      const outgoing = cloneTemplate(app);
-      outgoing.querySelector('.skip-link')?.remove();
-      layer.body.append(outgoing);
-      layer.shadow.append(layer.body);
-      host.style.setProperty('--palette-top', -scrollY + 'px');
-      host.style.setProperty('--palette-left', -scrollX + 'px');
-      snapshots.set(theme,host);
-    }
+    const previous = backgrounds.get(theme) ?? getComputedStyle(backdrop).background;
+    backgrounds.set(theme,previous);
+    const tokens = root.style.cssText;
+    const toggle = content.querySelector('[data-palette-control]')?.cloneNode(true);
     // Two presses can arrive in one frame. Identical circles would cancel
     // in an even-odd path, so keep at least one sample between fronts.
     const elapsed = Math.max(duration/32, Number(animation?.currentTime ?? 0));
     animation?.cancel();
-    snapshots.forEach(layer => layer.remove());
+
     if (!root.dataset.homeReveal) root.dataset.homeReveal = 'true';
     change();
     if (root.dataset.theme === theme) return stop();
-    document.body.append(host);
+    paper.style.background = previous;
+    if (host.dataset.theme !== theme) {
+      host.dataset.theme = theme;
+      host.style.cssText = tokens;
+      offsets();
+      if (toggle) shell.querySelector('[data-palette-control]')?.replaceWith(toggle);
+    }
+    if (!host.isConnected) {
+      document.body.append(host);
+      backdrop.prepend(paper);
+    }
+    foreground?.cancel();
+    background?.cancel();
     // Preserve the rendered phase of each unfinished front.
     starts = starts.map(s => s-elapsed).filter(s => s > -duration);
     starts.push(0);
     const frames = Array.from({length: 33}, (_, i) => ({clipPath: clipAt(duration*i/32)}));
     const wipe = host.animate(frames, {duration,fill:'both'});
+    background = paper.animate(frames,{duration,fill:'both'});
+    foreground = content.animate(Array.from({length:33},(_,i)=>({clipPath:clipAt(duration*i/32,true)})),{duration,fill:'both'});
     animation = wipe;
     wipe.onfinish = () => { if (animation === wipe) stop(); };
   }
-  return {stop,advance};
+  const scroll = () => {
+    offset = scrollY;
+    offsets();
+    cull();
+    if (foreground?.effect instanceof KeyframeEffect) {
+      foreground.effect.setKeyframes(Array.from({length:33},(_,i)=>({clipPath:clipAt(duration*i/32,true)})));
+    }
+  };
+  return {stop,advance,scroll};
 }
 export function rememberPaletteOrigin(element:Element,event:Pick<MouseEvent,'detail'|'clientX'|'clientY'>){
-  const box=element.getBoundingClientRect();origin={toolbar:element.matches('.topbar [data-palette-control]'),x:event.detail?event.clientX:box.x+box.width/2,y:event.detail?event.clientY:box.y+box.height/2,at:performance.now()};
+  const toolbar = element.matches('.topbar [data-palette-control]');
+  const box = toolbar || !event.detail ? element.getBoundingClientRect() : undefined;
+  origin = {toolbar, at:performance.now(),
+    x:box ? box.x + box.width/2 : event.clientX, y:box ? box.y + box.height/2 : event.clientY};
 }
 function surfaceSheet(){
   const key=Array.from(document.styleSheets,s=>s.href??s.ownerNode?.textContent??'').join('|')+cssSources.size;
@@ -99,14 +210,14 @@ function surfaceSheet(){
     .replace(/(?:\bhtml|:root)((?:\[[^\]]+\])*)(?![\w-])/g,(_,attributes:string)=>attributes?`:host(${attributes})`:':host')
     .replace(/(?<![\w-])body(?![\w-])/g,'.palette-body');
   sheet=new CSSStyleSheet();sheet.replaceSync(css+`\n
-    :host{position:fixed!important;inset:0!important;display:block!important;z-index:2147483000!important;pointer-events:none!important;overflow:hidden!important;background:transparent!important;contain:strict!important;}
+    :host{transition:none!important;position:fixed!important;inset:0!important;display:block!important;z-index:2147483000!important;pointer-events:none!important;overflow:hidden!important;background:transparent!important;contain:strict!important;}
     :host(.palette-background){position:absolute!important;z-index:0!important;}
     .palette-body{position:absolute!important;inset:0!important;margin:0!important;overflow:hidden!important;background:transparent!important;}
     .palette-body>#root{position:relative;top:var(--palette-top,0px);left:var(--palette-left,0px)}
     .palette-body>.app-backdrop{position:absolute!important;inset:0!important;z-index:0!important;}
     .palette-body :is(.app-shell,.setup-screen){opacity:1!important;}
     *,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;}
-    :host(:not(.home-palette)) *, :host(:not(.home-palette)) *::before, :host(:not(.home-palette)) *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
+    *, *::before, *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
   `);return sheet;
 }
 const warm=()=>{surfaceSheet();for(const s of document.styleSheets)if(s.href&&!cssSources.has(s.href)&&new URL(s.href).origin===location.origin){const href=s.href;void fetch(href).then(r=>{if(!r.ok||!r.headers.get('content-type')?.includes('text/css'))throw new Error('Stylesheet not available');return r.text();}).then(css=>{cssSources.set(href,css.replace(/url\((['\"]?)([^)'\"]+)\1\)/g,(all,q:string,url:string)=>url.startsWith('data:')?all:`url(${q}${new URL(url,href).href}${q})`));surfaceSheet();}).catch(()=>{});}};
@@ -182,11 +293,13 @@ function createSurface(current:Layers,key:string,background:boolean):Surface{
     const target = body.querySelector<HTMLCanvasElement>('canvas[data-palette-frame]');
     if (mark && target) mark.dispatchEvent(new CustomEvent('palettemirror', {detail:{host, target}}));
   }
-  return {host,body,key};
+  const shell = !background && !current.liveWelcome && body.querySelector<HTMLElement>('.app-shell,.setup-screen');
+  const release = shell && mirrorMotion(current.content,shell);
+  return {host,body,key,remove:()=>{if(release) release();host.remove();}};
 }
 function refreshMasks(current:Layers){
   const active=new Set(activePaints(current.model).map(paint=>paint.key)),waves=new Set(current.model.waves);
-  for(const [key,surfaces]of current.surfaces)if(!active.has(key)){surfaces.forEach(surface=>surface.host.remove());current.surfaces.delete(key);current.masks.get(key)?.svg.remove();current.masks.delete(key);}
+  for(const [key,surfaces]of current.surfaces)if(!active.has(key)){surfaces.forEach(surface=>surface.remove());current.surfaces.delete(key);current.masks.get(key)?.svg.remove();current.masks.delete(key);}
   for(const [key,definition]of current.masks){
     const fill=current.model.base.key===key?'white':'black';
     if(definition.base.getAttribute('fill')!==fill)definition.base.setAttribute('fill',fill);
@@ -248,7 +361,7 @@ function syncControls(current:Layers,themeChanged:boolean){
 }
 function clear(current:Layers){
   if(layers!==current)return;layers=undefined;cancelAnimationFrame(current.frame);current.observer.disconnect();current.finishBackground();
-  current.content.style.opacity=current.opacity;for(const surfaces of current.surfaces.values())surfaces.forEach(surface=>{surface.host.remove();});for(const definition of current.masks.values())definition.svg.remove();current.uiGroup.remove();current.backgroundGroup.remove();delete document.documentElement.dataset.paletteTransition;
+  current.content.style.opacity=current.opacity;for(const surfaces of current.surfaces.values())surfaces.forEach(surface=>surface.remove());for(const definition of current.masks.values())definition.svg.remove();current.uiGroup.remove();current.backgroundGroup.remove();delete document.documentElement.dataset.paletteTransition;
 }
 function stop(){if(layers)clear(layers);themeReveal?.stop();}
 window.addEventListener('hashchange',stop);window.addEventListener('resize',stop);
@@ -278,23 +391,24 @@ function update(current:Layers,now:number){
   current.frame=requestAnimationFrame(time=>update(current,time));
 }
 window.addEventListener('scroll',()=>{
-  themeReveal?.stop();
+  themeReveal?.scroll();
   if(!layers)return;
   layers.scrollX=window.scrollX;
   layers.scrollY=window.scrollY;
   layers.pendingScroll=true;
 },{passive:true});
-export function transitionPalette(commit:()=>void,apply:()=>void){
+export function transitionPalette(commit:()=>void){
   if(document.querySelector('.accent-wheel-control[data-dragging]')){
     origin=undefined;
-    return applyPaletteSmoothly(commit,apply);
+    stop();
+    return flushSync(commit);
   }
-  const root=document.documentElement,change=()=>{flushSync(commit);apply();},content=document.querySelector<HTMLElement>('.app-shell,.setup-screen'),backdrop=document.querySelector<HTMLElement>('.app-backdrop'),canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
-  const app = document.getElementById('root');
-  if (!layers && app && canClipCircle && 'adoptedStyleSheets' in ShadowRoot.prototype && content?.matches('.app-shell') && (origin?.toolbar ?? true) &&
+  const root=document.documentElement,change=()=>flushSync(commit),content=document.querySelector<HTMLElement>('.app-shell,.setup-screen'),backdrop=document.querySelector<HTMLElement>('.app-backdrop'),canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
+
+  if (!layers && backdrop && canClipCircle && 'adoptedStyleSheets' in ShadowRoot.prototype && content?.matches('.app-shell') && (origin?.toolbar ?? true) &&
       !document.querySelector('dialog[open],.monaco-editor,iframe') && root.dataset.motion === 'on' && root.dataset.motionLevel !== 'minimal' &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const reveal = themeReveal ??= beginThemeReveal(app);
+    const reveal = themeReveal ??= beginThemeReveal(content,backdrop);
     origin = undefined;
     try { reveal.advance(change); } catch (error) { reveal.stop(); throw error; }
     return;
@@ -346,10 +460,4 @@ function startWave(current:Layers,target:PalettePaint,x:number,y:number,now:numb
   const {width,height}=current;
   const wave:PaletteWave={paint:target,x,y,radius:Math.hypot(Math.max(x,width-x),Math.max(y,height-y)),start:now,duration:Math.round(1200*motionSpeedMultiplier(document.documentElement.dataset.motionSpeed))};
   current.model.waves.push(wave);refreshMasks(current);syncControls(current,previousTheme!==target.options.theme);
-}
-
-export function applyPaletteSmoothly(commit:()=>void,apply:()=>void){
-  stop();
-  flushSync(commit);
-  apply();
 }

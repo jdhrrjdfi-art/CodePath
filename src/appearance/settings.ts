@@ -183,16 +183,19 @@ export function applyAppearance(preference: 'dark' | 'light' | 'system', input: 
   const value = appearanceSettings(input), root = document.documentElement;
   if(value.typography.font==='custom')void restoreCustomFont();
   const paletteChanged = root.dataset.theme !== theme || root.dataset.accent !== value.accent || root.dataset.customAccent !== (value.customAccent ?? '') || root.dataset.holiday !== "false";
-  root.dataset.theme = theme; root.dataset.accent = value.accent;
-  root.dataset.customAccent = value.customAccent ?? '';
-  root.dataset.background = value.background;
-  root.dataset.holiday = "false";
-  root.dataset.typingStyle = value.typingStyle;
-  root.dataset.typingSpeed = value.typingSpeed;
-  root.dataset.motion = !value.motion || reducedMotion ? 'off' : 'on';
-  root.dataset.motionLevel = !value.motion || reducedMotion ? 'off' : value.motionLevel;
-  root.dataset.motionStyle = value.motionStyle; root.dataset.motionSpeed = value.motionSpeed;
-  root.dataset.interfaceFont = value.typography.font;
+  // Writing an unchanged data-motion attribute still notifies observers and
+  // prematurely completes open disclosures during an unrelated theme change.
+  const motion = value.motion && !reducedMotion;
+  const attributes = {
+    theme, accent:value.accent, customAccent:value.customAccent ?? '',
+    background:value.background, holiday:'false',
+    typingStyle:value.typingStyle, typingSpeed:value.typingSpeed,
+    motion:motion ? 'on' : 'off', motionLevel:motion ? value.motionLevel : 'off',
+    motionStyle:value.motionStyle, motionSpeed:value.motionSpeed, interfaceFont:value.typography.font,
+  };
+  for (const [key, next] of Object.entries(attributes)) {
+    if (root.dataset[key] !== next) root.dataset[key] = next;
+  }
   const palette = appearanceTokens(theme, value.accent, false, value.customAccent);
   for (const [key, color] of Object.entries({ ...palette, ...typographyTokens(value.typography) })) root.style.setProperty(key, color);
   const timing = motionTiming(value.motionLevel, value.motionStyle, value.motionSpeed);

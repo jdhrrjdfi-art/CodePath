@@ -243,7 +243,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     const before=current.current.settings,next=merge(before);
     const commit=()=>update(previous => ({ ...previous, settings: merge(previous.settings) }));
     if(settings.theme!==undefined||before.theme!==next.theme||appearanceSettings(before.appearance).accent!==appearanceSettings(next.appearance).accent||appearanceSettings(before.appearance).customAccent!==appearanceSettings(next.appearance).customAccent){
-      transitionPalette(commit,()=>applyAppearance(next.theme,next.appearance,matchMedia('(prefers-reduced-motion: reduce)').matches));
+      // flushSync runs the appearance layout effect before the wave begins.
+      transitionPalette(commit);
     }else commit();
   }, [update]);
   const mergeCloudProgress = useCallback((progress: AccountProgress,state?:PortableState|null,stateRevision?:number,conflicts:PortableStateConflict[] = []) => update(previous => {
