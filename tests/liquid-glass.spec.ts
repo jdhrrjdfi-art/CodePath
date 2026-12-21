@@ -204,7 +204,61 @@ test('theme wave keeps the header fixed and the keyboard shortcut out of the fra
   expect(await skip.evaluate(el => el.getBoundingClientRect().height)).toBe(0);
 });
 
+test('glass over a striped background stays blurred ahead of the theme wave', async ({page}) => {
+  await seedSyntheticProfile(page,{theme:'light'});
+  await page.goto('/#/');
+  const card = page.locator('.home-advice-card').first();
+  await expect(card).toBeVisible();
+  await page.addStyleTag({content:`
+    .app-backdrop::after {
+      content:"";position:absolute;inset:0;z-index:4;
+      background:repeating-linear-gradient(70deg,#101010 0 12px,#fff 12px 25px);
+    }
+  `});
+  await card.evaluate(async el => {
+    await Promise.all(el.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity)
+      .map(a => a.finished.catch(() => {})));
+  });
+  const box = (await card.boundingBox())!;
+  const sample = async () => {
+    const shot = await page.screenshot({scale:'css',clip:{x:box.x+28,y:box.y+10,width:box.width-56,height:6}});
+    return page.evaluate(async png => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + png;
+      await image.decode();
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.canvas.width = image.width;
+      ctx.drawImage(image,0,0);
+      const row = ctx.getImageData(0,3,image.width,1).data;
+      let contrast = 0;
+      for(let i=4;i<row.length;i+=4) contrast += (row[i]-row[i-4])**2;
+      return Math.sqrt(4*contrast/row.length);
+    },shot.toString('base64'));
+  };
+  // Wait for the SVG displacement image to decode after injecting the stripes.
+  await expect.poll(sample).toBeLessThan(28);
+  const before = await sample();
+  await page.locator('.topbar button[data-palette-control]').click();
+  await page.locator('.home-palette').evaluate(el => {
+    const a = el.getAnimations()[0];
+    a.pause();
+    a.currentTime = Number(a.effect!.getTiming().duration)*.2;
+  });
+  const during = await sample();
+  expect(before).toBeLessThan(28);
+  expect(before).toBeGreaterThan(2);
+  expect(Math.abs(during-before)).toBeLessThan(3);
+});
+
 test('theme wave keeps the old wallpaper colours until the edge passes in both directions', async ({page}) => {
+  await page.addInitScript(() => {
+    const attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function(options) {
+      const shadow = attach.call(this,options);
+      if (this.classList.contains('home-palette')) Object.assign(this,{testScene:shadow});
+      return shadow;
+    };
+  });
   await seedSyntheticProfile(page,{theme:'light'});
   await page.goto('/#/');
   const button = page.locator('.topbar button[data-palette-control]');
@@ -222,10 +276,10 @@ test('theme wave keeps the old wallpaper colours until the edge passes in both d
       };
       const before = ink(live);
       (toggle as HTMLButtonElement).click();
-      const outside = document.querySelector<HTMLCanvasElement>('.palette-backdrop-wave > canvas')!;
-      const layer = outside.parentElement!;
+      const layer = document.querySelector<HTMLElement & {testScene:ShadowRoot}>('.home-palette')!;
+      const outside = layer.testScene.querySelector<HTMLCanvasElement>('.app-backdrop > canvas')!;
       return {before, outside:ink(outside), inside:ink(live),
-        coversLive:live.nextElementSibling === layer && Number(getComputedStyle(layer).zIndex) >= Number(getComputedStyle(live).zIndex),
+        coversLive:layer.parentElement === document.body && Number(getComputedStyle(layer).zIndex) > 0,
         clipped:layer.getAnimations().some(a => a.effect instanceof KeyframeEffect && !!a.effect.getKeyframes()[0].clipPath)};
     });
     expect(sample.coversLive && sample.clipped).toBe(true);
@@ -233,7 +287,7 @@ test('theme wave keeps the old wallpaper colours until the edge passes in both d
     expect(Math.abs(sample.outside/sample.before - 1)).toBeLessThan(.02);
     expect(Math.abs(sample.inside/sample.before - 1)).toBeGreaterThan(.2);
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
-    await expect(page.locator('.palette-backdrop-wave')).toHaveCount(0);
+    await expect(page.locator('.home-palette')).toHaveCount(0);
   }
 });
 
@@ -283,7 +337,7 @@ test('theme wave keeps motion visible on the outgoing side and preserves the liv
   await expect(page.locator('.home-palette')).toHaveCount(1);
   expect(await wallpaper!.evaluate(el => el.isConnected && el.dataset.animation === 'running')).toBe(true);
   await page.keyboard.press('Escape');
-  await expect(page.locator('.palette-backdrop-wave,.home-palette')).toHaveCount(0);
+  await expect(page.locator('.home-palette')).toHaveCount(0);
 });
 
 test('rapid toolbar reversals preserve previous wave radii across sections', async ({page}) => {
@@ -293,7 +347,7 @@ test('rapid toolbar reversals preserve previous wave radii across sections', asy
     const toggle = page.locator('.topbar button[data-palette-control]');
     await toggle.click();
     const result = await toggle.evaluate(button => {
-      const live = button.closest('.app-shell')!.getAnimations().find(a =>
+      const live = document.querySelector('.home-palette')!.getAnimations().find(a =>
         a.effect instanceof KeyframeEffect && a.effect.getKeyframes()[0]?.clipPath)!;
       live.currentTime = 0;
       const rect = button.getBoundingClientRect();

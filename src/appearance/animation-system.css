@@ -107,8 +107,9 @@ html[data-motion-level="minimal"] .motion-sample-track > span { animation: motio
     &:has(.startup-experience[data-phase="opening"]) :is(.welcome-copy > *,.welcome-monogram) {animation-play-state:paused}
     & .setup-screen:not(.onboarding-welcome) .setup-intro,
     & .interest-home-heading .interest-hero-title {animation:stage-settle calc(var(--stage-beat)*2.4) var(--ease-surface) backwards}
+    /* Fading a whole grid isolates its children from the wallpaper they refract. */
     & .setup-main .setup-surface > .choice-picker,
-    & .interest-home .home-advice-grid {animation:stage-settle calc(var(--stage-beat)*2.6) var(--ease-surface) calc(var(--stage-beat)*.6) backwards}
+    & .interest-home .home-advice-grid:not([data-refresh]) > .home-advice-card {animation:stage-settle calc(var(--stage-beat)*2.6) var(--ease-surface) calc(var(--stage-beat)*.6) backwards}
     & .interest-home .interest-home-grid {animation:stage-settle calc(var(--stage-beat)*2.8) var(--ease-surface) var(--stage-beat) backwards}
     & .module-total svg {transition:transform var(--enter-duration) var(--ease-surface)}
     & .path-module[open] .module-track > span {animation:module-fill calc(var(--stage-beat)*2.5) var(--ease-surface) backwards;transform-origin:left}

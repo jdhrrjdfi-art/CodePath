@@ -96,10 +96,17 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
   shell.querySelectorAll<HTMLCanvasElement>('canvas.background-thumbnail').forEach((canvas,i) => {
     if (originals[i]) canvas.getContext('2d')?.drawImage(originals[i],0,0);
   });
-  const paper = document.createElement('div');
-  paper.className = 'palette-backdrop-wave';
+  // A clip creates a Backdrop Root. Keep the wallpaper and its glass in
+  // the same scene, and clip only the outgoing scene as a whole.
+  const paper = backdrop.cloneNode(false) as HTMLElement;
+  const filters = document.getElementById('cp-glass-rim')?.closest('svg');
+  if (filters) container.prepend(filters.cloneNode(true));
+  container.prepend(paper);
   const wallpaper = prepareOutgoingBackground(canvas,paper);
-  let foreground: Animation | undefined, background: Animation | undefined;
+  const snow = backdrop.querySelector<HTMLElement>('.winter-snow');
+  const flakes = snow?.cloneNode(true) as HTMLElement | undefined;
+  if (flakes) paper.append(flakes);
+  const releaseSnow = snow && flakes && mirrorMotion(snow,flakes);
   const left = scrollX;
   const initialOffset = scrollY;
   let offset = initialOffset;
@@ -127,25 +134,18 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
     if (themeReveal?.stop !== stop) return;
     themeReveal = undefined;
     animation?.cancel();
-    foreground?.cancel();
-    background?.cancel();
     mirror();
     wallpaper?.release();
-    paper.remove();
+    releaseSnow?.();
     host.remove();
     delete root.dataset.homeReveal;
   };
-  function clipAt(time: number, live = false) {
-    const top = live ? offset : 0;
-    const cy = y + top;
-    let path = Boolean(starts.length % 2) !== live ? 'M0 ' + top + 'H' + w + 'V' + (h+top) + 'H0Z' : '';
+  function clipAt(time: number) {
+    let path = starts.length % 2 ? 'M0 0H' + w + 'V' + h + 'H0Z' : '';
     for (const start of starts) {
       const t = Math.min(1, Math.max(0, (time-start)/duration));
-      // clip-path also limits pointer hit testing. Keep the switch inside
-      // the new colour even before the first frame has been presented.
-      const r = 42 + (radius-42)*t*t*(3-2*t);
-      if (live && starts.length === 1) return 'circle(' + r + 'px at ' + x + 'px ' + cy + 'px)';
-      path += 'M' + (x-r) + ' ' + cy + 'a' + r + ' ' + r + ' 0 1 0 ' + (2*r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2*r) + ' 0Z';
+      const r = Math.max(.01, radius*t*t*(3-2*t));
+      path += 'M' + (x-r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + (2*r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2*r) + ' 0Z';
     }
     return 'path(evenodd, "' + path + '")';
   }
@@ -172,19 +172,17 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
       offsets();
       if (toggle) shell.querySelector('[data-palette-control]')?.replaceWith(toggle);
     }
-    if (!host.isConnected) {
-      document.body.append(host);
-      canvas.after(paper);
-    }
-    foreground?.cancel();
-    background?.cancel();
+    if (!host.isConnected) document.body.append(host);
     // Preserve the rendered phase of each unfinished front.
     starts = starts.map(s => s-elapsed).filter(s => s > -duration);
     starts.push(0);
-    const frames = Array.from({length: 33}, (_, i) => ({clipPath: clipAt(duration*i/32)}));
-    const wipe = host.animate(frames, {duration,fill:'both'});
-    background = paper.animate(frames,{duration,fill:'both'});
-    foreground = content.animate(Array.from({length:33},(_,i)=>({clipPath:clipAt(duration*i/32,true)})),{duration,fill:'both'});
+    // A single circle has an exact cubic interpolation. Only overlapping
+    // circles need individual timelines as the older ones reach the edge.
+    const single = starts.length === 1;
+    const frames = single ? [{clipPath:clipAt(0)}, {clipPath:clipAt(duration)}]
+      : Array.from({length: 33}, (_, i) => ({clipPath: clipAt(duration*i/32)}));
+    const wipe = host.animate(frames, {duration,fill:'both',
+      easing:single ? 'cubic-bezier(.333333,0,.666667,1)' : 'linear'});
     animation = wipe;
     wipe.onfinish = () => { if (animation === wipe) stop(); };
   }
@@ -192,9 +190,6 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
     offset = scrollY;
     offsets();
     cull();
-    if (foreground?.effect instanceof KeyframeEffect) {
-      foreground.effect.setKeyframes(Array.from({length:33},(_,i)=>({clipPath:clipAt(duration*i/32,true)})));
-    }
   };
   return {stop,advance,scroll};
 }
@@ -213,6 +208,8 @@ function surfaceSheet(){
     .replace(/(?<![\w-])body(?![\w-])/g,'.palette-body');
   sheet=new CSSStyleSheet();sheet.replaceSync(css+`\n
     :host{transition:none!important;position:fixed!important;inset:0!important;display:block!important;z-index:2147483000!important;pointer-events:none!important;overflow:hidden!important;background:transparent!important;contain:strict!important;}
+    :host(.home-palette) .app-backdrop {position:fixed!important;inset:0!important;z-index:-1!important;}
+    :host(.home-palette) .app-backdrop > canvas {display:block;width:100%;height:100%;}
     :host(.palette-background){position:absolute!important;z-index:0!important;}
     .palette-body{position:absolute!important;inset:0!important;margin:0!important;overflow:hidden!important;background:transparent!important;}
     .palette-body>#root{position:relative;top:var(--palette-top,0px);left:var(--palette-left,0px)}
