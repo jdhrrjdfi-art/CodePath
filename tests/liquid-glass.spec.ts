@@ -204,6 +204,39 @@ test('theme wave keeps the header fixed and the keyboard shortcut out of the fra
   expect(await skip.evaluate(el => el.getBoundingClientRect().height)).toBe(0);
 });
 
+test('theme wave keeps the old wallpaper colours until the edge passes in both directions', async ({page}) => {
+  await seedSyntheticProfile(page,{theme:'light'});
+  await page.goto('/#/');
+  const button = page.locator('.topbar button[data-palette-control]');
+  await expect(button).toBeVisible();
+  for (const theme of ['dark','light']) {
+    const sample = await button.evaluate(toggle => {
+      const live = document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas')!;
+      // Integrated opacity measures the ink of the moving bands independently
+      // of where the particles and curves happen to be on the screen.
+      const ink = (canvas: HTMLCanvasElement) => {
+        const pixels = canvas.getContext('2d')!.getImageData(0,0,canvas.width,canvas.height).data;
+        let sum = 0;
+        for(let i=3;i<pixels.length;i+=4) sum += pixels[i];
+        return sum;
+      };
+      const before = ink(live);
+      (toggle as HTMLButtonElement).click();
+      const outside = document.querySelector<HTMLCanvasElement>('.palette-backdrop-wave > canvas')!;
+      const layer = outside.parentElement!;
+      return {before, outside:ink(outside), inside:ink(live),
+        coversLive:live.nextElementSibling === layer && Number(getComputedStyle(layer).zIndex) >= Number(getComputedStyle(live).zIndex),
+        clipped:layer.getAnimations().some(a => a.effect instanceof KeyframeEffect && !!a.effect.getKeyframes()[0].clipPath)};
+    });
+    expect(sample.coversLive && sample.clipped).toBe(true);
+    // Separate GPU surfaces can differ slightly in edge antialiasing.
+    expect(Math.abs(sample.outside/sample.before - 1)).toBeLessThan(.02);
+    expect(Math.abs(sample.inside/sample.before - 1)).toBeGreaterThan(.2);
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+    await expect(page.locator('.palette-backdrop-wave')).toHaveCount(0);
+  }
+});
+
 test('theme wave keeps motion visible on the outgoing side and preserves the live wallpaper', async ({page}) => {
   await seedSyntheticProfile(page,{theme:'dark'});
   await page.goto('/#/');

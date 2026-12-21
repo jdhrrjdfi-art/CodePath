@@ -199,8 +199,26 @@ export function paletteRadius(circle:PaletteCircle,now=performance.now()){
   const progress=Math.min(1,Math.max(0,(now-circle.start)/circle.duration));
   return circle.radius*(1-Math.pow(1-progress,3));
 }
-interface RunningBackground {options:BackgroundOptions;repaint?:()=>void;canAnimate?:()=>boolean;waves?:PaletteWaves}
+interface RunningBackground {
+  options:BackgroundOptions;repaint?:()=>void;canAnimate?:()=>boolean;waves?:PaletteWaves;
+  outgoing?:{context:CanvasRenderingContext2D;options:BackgroundOptions};
+}
 const running=new WeakMap<HTMLCanvasElement,RunningBackground>();
+// The old colours sit inside the same animated clip as the old CSS gradient.
+// Share the wallpaper clock and particles so neither side jumps or freezes.
+export function prepareOutgoingBackground(canvas: HTMLCanvasElement, layer: HTMLElement) {
+  const renderer = running.get(canvas);
+  if (!renderer || renderer.options.preset === 'none') return;
+  const surface = document.createElement('canvas');
+  const context = surface.getContext('2d');
+  if (!context) return;
+  layer.append(surface);
+  return {
+    capture() { renderer.outgoing = {context, options:{...renderer.options}}; },
+    paint() { renderer.repaint?.(); },
+    release() { if (renderer.outgoing?.context === context) renderer.outgoing = undefined; }
+  };
+}
 export function previewBackgroundAccent(canvas:HTMLCanvasElement,accent:string){
   const renderer=running.get(canvas);if(!renderer)return;
   renderer.options.accent=accent;
@@ -252,7 +270,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     const started = performance.now();
     // A wave already interpolates the palette spatially. Never start another
     // timed colour fade on the first plain frame following the reveal.
-    if(renderer.waves || document.documentElement?.dataset.homeReveal === 'true'){
+    if(renderer.waves || renderer.outgoing || document.documentElement?.dataset.homeReveal === 'true'){
       const signature=`${options.accent}:${options.theme}`;
       if(paletteSignature!==signature||transitionDuration){
         paletteSignature=signature;
@@ -309,6 +327,13 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     }
     for(const buffers of waveBuffers.values())recycleBuffers(buffers);waveBuffers.clear();
     drawBackground(context,width,height,time,options,particles,compact,appearance.palette,appearance.themeMix);
+    if (renderer.outgoing) {
+      const {context:old, options:previous} = renderer.outgoing;
+      if (old.canvas.width !== canvas.width) old.canvas.width = canvas.width;
+      if (old.canvas.height !== canvas.height) old.canvas.height = canvas.height;
+      old.setTransform(ratio,0,0,ratio,0,0);
+      drawBackground(old,width,height,time,previous,particles,compact);
+    }
     paintCost = paintCost * .85 + (performance.now() - started) * .15;
   };
   renderer.repaint=()=>{if(!disposed)paint();};

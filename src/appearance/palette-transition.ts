@@ -1,6 +1,6 @@
 import {flushSync} from 'react-dom';
 import {motionSpeedMultiplier} from './motion-presets';
-import {beginBackgroundWaves,paletteRadius} from './background-renderer';
+import {beginBackgroundWaves,paletteRadius,prepareOutgoingBackground} from './background-renderer';
 import {activePaints,settleCoveredWaves,type PalettePaint,type PaletteWave,type PaletteWaves} from './palette-waves';
 
 let origin:{x:number;y:number;at:number;toolbar:boolean}|undefined;
@@ -75,14 +75,12 @@ function mirrorMotion(source: HTMLElement, copy: HTMLElement) {
 
 // The live page always shows the newest theme. Each older front flips which
 // theme is visible, so one even-odd clip can draw the whole burst of rings.
-function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement) {
+function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: HTMLCanvasElement) {
   const root = document.documentElement;
   const {x,y} = origin ?? {x: innerWidth - 48, y: 32};
   const w = innerWidth, h = innerHeight;
   const radius = Math.ceil(Math.hypot(Math.max(x, w-x), Math.max(y, h-y))) + 4;
   const duration = Math.round(570 * motionSpeedMultiplier(root.dataset.motionSpeed));
-  // Only the outgoing foreground needs an alternate colour. Keep the actual
-  // wallpaper canvas and snowfall above both CSS backgrounds, below both UIs.
   const {host,body,shadow} = paletteHost('home-palette',surfaceSheet());
   const panels = Array.from(content.querySelectorAll<HTMLElement>('.settings-page > .settings-section'));
   const bounds = panels.map(panel => panel.getBoundingClientRect());
@@ -100,6 +98,7 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement) {
   });
   const paper = document.createElement('div');
   paper.className = 'palette-backdrop-wave';
+  const wallpaper = prepareOutgoingBackground(canvas,paper);
   let foreground: Animation | undefined, background: Animation | undefined;
   const left = scrollX;
   const initialOffset = scrollY;
@@ -131,6 +130,7 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement) {
     foreground?.cancel();
     background?.cancel();
     mirror();
+    wallpaper?.release();
     paper.remove();
     host.remove();
     delete root.dataset.homeReveal;
@@ -161,8 +161,10 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement) {
     animation?.cancel();
 
     if (!root.dataset.homeReveal) root.dataset.homeReveal = 'true';
+    wallpaper?.capture();
     change();
     if (root.dataset.theme === theme) return stop();
+    wallpaper?.paint();
     paper.style.background = previous;
     if (host.dataset.theme !== theme) {
       host.dataset.theme = theme;
@@ -172,7 +174,7 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement) {
     }
     if (!host.isConnected) {
       document.body.append(host);
-      backdrop.prepend(paper);
+      canvas.after(paper);
     }
     foreground?.cancel();
     background?.cancel();
@@ -217,7 +219,7 @@ function surfaceSheet(){
     .palette-body>.app-backdrop{position:absolute!important;inset:0!important;z-index:0!important;}
     .palette-body :is(.app-shell,.setup-screen){opacity:1!important;}
     *,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;}
-    *, *::before, *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
+    :host(:not(.home-palette)) *, :host(:not(.home-palette)) *::before, :host(:not(.home-palette)) *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
   `);return sheet;
 }
 const warm=()=>{surfaceSheet();for(const s of document.styleSheets)if(s.href&&!cssSources.has(s.href)&&new URL(s.href).origin===location.origin){const href=s.href;void fetch(href).then(r=>{if(!r.ok||!r.headers.get('content-type')?.includes('text/css'))throw new Error('Stylesheet not available');return r.text();}).then(css=>{cssSources.set(href,css.replace(/url\((['\"]?)([^)'\"]+)\1\)/g,(all,q:string,url:string)=>url.startsWith('data:')?all:`url(${q}${new URL(url,href).href}${q})`));surfaceSheet();}).catch(()=>{});}};
@@ -405,10 +407,10 @@ export function transitionPalette(commit:()=>void){
   }
   const root=document.documentElement,change=()=>flushSync(commit),content=document.querySelector<HTMLElement>('.app-shell,.setup-screen'),backdrop=document.querySelector<HTMLElement>('.app-backdrop'),canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
 
-  if (!layers && backdrop && canClipCircle && 'adoptedStyleSheets' in ShadowRoot.prototype && content?.matches('.app-shell') && (origin?.toolbar ?? true) &&
+  if (!layers && backdrop && canvas && canClipCircle && 'adoptedStyleSheets' in ShadowRoot.prototype && content?.matches('.app-shell') && (origin?.toolbar ?? true) &&
       !document.querySelector('dialog[open],.monaco-editor,iframe') && root.dataset.motion === 'on' && root.dataset.motionLevel !== 'minimal' &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const reveal = themeReveal ??= beginThemeReveal(content,backdrop);
+    const reveal = themeReveal ??= beginThemeReveal(content,backdrop,canvas);
     origin = undefined;
     try { reveal.advance(change); } catch (error) { reveal.stop(); throw error; }
     return;

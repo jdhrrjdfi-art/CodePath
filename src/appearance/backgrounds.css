@@ -1240,7 +1240,8 @@ html[data-home-reveal] .app-shell :is(.nav-item,.sidebar-hour-limit,.topbar .ico
 html[data-home-reveal] .app-shell :is(.button,.icon-button,.nav-item,.interest-home-card,.topbar-actions) { transition-property:transform,translate,scale,opacity,--glass-light!important; }
 
 html[data-palette-transition] :is(.app-shell,.setup-screen) * { backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transition-property:transform,translate,scale,opacity!important; }
-.palette-backdrop-wave { position:absolute;inset:0;z-index:0;pointer-events:none; }
+.palette-backdrop-wave { position:absolute;inset:0;z-index:1;pointer-events:none; }
+.palette-backdrop-wave > canvas { display:block;width:100%;height:100%; }
 
 /* A panel already supplies the glass material: its controls must not blur it again. */
 :is(.app-shell,.setup-screen) .settings-page .settings-section :is(.theme-option,.accent-option,.interface-font-card,.motion-style-option,.background-option,.typography-sample,.motion-style-art,.motion-sample) { backdrop-filter:none;-webkit-backdrop-filter:none; }
