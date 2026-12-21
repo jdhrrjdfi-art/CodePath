@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { createProfile } from '../src/storage/database';
 
-export async function seedSyntheticProfile(page: Page, overrides: { theme?: 'dark' | 'light'; interfaceLanguage?: 'ru' | 'en' } = {}) {
+export async function seedSyntheticProfile(page: Page, overrides: { theme?: 'dark' | 'light' | 'system'; interfaceLanguage?: 'ru' | 'en' } = {}) {
   // Boot the real IndexedDB schema first, then install a synthetic profile.
   // Opening Settings on a brand-new context correctly routes to onboarding.
   await page.goto('/');

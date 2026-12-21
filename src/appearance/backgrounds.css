@@ -1712,17 +1712,16 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
 
 /* Shared edge reflections. Keep the reading surface opaque enough on wallpaper. */
 :root[data-theme] {
- --lens:radial-gradient(ellipse 72% 44% at 12% -12%,#ffffff36,transparent 88%),
-   radial-gradient(ellipse 68% 52% at 98% 112%,var(--accent-soft),transparent),
-   linear-gradient(128deg,#ffffff0e,transparent 38%,#ffffff05 64%,transparent 66%);
- --lens-depth:inset 0 1px 0 #ffffff38,inset 1px 0 0 #ffffff12,inset 0 -1px 2px #12172b22,0 8px 22px #0a102510;
+ /* Reuse a single highlight in both palettes. Tint the inset edge separately. */
+ --lens:linear-gradient(145deg,#ffffff21,transparent 45%,#ffffff06);
+ --lens-depth:inset -3px -3px 8px var(--accent-soft),inset 0 1px 0 #ffffff38,inset 1px 0 0 #ffffff12,inset 0 -1px 2px #12172b22,0 8px 22px #0a102510;
  color-scheme:dark;
 }
 :root[data-theme=light] {
   /* The app resolves system preferences itself. Keep automatic darkening
      from recolouring an explicitly light page a second time. */
   color-scheme:only light;
-  --lens:linear-gradient(145deg,#e5ecf62e,transparent 55%,var(--accent-soft));
+  --lens:linear-gradient(145deg,#e5ecf62e,transparent 45%,#ffffff06);
   --lens-depth:inset 0 1px 0 #e8edf536,inset 0 -1px 1px #35476319,0 4px 12px #2738540d;
 }
 :root[data-theme] :is(.app-shell,.setup-screen) :is(.settings-section,.interest-home-card,.language-group-card,.ai-setup-option,.path-course-card,.statistics-card,.motion-style-option,.icon-button,.toggle,.nav-item) {
@@ -1919,10 +1918,8 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
     &:is(.mobile-nav a svg) { padding:1px; margin:-2px; border-radius:8px; }
     border:1px solid #e9f1ff55;
     border-bottom-color:#66728b40;
-    background:
-      linear-gradient(145deg,#e2eaf73d,transparent 45%,var(--accent-soft)),
-      var(--glass-control);
-    box-shadow:inset 0 1px 1px #edf3ff40,inset 0 -2px 3px #46577718,0 2px 4px #25375012;
+    background:var(--glass-control);
+    box-shadow:inset -3px -3px 8px var(--accent-soft),inset 2px 2px 5px #edf3ff36,inset 0 1px 1px #edf3ff40,inset 0 -2px 3px #46577718,0 2px 4px #25375012;
     -webkit-backdrop-filter:blur(3px) saturate(125%);
     backdrop-filter:blur(3px) saturate(125%) var(--glass-icon, );
     &.icon-button:hover:not(:disabled) { background-color:var(--accent-soft); }

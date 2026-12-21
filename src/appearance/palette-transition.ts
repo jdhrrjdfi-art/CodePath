@@ -4,7 +4,8 @@ import {beginBackgroundWaves,paletteRadius,prepareOutgoingBackground} from './ba
 import {activePaints,settleCoveredWaves,type PalettePaint,type PaletteWave,type PaletteWaves} from './palette-waves';
 
 let origin:{x:number;y:number;at:number;toolbar:boolean}|undefined;
-let sheet:CSSStyleSheet|undefined,signature='';
+let sheet:CSSStyleSheet|undefined;
+let signature: string[] = [];
 const cssSources=new Map<string,string>();
 
 interface Surface {host:HTMLDivElement;body:HTMLDivElement;key:string;remove:()=>void}
@@ -130,9 +131,28 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
   const backgrounds = new Map<string,string>();
   let starts: number[] = [];
   let animation: Animation | undefined;
+  let watch = 0;
+  // Leave interpolation to the browser. After a blocked frame, repay the
+  // missing time instead of jumping across a large part of the viewport.
+  function watchProgress(wipe: Animation) {
+    cancelAnimationFrame(watch);
+    let previous = 0;
+    const sample = () => {
+      if (animation !== wipe || wipe.playState !== 'running') return;
+      const time = Number(wipe.currentTime);
+      const gap = time - previous;
+      if (gap > 50 && typeof wipe.startTime === 'number') {
+        wipe.startTime += gap - 32;
+      }
+      previous = Number(wipe.currentTime);
+      watch = requestAnimationFrame(sample);
+    };
+    watch = requestAnimationFrame(sample);
+  }
   const stop = () => {
     if (themeReveal?.stop !== stop) return;
     themeReveal = undefined;
+    cancelAnimationFrame(watch);
     animation?.cancel();
     mirror();
     wallpaper?.release();
@@ -184,6 +204,7 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
     const wipe = host.animate(frames, {duration,fill:'both',
       easing:single ? 'cubic-bezier(.333333,0,.666667,1)' : 'linear'});
     animation = wipe;
+    watchProgress(wipe);
     wipe.onfinish = () => { if (animation === wipe) stop(); };
   }
   const scroll = () => {
@@ -200,8 +221,12 @@ export function rememberPaletteOrigin(element:Element,event:Pick<MouseEvent,'det
     x:box ? box.x + box.width/2 : event.clientX, y:box ? box.y + box.height/2 : event.clientY};
 }
 function surfaceSheet(){
-  const key=Array.from(document.styleSheets,s=>s.href??s.ownerNode?.textContent??'').join('|')+cssSources.size;
-  if(sheet&&signature===key)return sheet;signature=key;
+  // Compare individual sources without concatenating the entire stylesheet
+  // bundle on the first frame of each transition.
+  const sources = Array.from(document.styleSheets, s => s.href ?? s.ownerNode?.textContent ?? '');
+  sources.push(String(cssSources.size));
+  if (sheet && sources.length === signature.length && sources.every((v,i) => signature[i] === v)) return sheet;
+  signature = sources;
   const read=(s:CSSStyleSheet):string=>{try{return Array.from(s.cssRules,r=>r instanceof CSSImportRule&&r.styleSheet?read(r.styleSheet):r.cssText).join('\n');}catch{return '';}};
   const css=Array.from(document.styleSheets,s=>s.href?(cssSources.get(s.href)??read(s)):(s.ownerNode?.textContent??read(s))).join('\n')
     .replace(/(?:\bhtml|:root)((?:\[[^\]]+\])*)(?![\w-])/g,(_,attributes:string)=>attributes?`:host(${attributes})`:':host')
@@ -366,7 +391,11 @@ function stop(){if(layers)clear(layers);themeReveal?.stop();}
 window.addEventListener('hashchange',stop);window.addEventListener('resize',stop);
 window.addEventListener('blur',stop);
 document.addEventListener('pointerdown',event=>{
-  if(themeReveal && event.target instanceof Element && !event.target.closest('[data-palette-control]'))themeReveal.stop();
+  // A second press can miss a moving button by a few pixels. Only an
+  // actual competing action should dismiss the outgoing scene.
+  if (themeReveal && event.target instanceof Element &&
+      !event.target.closest('[data-palette-control]') &&
+      event.target.closest('button,a[href],input,textarea,select,summary,[role="button"],[role="switch"],[role="slider"],[contenteditable="true"]')) themeReveal.stop();
   if(!layers||!(event.target instanceof Element)||event.target.closest('[data-palette-control],.theme-option,.accent-option'))return;
   // An imprecise tap in a palette gutter is not a new action: keep every front.
   if(event.target.closest('button,a[href],input,textarea,select,[role="button"],[role="switch"],[role="slider"],[contenteditable="true"]'))stop();

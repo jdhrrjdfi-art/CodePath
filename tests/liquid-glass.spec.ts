@@ -1,6 +1,24 @@
 import { expect, test } from '@playwright/test';
 import { seedSyntheticProfile } from './controls-helpers';
 
+test('toolbar switches the resolved system theme and ignores taps in the gap', async ({page}) => {
+  await page.emulateMedia({colorScheme:'dark'});
+  await seedSyntheticProfile(page,{theme:'system'});
+  await page.goto('/#/');
+  const toggle = page.locator('.topbar button[data-palette-control]');
+  await expect(toggle).toHaveAccessibleName('Включить светлую тему');
+  await expect(page.locator('meta[name=darkreader-lock]')).toHaveCount(1);
+  await toggle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+  const wave = page.locator('.home-palette');
+  await wave.evaluate(el => el.getAnimations()[0].pause());
+  await page.locator('.topbar-actions').dispatchEvent('pointerdown');
+  await expect(wave).toHaveCount(1);
+  await wave.evaluate(el => el.getAnimations()[0].finish());
+  await expect(wave).toHaveCount(0);
+  await expect(page.locator('h1').first()).toHaveCSS('color','rgb(34, 43, 54)');
+});
+
 test('light glass stays light under browser auto-darkening', async ({page, browserName}) => {
   test.skip(browserName !== 'chromium', 'Auto-dark emulation uses CDP');
   const session = await page.context().newCDPSession(page);
