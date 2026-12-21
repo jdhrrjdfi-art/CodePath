@@ -10,7 +10,17 @@ export const motionTiles = [
   '.screen-library-card', '.stat-card', '.statistics-card', '.statistics-chart', '.progress-summary', '.playground-banner',
 ].join(', ');
 export const glassControls = motionTiles + ', .typing-style-choice, .nav-item, .ai-setup-model, .account-switch-option';
-export const elasticControls = glassControls + ', button, a.button, [role="button"], [role="tab"], [role="switch"], summary';
+// Larger panels accept direct pulls without taking over nested checkboxes.
+export const glassSurfaces = [
+  glassControls,
+  '.settings-section:not(.onboarding-ai-settings)', '.motion-preview-card', '.motion-preview-result', '.sidebar-hour-limit',
+  '.study-chapter-card', '.study-program-card', '.course-overview', '.interest-overview', '.prepared-course-overview',
+  '.path-personal-program', '.path-module', '.statistics-intro', '.statistics-section', '.statistics-pro-grid > div',
+  '.progress-empty', '.empty-state.panel', '.guided-course-status', '.dynamic-form', '.dynamic-program', '.dynamic-theory',
+  '.dynamic-activities', '.dynamic-result', '.native-lesson-panel', '.theory-content', '.screen-block',
+  '.workbench-layout-choices > button', '.project-files', '.account-providers', '.ai-setup-detail',
+].join(', ');
+export const elasticControls = glassSurfaces + ', button, a.button, [role="button"], [role="tab"], [role="switch"], summary';
 const active = new Set<Animation>();
 const reorders = new Set<Animation>();
 export function stopSurfaceMotion(element?: Element) {

@@ -59,6 +59,7 @@ export const GlassOptics = memo(function GlassOptics() {
     <defs>
       {profile('cp-glass-rim', 320, 200, 26)}
       {profile('cp-glass-wide', 320, 112, 26)}
+      {profile('cp-glass-icon', 40, 40, 13)}
       {profile('cp-glass-bar', 270, 46, 16)}
     </defs>
   </svg>;

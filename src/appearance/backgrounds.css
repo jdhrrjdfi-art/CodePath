@@ -2,7 +2,7 @@
 @property --backdrop-hero-mix { syntax: "<percentage>"; inherits: true; initial-value: 58%; }
 
 :root { --backdrop-accent-mix: 15%; --backdrop-hero-mix: 58%; }
-:root[data-theme="light"] { --backdrop-accent-mix: 8%; --backdrop-hero-mix: 18%; }
+:root[data-theme="light"] { --backdrop-accent-mix: 8%; --backdrop-hero-mix: 11%; }
 
 #root { min-height: 100dvh; isolation: isolate; }
 .app-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--bg); contain: strict; }
@@ -1788,13 +1788,14 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   --tile-shadow:inset 0 1px 0 #ffffff12,0 5px 14px -8px #05031159;
 }
 :root[data-theme=light] {
-  --tile-face:rgb(255 255 255 / 22%);
-  --tile-rim:rgb(255 255 255 / 54%);
+  --tile-face:rgb(248 250 255 / 17%);
+  --tile-rim:rgb(255 255 255 / 43%);
   --tile-shadow:inset 0 -1px 0 #5360840d,0 6px 18px -9px #192b4d33;
 }
 :root:has(#cp-glass-rim) {
   --glass-card:url(#cp-glass-rim);
   --glass-wide:url(#cp-glass-wide);
+  --glass-icon:url(#cp-glass-icon);
   --glass-bar:url(#cp-glass-bar);
 }
 :root[data-theme] :is(.app-shell, .setup-screen, .sheet, .setup-screen .setup-main .setup-surface, .settings-page .settings-section, .app-shell .sidebar .animated-navigation) :is(
@@ -1829,12 +1830,12 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   /* Nested controls already sit on refracted content. */
   &:is(.home-advice-card,.path-personal-program,.statistics-intro,.statistics-section,.course-header-card,
        .screen-library-card,.guided-course-status,.ai-setup-detail,.path-course-card,.course-card,.playground-banner) {
-    & :is(.button,.icon-button,.advice-symbol) {
+    & :is(.button,:where(:root[data-theme=dark]) .icon-button,:where(:root[data-theme=dark]) .advice-symbol) {
       -webkit-backdrop-filter:none;
       backdrop-filter:none;
       box-shadow:none;
     }
-    & :is(.button-secondary,.icon-button) {
+    & :is(.button-secondary,:where(:root[data-theme=dark]) .icon-button) {
       border-color:transparent;
       background:color-mix(in srgb,var(--text) 6%,transparent);
       &:hover { background:color-mix(in srgb,var(--text) 11%,transparent); }
@@ -1902,5 +1903,41 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
     backdrop-filter:none;
     -webkit-backdrop-filter:none;
     box-shadow:none;
+  }
+}
+
+/* Small lenses keep the artwork sharp. The negative margin on bare glyphs
+   reserves the same space as before, including in the compact navigation. */
+@media (forced-colors:none) {
+  :root[data-theme=light] :is(.app-shell,.setup-screen,.sheet,.app-shell .sidebar .animated-navigation) :is(
+    .interest-home .interest-home-card .interest-home-icon,
+    .icon-button,.interest-hero-emblem,.interest-home-icon,.advice-symbol,.stat-icon,.language-group-icons,
+    .sidebar-limit-heading span > svg,.statistics-section h2 > svg,.pro-benefits div > svg,
+    .privacy-note > svg,.motion-style-art > svg,.button > svg.lucide,.statistics-heading > svg,.motion-preview-navigation > svg,.motion-preview-dropdown > svg,
+    .choice-card-icon,.course-large-icon,.course-symbol,.dynamic-next-icon,.path-subject-icon,.completion-symbol,
+    .account-provider-icon,.pro-modal-symbol,.nav-item .nav-glass,.mobile-nav a svg,.ai-setup-option > svg,
+    .motion-preview-card > svg,.motion-preview-result > svg
+  ) {
+    &:is(.nav-glass,svg) {
+      box-sizing:content-box;
+      padding:4px;
+      margin:-5px;
+      border-radius:10px;
+    }
+    &:is(.mobile-nav a svg) { padding:1px; margin:-2px; border-radius:8px; }
+    border:1px solid #ffffff70;
+    border-bottom-color:#66728b40;
+    background:
+      linear-gradient(145deg,#ffffff61,transparent 43%,var(--accent-soft) 90%),
+      rgb(240 245 255 / 22%);
+    box-shadow:inset 0 1px 1px #ffffff78,inset 0 -2px 3px #46577714,0 2px 5px #25375016;
+    -webkit-backdrop-filter:blur(3px) saturate(125%);
+    backdrop-filter:blur(3px) saturate(125%) var(--glass-icon, );
+    &.icon-button:hover:not(:disabled) { background-color:var(--accent-soft); }
+    @media (prefers-reduced-transparency:reduce) {
+      background-color:color-mix(in srgb,var(--surface) 78%,transparent);
+      -webkit-backdrop-filter:blur(5px);
+      backdrop-filter:blur(5px) var(--glass-icon, );
+    }
   }
 }

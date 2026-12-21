@@ -1,6 +1,6 @@
 import { playSound, prepareSound, type InterfaceSound } from '../audio/interface-sounds';
 import type { AppearanceSettings } from './settings';
-import { elasticControls, glassControls, springStep, stopSurfaceMotion, surfaceMotion } from './motion';
+import { elasticControls, glassControls, glassSurfaces, springStep, stopSurfaceMotion, surfaceMotion } from './motion';
 import { installMotionSurfaces } from './motion-surfaces';
 import { motionTiming } from './motion-presets';
 import {rememberPaletteOrigin} from './palette-transition';
@@ -109,6 +109,18 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     }
     return element.closest('.choice-card') ?? element;
   };
+  // Keep card backgrounds out of the click/sound handler. Nested controls
+  // own their gesture, and editing, selecting lesson text and sliders stay native.
+  const pointerTarget = (target: EventTarget | null) => {
+    if (!(target instanceof Element)) return null;
+    if (target.closest(controls)) return motionTarget(target);
+    if (!glassEnabled() || target.closest(
+      'input, textarea, select, [contenteditable], [role=slider], pre, code, .monaco-editor, [draggable=true], ' +
+      '[inert], [aria-disabled=true], [data-motion-ignore], .color-wheel, .profile-google-link, .google-provider-icon, ' +
+      ':is(.dynamic-theory,.native-lesson-panel,.theory-content,.screen-block) :is(p,li,table,blockquote)'
+    )) return null;
+    return target.closest(glassSurfaces);
+  };
   const cancelPress = () => {
     held?.dispose(); held = undefined;
     if (pressed) stopSurfaceMotion(pressed);
@@ -117,7 +129,7 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   const pointerDown = (event: PointerEvent) => {
     if (!event.isPrimary || event.button !== 0) return;
     cancelPress();
-    pressed = motionTarget(event.target);
+    pressed = pointerTarget(event.target);
     if (pressed instanceof HTMLElement && pressed.matches(elasticControls) && glassEnabled() &&
         !pressed.querySelector('iframe,.monaco-editor,.monaco-container')) {
       held = holdGlass(pressed, event);
@@ -127,7 +139,7 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   const pointerUp = (event: PointerEvent) => {
     if (!pressed || !event.isPrimary) return;
     const element = pressed; pressed = null;
-    if (motionTarget(event.target) === element || element.hasAttribute('data-glass-pull') || (held && event.type === 'pointercancel')) {
+    if (pointerTarget(event.target) === element || element.hasAttribute('data-glass-pull') || (held && event.type === 'pointercancel')) {
       surfaceMotion(element, 'release', 0, held?.velocity); released = element; releasedAt = performance.now();
     } else stopSurfaceMotion(element);
     held?.dispose(); held = undefined;

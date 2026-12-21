@@ -120,17 +120,19 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
   const palette = accentPalettes[accent], [color, text, hero, end] = palette[theme], dark = theme === 'dark';
   const custom = customColor(customAccent), hue = custom?.hue ?? palette.hue;
   const shade = (saturation: number, lightness: number) => tint(hue, custom ? Math.min(saturation, custom.saturation) : accent === 'white' ? 0 : saturation, lightness);
-  const panel = dark ? shade(13, 11) : '#e8ecf3';
+  const panel = dark ? shade(13, 11) : '#d6dce5';
+  const background = dark ? shade(14, 8) : '#c9cfd7';
+  const contrastSurface = dark ? panel : background;
   // Use the exact RGB for paint. Map the full brightness range onto the
   // readable half of the palette for foregrounds, without clipping every dark
   // selection to the same AA boundary.
   const brightness = custom ? Math.max(...custom.hex.slice(1).match(/../g)!.map(c => parseInt(c,16))) / 255 : 0;
   const inkLevel = dark ? 48 + brightness * (52 - (custom?.saturation ?? 0) * .24) : brightness * 44;
-  const customPrimary = custom ? customAccentVariant(custom, panel, inkLevel) : undefined;
+  const customPrimary = custom ? customAccentVariant(custom, contrastSurface, inkLevel) : undefined;
   const primary = customPrimary?.hex ?? color;
   const primaryText = customPrimary?.text ?? text;
-  const customHover = custom ? customAccentVariant(custom, panel, customPrimary!.lightness + (dark ? 7 : -6)).hex : primary;
-  const customActive = custom ? customAccentVariant(custom, panel, customPrimary!.lightness + (dark ? 13 : -12)).hex : primary;
+  const customHover = custom ? customAccentVariant(custom, contrastSurface, customPrimary!.lightness + (dark ? 7 : -6)).hex : primary;
+  const customActive = custom ? customAccentVariant(custom, contrastSurface, customPrimary!.lightness + (dark ? 13 : -12)).hex : primary;
   return {
     '--accent': primary, '--accent-original': custom?.hex ?? color, '--accent-text': primaryText,
     '--accent-hover': customHover, '--accent-active': customActive, '--accent-focus': primary,
@@ -140,17 +142,17 @@ export function appearanceTokens(theme: 'dark' | 'light', accent: AccentColor, h
     '--hero': holiday ? dark ? '#253650' : '#e1eefc' : custom ? shade(dark ? 24 : 38, dark ? 25 : 92) : hero,
     '--hero-end': holiday ? dark ? '#322540' : '#f7e9f0' : custom ? shade(dark ? 20 : 32, dark ? 20 : 96) : end,
     '--accent-selection': 'color-mix(in srgb, ' + primary + ' 34%, transparent)',
-    '--bg': dark ? shade(14, 8) : '#dfe3ed',
-    '--sidebar': dark ? shade(16, 6.5) : '#dfe4ee',
+    '--bg': background,
+    '--sidebar': dark ? shade(16, 6.5) : '#cdd3dd',
     '--panel': panel,
-    '--surface': dark ? shade(13, 11) : '#e2e7ef',
-    '--panel-hover': dark ? shade(17, 15) : custom ? shade(7, 91) : '#e7eaf2',
+    '--surface': dark ? shade(13, 11) : '#d1d8e2',
+    '--panel-hover': dark ? shade(17, 15) : custom ? shade(10, 87) : '#dce1eb',
     '--text': dark ? shade(12, 94) : '#222b36',
-    '--muted': dark ? shade(10, 69) : '#4d5a68',
-      '--quiet': dark ? shade(10, 65) : '#586371',
+    '--muted': dark ? shade(10, 69) : '#424e60',
+      '--quiet': dark ? shade(10, 65) : '#485465',
     '--error':dark?'#f4b2a7':'#96392d',
-    '--border': dark ? shade(13, 22) : '#cbd0dc',
-    '--editor': dark ? shade(14, 8.5) : '#f7f9fc',
+    '--border': dark ? shade(13, 22) : '#abb5c6',
+    '--editor': dark ? shade(14, 8.5) : '#dce2eb',
     '--shadow': dark ? '0 12px 45px #00000024' : '0 12px 38px #26384a14',
   };
 }

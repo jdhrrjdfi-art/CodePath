@@ -52,14 +52,14 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #dfe3ed;
-  --sidebar: #dfe4ee;
-  --panel: #e8ecf3;
-  --panel-hover: #e7eaf2;
+  --bg: #c9cfd7;
+  --sidebar: #cdd3dd;
+  --panel: #d6dce5;
+  --panel-hover: #dce1eb;
   --text: #222b36;
-  --muted: #4d5a68;
-  --quiet: #586371;
-  --border: #cbd0dc;
+  --muted: #424e60;
+  --quiet: #485465;
+  --border: #abb5c6;
   --accent: #267044;
   --accent-original: #267044;
   --accent-text: #ffffff;
@@ -72,7 +72,7 @@
   --hero: #e9f3ec;
   --hero-end: #f7faf8;
   --error: #af4332;
-  --editor: #f7f9fc;
+  --editor: #dce2eb;
   --shadow: 0 12px 45px #26362b08;
 }
 * { box-sizing: border-box; }

@@ -1,6 +1,30 @@
 import { expect, test } from '@playwright/test';
 import { seedSyntheticProfile } from './controls-helpers';
 
+test('light icon lenses and elastic card backgrounds work across sections', async ({page}) => {
+  await seedSyntheticProfile(page, {theme:'light'});
+  await page.setViewportSize({width:1440,height:920});
+  await page.goto('/#/');
+  for (const selector of ['.nav-item .nav-glass','.sidebar-limit-heading svg','.topbar .icon-button','.interest-home-icon','.advice-symbol','.advice-dismiss']) {
+    await expect(page.locator(selector).first()).toHaveCSS('backdrop-filter', /cp-glass-icon/);
+  }
+  for (const [path, selector] of [
+    ['', '.home-advice-card'], ['', '.sidebar-hour-limit'], ['learn', '.path-personal-program'],
+    ['progress', '.statistics-intro,.statistics-card'], ['settings', '.settings-section:not(.onboarding-ai-settings)']
+  ]) {
+    if (path) await page.goto('/#/' + path);
+    const tile = page.locator(selector).first();
+    await tile.hover({position:{x:16,y:16}});
+    const rect = (await tile.boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(rect.x + 100, rect.y + 18, {steps:6});
+    await expect(tile).toHaveAttribute('data-glass-pull', '');
+    await expect.poll(() => tile.evaluate(e => parseFloat(getComputedStyle(e).translate))).toBeGreaterThan(4);
+    await page.mouse.up();
+    await expect(tile).not.toHaveAttribute('data-glass-held','');
+  }
+});
+
 test('dragging cards and ordinary buttons stretches them without exposing the hidden action', async ({ page }) => {
   await seedSyntheticProfile(page, { theme: 'dark' });
   await page.goto('/#/');
