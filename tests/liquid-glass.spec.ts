@@ -1,6 +1,29 @@
 import { expect, test } from '@playwright/test';
 import { seedSyntheticProfile } from './controls-helpers';
 
+test('light glass stays light under browser auto-darkening', async ({page, browserName}) => {
+  test.skip(browserName !== 'chromium', 'Auto-dark emulation uses CDP');
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setAutoDarkModeOverride', {enabled:true});
+  await seedSyntheticProfile(page, {theme:'light'});
+  await page.goto('/#/');
+  await expect(page.locator('.home-advice-card').first()).toBeVisible();
+  await expect(page.locator('html')).toHaveCSS('color-scheme', /^(light only|only light)$/);
+  // Auto-dark changes painted pixels even when the computed CSS colours match.
+  const png = await page.screenshot({clip:{x:0,y:0,width:48,height:24}});
+  const mean = await page.evaluate(async data => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + data;
+    await image.decode();
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    ctx.drawImage(image,0,0,1,1);
+    const [r,g,b] = ctx.getImageData(0,0,1,1).data;
+    return (r + g + b) / 3;
+  }, png.toString('base64'));
+  expect(mean).toBeGreaterThan(150);
+  expect(mean).toBeLessThan(235);
+});
+
 test('light icon lenses and elastic card backgrounds work across sections', async ({page}) => {
   await seedSyntheticProfile(page, {theme:'light'});
   await page.setViewportSize({width:1440,height:920});

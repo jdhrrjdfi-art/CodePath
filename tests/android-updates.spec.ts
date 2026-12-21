@@ -25,7 +25,7 @@ test('Android offers a newer patch and waits for an explicit install action', as
   expect(storedCanvas).toMatch(/^#[0-9a-f]{6}$/);
   await page.route("**/src/main.tsx", route => route.abort());
   await page.reload();
-  await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+  await expect(page.locator("html")).toHaveCSS("color-scheme", /^(light only|only light)$/);
   await expect(page.locator("html")).toHaveCSS("--startup-canvas", storedCanvas!);
   await page.unroute("**/src/main.tsx");
   await page.reload();

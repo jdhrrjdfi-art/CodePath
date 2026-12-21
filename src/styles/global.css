@@ -51,7 +51,7 @@
   -webkit-font-smoothing: antialiased;
 }
 :root[data-theme="light"] {
-  color-scheme: light;
+  color-scheme: only light;
   --bg: #c9cfd7;
   --sidebar: #cdd3dd;
   --panel: #d6dce5;

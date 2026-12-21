@@ -414,10 +414,6 @@ html[data-platform="android-preview"] .app-shell .interest-home-card {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-:root[data-theme="light"] .app-shell .interest-home-card {
-  background: color-mix(in srgb, white 90%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 75%, transparent), var(--shadow);
-}
 html[data-platform="android-preview"] .app-shell .mobile-nav {
   position: fixed;
   z-index: 100;
@@ -1262,7 +1258,7 @@ html[data-palette-transition] :is(.app-shell,.setup-screen) * { backdrop-filter:
   --glass-tile-hover:color-mix(in srgb,var(--accent) 7%,var(--glass-control));
 }
 :root[data-theme="light"] :is(.app-shell,.setup-screen) :is(.settings-section,.interest-home-card,.home-advice-card,.language-group-card,.playground-choice,.native-lesson-panel,.daily-card,.course-card,.progress-summary,.progress-empty,.task-panel,.theory-content,.python-guide,.account-providers,.path-course-card,.statistics-chart,.statistics-section,.statistics-card) {
-  background:linear-gradient(145deg,#ffffff94,transparent 43%,#ffffff26),color-mix(in srgb,var(--panel) 84%,transparent);
+  background:var(--shell-island);
   border:1px solid var(--border);
   color:var(--text);
   box-shadow:inset 0 1px 0 #ffffff70,inset 0 -1px 0 color-mix(in srgb,var(--border) 36%,transparent),0 10px 30px #35465509;
@@ -1489,16 +1485,6 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
 .preferences-sheet .preferences-course {min-height:54px;padding:8px 10px;}
 
 /* Keep the light canvas cool and muted instead of pure white. */
-:root[data-theme="light"] {
-  --bg:#e5e8f0;
-  --sidebar:#dfe4ee;
-  --panel:#f1f2f7;
-  --surface:#edeff5;
-  --panel-hover:#e7eaf2;
-  --border:#cbd0dc;
-  --glass-control:color-mix(in srgb,#e7eaf2 92%,transparent);
-  --glass-menu:color-mix(in srgb,#f1f2f7 97%,transparent);
-}
 :root[data-theme="dark"] { --glass-menu:color-mix(in srgb,var(--shell-island) 93%,transparent); }
 :is(.select-menu,.sheet,.confirm-dialog,.editor-guide) {
   border:1px solid color-mix(in srgb,var(--text) 12%,var(--border));
@@ -1669,13 +1655,13 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
 
 /* Native light surfaces use a single translucent paint. Blur is reserved for overlays. */
 :root[data-theme="light"] {
-  --shell-island:color-mix(in srgb,var(--panel) 89%,transparent);
-  --glass-control:color-mix(in srgb,var(--surface) 86%,transparent);
+  --shell-island:color-mix(in srgb,var(--surface) 60%,transparent);
+  --glass-control:color-mix(in srgb,var(--text) 5%,transparent);
   --shell-blur:5px;
 }
 :root[data-theme="light"] :is(.app-shell,.setup-screen) :is(.settings-section,.interest-home-card,.home-advice-card,.language-group-card,.playground-choice,.native-lesson-panel,.daily-card,.course-card,.progress-summary,.progress-empty,.task-panel,.theory-content,.python-guide,.account-providers,.path-course-card,.statistics-chart,.statistics-section,.statistics-card) {
-  background:linear-gradient(140deg,#ffffff20,transparent 57%),var(--shell-island);
-  box-shadow:inset 0 1px 0 #fff,0 5px 18px #273b5509;
+  background:var(--shell-island);
+  box-shadow:inset 0 1px 0 #e3e9f330,0 5px 18px #273b5509;
   backdrop-filter:none;-webkit-backdrop-filter:none;
 }
 :root[data-theme="light"] .app-shell .interest-home .home-advice-card:is([data-kind="course"], :hover, :focus-within) {
@@ -1732,7 +1718,13 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
  --lens-depth:inset 0 1px 0 #ffffff38,inset 1px 0 0 #ffffff12,inset 0 -1px 2px #12172b22,0 8px 22px #0a102510;
  color-scheme:dark;
 }
-:root[data-theme=light]{color-scheme:light}
+:root[data-theme=light] {
+  /* The app resolves system preferences itself. Keep automatic darkening
+     from recolouring an explicitly light page a second time. */
+  color-scheme:only light;
+  --lens:linear-gradient(145deg,#e5ecf62e,transparent 55%,var(--accent-soft));
+  --lens-depth:inset 0 1px 0 #e8edf536,inset 0 -1px 1px #35476319,0 4px 12px #2738540d;
+}
 :root[data-theme] :is(.app-shell,.setup-screen) :is(.settings-section,.interest-home-card,.language-group-card,.ai-setup-option,.path-course-card,.statistics-card,.motion-style-option,.icon-button,.toggle,.nav-item) {
  box-shadow:var(--lens-depth);
  background-image:var(--lens);
@@ -1788,8 +1780,8 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   --tile-shadow:inset 0 1px 0 #ffffff12,0 5px 14px -8px #05031159;
 }
 :root[data-theme=light] {
-  --tile-face:rgb(248 250 255 / 17%);
-  --tile-rim:rgb(255 255 255 / 43%);
+  --tile-face:rgb(224 231 242 / 26%);
+  --tile-rim:rgb(233 240 250 / 35%);
   --tile-shadow:inset 0 -1px 0 #5360840d,0 6px 18px -9px #192b4d33;
 }
 :root:has(#cp-glass-rim) {
@@ -1925,17 +1917,17 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
       border-radius:10px;
     }
     &:is(.mobile-nav a svg) { padding:1px; margin:-2px; border-radius:8px; }
-    border:1px solid #ffffff70;
+    border:1px solid #e9f1ff55;
     border-bottom-color:#66728b40;
     background:
-      linear-gradient(145deg,#ffffff61,transparent 43%,var(--accent-soft) 90%),
-      rgb(240 245 255 / 22%);
-    box-shadow:inset 0 1px 1px #ffffff78,inset 0 -2px 3px #46577714,0 2px 5px #25375016;
+      linear-gradient(145deg,#e2eaf73d,transparent 45%,var(--accent-soft)),
+      var(--glass-control);
+    box-shadow:inset 0 1px 1px #edf3ff40,inset 0 -2px 3px #46577718,0 2px 4px #25375012;
     -webkit-backdrop-filter:blur(3px) saturate(125%);
     backdrop-filter:blur(3px) saturate(125%) var(--glass-icon, );
     &.icon-button:hover:not(:disabled) { background-color:var(--accent-soft); }
     @media (prefers-reduced-transparency:reduce) {
-      background-color:color-mix(in srgb,var(--surface) 78%,transparent);
+      background-color:color-mix(in srgb,var(--bg) 76%,transparent);
       -webkit-backdrop-filter:blur(5px);
       backdrop-filter:blur(5px) var(--glass-icon, );
     }

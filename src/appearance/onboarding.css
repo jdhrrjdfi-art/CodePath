@@ -339,7 +339,7 @@ html[data-theme] dialog.sheet.account-guest-screen[open] {
 .welcome-ambient {
   background:radial-gradient(ellipse 36% 50% at 76% 52%,color-mix(in srgb,var(--accent) 11%,transparent),transparent);
 }
-:root[data-theme=light] .welcome-drift {filter:invert(1) hue-rotate(180deg);opacity:.23}
+:root[data-theme=light] .welcome-drift {filter:brightness(.48);opacity:.23}
 .welcome-monogram {
   position:relative;width:100%;aspect-ratio:480/350;pointer-events:none;
   font:600 10px/1 Consolas,monospace;letter-spacing:-.1px;
