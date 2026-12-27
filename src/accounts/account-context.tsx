@@ -4,7 +4,7 @@ import { useLearning } from '../state/learning-context';
 import { accountProgress, type AccountProgress } from './progress.js';
 import { Sheet } from '../components/Sheet';
 import { Button } from '../components/ui';
-import { t } from '../i18n/locale';
+import { currentInterfaceLanguage, t } from '../i18n/locale';
 import { pageFromRoute } from '../learning/navigation';
 import {accountRequest as request} from './request';
 import {useGoogleLogin,googleApi} from './google-login';
@@ -262,7 +262,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
   };
   const startEmailCode=()=>{
     const current=userRef.current;
-    return request<{csrf:string;retryAfter:number}>(current?'email/link/start':'email/start',{email:email.trim()},current?csrfRef.current:undefined,current?.id);
+    return request<{csrf:string;retryAfter:number}>(current?'email/link/start':'email/start',{email:email.trim(),language:currentInterfaceLanguage()},current?csrfRef.current:undefined,current?.id);
   };
   const projects=useCallback(async(body:Record<string,unknown>,signal?:AbortSignal)=>{
     const id=userRef.current?.id;

@@ -31,7 +31,7 @@ export class EmailCodes{
     this.db.prepare('INSERT INTO account_email_limits VALUES(?,?,?,?,?,?) ON CONFLICT(subject) DO UPDATE SET next_send=excluded.next_send,window_start=excluded.window_start,window_count=excluded.window_count,day_start=excluded.day_start,day_count=excluded.day_count').run(subject,at+(subject==='global'?0:60000),minuteStart,minuteCount+1,dayStart,dayCount+1);
   }
   codeDigest(digest,code){return createHmac('sha256',this.secret).update(digest+':'+code).digest('hex');}
-  async start(value){
+  async start(value,language='ru'){
     if(!this.sender)fail(503,'Отправка кодов ещё не настроена');
     const email=normalizedEmail(value),emailDigest=hash(email),at=this.now();
     this.db.prepare('DELETE FROM account_email_codes WHERE expires<=?').run(at);
@@ -42,7 +42,7 @@ export class EmailCodes{
     this.db.prepare('DELETE FROM account_email_codes WHERE email_digest=?').run(emailDigest);
     this.db.prepare('INSERT INTO account_email_codes(digest,email_digest,code_digest,csrf,expires) VALUES(?,?,?,?,?)').run(digest,emailDigest,this.codeDigest(digest,code),csrf,at+600000);
     try{
-      await this.sender.sendCode({to:email,code});
+      await this.sender.sendCode({to:email,code,language});
       const delivered=this.db.prepare('UPDATE account_email_codes SET delivered=1 WHERE digest=?').run(digest);
       if(!delivered.changes)fail(409,'Запроси новый код');
     }catch{this.db.prepare('DELETE FROM account_email_codes WHERE digest=?').run(digest);fail(503,'Не удалось отправить код - попробуй позже');}

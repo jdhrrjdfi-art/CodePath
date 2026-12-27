@@ -3,6 +3,7 @@ import { accountProgress, mergeAccountProgress } from '../src/accounts/progress.
 import { portableState } from '../src/accounts/portable-state.js';
 import { checkedProjectLibrary } from '../src/content/project-sync.mjs';
 import { providerSpecification, providerContext } from '../server/provider-contract.mjs';
+import { loginEmail } from '../server/login-email.mjs';
 import {feedback} from './feedback.mjs';
 import { dailyLimit, dailyAllocationError } from '../src/content/provider-limit.mjs';
 import { generationTokens } from '../src/content/dynamic-contract.mjs';
@@ -41,11 +42,8 @@ export function parseWorkersAiOutput(result, { allowPlainText = false } = {}) {
 const providerOf = subject => subject.startsWith('github:') ? 'github' : subject.startsWith('discord:') ? 'discord' : subject.startsWith('email:') ? 'email' : 'google';
 const gmailConfigured = env => Boolean(env.CODEPATH_GMAIL_CLIENT_ID && env.CODEPATH_GMAIL_CLIENT_SECRET && env.CODEPATH_GMAIL_REFRESH_TOKEN);
 const emailConfigured = env => Boolean((gmailConfigured(env) || env.CODEPATH_SENDLIBERTY_API_KEY || env.CODEPATH_RESEND_API_KEY) && env.CODEPATH_EMAIL_FROM && env.CODEPATH_EMAIL_CODE_SECRET);
-export async function sendLoginCode(env, email, code, send = fetch, diagnostic = () => {}, siteOrigin = '') {
-  const textBody = `${code} — Код подтверждения CodePath\n\nКод действует 10 минут. Если ты не запрашивал его, просто проигнорируй письмо.`;
-  const safeOrigin = (() => { try { const value = new URL(siteOrigin); return ['https:', 'http:'].includes(value.protocol) && value.origin === siteOrigin ? value.origin : ''; } catch { return ''; } })();
-  const logo = safeOrigin ? `${safeOrigin}/brand/codepath-mail.png` : '';
-  const htmlBody = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"></head><body style="margin:0;background:#f1f0f8;color:#252438;font-family:Arial,Helvetica,sans-serif"><div style="display:none;max-height:0;overflow:hidden" aria-hidden="true">Код подтверждения CodePath</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1f0f8;padding:32px 12px"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:480px;background:#fff;border:1px solid #e2e0ed;border-radius:20px"><tr><td style="padding:30px 28px;text-align:center">${logo ? `<img src="${logo}" width="88" alt="CodePath" style="display:block;width:88px;border-radius:22%;height:auto;margin:0 auto 24px;border:0">` : '<div style="font-size:22px;font-weight:700;margin-bottom:24px">CodePath</div>'}<p style="margin:0 0 8px;font-size:20px;font-weight:700">Код подтверждения</p><p style="margin:0 0 22px;color:#666579;font-size:14px">CodePath</p><div style="padding:18px 12px;background:#f4f3fa;border:1px solid #e6e4f0;border-radius:14px;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:8px;user-select:all;direction:ltr;font-variant-numeric:tabular-nums;color:#28243d">${code}</div><p style="margin:22px 0 5px;color:#555469;font-size:14px">Код действует 10 минут.</p><p style="margin:0;color:#77768a;font-size:13px">Если ты не запрашивал код, проигнорируй письмо.</p></td></tr></table></td></tr></table></body></html>`;
+export async function sendLoginCode(env, email, code, send = fetch, diagnostic = () => {}, siteOrigin = '', language = 'ru') {
+  const message = loginEmail({ code, language, siteOrigin });
   const senderName = /<[^<>]+>$/.test(env.CODEPATH_EMAIL_FROM) ? env.CODEPATH_EMAIL_FROM : `CodePath <${env.CODEPATH_EMAIL_FROM}>`;
   if (gmailConfigured(env)) {
     diagnostic('gmail_token_request');
@@ -58,19 +56,34 @@ export async function sendLoginCode(env, email, code, send = fetch, diagnostic =
       // Google rejected authorization before accepting a message, so an existing
       // alternative transport can safely send this same code without duplicates.
       if (['invalid_grant', 'invalid_client', 'unauthorized_client'].includes(reason) && (env.CODEPATH_SENDLIBERTY_API_KEY || env.CODEPATH_RESEND_API_KEY)) {
-        return sendLoginCode({ ...env, CODEPATH_GMAIL_REFRESH_TOKEN: '' }, email, code, send, diagnostic, safeOrigin);
+        return sendLoginCode({ ...env, CODEPATH_GMAIL_REFRESH_TOKEN: '' }, email, code, send, diagnostic, siteOrigin, language);
       }
       return false;
     }
     const token = await tokenResponse.json();
     diagnostic('gmail_message_build');
     if (typeof token.access_token !== 'string' || token.access_token.length > 8192) return false;
-    const subject = btoa(String.fromCharCode(...new TextEncoder().encode('Код подтверждения CodePath')));
+    const encode = value => btoa(String.fromCharCode(...new TextEncoder().encode(value)));
     const boundary = `codepath_${random()}`;
-    const encodePart = value => btoa(String.fromCharCode(...new TextEncoder().encode(value)));
-    const plainPart = encodePart(textBody), htmlPart = encodePart(htmlBody);
-    const message = `From: ${senderName}\r\nTo: ${email}\r\nSubject: =?UTF-8?B?${subject}?=\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary="${boundary}"\r\n\r\n--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${plainPart}\r\n--${boundary}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${htmlPart}\r\n--${boundary}--\r\n`;
-    const raw = btoa(message).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/u, '');
+    // Fold the UTF-8 subject and wrap each MIME body at 76 columns (RFC 2047 / 2045).
+    const part = (type, value) => [
+      `--${boundary}`,
+      `Content-Type: text/${type}; charset=UTF-8`,
+      'Content-Transfer-Encoding: base64',
+      '',
+      ...encode(value.replace(/\r?\n/g, '\r\n')).match(/.{1,76}/g),
+    ];
+    const mime = [
+      `From: ${senderName}`, `To: ${email}`,
+      'Subject:', ` =?UTF-8?B?${encode(message.subject)}?=`,
+      'MIME-Version: 1.0',
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+      '',
+      ...part('plain', message.text),
+      ...part('html', message.html),
+      `--${boundary}--`, '',
+    ].join('\r\n');
+    const raw = b64url(new TextEncoder().encode(mime));
     diagnostic('gmail_send_request');
     const result = await send('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { Authorization: `Bearer ${token.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }), redirect: 'manual', signal: AbortSignal.timeout(8000) });
     if (!result.ok) { diagnostic(`gmail_api_${result.status}`); console.error(JSON.stringify({ event: 'login_email_provider_failure', provider: 'gmail', status: result.status })); }
@@ -81,7 +94,7 @@ export async function sendLoginCode(env, email, code, send = fetch, diagnostic =
   const response = await send(sendliberty ? 'https://sendliberty.com/api/send' : 'https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${sendliberty ? env.CODEPATH_SENDLIBERTY_API_KEY : env.CODEPATH_RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: senderName, to: sendliberty ? email : [email], subject: 'Код подтверждения CodePath', text: textBody, html: htmlBody }),
+    body: JSON.stringify({ from: senderName, to: sendliberty ? email : [email], ...message }),
     redirect: 'manual', signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
@@ -349,7 +362,7 @@ async function accounts(request, env, pathname) {
     if (linking) await env.DB.prepare('INSERT INTO account_link_challenges(digest,user_id,session_digest,expires) VALUES(?,?,?,?)').bind(await hash(`email:${token}`), session.id, session.digest, Date.now() + 600_000).run();
     let delivered = false, deliveryDiagnostic = 'network';
     try {
-      delivered = await sendLoginCode(env, email, code, fetch, value => { deliveryDiagnostic = value; }, origin);
+      delivered = await sendLoginCode(env, email, code, fetch, value => { deliveryDiagnostic = value; }, origin, input.language);
     } catch (error) { const name = ['TypeError', 'TimeoutError', 'AbortError', 'SyntaxError'].includes(error?.name) ? error.name : 'Error'; deliveryDiagnostic += `_${name}`; console.error(JSON.stringify({ event: 'login_email_provider_network_failure', name })); }
     if (!delivered) { await env.DB.prepare('DELETE FROM account_email_codes WHERE digest=?').bind(digest).run(); await releaseFailedEmailReservation(env, subject, reservation); console.error(JSON.stringify({ event: 'login_email_delivery_failure', diagnostic: deliveryDiagnostic })); throw fail(503, 'Не удалось отправить код — попробуй позже'); }
     await env.DB.prepare('UPDATE account_email_codes SET delivered=1 WHERE digest=?').bind(digest).run();

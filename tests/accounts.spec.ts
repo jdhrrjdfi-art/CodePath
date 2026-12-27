@@ -201,7 +201,31 @@ test('an expired sign-in creates a fresh challenge without closing the dialog or
   await expect(page.getByRole('dialog')).toHaveCount(0);expect(loginCount).toBe(2);
 });
 
+test('email sign-in keeps the selected English language on resend', async ({page}) => {
+  const requests: unknown[] = [];
+  await page.route('**/api/accounts/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/config')) return route.fulfill({json:{configured:true,emailConfigured:true,clientId:''}});
+    if (path.endsWith('/email/start')) {
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({json:{csrf:'test-email',retryAfter:1}});
+    }
+    return route.fulfill({json:{user:null,csrf:null}});
+  });
+  await seedSyntheticProfile(page,{interfaceLanguage:'en'});
+  await page.locator('.topbar .profile-identity').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button',{name:'Sign in with email',exact:true}).click();
+  await dialog.getByLabel('Your email').fill('student@example.com');
+  await dialog.getByRole('button',{name:'Get code',exact:true}).click();
+  await expect(dialog.getByLabel('Email code')).toBeVisible();
+  await dialog.getByRole('button',{name:'Resend code',exact:true}).click();
+  const expected = {email:'student@example.com',language:'en'};
+  await expect.poll(()=>requests).toEqual([expected,expected]);
+});
+
 test('email sign-in accepts a code before asking for a nickname',async({page})=>{
+  const attempts:string[]=[];
   let user:null|{id:string;username:string|null;admin:boolean;provider:string}=null;
   await page.route('https://accounts.google.com/gsi/client',route=>route.fulfill({contentType:'application/javascript',body:`window.google={accounts:{id:{initialize(){},renderButton(){},disableAutoSelect(){}}}};`}));
   await page.route('**/api/accounts/**',async route=>{
@@ -209,8 +233,9 @@ test('email sign-in accepts a code before asking for a nickname',async({page})=>
     if(path.endsWith('/config'))return route.fulfill({json:{configured:true,clientId:'123456789-test.apps.googleusercontent.com',emailConfigured:true}});
     if(path.endsWith('/me'))return route.fulfill({json:{user,csrf:null}});
     if(path.endsWith('/challenge'))return route.fulfill({json:{nonce:'synthetic-nonce',csrf:'synthetic-csrf'}});
-    if(path.endsWith('/email/start')){expect(body.email).toBe('student@example.com');return route.fulfill({json:{csrf:'synthetic-email-csrf',retryAfter:60}});}
+    if(path.endsWith('/email/start')){expect(body).toMatchObject({email:'student@example.com',language:'ru'});return route.fulfill({json:{csrf:'synthetic-email-csrf',retryAfter:60}});}
     if(path.endsWith('/email/verify')){
+      attempts.push(body.code);
       if(body.code!=='123456')return route.fulfill({status:401,json:{error:'Неверный код'}});
       user={id:'email-student',username:null,admin:false,provider:'email'};return route.fulfill({json:{user,csrf:'synthetic-csrf'}});
     }
@@ -226,16 +251,26 @@ test('email sign-in accepts a code before asking for a nickname',async({page})=>
   const dialog=page.getByRole('dialog');
   await dialog.getByRole('textbox',{name:'Твоя почта'}).fill('student@example.com');
   await dialog.getByRole('button',{name:'Получить код',exact:true}).click();
-  await dialog.getByRole('textbox',{name:'Код из письма'}).fill('000000');
-  await expect(dialog.getByRole('alert')).toHaveText('Неверный код');
   const otp=dialog.getByRole('textbox',{name:'Код из письма'});
   await expect(otp).toHaveAttribute('autocomplete','one-time-code');
-  await otp.evaluate(input=>{
+  const paste=(text:string)=>otp.evaluate((input,value)=>{
     const clipboardData=new DataTransfer();
-    clipboardData.setData('text/plain','123 456');
-    input.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
-  });
+    clipboardData.setData('text/plain',value);
+    return input.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+  },text);
+  expect(await paste('12345678')).toBe(false);
+  expect(await paste('12-345678')).toBe(false);
+  expect(await paste('Коды 111111 и 222222')).toBe(false);
+  expect(await paste('Коды 111111 и 222-222')).toBe(false);
+  await expect(otp).toHaveValue('');
+  await otp.fill('000000');
+  await expect(dialog.getByRole('alert')).toHaveText('Неверный код');
+  await paste('Код подтверждения\nCodePath\n012345\nКод действует 10 минут.');
+  await expect.poll(()=>attempts).toEqual(['000000','012345']);
+  await expect(otp).toBeEnabled();
+  await paste('123 456');
   await expect(dialog.getByRole('textbox',{name:'Имя пользователя'})).toBeVisible();
+  expect(attempts).toEqual(['000000','012345','123456']);
   await dialog.getByRole('textbox',{name:'Имя пользователя'}).fill('@EmailStudent');
   await expect(dialog.locator('.profile-name-status')).toHaveText('Ник свободен');
   await dialog.getByRole('textbox',{name:'Имя пользователя'}).press('Enter');

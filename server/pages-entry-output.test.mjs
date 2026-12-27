@@ -24,16 +24,25 @@ describe('login email delivery', () => {
     expect(mime).toContain('Content-Type: multipart/alternative');
     expect(mime).toContain('Content-Type: text/plain; charset=UTF-8');
     expect(mime).toContain('Content-Type: text/html; charset=UTF-8');
-    expect(mime).not.toContain('CHANGEME');
-    const decodedParts = mime.split(/\r\n--codepath_[A-Za-z0-9_-]+(?:--)?\r\n/u).map(part => {
+    const subject = mime.replace(/\r\n[ \t]+/gu, ' ').match(/Subject: =\?UTF-8\?B\?([^\s?]+)\?=/u);
+    expect(Buffer.from(subject[1], 'base64').toString('utf8')).toBe('Код подтверждения CodePath');
+    for (const line of mime.split('\r\n').filter(line => line.includes('=?UTF-8?'))) {
+      expect(line.length).toBeLessThanOrEqual(76);
+    }
+    const [text, html] = mime.split(/\r\n--codepath_[A-Za-z0-9_-]+(?:--)?\r\n/u).slice(1,3).map(part => {
       const separator = part.indexOf('\r\n\r\n');
-      return separator < 0 ? '' : Buffer.from(part.slice(separator + 4).trim(), 'base64').toString('utf8');
-    }).join('\n');
-    expect(decodedParts).toContain('https://codepath.example/brand/codepath-mail.png');
-    expect(decodedParts).toContain('Код подтверждения CodePath');
-    expect(decodedParts).toMatch(/\n123456 — Код подтверждения CodePath/u);
-    expect(decodedParts).toContain('aria-hidden="true">Код подтверждения CodePath</div>');
-    expect(decodedParts.match(/123456/gu)).toHaveLength(2);
+      const data = part.slice(separator + 4).trim();
+      expect(data.split('\r\n').every(line => line.length <= 76)).toBe(true);
+      return Buffer.from(data, 'base64').toString('utf8');
+    });
+    expect(text).toMatch(/^123456 — Код подтверждения CodePath\r\n/u);
+    expect(html).toContain('https://codepath.example/brand/codepath-mail.png');
+    expect(html).toContain('<html lang="ru">');
+    expect(html.replace(/<[^>]*>/gu,' ').trim().replace(/\s+/gu,' ')).toMatch(/^123456 Код подтверждения CodePath Код действует 10 минут\./u);
+    for (const part of [text,html]) {
+      expect(part.match(/\d{6}/gu)).toEqual(['123456']);
+      expect(part).not.toMatch(/verification code|if you did not request|codepath-oauth\.png/iu);
+    }
   });
   it('sends a code through Sendliberty using the configured sender', async () => {
     let captured;
@@ -55,12 +64,33 @@ describe('login email delivery', () => {
     const ok = await sendLoginCode(env, 'user@example.com', '123456', async (url, options) => {
       calls.push({ url, options });
       return calls.length === 1 ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : Response.json({ success: true });
-    }, value => diagnostics.push(value));
+    }, value => diagnostics.push(value), 'https://codepath.example', 'en');
     expect(ok).toBe(true);
     expect(calls.map(call => call.url)).toEqual(['https://oauth2.googleapis.com/token', 'https://sendliberty.com/api/send']);
-    expect(JSON.parse(calls[1].options.body).text).toContain('123456');
+    const message = JSON.parse(calls[1].options.body);
+    expect(message.subject).toBe('CodePath verification code');
+    expect(message.text).toMatch(/^123456 — CodePath verification code/u);
+    expect(message.html).toContain('<html lang="en">');
+    expect(message.html.replace(/<[^>]*>/gu,' ').trim().replace(/\s+/gu,' ')).toMatch(/^123456 Verification code CodePath/u);
+    expect(message.html.match(/\d{6}/gu)).toEqual(['123456']);
+    expect(message.html).toContain('https://codepath.example/brand/codepath-mail.png');
+    expect(message.html).not.toMatch(/[а-яё]/iu);
     expect(diagnostics).toEqual(['gmail_token_request', 'gmail_token_invalid_grant', 'sendliberty_send_request']);
     expect(env.CODEPATH_GMAIL_REFRESH_TOKEN).toBe('CHANGEME');
+  });
+  it('retains the leading zero on Resend and never interpolates untrusted locale or origin strings', async () => {
+    let message;
+    const ok = await sendLoginCode({ CODEPATH_RESEND_API_KEY: 'CHANGEME', CODEPATH_EMAIL_FROM: 'sender@example.com' }, 'user@example.com', '001234', async (url, options) => {
+      expect(url).toBe('https://api.resend.com/emails');
+      message = JSON.parse(options.body);
+      return Response.json({ id: 'local' });
+    }, () => {}, 'https://example.org/injected', 'en"><script>');
+    expect(ok).toBe(true);
+    expect(message.to).toEqual(['user@example.com']);
+    expect(message.text).toMatch(/^001234 — Код подтверждения CodePath/u);
+    expect(message.html).toContain('<html lang="ru">');
+    expect(message.html).toContain('>001234</div>');
+    expect(message.html).not.toMatch(/<img|<script|injected/iu);
   });
   it('does not duplicate a send after Gmail accepts the token but the send fails', async () => {
     const calls = [];

@@ -41,8 +41,10 @@ CODEPATH_DISCORD_RELAY_SECRET is configured privately on both services; Discord 
 
 Discord sign-in is available for identities already linked to an existing account. An unknown Discord identity cannot create a new profile. The user confirmed successful linking to their real account after this connectivity correction. No user accounts were removed during this correction.
 
-## CP-073 · OTP и аватар отправителя
+## Письмо с кодом и аватар отправителя
 
-Pages Worker отправляет одну шестизначную последовательность в каждой MIME-части письма и имя отправителя CodePath. Локальный SMTP использует тот же формат. Поле ввода на сайте уже имеет `autocomplete="one-time-code"` и принимает вставку шести цифр одним действием. Это улучшает распознавание кода почтовыми клиентами, но кнопка копирования в уведомлении Gmail формируется самим Gmail и пока не подтверждена на Android.
+При входе, повторной отправке и привязке почты клиент передаёт `language` из настроек интерфейса. В `server/login-email.mjs` значение `en` выбирает английский, остальные значения и старые клиенты получают русский. Pages и SMTP используют один шаблон. В каждой части письма ровно один шестизначный код. Текст и HTML начинаются с цифр, чтобы в коротком превью Gmail заголовок не вытеснял код за край экрана. Для логотипа на публичном HTTPS-домене нужен настоящий PNG по пути `/brand/codepath-mail.png`. Проверяйте тип и содержимое ответа, поскольку вместо отсутствующего файла сайт может вернуть главную страницу с HTTP 200.
+
+Поле с `autocomplete="one-time-code"` принимает шесть цифр, код с пробелами или дефисами и текст письма с одним кодом. Gmail сам решает, появится ли в списке писем кнопка «Скопировать код». Проверяйте её отдельно по новому входящему письму в Gmail на Android. Шаблон письма и предпросмотр HTML не подтверждают работу этой кнопки.
 
 `public/brand/codepath-bimi.svg` — подготовленный квадратный SVG Tiny PS без внешних ресурсов, скриптов и сезонного оформления. Он не включён в DNS и не заявлен как действующий аватар. Изображение в HTML-письме также не управляет аватаром списка писем. Google требует для BIMI политику DMARC `quarantine` или `reject` и VMC либо CMC. До включения нужно узнать фактический домен `CODEPATH_EMAIL_FROM`, проверить SPF, DKIM, DMARC и соответствие домена существующим поставщикам, затем оценить сертификат. Секрет с адресом отправителя нельзя выводить в отчёт. Не менять DNS и не покупать сертификат без отдельной проверки. Источники: https://knowledge.workspace.google.com/admin/security/set-up-bimi и https://bimigroup.org/faqs-for-senders-esps/.

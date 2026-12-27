@@ -160,7 +160,8 @@ describe('account HTTP boundaries',()=>{
   it('uses the same session/username boundaries for email sign-in and blocks email role escalation',async()=>{
     let delivered;
     const app=await fixture({sender:{async sendCode(value){delivered=value;}}});
-    const challenge=await app.call('email/start',{email:'student@example.com'});
+    const challenge=await app.call('email/start',{email:'student@example.com',language:'en'});
+    expect(delivered.language).toBe('en');
     expect(challenge.status).toBe(200);expect(challenge.data.code).toBeUndefined();
     const signed=await app.call('email/verify',{code:delivered.code,admin:true},{csrf:challenge.data.csrf,cookie:challenge.cookies[0].split(';')[0]});
     expect(signed.status).toBe(200);expect(signed.data.user).toMatchObject({username:null,provider:'email',admin:false});

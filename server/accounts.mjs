@@ -204,7 +204,7 @@ export class Accounts {
         const linking=pathname.includes('/link/'),current=this.session(request);
         if(linking&&(!session||!current||session.digest!==current.digest||request.headers['x-codepath-account-id']!==current.id||!equal(request.headers['x-codepath-csrf'],current.csrf)))fail(401,'Подтверди вход в аккаунт');
         this.limit('email-start:'+request.socket.remoteAddress,10,900000);
-        const delivery=await this.email.start(input.email);
+        const delivery=await this.email.start(input.email,input.language);
         if(linking){
           if(this.session(request)?.digest!==current.digest)fail(401,'Аккаунт изменился');
           this.db.prepare('INSERT INTO account_link_challenges VALUES(?,?,?,?)').run(hash('email:'+delivery.token),current.id,current.digest,this.now()+600000);
