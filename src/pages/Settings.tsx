@@ -11,7 +11,7 @@ import { Select } from '../components/Select';
 import { SectionTitle } from '../components/ui';
 import { ProfileTransferControls } from '../components/ProfileTransferControls';
 import { isAndroidPreview } from '../platform/environment';
-import { androidVersionName, displayName, version } from '../../package.json';
+import { displayName } from '../../package.json';
 import { useLearning } from '../state/learning-context';
 
 export function Settings(_: { initialSetup?: boolean }) {
@@ -62,7 +62,7 @@ export function Settings(_: { initialSetup?: boolean }) {
     </section>
     <section className="settings-section app-about" aria-label={aboutTitle}>
       <SectionTitle title={aboutTitle} />
-      <p className="app-about-version">{displayName} · {android ? androidVersionName : version}</p>
+      <p className="app-about-version" data-commit={import.meta.env.CODEPATH_COMMIT}>{displayName} · {import.meta.env.CODEPATH_VERSION}</p>
     </section>
     {android && <AndroidUpdateSettings />}
   </div>;

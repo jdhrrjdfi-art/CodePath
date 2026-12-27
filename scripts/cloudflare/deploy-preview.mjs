@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { gitVersion } from '../git-version.mjs';
 
 const release = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
 const apiRoot = 'https://api.cloudflare.com/client/v4';
@@ -21,6 +22,8 @@ function git(args) {
   return result.stdout.trim();
 }
 const commitHash = git(['rev-parse', '--verify', 'HEAD']);
+const sourceVersion = gitVersion();
+if (!sourceVersion.tagged || sourceVersion.commit !== commitHash) throw new Error('Fetch the version tag for this commit before publishing.');
 function verifySource() {
   if (git(['rev-parse', '--verify', 'HEAD']) !== commitHash || git(['status', '--porcelain', '--untracked-files=no'])) {
     throw new Error('Commit the reviewed source changes before deployment');
@@ -132,7 +135,7 @@ verifySource();
 form.set('branch', branch);
 form.set('commit_hash', commitHash);
 form.set('commit_dirty', 'false');
-form.set('commit_message', `CodePath ${release.version} ${release.releaseLabel} ${production ? 'production' : 'preview'}`);
+form.set('commit_message', `CodePath ${sourceVersion.version} ${release.releaseLabel} ${production ? 'production' : 'preview'}`);
 form.set('manifest', JSON.stringify(manifest));
 form.set('pages_build_output_dir', 'dist');
 form.set('_worker.js', new Blob([worker.bytes], { type: 'application/javascript+module' }), '_worker.js');

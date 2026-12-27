@@ -8,7 +8,7 @@ if (!webAssets.isPresent()) throw new GradleException('Prepare packaged web asse
 def versionCodeOverride = providers.gradleProperty('codepathVersionCode')
 def versionNameOverride = providers.gradleProperty('codepathVersionName')
 def releaseMetadata = versionCodeOverride.isPresent() && versionNameOverride.isPresent()
-        ? [:] : new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
+        ? [:] : new groovy.json.JsonSlurper().parse(new File(webAssets.get(), 'web/version.json'))
 
 android {
     namespace 'dev.codepath.ai.preview'
@@ -18,7 +18,7 @@ android {
         minSdk 26
         targetSdk 36
         versionCode(versionCodeOverride.isPresent() ? versionCodeOverride.get().toInteger() : releaseMetadata.androidVersionCode as int)
-        versionName(versionNameOverride.isPresent() ? versionNameOverride.get() : releaseMetadata.androidVersionName as String)
+        versionName(versionNameOverride.isPresent() ? versionNameOverride.get() : releaseMetadata.version as String)
         buildConfigField 'boolean', 'EMBEDDED_AI', embeddedAi.toString()
         buildConfigField 'boolean', 'DEVICE_AI', deviceAi.toString()
         buildConfigField 'String', 'PRIVATE_UPDATE_REPOSITORY', groovy.json.JsonOutput.toJson(providers.gradleProperty('codepathPrivateRepository').getOrElse(''))

@@ -1,12 +1,31 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { buildInfo } from './scripts/git-version.mjs';
 
 export default defineConfig(({ mode }) => {
+  const source = buildInfo();
+  const metadata = JSON.stringify(source) + '\n';
   const accountProxy=loadEnv(mode,'.','CODEPATH_ACCOUNTS_').CODEPATH_ACCOUNTS_PROXY || 'http://127.0.0.1:8787';
   if(!/^http:\/\/127\.0\.0\.1:(?:8787|18788)$/.test(accountProxy))throw new Error('Accounts proxy must use the configured local service or SSH tunnel');
   return ({
+  define: {
+    'import.meta.env.CODEPATH_VERSION': JSON.stringify(source.version),
+    'import.meta.env.CODEPATH_COMMIT': JSON.stringify(source.commit),
+  },
   plugins: [react(), tailwindcss(), {
+    name: 'codepath-version',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: metadata });
+    },
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_request, response) => {
+        response.setHeader('Content-Type', 'application/json; charset=utf-8');
+        response.setHeader('Cache-Control', 'no-store');
+        response.end(metadata);
+      });
+    },
+  }, {
     name:'public-guides',
     configureServer(server){
       server.middlewares.use((request,_response,next)=>{

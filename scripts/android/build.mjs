@@ -1,4 +1,5 @@
 import { workspaceDirectory } from '../workspace-paths.mjs';
+import { packagedVersion } from '../git-version.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -75,12 +76,14 @@ await mkdir(assetsRoot);
 const manifest = await prepareAndroidAssets(path.join(root, 'dist'), path.join(assetsRoot, 'web'), root);
 const compact = embeddedAi ? await prepareCompactAssets(process.env.CODEPATH_ANDROID_AI_RESOURCES, staging, assetsRoot) : null;
 const deviceRuntime = deviceAi ? await prepareDeviceAiRuntime(process.env.CODEPATH_ANDROID_AI_RESOURCES, staging) : null;
-const androidVersionName=project.androidVersionName??(project.version+' ('+project.releaseLabel+')');
-const report = { version: 1, at: new Date().toISOString(), displayName: project.displayName, releaseChannel: project.releaseChannel, releaseLabel: project.releaseLabel, sourceVersion: project.version, androidVersionName, status: 'prepared-not-compiled', serverOrigin, updateFeedConfigured: Boolean(updateFeed), githubUpdatesRepository: githubUpdatesRepository || null, githubPrivateUpdates, privateAuthenticationConfigured: Boolean(privateClientId || privateAppSlug), githubUpdateAppSlug: privateAppSlug || null, serverConnected: false, nativeGoogleLoginVerified: false, staging, assetCount: manifest.files.length, assetBytes: manifest.files.reduce((total, file) => total + file.bytes, 0), localAiImplemented: Boolean(compact || deviceRuntime), aiBuildMode: deviceAi ? 'device-download' : compact ? 'legacy-embedded' : 'none', compactModel: compact, deviceAiRuntime: deviceRuntime, deviceTested: false };
+const source = packagedVersion(root);
+const androidVersionName = source.version;
+const { androidVersionCode } = source;
+const report = { version: 1, at: new Date().toISOString(), displayName: project.displayName, releaseChannel: project.releaseChannel, releaseLabel: project.releaseLabel, sourceVersion: source.version, sourceCommit: source.commit, androidVersionCode, androidVersionName, status: 'prepared-not-compiled', serverOrigin, updateFeedConfigured: Boolean(updateFeed), githubUpdatesRepository: githubUpdatesRepository || null, githubPrivateUpdates, privateAuthenticationConfigured: Boolean(privateClientId || privateAppSlug), githubUpdateAppSlug: privateAppSlug || null, serverConnected: false, nativeGoogleLoginVerified: false, staging, assetCount: manifest.files.length, assetBytes: manifest.files.reduce((total, file) => total + file.bytes, 0), localAiImplemented: Boolean(compact || deviceRuntime), aiBuildMode: deviceAi ? 'device-download' : compact ? 'legacy-embedded' : 'none', compactModel: compact, deviceAiRuntime: deviceRuntime, deviceTested: false };
 if (!prepareOnly) {
   const environment = { ...process.env, JAVA_HOME: javaHome, ANDROID_HOME: sdk };
   const nativeArguments = compact ? ['-PcodepathEmbeddedAi=true', '-PcodepathLlamaSource=' + compact.source, '-PcodepathModelSha=' + compact.sha256, '-PcodepathModelBytes=' + compact.bytes, '-PcodepathAbi=' + (process.env.CODEPATH_ANDROID_ABI === 'x86_64' ? 'x86_64' : 'arm64-v8a')] : deviceRuntime ? ['-PcodepathDeviceAi=true', '-PcodepathLlamaSource=' + deviceRuntime.source, '-PcodepathAbi=' + (process.env.CODEPATH_ANDROID_ABI === 'x86_64' ? 'x86_64' : 'arm64-v8a')] : [];
-  run(java, ['-Dorg.gradle.appname=gradle', '-classpath', gradleMain, 'org.gradle.launcher.GradleMain', '--no-daemon', ...(gradleOffline ? ['--offline'] : []), ...(configuredGradleWorkers ? ['--max-workers=' + configuredGradleWorkers] : []), '-p', staging, '-PcodepathWebAssets=' + assetsRoot, '-PcodepathUpdateFeed=' + updateFeed, '-PcodepathPrivateRepository=' + (githubPrivateUpdates ? githubUpdatesRepository : ''), '-PcodepathPrivateClientId=' + privateClientId, '-PcodepathPrivateAppSlug=' + privateAppSlug, '-PcodepathSharedServer=' + serverOrigin, '-PcodepathVersionCode=' + project.androidVersionCode, '-PcodepathVersionName=' + androidVersionName, ...nativeArguments, 'assembleDebug', 'testDebugUnitTest', 'lintDebug'], staging, environment);
+  run(java, ['-Dorg.gradle.appname=gradle', '-classpath', gradleMain, 'org.gradle.launcher.GradleMain', '--no-daemon', ...(gradleOffline ? ['--offline'] : []), ...(configuredGradleWorkers ? ['--max-workers=' + configuredGradleWorkers] : []), '-p', staging, '-PcodepathWebAssets=' + assetsRoot, '-PcodepathUpdateFeed=' + updateFeed, '-PcodepathPrivateRepository=' + (githubPrivateUpdates ? githubUpdatesRepository : ''), '-PcodepathPrivateClientId=' + privateClientId, '-PcodepathPrivateAppSlug=' + privateAppSlug, '-PcodepathSharedServer=' + serverOrigin, '-PcodepathVersionCode=' + androidVersionCode, '-PcodepathVersionName=' + androidVersionName, ...nativeArguments, 'assembleDebug', 'testDebugUnitTest', 'lintDebug'], staging, environment);
   const apk = path.join(staging, 'app/build/outputs/apk/debug/app-debug.apk');
   const signer = path.join(sdk, 'build-tools/35.0.0/lib/apksigner.jar');
   if (!existsSync(signer)) throw new Error('Build-tools35.0.0 with apksigner is required.');
@@ -96,9 +99,9 @@ if (!prepareOnly) {
   if (deviceRuntime && bytes.length > 100000000) throw new Error('On-device runtime APK exceeds the 100000000-byte budget. No model weights are included.');
   Object.assign(report, { status: 'debug-apk-built-not-device-certified', apk: destination, apkBytes: bytes.length, apkSha256: sha256(bytes), javaUnitAndLintPassed: true, signatureVerified: true, gradleOffline });
   const updateManifest = {
-    schema: 1, applicationId: 'dev.codepath.ai.preview', versionCode: project.androidVersionCode,
+    schema: 1, applicationId: 'dev.codepath.ai.preview', versionCode: androidVersionCode,
     versionName: androidVersionName,
-    apk: githubReleaseRoot ? githubReleaseRoot + '/download/android-' + project.androidVersionCode + '/' + androidApkName : './' + androidApkName,
+    apk: githubReleaseRoot ? githubReleaseRoot + '/download/android-' + androidVersionCode + '/' + androidApkName : './' + androidApkName,
     bytes: report.apkBytes, sha256: report.apkSha256,
     ...(hasReleaseNotes ? { notes: releaseNotes } : {}),
   };

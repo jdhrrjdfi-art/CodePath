@@ -4,9 +4,8 @@
   "releaseChannel": "closed-beta",
   "releaseLabel": "Closed Beta",
   "private": true,
-  "version": "0.8.5",
-  "androidVersionName": "0.8.5_Closed_Beta_Patch17",
-  "androidVersionCode": 30902,
+  "version": "0.9.0",
+  "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
       "Уточнено положение анимированных букв в полях ввода и окнах при масштабировании.",
@@ -40,6 +39,9 @@
     "native:prepare-windows": "node scripts/native/prepare-windows.mjs",
     "native:doctor": "node scripts/native/doctor.mjs",
     "build": "tsc -b && vite build",
+    "version:info": "node scripts/git-version.mjs",
+    "version:list": "node scripts/git-version.mjs --list",
+    "version:tag": "node scripts/git-version.mjs --tag",
     "typecheck": "tsc -b",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
