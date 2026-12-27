@@ -67,6 +67,7 @@ test('theory opens one readable chapter at a time and keeps practice intact',asy
 });
 
 test('saved lesson advances once and restores its completed count after reload', async ({page}) => {
+  await page.route('**/api/tutor/status*', route => route.fulfill({ json: { available:true, session:'saved-lesson', providerKind:'cloud' } }));
   await seedSyntheticProfile(page);
   await savedProgram(page,activityMaterial());
   await page.goto('/#/studio/saved-adaptive/rectangle-area/practice');
@@ -155,7 +156,13 @@ test('saved six-form lesson, opt-in help and factual next-topic adaptation use r
     await page.goto(programUrl);
     await expect(page.getByRole('link', { name: 'Продолжить обучение', exact: true })).toHaveCount(1);
     await page.getByRole('link', { name: 'Продолжить обучение', exact: true }).click();
-    await page.getByRole('button', { name: 'Продолжить обучение', exact: true }).click();
+    await expect(page).toHaveURL(/#\/studio\/saved-adaptive\/compound-area(?:[/?]|$)/);
+    const prepare=page.getByRole('button', { name: 'Подготовить занятие', exact: true });
+    await expect(prepare).toBeVisible();
+    await expect(prepare).toBeEnabled();
+    await prepare.focus();
+    await expect(prepare).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect.poll(() => contexts.filter(input => input.intent === 'curriculum-material').length).toBe(1);
     const facts = contexts.filter(input => input.intent === 'curriculum-material').at(-1).studyFacts;
     expect(facts.topics[0].attempts).toBeGreaterThanOrEqual(5);
@@ -175,6 +182,10 @@ test('no model means no generation and reload does not send a hidden request', a
   await page.route('**/api/tutor/jobs/**', route => { requests++; return route.fulfill({ status: 403, json: { error: 'ИИ не подключён' } }); });
   await page.goto('/');
   await page.locator('.interest-home-card').getByRole('button',{name:'Продолжить обучение',exact:true}).click();
+  const offline=page.locator('.interest-home-card').getByRole('status');
+  await expect(offline).toContainText('Помощник не подключён');
+  expect(requests).toBe(0);
+  await offline.getByRole('link',{name:'Настройки ИИ',exact:true}).click();
   await expect(page).toHaveURL(/#\/settings\?section=ai$/);
   await expect(page.getByRole('heading',{name:'Настройки ИИ',exact:true})).toBeVisible();
   await expect(page.locator('.dynamic-form')).toHaveCount(0);
@@ -196,6 +207,7 @@ test('an already-correct legacy repair starter is rejected by real Python before
 
 test('legacy material and drafts remain usable while an unsupported subject has only honest conceptual practice', async ({ page }) => {
   test.setTimeout(90000);
+  await page.route('**/api/tutor/status*', route => route.fulfill({ json: { available:true, session:'legacy-lesson', providerKind:'cloud' } }));
   await seedSyntheticProfile(page);
   const before = await readRecords(page);
   await page.evaluate(async ({ material, curriculum, learningRequest, generated }) => {
