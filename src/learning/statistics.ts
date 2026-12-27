@@ -38,7 +38,8 @@ export function learningStatistics(profile: Profile, period: StatisticsPeriod, n
         const kind = material?.content.activitySet?.items.find(item=>item.id===activityId)?.kind ?? 'unknown';
         add(attempt.at,{type:'attempt',key:`${program.id}:${nodeId}:${activityId}`,language,topic,passed:attempt.passed,code:typeof attempt.code==='string'&&attempt.code.trim().length>0,kind});
       }
-      else for (const attempt of progress.attempts) add(attempt.at,{type:'attempt',key:`${program.id}:${nodeId}:legacy`,language,topic,passed:attempt.check.passed,code:attempt.code.trim().length>0,kind:'code'});
+      // Restored or merged topics may have both standalone code checks and activity answers.
+      for (const attempt of progress.attempts) add(attempt.at,{type:'attempt',key:`${program.id}:${nodeId}:legacy`,language,topic,passed:attempt.check.passed,code:attempt.code.trim().length>0,kind:'code'});
     }
   }
   const allDays = [...new Set(events.map(event=>event.day))].sort();

@@ -36,6 +36,17 @@ describe('real HTTP tutor contract with injected test-only provider',()=>{
     expect((await second.send({ ...request, intent: 'help' })).status).toBe(200);
     expect(() => createTutorServer({ initialSession: 'invalid' })).toThrow('Invalid tutor session');
   });
+  it('signals that a session from a previous server must be refreshed without calling the provider', async () => {
+    const respond = vi.fn();
+    const previous = await start({ respond });
+    const current = await start({ respond });
+    const stale = await fetch(current.base + '/api/tutor', { method: 'POST', headers: {
+      'Content-Type': 'application/json', Origin: 'http://127.0.0.1:5173', 'X-CodePath-Session': previous.status.session,
+    }, body: JSON.stringify({ ...request, intent: 'help' }) });
+    expect(stale.status).toBe(403);
+    expect(await stale.json()).toMatchObject({ code: 'TUTOR_SESSION_CHANGED' });
+    expect(respond).not.toHaveBeenCalled();
+  });
   it('permits forecasts for a language without prepared skills but never invents recommendations',async()=>{
     const provider={respond:vi.fn(async()=>({day:'First example',week:'Practise',month:'Small project'}))};
     const api=await start(provider);

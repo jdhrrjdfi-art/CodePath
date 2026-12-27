@@ -21,7 +21,7 @@ for(const entry of ['home-advice-card','path-personal-program','interest-home-ca
     expect(requests).toEqual(['python']);
   });
 }
-test('failed advice cannot coexist with recommendations and refresh can recover',async({page})=>{
+test('uses local recommendations when AI advice fails and can refresh with AI',async({page})=>{
   let count=0;
   await page.route('**/api/tutor/status*',route=>route.fulfill({json:{available:true,session:'synthetic-session',providerKind:'cloud'}}));
   await page.route('**/api/tutor',route=>{
@@ -37,8 +37,9 @@ test('failed advice cannot coexist with recommendations and refresh can recover'
   });
   await page.goto('/#/');
   await page.locator('.advice-refresh').click();
-  await expect(page.locator('.home-advice')).toContainText('Не удалось получить рекомендацию');
-  await expect(page.locator('.home-advice-card')).toHaveCount(0);
+  await expect.poll(() => count).toBe(1);
+  await expect(page.locator('.home-advice-card')).toHaveCount(3);
+  await expect(page.locator('.home-advice')).not.toContainText('Повтори вывод текста');
   await page.locator('.advice-refresh').click();
   await expect(page.locator('.home-advice')).toContainText('Повтори вывод текста');
   await expect(page.locator('.home-advice-card')).toHaveCount(3);

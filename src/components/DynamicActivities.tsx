@@ -111,6 +111,7 @@ function CodeActivity({ activity, material, program, nodeId, spec, onAdvance, ha
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [check, setCheck] = useState<FormulaCheck | null>(progress.attempts.at(-1)?.check ?? null);
   const [checkedCode, setCheckedCode] = useState(progress.attempts.at(-1)?.code ?? '');
+  const canAdvanceWithDraft = hasNext && progress.attempts.some(attempt => attempt.passed && attempt.code === draft.source);
   const [execution, setExecution] = useState<ConsoleExecution | null>(null);
   const [failure, setFailure] = useState<TutorFailure | null>(null);
   const request = useRef<AbortController | null>(null), session = useRef<PythonSession | null>(null);
@@ -160,7 +161,7 @@ function CodeActivity({ activity, material, program, nodeId, spec, onAdvance, ha
     {!material.validation?.activitySetVersion ? <p role="alert">{t("Этот набор не прошёл проверку настоящим Python. Редактор заблокирован без удаления кода.")}</p> : <>
       {activity.kind === 'remove-line' && <details><summary>{t("Выбрать строку для удаления")}</summary><p>{t("Нажатие удалит только выбранную строку текущего черновика. Проверить результат нужно отдельно.")}</p>{draft.source.split('\n').map((line, index) => <Button key={index} variant="ghost" disabled={busy} onClick={() => draft.update(draft.source.split('\n').filter((_, position) => position !== index).join('\n'))}>{t("Убрать строку ")}{index + 1}: <code>{line || t("пустая")}</code></Button>)}</details>}
       <div className="dynamic-editor monaco-container" style={{height:Math.min(420,Math.max(126,(draft.source.split('\n').length+1)*24+28))}}><Suspense fallback={<Loading text={t("Загружаем редактор…")} />}>{draft.loaded ? <SourceEditor compact path={'dynamic/' + program.id + '/' + nodeId + '/' + activity.id + '/main.py'} language="python" value={draft.source} onChange={draft.update} onRun={() => run(false)} /> : <Loading />}</Suspense></div>
-      <div className="dynamic-actions practice-runbar"><Button disabled={busy || !draft.loaded} data-feedback="run" onClick={() => void run(false)}>{t("Запустить")}</Button><Button disabled={busy || !draft.loaded} variant="secondary" data-feedback="check" onClick={() => {if(hasNext&&progress.attempts.some(attempt=>attempt.passed)&&checkedCode===draft.source)onAdvance();else void run(true);}}>{t(hasNext&&progress.attempts.some(attempt=>attempt.passed)&&checkedCode===draft.source?'Следующее задание':'Проверить')}</Button>{busy && <Button variant="ghost" onClick={() => { request.current?.abort(); session.current?.dispose(); }}>{t("Остановить")}</Button>}</div>
+      <div className="dynamic-actions practice-runbar"><Button disabled={busy || !draft.loaded} data-feedback="run" onClick={() => void run(false)}>{t("Запустить")}</Button><Button disabled={busy || !draft.loaded} variant="secondary" data-feedback="check" onClick={() => {if(canAdvanceWithDraft)onAdvance();else void run(true);}}>{t(canAdvanceWithDraft?'Следующее задание':'Проверить')}</Button>{busy && <Button variant="ghost" onClick={() => { request.current?.abort(); session.current?.dispose(); }}>{t("Остановить")}</Button>}</div>
     </>}
     {draft.status!==t('Все изменения сохранены')&&<p role="status">{draft.status}</p>}
     </section>

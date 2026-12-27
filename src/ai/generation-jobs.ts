@@ -147,12 +147,19 @@ export async function writeGenerationRegistry(value: GenerationRegistry, protect
   notifyRegistryListeners();
   try { registryUpdates?.postMessage('changed'); } catch {}
 }
+// A temporary failure to read status says nothing about the server-side job itself.
+export class GenerationPollUnavailable extends Error {}
+
 export async function generationRequest(method: 'POST' | 'GET' | 'DELETE', job: GenerationJob, owner: string, signal?: AbortSignal) {
   if(job.session==='browser-local')throw new Error('Локальная модель пока поддерживает только вопросы наставнику');
   const response = await fetchTutor('/api/tutor/jobs/' + job.serverId, { method, cache: 'no-store', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
     headers: { 'Content-Type': 'application/json', 'X-CodePath-Session': job.session, 'X-CodePath-Job-Owner': owner },
     ...(method === 'POST' ? { body: JSON.stringify(generationEnvelope(job.input)) } : {}),
   });
+  // Gateways can return HTML rather than our JSON error envelope.
+  if (method === 'GET' && [408, 429, 500, 502, 503, 504].includes(response.status)) {
+    throw new GenerationPollUnavailable('Связь с задачей потеряна. Повторный запрос модели не запущен.');
+  }
   const body = await response.json();
   if (!response.ok) throw Object.assign(new Error(typeof body.error === 'string' ? body.error : 'Сервер задач недоступен. Повторный AI-запрос не запущен.'), { status: response.status });
   if (!identifier.test(body.id) || !['waiting-model', 'generating', 'validating', 'generated', 'failed', 'cancelled'].includes(body.state)) throw new Error('Неизвестный ответ сервера задач.');

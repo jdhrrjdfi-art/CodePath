@@ -64,6 +64,15 @@ export function mergePortableStates(base,local,cloud){
     // An unchanged side also acknowledges a deletion on the other side.
     if(hasBase===hasLocal&&(!hasBase||same(l,b)))return {present:hasCloud,value:c};
     if(hasBase===hasCloud&&(!hasBase||same(c,b)))return {present:hasLocal,value:l};
+    // These are capped histories of features, not replacement preferences.
+    // Keep agreed old entries first so the cap cannot evict a new discovery
+    // in favour of older entries repeated by the other device.
+    if((path==='settings.exploredFeatures'||path==='settings.dismissedSuggestions')&&Array.isArray(l)&&Array.isArray(c)){
+      const before=new Set(Array.isArray(b)?b:[]),localItems=new Set(l),cloudItems=new Set(c);
+      const retained=[...before].filter(id=>localItems.has(id)&&cloudItems.has(id));
+      const additions=[...new Set([...l,...c])].filter(id=>!before.has(id));
+      return {present:true,value:[...retained,...additions].slice(-64)};
+    }
     // Recurse only when both edits are records. Removing or clearing a record
     // while the other device edits it is one conflict, not an invented {}.
     if(isRecord(l)&&isRecord(c)&&(!hasBase||isRecord(b))){

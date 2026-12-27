@@ -38,18 +38,32 @@ export function mergeDynamicLearning(local?: DynamicLearning, remote?: DynamicLe
   };
   const programs = {...remote.programs,...local.programs};
   for (const [id, other] of Object.entries(remote.programs)) {
-    const own=local.programs[id];
+    const own: DynamicProgram | undefined = local.programs[id];
     if (!own) continue;
     const progress={...other.progress,...own.progress};
     for (const [nodeId, older] of Object.entries(other.progress)) {
       const newer=own.progress[nodeId];
       if (!newer) continue;
-      const entries={...older.activities?.entries,...newer.activities?.entries};
+      const entries: Record<string, ActivityProgress> = {...older.activities?.entries,...newer.activities?.entries};
       for (const [activityId, oldEntry] of Object.entries(older.activities?.entries??{})) {
         const ownEntry=newer.activities?.entries[activityId];
         if (ownEntry) entries[activityId]={...oldEntry,...ownEntry,hintLevel:Math.max(oldEntry.hintLevel,ownEntry.hintLevel),solutionViewedAt:ownEntry.solutionViewedAt??oldEntry.solutionViewedAt,attempts:attempts(ownEntry.attempts,oldEntry.attempts)};
       }
-      progress[nodeId]={...older,...newer,quizPassedAt:newer.quizPassedAt??older.quizPassedAt,solutionViewedAt:newer.solutionViewedAt??older.solutionViewedAt,hintLevel:Math.max(older.hintLevel,newer.hintLevel),attempts:attempts(newer.attempts,older.attempts),activities:older.activities||newer.activities?{version:1,currentId:newer.activities?.currentId??older.activities!.currentId,entries,completedAt:newer.activities?.completedAt??older.activities?.completedAt}:undefined};
+      let completedAt = newer.activities?.completedAt ?? older.activities?.completedAt;
+      // Neither device needed to see the whole set pass before sync. Recover
+      // completion from first successful attempts on the exact shared lesson.
+      const materialId = own.materials[nodeId];
+      if (!completedAt && newer.activities && older.activities && materialId && materialId === other.materials[nodeId]
+        && own.request.locale === other.request.locale) {
+        const items = local.materials[materialId]?.content.activitySet?.items;
+        if (items?.length && remote.materials[materialId]) {
+          const firstPass = items.map(item => (entries[item.id]?.attempts ?? [])
+            .reduce((earliest, attempt) => attempt.passed ? Math.min(earliest, Date.parse(attempt.at)) : earliest, Infinity));
+          const lastRequiredPass = Math.max(...firstPass);
+          if (Number.isFinite(lastRequiredPass)) completedAt = new Date(lastRequiredPass).toISOString();
+        }
+      }
+      progress[nodeId]={...older,...newer,quizPassedAt:newer.quizPassedAt??older.quizPassedAt,solutionViewedAt:newer.solutionViewedAt??older.solutionViewedAt,hintLevel:Math.max(older.hintLevel,newer.hintLevel),attempts:attempts(newer.attempts,older.attempts),activities:older.activities||newer.activities?{version:1,currentId:newer.activities?.currentId??older.activities!.currentId,entries,completedAt}:undefined};
     }
     const here=own.guide, there=other.guide;
     // Guidance decisions are appended. Adopt an actual continuation, not a

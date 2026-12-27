@@ -33,9 +33,9 @@ export function ScreenExecutionProvider({ children, onCheck }: { children: React
     try {
       const execution = await session.run(source, phase => { if (mounted.current) setRuns(previous => ({ ...previous, [id]: { phase } })); });
       if (!mounted.current) return;
-      const passed = expected ? screenOutputPassed(execution, expected) : undefined;
+      const passed = expected && execution.status !== 'stopped' ? screenOutputPassed(execution, expected) : undefined;
       setRuns(previous => ({ ...previous, [id]: { phase: execution.status, execution, passed, expected, stale: sources.current.get(id) !== source } }));
-      if (passed !== undefined && execution.status !== 'stopped') checked.current(passed);
+      if (passed !== undefined) checked.current(passed);
     } catch (problem) {
       if (mounted.current) setRuns(previous => ({ ...previous, [id]: { phase: 'error', execution: { status: 'error', stdout: '', stderr: '', error: (problem as Error).message, durationMs: 0 } } }));
     } finally { session.dispose(); if (active.current === session) active.current = null; if (mounted.current) setBusy(false); }

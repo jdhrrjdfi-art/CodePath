@@ -162,7 +162,7 @@ export function Course() {
           {program?.providerKind==='prepared'?<a className="button button-primary" href={href+(next?'/'+next:'')}>{t('Продолжить')}</a>:
             !program && (!profile.aiConsent?.enabled || profile.aiSetup?.mode==='none') ?
             <a className="button button-secondary" href="#/settings?section=ai">{t('Настройки ИИ')}</a> :
-            <ContinueLearning restoreFailure language={language} subjectKey={item.key} title={item.title} subjectKind={kind}/>}
+            <ContinueLearning restoreFailure resumeProgram={program} language={language} subjectKey={item.key} title={item.title} subjectKind={kind}/>}
           {program&&nodes.length>0&&<details className="path-module"><summary><span className="path-module-title">{t('Все уроки')}<ChevronDown size={16}/></span></summary>
             <ol className="path-module-lessons">{nodes.map((node,index)=>{
               const available=dynamicReady(program,node.id)&&(program.providerKind==='prepared'||!program.guide?.enabled||node.id===next||Boolean(program.materials[node.id]));

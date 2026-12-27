@@ -1,5 +1,5 @@
 import { t, useInterfaceLanguage } from '../i18n/locale';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createProject, moveProjectPath, projectPath, validateProject, validateProjectLibrary, type CodeProject, type ProjectLibrary } from '../learning/projects';
 import { loadProjectLibrary, saveProjectLibrary } from '../storage/database';
 import { useLearning } from '../state/learning-context';
@@ -46,6 +46,8 @@ function ProjectDesk({ scope }: { scope: string }) {
     return () => { mounted.current = false; const reading=reader.current; reader.current=null; reading?.abort(); };
   }, [scope]);
   const project = library?.projects.find(item => item.id === selected);
+  // Path operations belong to the project they were drafted in, even if file names match.
+  useLayoutEffect(() => { setPath(''); setDestination(''); }, [selected]);
   const language = project?.language ?? 'python';
   const format = projectLanguage(project??{});
   const executionIdentity = scope + ':' + JSON.stringify(project);
@@ -190,7 +192,7 @@ function ProjectDesk({ scope }: { scope: string }) {
         <h3>{t("Файлы и папки")}</h3>
         <ul>{[...new Set([...project.folders, ...Object.keys(project.files).flatMap(path => path.split('/').slice(0, -1).map((_, i) => path.split('/').slice(0, i + 1).join('/')))])].sort().map(folder => <li key={'folder:' + folder}><span>▸ {folder}/</span></li>)}{Object.keys(project.files).sort().map(path => <li key={path}><button aria-pressed={activeFile === path} onClick={() => { setFile(path); setPath(path); }}>{path}{path === project.entry ? t(' · вход') : ''}</button></li>)}</ul>
         <fieldset disabled={blocked || busy}><legend>{t("Работа с путями")}</legend><label>{t("Путь файла или папки")}<input value={path} onChange={event => setPath(event.target.value)} placeholder="utils/math.py" /></label><div className="workspace-actions"><Button variant="secondary" onClick={() => attempt(() => { const key = projectPath(path); if (Object.hasOwn(project.files, key) || project.folders.includes(key)) throw new Error(t('Путь уже существует.')); update({ ...project, files: { ...project.files, [key]: '' } }); setFile(key); })}>{t("Новый файл")}</Button><Button variant="secondary" onClick={() => attempt(() => { const key = projectPath(path); update({ ...project, folders: [...project.folders, key] }); })}>{t("Новая папка")}</Button></div>
-        <label>{t("Новый путь")}<input value={destination} onChange={event => setDestination(event.target.value)} placeholder="lib/math.py" /></label><Button variant="secondary" onClick={() => attempt(() => { const next = moveProjectPath(project, path, destination); update(next); if (activeFile === path || activeFile.startsWith(path + '/')) setFile(destination + activeFile.slice(path.length)); setPath(destination); })}>{t("Переименовать / переместить")}</Button><Button variant="secondary" onClick={() => setRemoval({kind:'path',path,projectId:project.id,revision:library!.revision})} disabled={!pathExists}>{t("Удалить путь")}</Button></fieldset>
+        <label>{t("Новый путь")}<input value={destination} onChange={event => setDestination(event.target.value)} placeholder="lib/math.py" /></label><Button variant="secondary" disabled={!pathExists || !destination} onClick={() => attempt(() => { const next = moveProjectPath(project, path, destination); update(next); if (activeFile === path || activeFile.startsWith(path + '/')) setFile(destination + activeFile.slice(path.length)); setPath(destination); })}>{t("Переименовать / переместить")}</Button><Button variant="secondary" onClick={() => setRemoval({kind:'path',path,projectId:project.id,revision:library!.revision})} disabled={!pathExists}>{t("Удалить путь")}</Button></fieldset>
         {language === "python" && <p>{t('Импорты используют пути Python: ')}<code>from utils.math import total</code>{t(". После переименования обнови импорты. Внешний pip и сеть недоступны; зависимости — свои модули и стандартная библиотека.")}</p>}
       </aside><section className="project-code" aria-label={t("Редактор проекта")}>
         <div className="editor-toolbar"><strong>{activeFile}</strong><EditorSettingsAccess /></div>

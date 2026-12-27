@@ -97,14 +97,15 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options, re
     if(suggest&&!composing.current)refreshSuggestions();
     else {setSuggestions([]);setSignature(undefined);}
   };
-  const insert = (text: string, start: number, end: number, cursor = text.length) => {
+  const insert = (text: string, start: number, end: number, cursor = text.length,
+    selectionEnd = cursor, direction: 'forward' | 'backward' | 'none' = 'none') => {
     if (readOnly) return;
     const input = inputRef.current;
     if (!input || composing.current) return;
     input.focus();
     input.setSelectionRange(start, end);
     if (!document.execCommand('insertText', false, text)) input.setRangeText(text, start, end, 'end');
-    input.setSelectionRange(start + cursor, start + cursor);
+    input.setSelectionRange(start + cursor, start + selectionEnd, direction);
     publish();
     setSuggestions([]);
   };
@@ -129,7 +130,21 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options, re
   };
   const indent = () => {
     const input = inputRef.current;
-    if (input) insert(' '.repeat(options.tabSize), input.selectionStart, input.selectionEnd);
+    if (!input || readOnly || composing.current) return;
+    const { value: source, selectionStart: start, selectionEnd: end, selectionDirection } = input;
+    const pad = ' '.repeat(options.tabSize);
+    if (start === end) {
+      insert(pad, start, end);
+      return;
+    }
+    // Tab indents the selected lines. A selection ending at column 1
+    // belongs to the preceding line, so do not indent the next one.
+    const lineStart = source.slice(0, start).lastIndexOf('\n') + 1;
+    const editEnd = source[end - 1] === '\n' ? end - 1 : end;
+    const block = source.slice(lineStart, editEnd);
+    const indented = pad + block.replaceAll('\n', '\n' + pad);
+    insert(indented, lineStart, editEnd, start - lineStart + pad.length,
+      end - lineStart + indented.length - block.length, selectionDirection);
   };
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (readOnly) return;

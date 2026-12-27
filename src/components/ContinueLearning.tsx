@@ -6,13 +6,14 @@ import {generationPending,generationTargetsMatch} from '../ai/generation-jobs';
 import {tutorApi} from '../ai/client';
 import {learningSubject,planContext} from '../learning/learning-request';
 import {normalizedLanguage} from '../content/execution-contract.mjs';
+import type { DynamicProgram } from '../domain/dynamic';
 import {nextPersonalNodeId} from '../learning/navigation';
 import {Button} from './ui';
 import {GenerationProgress} from './GenerationProgress';
 import {t,currentInterfaceLanguage} from '../i18n/locale';
 import {isAndroidPreview,isAndroidSharedServer} from '../platform/environment';
 
-export function ContinueLearning({language,title,subjectKind='language',subjectKey,cardAction=false,restoreFailure=false}:{language:string;title:string;subjectKind?:'language'|'topic';subjectKey?:string;courseId?:string;cardAction?:boolean;restoreFailure?:boolean}){
+export function ContinueLearning({language,title,subjectKind='language',subjectKey,cardAction=false,restoreFailure=false,resumeProgram}:{language:string;title:string;subjectKind?:'language'|'topic';subjectKey?:string;courseId?:string;cardAction?:boolean;restoreFailure?:boolean;resumeProgram?:DynamicProgram}){
  const {profile,saveState}=useLearning(),generation=useGeneration();
  const [error,setError]=useState(''),[requested,setRequested]=useState(false),[initiated,setInitiated]=useState(false);
  const starting=useRef(false),jobId=useRef<string|null>(null);
@@ -20,7 +21,8 @@ export function ContinueLearning({language,title,subjectKind='language',subjectK
  const target={kind:'plan' as const,requestKey:subject.kind+':'+subject.key,guided:true};
  const programs=Object.values(profile.dynamicLearning?.programs??{}).filter(program=>program.providerKind!=='prepared'&&program.request.subject.kind===subjectKind&&(learningSubject(program.request.subject).key===subject.key||program.request.subject.title===subject.title)&&program.accepted).sort((a,b)=>b.accepted!.at.localeCompare(a.accepted!.at)||b.createdAt.localeCompare(a.createdAt));
  const locale=currentInterfaceLanguage();
- const program=programs.find(program=>program.request.locale===locale);
+ // A progress card must resume its displayed program. The language-choice screen can still request a new plan.
+ const program=resumeProgram??programs.find(program=>program.request.locale===locale);
  const disabledAI=!profile.aiConsent?.enabled || profile.aiSetup?.mode==='none';
  const offlineAndroid=isAndroidPreview()&&!isAndroidSharedServer();
  const active=generation.jobs.find(job=>generationTargetsMatch(job,target)&&generationPending(job));

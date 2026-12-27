@@ -23,9 +23,20 @@ export function modelCost(model, inputTokens, outputTokens) {
 }
 export function measuredTokens(result, inputFallback, outputFallback) {
   const usage = result?.usage ?? result?.response?.usage;
+  let output = usage?.completion_tokens;
+  if (!Number.isFinite(output)) {
+    const choices = result?.choices ?? result?.response?.choices;
+    const message = Array.isArray(choices) && choices.length === 1 ? choices[0]?.message : null;
+    // In a plain chat completion only assistant text is generated. IDs, model names,
+    // timestamps and finish reasons are provider metadata, not learner output.
+    // Preserve the conservative fallback for multiple choices, reasoning and tool calls.
+    const textOnly = typeof message?.content === 'string' &&
+      Object.entries(message).every(([key,value]) => key === 'role' || key === 'content' || value == null);
+    output = textOnly ? Math.max(1, Math.ceil(message.content.length / 3)) : outputFallback;
+  }
   return {
     input: Number.isFinite(usage?.prompt_tokens) ? usage.prompt_tokens : inputFallback,
-    output: Number.isFinite(usage?.completion_tokens) ? usage.completion_tokens : outputFallback,
+    output,
   };
 }
 // A crashed coordinator or a closed tab must not consume the rest of the hour.

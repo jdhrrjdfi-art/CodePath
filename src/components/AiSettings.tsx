@@ -62,8 +62,8 @@ export function AiSettings({ onboarding = false, onConnectionChange }: Props = {
   const [choice, setChoice] = useState(profile.aiSetup ?? profile.aiSetupDemo);
   const beforeDisable = async () => {
     const previous = profile.aiSetup ?? choice;
-    if (!previous) return;
-    await saveAiSetup({ ...previous, mode: 'none' });
+    // Legacy profiles can grant consent before saving a setup choice.
+    await saveAiSetup(previous ? { ...previous, mode: 'none' } : { mode: 'none', modelId: serverChoice.modelId });
     const saved = await loadProfile();
     if (saved?.aiSetup?.mode !== 'none' || saved.aiConsent?.enabled) throw new Error('Permission revocation not saved');
     await generation.stopForModeChange();
@@ -205,7 +205,10 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable }: Props 
             const a = await auth();
             await accountRequest('ai/select', { action: 'remove' }, a.csrf, a.id);
             setSaved(null); setKey(''); refresh(n => n + 1);
-            await saveAiSetup({ mode: 'none', modelId: 'qwen3-4b-q4km' }, false);
+            // Removing a dormant personal key must not revoke the independent built-in tutor.
+            if (profile.aiSetup?.mode === 'api' && profile.aiSetup.api?.provider === saved.provider) {
+              await saveAiSetup({ mode: 'none', modelId: 'qwen3-4b-q4km' }, false);
+            }
           })}>{t('Удалить сохранённый ключ')}</Button>}
         </div>}
         <div className="ai-settings-actions">

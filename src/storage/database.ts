@@ -186,6 +186,23 @@ function reconcileHistoryBranch<T>(base: T, incoming: T, stored: T): T {
   if (sameStoredValue(base, stored)) return incoming;
   throw new LearningHistoryConflict();
 }
+// Keep independent lessons from separate tabs; two incompatible edits to the
+// same lesson (including content-version changes) need a reload, not a guess.
+type TheoryHistory = Profile['lessonLearning'];
+function reconcileTheory(base: TheoryHistory, incoming: TheoryHistory, stored: TheoryHistory): TheoryHistory {
+  if (incoming === base) return stored;
+  if (sameStoredValue(incoming, stored) || sameStoredValue(base, stored)) return incoming;
+  if (sameStoredValue(incoming, base)) return stored;
+  const entries = new Map(Object.entries(stored ?? {}));
+  for (const id of new Set([...Object.keys(base ?? {}), ...Object.keys(incoming ?? {})])) {
+    const previous = base && Object.hasOwn(base, id) ? base[id] : undefined;
+    const next = incoming && Object.hasOwn(incoming, id) ? incoming[id] : undefined;
+    const merged = reconcileHistoryBranch(previous, next, entries.get(id));
+    if (merged === undefined) entries.delete(id);
+    else entries.set(id, merged);
+  }
+  return Object.fromEntries(entries);
+}
 function preserveClassicEvidence(stored:Profile, incoming:Profile):Pick<Profile,'completed'|'attempts'> {
   const completed={...stored.completed};
   for(const [lesson,at] of Object.entries(incoming.completed)){
@@ -208,7 +225,20 @@ function preserveClassicEvidence(stored:Profile, incoming:Profile):Pick<Profile,
   });
   return {completed,attempts:additions.length?[...stored.attempts,...additions].sort((a,b)=>a.at.localeCompare(b.at)):stored.attempts};
 }
-export async function saveLearningProfile(profile: Profile, consentChange?: ConsentChange, historyBase?: Pick<Profile, 'dynamicLearning' | 'exerciseVariants' | 'lessonPractice'>): Promise<Profile> {
+function preserveStudyTime(stored:Profile['activeLearningSeconds'],incoming:Profile['activeLearningSeconds']):Profile['activeLearningSeconds'] {
+  if (stored===undefined || stored===incoming) return incoming;
+  if (incoming===undefined) return stored;
+  // Each day's value is a cumulative total. Keep both dates and the
+  // larger overlapping total without adding an earlier copy twice.
+  const retained=new Map(Object.entries(incoming ?? {}));
+  for (const [day,seconds] of Object.entries(stored ?? {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(seconds) || seconds<0) continue;
+    const current=retained.get(day);
+    if (current===undefined || !Number.isFinite(current) || seconds>current) retained.set(day,seconds);
+  }
+  return Object.fromEntries(retained);
+}
+export async function saveLearningProfile(profile: Profile, consentChange?: ConsentChange, historyBase?: Pick<Profile, 'dynamicLearning' | 'exerciseVariants' | 'lessonPractice' | 'lessonLearning'>): Promise<Profile> {
   requireWritable();
   const db = await database();
   requireWritable();
@@ -235,6 +265,8 @@ export async function saveLearningProfile(profile: Profile, consentChange?: Cons
               // earned completions and attempts must not disappear in a stale tab.
               if(stored&&(stored.settings.cloudSyncAccountId??null)===(profile.settings.cloudSyncAccountId??null)){
                 Object.assign(saved,preserveClassicEvidence(stored,profile));
+                const time=preserveStudyTime(stored.activeLearningSeconds,profile.activeLearningSeconds);
+                if (time!==undefined) saved.activeLearningSeconds=time;
               }
               if (historyBase && stored) {
                 // An unrelated setting write from a stale tab must keep the
@@ -243,6 +275,9 @@ export async function saveLearningProfile(profile: Profile, consentChange?: Cons
                 saved.dynamicLearning = reconcileHistoryBranch(historyBase.dynamicLearning, profile.dynamicLearning, stored.dynamicLearning);
                 if (Object.hasOwn(historyBase, 'exerciseVariants')) {
                   saved.exerciseVariants = reconcileHistoryBranch(historyBase.exerciseVariants, profile.exerciseVariants, stored.exerciseVariants);
+                }
+                if (Object.hasOwn(historyBase, 'lessonLearning')) {
+                  saved.lessonLearning = reconcileTheory(historyBase.lessonLearning, profile.lessonLearning, stored.lessonLearning);
                 }
                 if (Object.hasOwn(historyBase, 'lessonPractice')) {
                   saved.lessonPractice = reconcileHistoryBranch(historyBase.lessonPractice, profile.lessonPractice, stored.lessonPractice);
@@ -366,6 +401,16 @@ export const saveDraft = (id: string, files: CodeFiles) => scopedDraft(id, files
 export const sourceDraftKey = (languageId: string, id: string) => 'source:' + languageId + ':' + id;
 export const loadSourceDraft = (languageId: string, id: string) => scopedDraft<SourceDraft>(sourceDraftKey(languageId, id));
 export const saveSourceDraft = (languageId: string, id: string, source: string) => scopedDraft(sourceDraftKey(languageId, id), { version: 1, languageId, source } satisfies SourceDraft, true).then(() => {});
+// A stale editor must not replace a newer tab's work. Compare and put in the
+// same IndexedDB transaction, including on first creation and legacy migration.
+export class SourceDraftConflict extends Error {}
+export function saveBoundSourceDraft(languageId:string, id:string, source:string, expected:string|undefined, scope:string) {
+  return scopedDraft<SourceDraft>(sourceDraftKey(languageId,id),{version:1,languageId,source},true,previous=>{
+    if (previous !== undefined && (previous?.version !== 1 || previous.languageId !== languageId || typeof previous.source !== 'string'))
+      throw new SourceDraftConflict();
+    if (previous?.source !== expected && previous?.source !== source) throw new SourceDraftConflict();
+  },scope).then(()=>{});
+}
 export const loadScreenLibrary = async () => {
   const value = await scopedDraft<unknown>('learning-screens:v1');
   return value === undefined ? emptyScreenLibrary() : validateScreenLibrary(value);

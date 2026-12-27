@@ -50,9 +50,10 @@ export function createProject(name: string, language = 'python',languageTitle?:s
 export function moveProjectPath(project: CodeProject, from: string, to: string): CodeProject {
   projectPath(from); projectPath(to);
   if (from === to) return project;
-  const folder = project.folders.includes(from) || Object.keys(project.files).some(path => path.startsWith(from + '/'));
-  if (!folder && !Object.hasOwn(project.files, from)) throw new Error('Путь не найден.');
-  if (to.startsWith(from + '/') || Object.hasOwn(project.files, to) || project.folders.includes(to) || Object.keys(project.files).some(path => path.startsWith(to + '/'))) throw new Error('Путь занят или папка перемещается внутрь себя.');
+  const paths = [...Object.keys(project.files), ...project.folders];
+  const exists = (name: string) => paths.some(path => path === name || path.startsWith(name + '/'));
+  if (!exists(from)) throw new Error('Путь не найден.');
+  if (to.startsWith(from + '/') || exists(to)) throw new Error('Путь занят или папка перемещается внутрь себя.');
   const rename = (path: string) => path === from ? to : path.startsWith(from + '/') ? to + path.slice(from.length) : path;
   return validateProject({ ...project, entry: rename(project.entry), files: Object.fromEntries(Object.entries(project.files).map(([path, source]) => [rename(path), source])), folders: project.folders.map(rename) });
 }

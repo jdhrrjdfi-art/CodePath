@@ -299,15 +299,37 @@ test('a confirmed reset of a synthetic generating profile aborts the task and ca
   const close = await backend(context, async (_input, signal) => { calls++; signal.addEventListener('abort', () => aborted++); return new Promise(() => {}); });
   try {
     await seedSyntheticProfile(page); await begin(page); await expect.poll(() => calls).toBe(1);
+    const beforeReset = await readRecords(page);
+    expect(beforeReset.drafts['source:generation:jobs-v1']).toBeDefined();
+    expect(beforeReset.drafts['source:python:playground']).toBeDefined();
+
     await page.goto('/#/settings'); await page.getByRole('button', { name: 'Сбросить все данные', exact: true }).click();
     await page.getByRole('textbox', { name: 'Введи СБРОС для подтверждения', exact: true }).fill('СБРОС');
     await page.getByRole('button', { name: 'Подтвердить полный сброс', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'С чего начнём?', exact: true })).toBeVisible();
-    await page.getByRole('button',{name:'Начать настройку',exact:true}).click();
-    await expect(page.getByRole('heading', { name: 'Что хочешь освоить?', exact: true })).toBeVisible();
     await expect.poll(() => aborted).toBe(1);
-    await page.reload(); expect((await readRecords(page)).drafts).toEqual({});
-    expect((await readRecords(page)).profile).toEqual({ __codepath_storage_epoch__: expect.any(String) }); expect(calls).toBe(1);
+    const reset = await readRecords(page);
+    expect(reset.drafts).toEqual({});
+    expect(reset.profile).toEqual({ __codepath_storage_epoch__: expect.any(String) });
+
+    // Starting setup deliberately persists a fresh draft, not the reset profile.
+    await page.getByRole('button',{name:'Начать настройку',exact:true}).click();
+    const firstSetupStep = page.getByRole('heading', { name: 'Что хочешь освоить?', exact: true });
+    await expect(firstSetupStep).toBeVisible();
+    const blankDraft = { version: 1, step: 'groups', interests: [], level: 'beginner', goal: { choice: 'none', customMinutes: '' } };
+    await expect.poll(async () => (await readStoredProfile(page))?.onboardingDraft).toEqual(blankDraft);
+    await page.reload();
+    await expect(firstSetupStep).toBeVisible();
+    const reloaded = await readRecords(page);
+    expect(reloaded.drafts).toEqual({});
+    expect(reloaded.profile).toEqual({ ...reset.profile, local: expect.any(Object) });
+    const fresh = await readStoredProfile(page);
+    expect(fresh.onboardingDraft).toEqual(blankDraft);
+    expect(fresh.completed).toEqual({});
+    expect(fresh.attempts).toEqual([]);
+    expect(fresh.aiConsent).toBeUndefined();
+    expect(fresh.dynamicLearning).toBeUndefined();
+    expect(calls).toBe(1);
   } finally { await close(); }
 });
 
@@ -365,3 +387,44 @@ test('lost tutor model points to AI settings without exposing provider detail', 
     await expect(page.getByText('private fixture diagnostic')).toHaveCount(0);
   } finally { await close(); }
 });
+
+for (const outage of [{ status: 429, format: 'json' }, { status: 503, format: 'html' }]) {
+  test('temporary poll HTTP ' + outage.status + ' resumes the accepted plan instead of submitting a second one', async ({ page, context }) => {
+    const plans: string[] = [], resumedGets: string[] = [];
+    let interrupted = true, finish!: (value: unknown) => void;
+    const close = await backend(context, async input => {
+      if (input.intent === 'curriculum-plan') return new Promise(resolve => { finish = resolve; });
+      return new Promise(() => {});
+    });
+    await context.route(/\/api\/tutor\/jobs\/[a-f0-9-]+$/, async route => {
+      const request = route.request(), path = new URL(request.url()).pathname;
+      if (request.method() === 'POST' && request.postDataJSON().intent === 'curriculum-plan') plans.push(path);
+      if (request.method() === 'GET' && plans.includes(path)) {
+        if (interrupted) return route.fulfill(outage.format === 'json'
+          ? { status: outage.status, json: { error: 'poll temporarily limited' } }
+          : { status: outage.status, contentType: 'text/html', body: '<h1>Temporarily unavailable</h1>' });
+        resumedGets.push(path);
+      }
+      return route.fallback();
+    });
+    try {
+      await seedSyntheticProfile(page); await begin(page);
+      const phase = () => page.evaluate(async () => {
+        const { readGenerationRegistry } = await import('/src/ai/generation-jobs.ts');
+        return (await readGenerationRegistry()).jobs.find(job => job.input.intent === 'curriculum-plan')?.phase;
+      });
+      await expect.poll(phase).toMatch(/^(failed|disconnected)$/);
+      expect(await phase()).toBe('disconnected');
+      const reconnect = page.getByRole('button', {name: 'Восстановить связь', exact: true});
+      await expect(reconnect).toBeVisible();
+      await expect(page.getByRole('button', {name: 'Повторить', exact: true})).toHaveCount(0);
+      interrupted = false; finish(curriculum);
+      if (outage.format === 'json') await reconnect.click(); else await page.reload();
+      await expect.poll(phase).toBe('done');
+      expect(plans).toHaveLength(1);
+      expect(new Set(resumedGets)).toEqual(new Set(plans));
+      const id = plans[0].split('/').pop()!;
+      expect((await readStoredProfile(page)).dynamicLearning?.programs[id]).toBeDefined();
+    } finally { await close(); }
+  });
+}

@@ -10,6 +10,9 @@ import type { VariantSpec } from '../domain/variants';
 import type { TutorProvider, TutorResponse, TutorStatus } from './contracts';
 import {loadProfile} from '../storage/database';
 import {askBrowserModel,loadBrowserModel,localModelStatus,browserModels} from './browser-model';
+// A restarted local backend rejects the old session before running a prompt.
+export class TutorSessionRejected extends Error {}
+
 export const tutorApi: TutorProvider & { generateProgram(request: Record<string, unknown>, languageSkills: Skill[], session: string, signal: AbortSignal): Promise<{ proposal: ProgramProposal; providerKind: ModelLocation }>; generateVariant(request: Record<string, unknown>, session: string, signal: AbortSignal): Promise<{ spec: VariantSpec; providerKind: ModelLocation }> } = {
   async status(signal) {
     let expected:{provider:string;model:string}|undefined;
@@ -63,7 +66,11 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
       body: JSON.stringify({ ...request, interfaceLanguage: currentInterfaceLanguage() }),
     });
     const body = await response.json();
-    if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Наставник сейчас недоступен');
+    if (!response.ok) {
+      const message = typeof body.error === 'string' ? body.error : 'Наставник сейчас недоступен';
+      if ((response.status === 403 || response.status === 409) && body.code === 'TUTOR_SESSION_CHANGED') throw new TutorSessionRejected(message);
+      throw new Error(message);
+    }
     if (body.source !== 'external-model' || typeof body.text !== 'string' || body.text.length > 8000 || !Array.isArray(body.recommendations)) throw new Error('Не удалось прочитать ответ наставника');
     return body as TutorResponse;
   },

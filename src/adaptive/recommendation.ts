@@ -1,4 +1,4 @@
-import { skills, skillReady } from '../learning/skills';
+import { readySkills } from '../learning/skills';
 import { getCourse, getCourseLessons } from '../content/catalog';
 import { courseProgress } from '../learning/course-progress';
 import type { LearningLesson } from '../domain/learning';
@@ -10,9 +10,13 @@ export function recommendLesson(profile: Profile, courseId: string, courseLesson
   if (course?.directionId === 'programming-languages' && course.languageIds.length === 1) {
     const languageId = course.languageIds[0];
     const selectedId = profile.languageLearning?.[languageId]?.path.currentSkillId;
-    const selected = skills.find(skill => skill.id === selectedId && skill.languageId === languageId && skillReady(profile, skill));
-    const root = skills.find(skill => skill.languageId === languageId && !skill.prerequisites.length && skillReady(profile, skill));
-    return lessons.find(lesson => lesson.id === (selected ?? root)?.lessonId);
+    const ready = readySkills(profile, languageId);
+    const available = lessons.filter(lesson => ready.some(skill => skill.lessonId === lesson.id));
+    const selectedLessonId = ready.find(skill => skill.id === selectedId)?.lessonId;
+    const selected = available.find(lesson => lesson.id === selectedLessonId);
+    // Continue an unfinished choice before falling back to review of completed material.
+    return (selected && !profile.completed[selected.id] ? selected : undefined)
+      ?? available.find(lesson => !profile.completed[lesson.id]) ?? selected ?? available[0];
   }
   const recentFailures = attempts.slice(-12).filter((attempt) => !attempt.passed);
   const struggling = lessons.find((lesson) => !profile.completed[lesson.id] && recentFailures.filter((attempt) => attempt.lessonId === lesson.id).length >= 2);
