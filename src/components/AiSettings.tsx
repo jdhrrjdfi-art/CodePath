@@ -193,7 +193,7 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable }: Props 
           <KeyRound size={26}/><strong>{t('Через API')}</strong><span>{t('Свой ключ и модель')}</span>
         </button>
       </div>
-      <section className="ai-setup-detail ai-settings-controls" data-private>
+      <section className={api ? 'ai-setup-detail ai-settings-controls' : 'ai-settings-controls'} data-private>
         {api && <div className="ai-settings-fields">
           <label>{t('API-ключ')}<input type="password" value={key} maxLength={512} disabled={busy} autoComplete="off" onChange={event => { setKey(event.target.value); setError(''); }}/></label>
           <label>{t('Модель')}<input value={model} maxLength={120} disabled={busy} onChange={event => { setModel(event.target.value); setError(''); }} placeholder={provider ? suggestedApiModels[provider] ?? "model-id" : "model-id"}/></label>

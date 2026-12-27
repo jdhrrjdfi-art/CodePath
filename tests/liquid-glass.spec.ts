@@ -46,7 +46,10 @@ test('light icon lenses and elastic card backgrounds work across sections', asyn
   await seedSyntheticProfile(page, {theme:'light'});
   await page.setViewportSize({width:1440,height:920});
   await page.goto('/#/');
-  for (const selector of ['.nav-item .nav-glass','.sidebar-limit-heading svg','.topbar .icon-button','.interest-home-icon','.advice-symbol','.advice-dismiss']) {
+  for (const selector of ['.nav-item .nav-glass','.sidebar-limit-heading svg']) {
+    await expect(page.locator(selector).first()).toHaveCSS('backdrop-filter', 'none');
+  }
+  for (const selector of ['.topbar .icon-button','.interest-home-icon','.advice-symbol','.advice-dismiss']) {
     await expect(page.locator(selector).first()).toHaveCSS('backdrop-filter', /cp-glass-icon/);
   }
   for (const [path, selector] of [

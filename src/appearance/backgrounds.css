@@ -918,7 +918,7 @@ html[data-motion="off"] .lesson-progress-ring:not([aria-valuenow]) svg { animati
 .theme-option, .snow-setting-tile { font-family: var(--font-sans); }
 .theme-option > span:last-child { min-width: 0; word-break: normal; overflow-wrap: normal; font-family: inherit; }
 .interface-font-card strong { word-break: normal; overflow-wrap: normal; font-size: clamp(.7rem, 3vw, var(--font-ui-small)); }
-.snow-setting-tile { margin-block: 12px 16px; padding: 10px 0; border: 0; border-radius: 0; background: transparent; }
+.setting-row.snow-setting-tile { align-items: center; margin-block: 8px 16px; padding: 6px 0; border: 0; border-radius: 0; background: transparent; }
 .snow-setting-tile h3 { font: inherit; font-weight: 650; }
 .advice-refresh { flex: none; width: 44px; height: 44px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -1791,7 +1791,7 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
 }
 :root[data-theme] :is(.app-shell, .setup-screen, .sheet, .setup-screen .setup-main .setup-surface, .settings-page .settings-section, .app-shell .sidebar .animated-navigation) :is(
   .language-group-card, .language-choice-card, .choice-card, .ai-setup-option, .preferences-course, .preferences-step,
-  .settings-section:not(.onboarding-ai-settings), .motion-style-option, .interface-font-card, .typing-style-choice, .theme-option, .background-option, .snow-setting-tile,
+  .settings-section:not(.onboarding-ai-settings), .motion-style-option, .interface-font-card, .typing-style-choice, .theme-option, .background-option,
   .interest-home-card, .home-advice-card, .daily-card, .course-card, .direction-card, .interest-tile, .forecast-card,
   .path-course-card, .path-interest-card, .playground-choice, .learning-overview-card, .skill-card, .course-header-card,
   .screen-library-card, .stat-card, .statistics-card, .statistics-chart, .progress-summary, .playground-banner,
@@ -1903,19 +1903,18 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   :root[data-theme=light] :is(.app-shell,.setup-screen,.sheet,.app-shell .sidebar .animated-navigation) :is(
     .interest-home .interest-home-card .interest-home-icon,
     .icon-button,.interest-hero-emblem,.interest-home-icon,.advice-symbol,.stat-icon,.language-group-icons,
-    .sidebar-limit-heading span > svg,.statistics-section h2 > svg,.pro-benefits div > svg,
+    .statistics-section h2 > svg,.pro-benefits div > svg,
     .privacy-note > svg,.motion-style-art > svg,.button > svg.lucide,.statistics-heading > svg,.motion-preview-navigation > svg,.motion-preview-dropdown > svg,
     .choice-card-icon,.course-large-icon,.course-symbol,.dynamic-next-icon,.path-subject-icon,.completion-symbol,
-    .account-provider-icon,.pro-modal-symbol,.nav-item .nav-glass,.mobile-nav a svg,.ai-setup-option > svg,
+    .account-provider-icon,.pro-modal-symbol,.ai-setup-option > svg,
     .motion-preview-card > svg,.motion-preview-result > svg
   ) {
-    &:is(.nav-glass,svg) {
+    &:is(svg) {
       box-sizing:content-box;
       padding:4px;
       margin:-5px;
       border-radius:10px;
     }
-    &:is(.mobile-nav a svg) { padding:1px; margin:-2px; border-radius:8px; }
     border:1px solid #e9f1ff55;
     border-bottom-color:#66728b40;
     background:var(--glass-control);

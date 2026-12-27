@@ -4,7 +4,7 @@ import { motionPlan, motionTiming, type MotionEvent } from './motion-presets';
 export type { MotionEvent } from './motion-presets';
 export const motionTiles = [
   '.language-group-card', '.language-choice-card', '.choice-card', '.ai-setup-option', '.preferences-course', '.preferences-step',
-  '.motion-style-option', '.interface-font-card', '.theme-option', '.background-option', '.snow-setting-tile',
+  '.motion-style-option', '.interface-font-card', '.theme-option', '.background-option',
   '.interest-home-card', '.home-advice-card', '.daily-card', '.course-card', '.direction-card', '.interest-tile', '.forecast-card',
   '.path-course-card', '.path-interest-card', '.playground-choice', '.learning-overview-card', '.skill-card', '.course-header-card',
   '.screen-library-card', '.stat-card', '.statistics-card', '.statistics-chart', '.progress-summary', '.playground-banner',
