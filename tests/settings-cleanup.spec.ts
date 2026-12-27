@@ -21,21 +21,22 @@ test('settings omit redundant sound controls and show the website version', asyn
   await page.screenshot({ path: info.outputPath('settings-cleanup.png') });
 });
 
-test('onboarding P follows the selected accent without an extra wordmark', async ({ page }) => {
+test('onboarding shows one CodePath wordmark and the P follows the selected accent', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.setup-header .brand-wordmark')).toHaveCount(0);
-  const logo = page.locator('.setup-header .codepath-emblem');
+  const header = page.locator('.setup-header');
+  await expect(header.locator('.brand-wordmark')).toHaveText(['CodePath']);
+  const brand = header.getByRole('img', { name: 'CodePath', exact: true });
+  await expect(brand.locator('.brand-wordmark')).toBeVisible();
+  const logo = brand.locator('.codepath-emblem');
   await expect(logo).toBeVisible();
-  const colors = await logo.evaluate(element => {
-    const root = document.documentElement;
-    const previous = root.style.getPropertyValue('--accent');
-    const path = element.querySelectorAll('path')[1];
-    root.style.setProperty('--accent', 'rgb(222, 70, 105)');
-    const first = getComputedStyle(path).stroke;
-    root.style.setProperty('--accent', 'rgb(80, 180, 210)');
-    const second = getComputedStyle(path).stroke;
-    if (previous) root.style.setProperty('--accent', previous); else root.style.removeProperty('--accent');
-    return [first, second];
-  });
-  expect(colors).toEqual(['rgb(222, 70, 105)', 'rgb(80, 180, 210)']);
+  const letterP = logo.locator('path').nth(1);
+  const previous = await page.evaluate(() => document.documentElement.style.getPropertyValue('--accent'));
+  try {
+    for (const color of ['rgb(222, 70, 105)', 'rgb(80, 180, 210)']) {
+      await page.evaluate(value => document.documentElement.style.setProperty('--accent', value), color);
+      await expect(letterP).toHaveCSS('stroke', color);
+    }
+  } finally {
+    await page.evaluate(value => document.documentElement.style.setProperty('--accent', value), previous);
+  }
 });
