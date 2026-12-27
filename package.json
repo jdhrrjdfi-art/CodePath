@@ -45,7 +45,6 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:snapshots": "node --test scripts/snapshots/snapshot.test.mjs",
-    "snapshot": "node scripts/snapshots/snapshot.mjs",
     "windows:build": "node scripts/native/build-windows.mjs"
   },
   "devDependencies": {
