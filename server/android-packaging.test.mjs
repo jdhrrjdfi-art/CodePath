@@ -51,6 +51,17 @@ it('packages local secure-origin assets exactly, changes only the Android entryp
   for (const file of report.files) expect(sha256(await readFile(path.join(current.output, file.path)))).toBe(file.sha256);
   expect(offlineTutorStatus).toMatchObject({ available: false, session: null, state: 'bundle-missing' });
 });
+it('keeps version.json but excludes public site configuration from the Android bundle', async () => {
+  const { dist, output } = await fixture();
+  const metadata = JSON.stringify(buildInfo());
+  await writeFile(path.join(dist, 'version.json'), metadata);
+  const webOnly = ['_headers', 'sitemap.xml', 'robots.txt'];
+  for (const name of webOnly) await writeFile(path.join(dist, name), 'site-only');
+  const report = await prepareAndroidAssets(dist, output);
+  expect(await readFile(path.join(output, 'version.json'), 'utf8')).toBe(metadata);
+  expect(report.files.some(file => file.path === 'version.json')).toBe(true);
+  expect(report.files.filter(file => webOnly.includes(file.path))).toEqual([]);
+});
 it('does not overwrite an earlier staged project or dist', async () => {
   const current = await fixture();
   await expect(prepareAndroidAssets(current.dist, current.dist)).rejects.toThrow('outside dist');
@@ -58,7 +69,7 @@ it('does not overwrite an earlier staged project or dist', async () => {
   await expect(prepareAndroidAssets(current.dist, current.output)).rejects.toThrow();
 });
 it('rejects models, private settings and unexpected archives instead of putting them in an APK', async () => {
-  for (const name of ['model.gguf', '.env', 'local.properties', 'profile.zip']) {
+  for (const name of ['model.gguf', '.env', 'local.properties', 'profile.zip', 'assets/_headers', 'other.xml']) {
     const current = await fixture(); await writeFile(path.join(current.dist, name), 'synthetic excluded content');
     await expect(prepareAndroidAssets(current.dist, current.output)).rejects.toThrow();
   }
