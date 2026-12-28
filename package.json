@@ -8,14 +8,14 @@
   "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Смена темы на телефоне больше не создаёт копию всей страницы.",
-      "Упрощены настройки фона и движения. Удаление модели требует подтверждения.",
-      "В разделе «О приложении» можно отключить и снова включить бета-обновления."
+      "В настройках появились преломление, матовость, размытие и свет кромки.",
+      "Переключатели можно перетаскивать. Обновлены анимации и подтверждение удаления модели.",
+      "Проверка стабильных обновлений работает и при выключенной бете."
     ],
     "en": [
-      "Switching themes on mobile no longer duplicates the page.",
-      "Background and motion settings are simpler. Model removal now requires confirmation.",
-      "Turn beta updates off or on under About the app."
+      "Adjust glass refraction, frost, blur and edge light in Settings.",
+      "Drag switches, try the updated motion styles and confirm model removal in a compact dialog.",
+      "Check for stable releases even when beta updates are off."
     ]
   },
   "description": "Local-first programming practice with real browser execution",

@@ -1,3 +1,4 @@
+import { LiquidSwitch } from './LiquidSwitch';
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpFromLine, ChevronDown, Download, GitBranch, RotateCw } from 'lucide-react';
 import { t, useInterfaceLanguage } from '../i18n/locale';
@@ -51,7 +52,7 @@ export function AndroidUpdateProvider({ children }: { children: ReactNode }) {
   const [installFailed, setInstallFailed] = useState(false);
   const lastCheck = useRef(0);
   useEffect(() => {
-    if (!bridge || !enabled) return;
+    if (!bridge) return;
     bridge.onmessage = event => {
       const result = JSON.parse(event.data) as { status: State; version?: string; github?: boolean; progress?: number; downloadedBytes?: number; totalBytes?: number; notes?: Partial<Record<'ru' | 'en', unknown>> };
       if (result.github !== undefined) setGithubConfigured(result.github);
@@ -77,15 +78,16 @@ export function AndroidUpdateProvider({ children }: { children: ReactNode }) {
       setStatus(result.status);
     };
     lastCheck.current = Date.now();
-    bridge.postMessage('check');
+    setStatus('checking');
+    bridge.postMessage(enabled ? 'check' : 'check-stable');
     return () => { bridge.onmessage = null; };
   }, [bridge, enabled]);
   useEffect(() => {
-    if (!enabled || !bridge || !['current', 'available', 'error', 'installer'].includes(status)) return;
+    if (!bridge || !['current', 'available', 'error', 'installer'].includes(status)) return;
     function onResume() {
       if (document.hidden || status !== 'installer' && Date.now() - lastCheck.current < 30000) return;
       lastCheck.current = Date.now();
-      bridge?.postMessage('check');
+      bridge?.postMessage(enabled ? 'check' : 'check-stable');
     }
     document.addEventListener('visibilitychange', onResume);
     return () => document.removeEventListener('visibilitychange', onResume);
@@ -94,7 +96,7 @@ export function AndroidUpdateProvider({ children }: { children: ReactNode }) {
     lastCheck.current = Date.now();
     setInstallFailed(false);
     setStatus(bridge ? 'checking' : 'unconfigured');
-    bridge?.postMessage('check');
+    bridge?.postMessage(enabled ? 'check' : 'check-stable');
   }
   function authorize() {
     setStatus('authorizing');
@@ -120,7 +122,7 @@ export function AndroidUpdateProvider({ children }: { children: ReactNode }) {
     };
   }, [bridge, receiving]);
   const releaseNotes = notes[locale]?.length ? notes[locale] : notes.ru?.length ? notes.ru : notes.en;
-  const visible = enabled && version && (status === 'ready' || status === 'available' || status === 'checking' || receiving || status === 'permission' || status === 'installer' || status === 'error' && installFailed);
+  const visible = version && (status === 'ready' || status === 'available' || status === 'checking' || receiving || status === 'permission' || status === 'installer' || status === 'error' && installFailed);
   return <Updates.Provider value={{enabled, toggle, status, version, githubConfigured, check, install, authorize}}>
     {children}
     {visible && <aside key={version} className="android-update-banner" aria-label={t('Обновление CodePath')} data-status={status}>
@@ -153,7 +155,7 @@ export function AndroidUpdateSettings() {
   const locale = useInterfaceLanguage();
   const { enabled, toggle, status, version, check, install, authorize, githubConfigured } = useContext(Updates);
   if (!isAndroidPreview()) return null;
-  const message = status === 'current' ? t('Установлена последняя версия')
+  const message = status === 'current' ? enabled ? t('Установлена последняя версия') : locale === 'en' ? 'No newer stable release' : 'Новых стабильных версий нет'
     : status === 'checking' ? t('Проверяем обновления…')
     : status === 'authorization' ? t('Для закрытых обновлений войди в GitHub')
     : status === 'token-required' ? t('Подключи доступ к закрытым обновлениям')
@@ -166,23 +168,20 @@ export function AndroidUpdateSettings() {
   return <div className="update-settings">
     <div className="setting-row beta-update-choice">
       <h3>{label}</h3>
-      <button type="button" className="toggle" role="switch" aria-label={label} aria-checked={enabled}
-        disabled={locked} onClick={toggle}><span /></button>
+      <LiquidSwitch label={label} checked={enabled} disabled={locked} onChange={toggle} />
     </div>
-    {enabled && <>
     <button type="button" className="button button-secondary" disabled={locked} onClick={check}>
       <RotateCw size={17} aria-hidden="true" />{t('Проверить обновления')}
     </button>
     {status === 'ready' && <button type="button" className="button button-primary" onClick={install}>
       <RotateCw size={17} aria-hidden="true" />{t('Перезапустить')}
     </button>}
-    {githubConfigured && ['authorization','github-unavailable','github-retry','invite-required'].includes(status) &&
+    {enabled && githubConfigured && ['authorization','github-unavailable','github-retry','invite-required'].includes(status) &&
       <button type="button" className="button button-secondary" onClick={authorize}>{t('Подключить GitHub для обновлений')}</button>}
-    {['token-required','token-invalid'].includes(status) &&
+    {enabled && ['token-required','token-invalid'].includes(status) &&
       <button type="button" className="button button-secondary" onClick={authorize}>{t('Подключить GitHub для обновлений')}</button>}
     {message && <p role="status">{message}</p>}
-    <AndroidGithubProviderNotice />
-    </>}
+    {enabled && <AndroidGithubProviderNotice />}
     <ReleaseNotes placement="installed" notes={androidReleaseNotes[locale]} />
   </div>;
 }

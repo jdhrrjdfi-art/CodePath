@@ -1,3 +1,4 @@
+import { RemoveModelDialog } from './RemoveModelDialog';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BrainCircuit, Cloud, Download, Pause, Server } from 'lucide-react';
 import type { AiSetupChoice } from '../domain/preferences';
@@ -274,14 +275,10 @@ export function AiSetup({ value, onChange, onReady, beforeDisable, canDisable = 
         {transferState === 'downloading' && <Button variant="secondary" disabled={pausing} onClick={() => void action('pause', { modelId: transferModel.id })}><Pause size={17}/>{t('Пауза')}</Button>}
         {transferState === 'paused' && <Button variant="secondary" disabled={working} onClick={() => void action('download', { modelId: transferModel.id })}>{t('Продолжить загрузку')}</Button>}
       </div>}
+      {removePending === modelId && removable && !transferring && <RemoveModelDialog
+        title={model.title} cancel={()=>setRemovePending(null)}
+        remove={()=>{setRemovePending(null);void action('remove', {modelId});}} />}
       {!transferring && (canDisable || removable) && (
-        removePending === modelId && removable ?
-          <div className="native-model-actions" role="group" aria-label={t('Подтвердить удаление')}>
-            <p role="alert"><strong>{model.title}</strong> · {t('Удалить файлы этой модели с устройства?')}</p>
-            <Button type="button" variant="secondary" disabled={working} onClick={() => setRemovePending(null)}>{t('Отмена')}</Button>
-            <Button type="button" variant="secondary" className="native-delete" disabled={working}
-              onClick={() => void action('remove', { modelId })}>{t('Подтвердить удаление')}</Button>
-          </div> :
           <div className="native-model-actions">
             {canDisable && <Button type="button" variant="secondary" disabled={working}
               onClick={() => void action('select', { mode: 'none', modelId })}>{t('Отключить ИИ')}</Button>}

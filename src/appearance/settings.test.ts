@@ -83,9 +83,16 @@ describe('complete appearance palettes and compatible preferences', () => {
     applyAppearance('dark', undefined, false);
     expect(environment.getAnimations).not.toHaveBeenCalled();
   });
+  it('migrates old profiles and bounds glass strength from imports', () => {
+    const glass = appearanceSettings({}).glass!;
+    expect(glass).toMatchObject({ enabled:true, refraction:70, frost:10, blur:0, edge:30, quality:'auto' });
+    expect(appearanceSettings({glass:{...glass, enabled:false, refraction:115, frost:-9, edge:NaN}}).glass)
+      .toMatchObject({enabled:false, refraction:100, frost:0, edge:30});
+  });
+
   it('adds optional features without forcing a font or sound on an old profile', () => {
     const value = appearanceSettings();
-    expect(value).toMatchObject({ version: 1, accent: 'sage', motion: true, motionLevel: 'rich', typography: { font: 'system', headingFont: 'inherit' }, sounds: { enabled: true, volume: .35, learning: true, interactions: true, preset: 'soft' } });
+    expect(value).toMatchObject({ version: 1, accent: 'sage', motion: true, motionLevel: 'rich', typography: { font: 'system', headingFont: 'inherit' }, sounds: { enabled: false, volume: .35, learning: true, interactions: true, preset: 'soft' } });
     for (const motionLevel of ['minimal', 'standard', 'rich'] as const) expect(appearanceSettings({ motionLevel }).motionLevel).toBe('rich');
     expect(appearanceSettings({ sounds: { enabled: true, volume: 8 } }).sounds.volume).toBe(1);
     expect(soundPreferences({ enabled: false, volume: NaN }).volume).toBe(.35);

@@ -53,12 +53,17 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
       return { transform: 'translate3d(' + inset + 'px, 0, 0) scale(' + sx + ', ' + sy + ')', offset, easing };
     };
     const stretch = timing.minimal ? 0 : Math.min(.16, Math.abs(velocity) * .12 + Math.abs(distance) / step * .035);
+    const smooth = timing.preset === 'smooth', airy = timing.preset === 'airy';
+    const spring = !timing.minimal && !smooth && !airy;
+    const rebound = Math.sign(distance) * Math.min(7,Math.abs(distance)*.08);
+    const peak = spring ? target+rebound : overshoot;
     animation.current = lens.animate([
       frame(start, startScaleX, startScaleY, 0, 'cubic-bezier(.18,.25,.38,.72)'),
-      frame(start + distance * .6, 1 + stretch, 1 - stretch * .58, .36, 'cubic-bezier(.25,.55,.55,1)'),
-      frame(overshoot, 1 - impulse * .08, 1 + impulse * .06, .78, 'ease-out'),
+      frame(start + distance * (airy ? .46 : .6), 1 + stretch * (smooth ? .65 : 1.1), airy ? 1.06 : 1 - stretch * .58, .36, 'cubic-bezier(.25,.55,.55,1)'),
+      frame(peak, spring ? .95 : 1 - impulse * .08, spring ? 1.045 : 1 + impulse * .06, spring ? .68 : .78, 'ease-out'),
+      ...(spring ? [frame(target - rebound * .35,1.02,.99,.86,'ease-out')] : []),
       frame(target, 1, 1, 1, 'linear'),
-    ], { id: 'codepath-dock-travel', duration: timing.duration * (timing.minimal ? 1 : velocity ? 1.08 : 1.26) });
+    ], { id: 'codepath-dock-travel', duration: timing.duration * (timing.minimal ? 1 : spring ? 1.64 : airy ? 1.55 : velocity ? 1.08 : 1.25) });
   }
 
   useLayoutEffect(() => {

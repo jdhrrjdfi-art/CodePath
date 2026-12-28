@@ -97,11 +97,11 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const glassEnabled = () => {
     const root = document.documentElement.dataset;
-    return root.motion === 'on' && root.motionLevel !== 'minimal' && !reduced.matches;
+    return root.liquidPress !== 'off' && root.motion === 'on' && root.motionLevel !== 'minimal' && !reduced.matches;
   };
   let released: Element | null = null, releasedAt = 0;
   const motionTarget = (target: EventTarget | null) => {
-    if (!(target instanceof Element)) return null;
+    if (!(target instanceof Element) || target.closest('.liquid-switch')) return null;
     const element = target.closest(controls);
     if (!element || element.matches(':disabled') || element.closest('.monaco-editor, [inert], [aria-disabled="true"], .google-provider-icon, .profile-google-link, [data-motion-ignore]')) return null;
     if (element.matches('input[type=checkbox], input[type=radio], .card-progress > .button, .path-course-select')) {
@@ -195,6 +195,7 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     void rich; void event;
   }
   function handle(event: Event) {
+    if (event.target instanceof Element && event.target.closest('.liquid-switch')) return;
     if (!event.isTrusted || !(event.target instanceof Element) || document.hidden) return;
     const element = event.target.closest(controls);
     if (!element || element.closest('.monaco-editor, [inert], [aria-disabled="true"]') || element.matches(':disabled')) return;

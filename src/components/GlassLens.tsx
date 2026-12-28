@@ -48,7 +48,7 @@ function profile(id: string, width: number, height: number, radius: number) {
   if (!map) return null;
   return <filter key={id} id={id} primitiveUnits="objectBoundingBox" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
     <feImage href={map.displacement} width="1" height="1" preserveAspectRatio="none" result="rim" />
-    <feDisplacementMap in="SourceGraphic" in2="rim" scale={map.scale} xChannelSelector="R" yChannelSelector="G" />
+    <feDisplacementMap in="SourceGraphic" in2="rim" data-travel={map.scale} scale={map.scale * Number(document.documentElement.dataset.bend ?? 1)} xChannelSelector="R" yChannelSelector="G" />
   </filter>;
 }
 
@@ -61,6 +61,9 @@ export const GlassOptics = memo(function GlassOptics() {
       {profile('cp-glass-wide', 320, 112, 26)}
       {profile('cp-glass-icon', 40, 40, 13)}
       {profile('cp-glass-bar', 270, 46, 16)}
+      {profile('cp-glass-dock', 340, 70, 35)}
+      {profile('cp-glass-tab', 84, 58, 29)}
+      {profile('cp-glass-thumb', 40, 30, 15)}
     </defs>
   </svg>;
 });

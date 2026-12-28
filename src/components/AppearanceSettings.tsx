@@ -1,3 +1,5 @@
+import { LiquidSwitch } from './LiquidSwitch';
+import { GlassSettings } from './GlassSettings';
 import { rememberPaletteOrigin } from '../appearance/palette-transition';
 import { t } from "../i18n/locale";
 import { Monitor, Moon, Palette, Sun } from 'lucide-react';
@@ -61,8 +63,9 @@ export function AppearanceSettings() {
           </div>
         </div>
       </div>
-      <div className="setting-row snow-setting-tile"><h3>{t('Падающий снег')}</h3><button className="toggle" role="switch" type="button" aria-label={t('Падающий снег')} aria-checked={value.snow === true} onClick={() => update({ snow: !value.snow })}><span /></button></div>
+      <div className="setting-row snow-setting-tile"><h3>{t('Падающий снег')}</h3><LiquidSwitch label={t('Падающий снег')} checked={!!value.snow} onChange={snow => update({snow})} /></div>
     </section>
+    <GlassSettings />
     <BackgroundSettings />
     <section id="settings-fonts" className="settings-section"><SectionTitle title={t("Шрифты интерфейса")} />
       <div className="interface-fonts" role="group" aria-label={t("Шрифт интерфейса")}>{(Object.entries(interfaceFonts) as [InterfaceFont, typeof interfaceFonts.system][]).filter(([id])=>id!=='custom'||customFontName).map(([id, font]) => <button type="button" className="interface-font-card" key={id} aria-pressed={value.typography.font === id} onClick={() => typography({ font: id })} style={{ fontFamily: font.stack }}><span>{t("Аа")}</span><strong>{id==='custom'?customFontName:font.title}</strong></button>)}<button type="button" className="interface-font-card custom-font-add" disabled={fontLoading} onClick={()=>fontInput.current?.click()}><span aria-hidden="true">+</span><strong>{t(fontLoading?'Загружаем шрифт…':'Добавить свой шрифт')}</strong></button></div>

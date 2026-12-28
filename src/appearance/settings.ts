@@ -1,3 +1,4 @@
+import { applyGlass, glassSettings, type Glass } from './glass';
 import { t } from "../i18n/locale";
 import { typographyPreferences, typographyTokens, type TypographyPreferences } from './typography';
 import {restoreCustomFont} from './custom-font';
@@ -16,6 +17,7 @@ export interface AppearanceSettings {
   customAccent?: string;
   holiday?: boolean;
   snow?: boolean;
+  glass?: Glass;
   motion: boolean;
   motionLevel: MotionLevel;
   motionStyle?: MotionStyle;
@@ -53,10 +55,11 @@ export function appearanceSettings(input?: Partial<AppearanceSettings>): Appeara
     ...(typeof input?.customAccent === 'string' && /^#[0-9a-f]{6}$/i.test(input.customAccent) ? { customAccent: input.customAccent } : {}),
     holiday: input?.holiday === true,
     snow: input?.snow === true,
+    glass: glassSettings(input?.glass),
     motion: typeof input?.motion === 'boolean' ? input.motion : true,
     motionLevel: 'rich',
     motionStyle: motionStyle(input?.motionStyle),
-    motionSpeed: 'slow',
+    motionSpeed: motionSpeed(input?.motionSpeed),
     background: backgroundPreset(input?.background),
     typingStyle: typingStyle(input?.typingStyle),
     typingSpeed: motionSpeed(input?.typingSpeed ?? input?.motionSpeed),
@@ -188,6 +191,7 @@ export function applyAppearance(preference: 'dark' | 'light' | 'system', input: 
   // Writing an unchanged data-motion attribute still notifies observers and
   // prematurely completes open disclosures during an unrelated theme change.
   const motion = value.motion && !reducedMotion;
+  applyGlass(value.glass);
   const attributes = {
     theme, accent:value.accent, customAccent:value.customAccent ?? '',
     background:value.background, holiday:'false',

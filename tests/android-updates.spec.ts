@@ -200,9 +200,14 @@ test('mobile dock lifts, accelerates and settles when switching tabs', async ({ 
     const motion = el.getAnimations().find(animation => animation.id === 'codepath-dock-travel');
     return motion && { duration: motion.effect?.getTiming().duration, transforms: (motion.effect as KeyframeEffect).getKeyframes().map(frame => frame.transform) };
   });
-  expect(frames?.duration).toBe(290);
+  expect(frames?.duration).toBe(312.5);
   expect(frames?.transforms).toHaveLength(4);
-  expect(frames?.transforms[1]).toContain('scale(1.06, 0.96)');
+  const middle = await page.evaluate(value => {
+    const m = new DOMMatrixReadOnly(value);
+    return {a:m.a,d:m.d};
+  },String(frames?.transforms[1]));
+  expect(middle.a).toBeCloseTo(1 + 3 * .035 * .65, 3);
+  expect(middle.d).toBeCloseTo(1 - 3 * .035 * .58, 3);
   await expect.poll(async () => indicator.evaluate(el => el.getAnimations().some(animation => animation.id === 'codepath-dock-travel'))).toBe(false);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await dock.getByRole('link').first().tap();
@@ -240,13 +245,16 @@ test('Android settings lists local models and a lesson starts with a progress ci
   await expect(page.getByRole('button', { name: 'Удалить модель' })).toBeVisible();
   const disable = page.getByRole('button', { name: 'Отключить ИИ' });
   const remove = page.getByRole('button', { name: 'Удалить модель' });
-  const left = (await disable.boundingBox())!, right = (await remove.boundingBox())!;
+  // Both controls move during the card entrance. Measure the same animation frame.
+  const [left, right] = await page.evaluate(([a,b]) =>
+    [a.getBoundingClientRect().toJSON(), b.getBoundingClientRect().toJSON()],
+    [await disable.elementHandle(), await remove.elementHandle()] as const);
   expect(left.y).toBeCloseTo(right.y, 0);
   expect(left.x + left.width).toBeLessThan(right.x);
   expect(left.width).toBeCloseTo(right.width, 0);
   await remove.tap();
-  await expect(page.getByRole('alert')).toContainText('Удалить файлы этой модели');
-  await expect(page.getByRole('button', { name: 'Подтвердить удаление' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toContainText('Удалить Qwen3 0.6B?');
+  await expect(page.getByRole('dialog').getByRole('button', { name:'Удалить',exact:true })).toBeVisible();
   await page.getByRole('button', { name: 'Отмена' }).tap();
   await expect(remove).toBeVisible();
   await page.goto('/#/learn/device-lesson?topic=Python');
@@ -481,12 +489,13 @@ test('Android local Python practice runs submitted code and checks its output', 
   await expect(page.getByText('Правильно', {exact: true})).toBeVisible({timeout: 30_000});
 });
 
-test('mobile beta preference stops checks across restarts and rechecks when enabled', async ({ page }) => {
+test('mobile beta preference routes automatic and manual checks to stable across restarts', async ({ page }) => {
   await page.addInitScript(() => {
     const bridge = {
       onmessage: null as null | ((event: { data: string }) => void),
       postMessage(command: string) {
-        if (command === 'check') document.documentElement.dataset.otaChecked = 'yes';
+        document.documentElement.dataset.otaChecked = command;
+        document.documentElement.dataset.checks = String(Number(document.documentElement.dataset.checks ?? 0)+1);
         queueMicrotask(() => bridge.onmessage?.({ data: JSON.stringify({status:'current'}) }));
       },
     };
@@ -498,10 +507,13 @@ test('mobile beta preference stops checks across restarts and rechecks when enab
   await toggle.tap();
   await page.reload();
   await expect(toggle).not.toBeChecked();
-  await expect(page.locator('html')).not.toHaveAttribute('data-ota-checked','yes');
-  await expect(page.getByRole('button',{name:'Проверить обновления'})).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('data-ota-checked','check-stable');
+  const before = Number(await page.locator('html').getAttribute('data-checks'));
+  await page.getByRole('button',{name:'Проверить обновления'}).tap();
+  await expect(page.locator('html')).toHaveAttribute('data-checks',String(before+1));
+  await expect(page.getByText('Новых стабильных версий нет')).toBeVisible();
   await toggle.tap();
-  await expect(page.locator('html')).toHaveAttribute('data-ota-checked','yes');
+  await expect(page.locator('html')).toHaveAttribute('data-ota-checked','check');
   await expect(page.getByText('Установлена последняя версия')).toBeVisible();
 });
 
@@ -583,9 +595,9 @@ test('deleting a local model requires explicit consent and disconnects the activ
   const remove = page.getByRole('button', {name:'Удалить модель', exact:true});
   await expect(remove).toHaveCSS('background-color','rgb(187, 36, 58)');
   await remove.tap();
-  await expect(page.getByRole('alert')).toContainText('Qwen3');
+  await expect(page.getByRole('dialog')).toContainText('Удалить Qwen3 0.6B?');
   await expect(page.locator('html')).not.toHaveAttribute('data-removed',/.+/);
-  await page.getByRole('button',{name:'Подтвердить удаление'}).tap();
+  await page.getByRole('dialog').getByRole('button',{name:'Удалить',exact:true}).tap();
   await expect(page.locator('html')).toHaveAttribute('data-removed','qwen3-06b-q8');
   await expect(remove).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Отключить ИИ'})).toHaveCount(0);
