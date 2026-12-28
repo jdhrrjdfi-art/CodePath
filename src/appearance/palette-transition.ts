@@ -216,6 +216,7 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
 }
 export function rememberPaletteOrigin(element:Element,event:Pick<MouseEvent,'detail'|'clientX'|'clientY'>){
   const toolbar = element.matches('.topbar [data-palette-control]');
+  if (toolbar) mobileReveal?.finish();
   const box = toolbar || !event.detail ? element.getBoundingClientRect() : undefined;
   origin = {toolbar, at:performance.now(),
     x:box ? box.x + box.width/2 : event.clientX, y:box ? box.y + box.height/2 : event.clientY};
@@ -244,7 +245,13 @@ function surfaceSheet(){
     :host(:not(.home-palette)) *, :host(:not(.home-palette)) *::before, :host(:not(.home-palette)) *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
   `);return sheet;
 }
-const warm=()=>{surfaceSheet();for(const s of document.styleSheets)if(s.href&&!cssSources.has(s.href)&&new URL(s.href).origin===location.origin){const href=s.href;void fetch(href).then(r=>{if(!r.ok||!r.headers.get('content-type')?.includes('text/css'))throw new Error('Stylesheet not available');return r.text();}).then(css=>{cssSources.set(href,css.replace(/url\((['\"]?)([^)'\"]+)\1\)/g,(all,q:string,url:string)=>url.startsWith('data:')?all:`url(${q}${new URL(url,href).href}${q})`));surfaceSheet();}).catch(()=>{});}};
+// Mobile WebViews have a small GPU budget. Never duplicate the document,
+// wallpaper buffers or thumbnail canvases to switch palettes on these devices.
+function compactPalette() {
+  return document.documentElement.dataset.platform === 'android-preview' ||
+    matchMedia('(pointer: coarse), (max-width: 760px)').matches;
+}
+const warm=()=>{if(compactPalette())return;surfaceSheet();for(const s of document.styleSheets)if(s.href&&!cssSources.has(s.href)&&new URL(s.href).origin===location.origin){const href=s.href;void fetch(href).then(r=>{if(!r.ok||!r.headers.get('content-type')?.includes('text/css'))throw new Error('Stylesheet not available');return r.text();}).then(css=>{cssSources.set(href,css.replace(/url\((['\"]?)([^)'\"]+)\1\)/g,(all,q:string,url:string)=>url.startsWith('data:')?all:`url(${q}${new URL(url,href).href}${q})`));surfaceSheet();}).catch(()=>{});}};
 if('requestIdleCallback' in window)window.requestIdleCallback(warm,{timeout:1000});
 window.addEventListener('load',warm,{once:true});
 
@@ -425,7 +432,70 @@ window.addEventListener('scroll',()=>{
   layers.scrollY=window.scrollY;
   layers.pendingScroll=true;
 },{passive:true});
+let mobileReveal: { finish: () => void } | undefined;
+function compactTransition(commit: () => void) {
+  const root = document.documentElement;
+  const point = origin;
+  origin = undefined;
+  stop();
+  // A second press settles the pending change first, even before the
+  // browser has taken the first snapshot. Never queue viewport captures.
+  if (mobileReveal) {
+    mobileReveal.finish();
+    commit();
+    return;
+  }
+  if (!point || performance.now() - point.at > 600 || !document.startViewTransition ||
+      root.dataset.motion !== 'on' || root.dataset.motionLevel === 'minimal' ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      document.querySelector('.accent-wheel-control[data-dragging],dialog[open],.monaco-editor,iframe')) {
+    commit();
+    return;
+  }
+  const radius = Math.ceil(Math.hypot(Math.max(point.x, innerWidth - point.x), Math.max(point.y, innerHeight - point.y)));
+  root.style.setProperty('--palette-center', point.x + 'px ' + point.y + 'px');
+  root.style.setProperty('--palette-radius', radius + 'px');
+  root.dataset.mobileReveal = '';
+  let applied = false;
+  const apply = () => {
+    if (applied) return;
+    applied = true;
+    flushSync(commit);
+  };
+  // Chromium can target the document instead of the live button beneath
+  // a transition. Allow only a real tap inside a palette control to repeat.
+  function repeat(event: MouseEvent) {
+    if (!event.isTrusted || event.target !== root || !event.detail) return;
+    const controls = document.querySelectorAll<HTMLButtonElement>('.topbar [data-palette-control], .theme-option[data-palette-value]');
+    for (const button of controls) {
+      const box = button.getBoundingClientRect();
+      if (event.clientX >= box.left && event.clientX < box.right &&
+          event.clientY >= box.top && event.clientY < box.bottom) {
+        mobileReveal?.finish();
+        button.click();
+        break;
+      }
+    }
+  }
+  document.addEventListener('click', repeat, true);
+  const cleanup = () => {
+    document.removeEventListener('click', repeat, true);
+    delete root.dataset.mobileReveal;
+    root.style.removeProperty('--palette-center');
+    root.style.removeProperty('--palette-radius');
+    mobileReveal = undefined;
+  };
+  try {
+    const transition = document.startViewTransition(apply);
+    const current = mobileReveal = { finish() { transition.skipTransition(); apply(); } };
+    // Skips (including a tab being hidden) reject ready, but still commit.
+    void transition.ready.catch(() => {});
+    const done = () => { if (mobileReveal === current) cleanup(); };
+    void transition.finished.then(done, done);
+  } catch { cleanup(); apply(); }
+}
 export function transitionPalette(commit:()=>void){
+  if (compactPalette() || mobileReveal) return compactTransition(commit);
   if(document.querySelector('.accent-wheel-control[data-dragging]')){
     origin=undefined;
     stop();

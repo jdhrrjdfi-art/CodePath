@@ -73,9 +73,9 @@ html[data-motion-level="minimal"] .motion-sample-track > span { animation: motio
 @media (max-width: 480px) {
   .motion-controls { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .motion-style-options { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .motion-style-option { display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 12px; row-gap: 6px; padding: 12px; }
-  .motion-style-art { grid-row: span 2; height: 80px; }
-  .motion-style-title { align-self: end; }
+  .motion-style-option { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 12px; padding: 12px; }
+  .motion-style-art { height: 52px; }
+  .motion-style-title { align-self: center; }
   .motion-style-title strong { font-size: 14px; overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) { .motion-style-option:hover, .background-option:hover, .icon-button:hover, .button:hover { transform: none !important; } }

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import project from '../package.json' with { type: 'json' };
 import { seedSyntheticProfile } from './controls-helpers';
 
 test.use({ userAgent: 'CodePathAndroidApp/1', viewport: { width: 363, height: 792 }, isMobile: true, hasTouch: true });
@@ -34,7 +35,7 @@ test('Android offers a newer patch and waits for an explicit install action', as
   const check = about.getByRole('button', { name: 'Проверить обновления' });
   await expect(check).toBeVisible();
   const installedNotes = about.getByRole('button', { name: 'Подробнее', exact: true });
-  const installedText = about.getByText('Буквы заголовков появляются по очереди. Пока идёт анимация, текст остаётся на своём месте.', { exact: true });
+  const installedText = about.getByText(project.androidReleaseNotes.ru[0], { exact: true });
   await expect(installedNotes).toHaveText('Подробнее');
   await expect(installedNotes.locator('svg')).toBeVisible();
   await expect(installedNotes).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -108,15 +109,11 @@ for (const mode of ['authorization', 'token-required'] as const) test('private A
   const personal = mode === 'token-required';
   await expect(page.getByText(personal ? 'Подключи доступ к закрытым обновлениям' : 'Для закрытых обновлений войди в GitHub')).toBeVisible();
   await expect(page.locator('.android-update-banner')).toHaveCount(0);
-  const providers = page.getByRole('region', { name: 'Войти через', exact: true });
-  await expect(providers.getByRole('button', { name: 'Войти через Google' })).toBeVisible();
-  await expect(providers.getByRole('button', { name: 'Войти по почте' })).toBeVisible();
-  await expect(page.getByText('Ваши направления', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Изменить предпочтения' })).toBeVisible();
+  // Android OTA uses the native GitHub bridge, independent of website sign-in.
+  const about = page.getByRole('region', { name: 'О приложении' });
+  await expect(about.getByRole('switch', { name: 'Получать бета-обновления' })).toBeChecked();
   await expect(page.getByRole('button', { name: 'Использовать ключ владельца' })).toHaveCount(0);
-  if (personal) return;
-  await expect(providers.getByRole('button', { name: 'Войти через GitHub' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Подключить GitHub для обновлений' }).click();
+  await about.getByRole('button', { name: 'Подключить GitHub для обновлений' }).tap();
   await expect(page.locator('.android-update-banner')).toContainText('Доступна новая версия');
 });
 
@@ -241,6 +238,17 @@ test('Android settings lists local models and a lesson starts with a progress ci
   await expect(models.getByRole('button').first().evaluate(el => getComputedStyle(el.parentElement!).gridTemplateColumns.split(' ').length)).resolves.toBe(3);
   await expect(page.getByRole('radiogroup', { name: 'Режим ИИ' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Удалить модель' })).toBeVisible();
+  const disable = page.getByRole('button', { name: 'Отключить ИИ' });
+  const remove = page.getByRole('button', { name: 'Удалить модель' });
+  const left = (await disable.boundingBox())!, right = (await remove.boundingBox())!;
+  expect(left.y).toBeCloseTo(right.y, 0);
+  expect(left.x + left.width).toBeLessThan(right.x);
+  expect(left.width).toBeCloseTo(right.width, 0);
+  await remove.tap();
+  await expect(page.getByRole('alert')).toContainText('Удалить файлы этой модели');
+  await expect(page.getByRole('button', { name: 'Подтвердить удаление' })).toBeVisible();
+  await page.getByRole('button', { name: 'Отмена' }).tap();
+  await expect(remove).toBeVisible();
   await page.goto('/#/learn/device-lesson?topic=Python');
   const progress = page.getByRole('progressbar', { name: 'Подготовка занятия' });
   // The bridge reports 35% of the theory stage, which fills the first 43% of the ring.
@@ -250,25 +258,22 @@ test('Android settings lists local models and a lesson starts with a progress ci
   await expect(page.locator('html')).toHaveAttribute('data-lesson-requests', '1');
 });
 
-test('sound master switch disables dependent settings and snow follows the theme choices', async ({ page }) => {
+test('compact settings omit audio, previews and study selectors but retain snow', async ({ page }) => {
   await seedSyntheticProfile(page);
-  const sound = page.getByRole('switch', { name: 'Звуки интерфейса' });
-  if (await sound.getAttribute('aria-checked') === 'true') await sound.click();
-  await expect(page.getByRole('combobox', { name: 'Звуковой пресет' })).toBeDisabled();
-  await expect(page.getByRole('checkbox', { name: 'Успехи в обучении' })).toBeDisabled();
-  await sound.click();
-  await expect(page.getByRole('combobox', { name: 'Звуковой пресет' })).toBeEnabled();
+  await expect(page.locator('.sound-controls, #settings-lesson-length, #settings-study-style, .motion-preview')).toHaveCount(0);
+  await expect(page.getByText(/Предпросмотр анимаций|Звуки интерфейса|Как объяснять материал|Время на одно занятие/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Новогодняя' })).toHaveCount(0);
   const snow = page.getByRole('switch', { name: 'Падающий снег' });
   await expect(snow).toBeVisible();
-  const afterThemes = await snow.evaluate(el => Boolean(el.closest('.setting-row')?.previousElementSibling?.matches('.theme-options')));
+  const afterThemes = await snow.evaluate(el => Boolean(el.closest('#settings-custom-accent')?.querySelector('.theme-options ~ .snow-setting-tile')?.contains(el)));
   expect(afterThemes).toBe(true);
   if (await snow.getAttribute("aria-checked") !== "true") await snow.click();
-  await expect(page.locator(".winter-snow")).toHaveCount(1);
+  await expect(page.locator('.entry-snow')).toBeHidden();
+  await expect(page.locator('.app-backdrop .winter-snow')).toBeVisible();
   await page.getByRole("button", { name: "Тёмная", exact: true }).click();
-  await expect(page.locator(".winter-snow")).toHaveCount(1);
+  await expect(page.locator(".app-backdrop .winter-snow")).toHaveCount(1);
   await snow.click();
-  await expect(page.locator(".winter-snow")).toHaveCount(0);
+  await expect(page.locator(".app-backdrop .winter-snow")).toHaveCount(0);
 });
 
 test('compact preferences keep course text readable and both actions in the footer', async ({ page }, info) => {
@@ -474,4 +479,117 @@ test('Android local Python practice runs submitted code and checks its output', 
   await page.getByRole('textbox', {name: 'Ответ к заданию 2'}).fill('print(2 + 3)');
   await check.click();
   await expect(page.getByText('Правильно', {exact: true})).toBeVisible({timeout: 30_000});
+});
+
+test('mobile beta preference stops checks across restarts and rechecks when enabled', async ({ page }) => {
+  await page.addInitScript(() => {
+    const bridge = {
+      onmessage: null as null | ((event: { data: string }) => void),
+      postMessage(command: string) {
+        if (command === 'check') document.documentElement.dataset.otaChecked = 'yes';
+        queueMicrotask(() => bridge.onmessage?.({ data: JSON.stringify({status:'current'}) }));
+      },
+    };
+    Object.defineProperty(window, 'CodePathUpdates', { value: bridge });
+  });
+  await seedSyntheticProfile(page);
+  const toggle = page.getByRole('switch', { name:'Получать бета-обновления' });
+  await expect(toggle).toBeChecked();
+  await toggle.tap();
+  await page.reload();
+  await expect(toggle).not.toBeChecked();
+  await expect(page.locator('html')).not.toHaveAttribute('data-ota-checked','yes');
+  await expect(page.getByRole('button',{name:'Проверить обновления'})).toHaveCount(0);
+  await toggle.tap();
+  await expect(page.locator('html')).toHaveAttribute('data-ota-checked','yes');
+  await expect(page.getByText('Установлена последняя версия')).toBeVisible();
+});
+
+test('mobile palette stays bounded through rapid taps and every wallpaper', async ({page}) => {
+  const failures:string[] = [];
+  page.on('pageerror', error => failures.push(error.message));
+  await page.addInitScript(() => {
+    new MutationObserver(entries => {
+      if (entries.length) document.documentElement.dataset.revealSeen = 'true';
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-mobile-reveal'] });
+    const clone = Element.prototype.cloneNode;
+    Element.prototype.cloneNode = function(deep) {
+      if (this instanceof Element && this.matches('#root,.app-shell,.app-backdrop')) throw Error('Cloned mobile page');
+      return clone.call(this,deep);
+    };
+  });
+  await seedSyntheticProfile(page);
+  const root = page.locator('html');
+  const toggle = page.locator('.topbar [data-palette-control]');
+  await expect(page.locator('.topbar')).toHaveCSS('background-image','none');
+  await expect(page.locator('.topbar')).toHaveCSS('backdrop-filter','none');
+  await toggle.tap();
+  await expect(root).toHaveAttribute('data-theme','dark');
+  await expect(root).toHaveAttribute('data-reveal-seen','true');
+  await expect(root).not.toHaveAttribute('data-mobile-reveal','');
+  const darkText = await page.locator('#ai-settings').evaluate(el => getComputedStyle(el).color);
+  expect(await page.locator('.theme-option').evaluateAll(tiles => tiles.every(tile =>
+    getComputedStyle(tile).color === getComputedStyle(document.querySelector('#ai-settings')!).color))).toBe(true);
+  const box = (await toggle.boundingBox())!;
+  for (let i=0;i<15;i++) await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+  await expect(root).not.toHaveAttribute('data-mobile-reveal','');
+  await expect(root).toHaveAttribute('data-theme','light');
+  expect(await page.locator('#ai-settings').evaluate(el => getComputedStyle(el).color)).not.toBe(darkText);
+  for (const theme of ['system','dark','light']) {
+    const choice = page.locator('[data-palette-value="theme:'+theme+'"]');
+    await choice.tap();
+    await expect(choice).toHaveAttribute('aria-pressed','true');
+  }
+  const backgrounds = page.locator('.background-option');
+  expect(await backgrounds.count()).toBeGreaterThan(1);
+  for (const item of await backgrounds.all()) {
+    await item.tap();
+    await expect(item).toHaveAttribute('aria-pressed','true');
+  }
+  for (const item of await page.locator('.motion-style-option').all()) {
+    await item.tap();
+    await expect(item).toHaveAttribute('aria-pressed','true');
+  }
+  await toggle.tap();
+  await expect(root).toHaveAttribute('data-theme','dark');
+  await page.reload();
+  await expect(backgrounds.last()).toHaveAttribute('aria-pressed','true');
+  await expect(root).toHaveAttribute('data-theme','dark');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  expect(failures).toEqual([]);
+});
+
+test('deleting a local model requires explicit consent and disconnects the active one', async ({page}) => {
+  await page.addInitScript(() => {
+    let removed = false;
+    const model = { id: 'qwen3-06b-q8', title: 'Qwen3 · 0.6B · Q8', bytes: 700000000, eligible: true };
+    const bridge = {
+      onmessage: null as null | ((event: { data: string }) => void),
+      postMessage(raw: string) {
+        const { id, action, modelId } = JSON.parse(raw);
+        if (action === 'remove') {
+          removed = true;
+          document.documentElement.dataset.removed = modelId;
+        }
+        const state = action === 'remove' ? 'removed' : 'catalog';
+        const payload = { selectedModelId: model.id, models: [{ ...model, installed:!removed, selected:!removed }] };
+        queueMicrotask(() => bridge.onmessage?.({data: JSON.stringify({ id, state, payload })}));
+      },
+    };
+    Object.defineProperty(window, 'CodePathDeviceAssistant', {value:bridge});
+  });
+  await page.setViewportSize({width:320,height:700});
+  await seedSyntheticProfile(page);
+  const remove = page.getByRole('button', {name:'Удалить модель', exact:true});
+  await expect(remove).toHaveCSS('background-color','rgb(187, 36, 58)');
+  await remove.tap();
+  await expect(page.getByRole('alert')).toContainText('Qwen3');
+  await expect(page.locator('html')).not.toHaveAttribute('data-removed',/.+/);
+  await page.getByRole('button',{name:'Подтвердить удаление'}).tap();
+  await expect(page.locator('html')).toHaveAttribute('data-removed','qwen3-06b-q8');
+  await expect(remove).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Отключить ИИ'})).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#ai-settings')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Отключить ИИ'})).toHaveCount(0);
 });

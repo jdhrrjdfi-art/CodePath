@@ -270,7 +270,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     const started = performance.now();
     // A wave already interpolates the palette spatially. Never start another
     // timed colour fade on the first plain frame following the reveal.
-    if(renderer.waves || renderer.outgoing || document.documentElement?.dataset.homeReveal === 'true'){
+    if(renderer.waves || renderer.outgoing || document.documentElement?.dataset.mobileReveal !== undefined || document.documentElement?.dataset.homeReveal === 'true'){
       const signature=`${options.accent}:${options.theme}`;
       if(paletteSignature!==signature||transitionDuration){
         paletteSignature=signature;

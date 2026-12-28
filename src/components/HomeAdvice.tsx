@@ -2,7 +2,7 @@ import { fetchTutor } from '../ai/tutor-fetch';
 import { GlassLens } from './GlassLens';
 import {dailyLimit} from '../content/provider-limit.mjs';
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Palette, Image, Timer, MessagesSquare, ChartColumn, Terminal, MapPinned, RefreshCw, X } from 'lucide-react';
+import { BookOpen, Palette, Image, Type, Sparkles, ChartColumn, Terminal, MapPinned, RefreshCw, X } from 'lucide-react';
 import { useLearning } from '../state/learning-context';
 import { useGeneration } from '../state/generation-context';
 import { generationPending } from '../ai/generation-jobs';
@@ -24,8 +24,8 @@ import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment
 import type { Profile } from '../domain/types';
 
 const adviceIcons: Partial<Record<string, typeof BookOpen>> = {
-  'feature:study-style': MessagesSquare,
-  'feature:lesson-length': Timer,
+  'feature:motion': Sparkles,
+  'feature:fonts': Type,
   'feature:custom-accent': Palette,
   'feature:custom-background': Image,
   'feature:progress': ChartColumn,
@@ -130,15 +130,13 @@ export function learningContext(profile: Profile, settings: boolean) {
       const id = 'feature:' + key;
       candidates.set(id, { id, title: label, href: '#/settings?section=' + key });
     };
-    if (!profile.settings.studyStyle || profile.settings.studyStyle==='auto') suggest('study-style', t('Как объяснять материал'));
-    if (!profile.settings.lessonMinutes) suggest('lesson-length', t('Время на одно занятие'));
     if (!appearance?.customAccent) suggest('custom-accent', t('Свой цвет'));
     if (!appearance?.background || appearance.background === 'none') suggest('custom-background', t('Фон приложения'));
   }
   // Legacy profiles can mark every setting explored. Keep three relevant
   // adjustments available for rotation without resetting any saved choices.
   if(!settings){
-    for(const [key,label] of [['study-style',t('Как объяснять материал')],['lesson-length',t('Время на одно занятие')],
+    for(const [key,label] of [['motion',t('Анимации и нажатия')],['fonts',t('Шрифт интерфейса')],
       ['custom-accent',t('Свой цвет')],['custom-background',t('Фон приложения')]]){
       if(Array.from(candidates.values()).filter(item=>item.href?.startsWith('#/settings?section=')).length>=3)break;
       const id='feature:'+key;
@@ -352,8 +350,8 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     return candidate ? [{ ...item, candidate }] : [];
   });
   const reasons: Record<string,string> = {
-    'feature:study-style': t('Настрой объяснения для следующих уроков'),
-    'feature:lesson-length': t('Выбери, сколько времени уделять уроку'),
+    'feature:motion': t('Характер движения'),
+    'feature:fonts': t('Шрифт интерфейса'),
     'feature:custom-accent': t('Выбери оттенок кнопок и выделения'),
     'feature:custom-background': t('Сейчас у тебя однотонный фон'),
   };

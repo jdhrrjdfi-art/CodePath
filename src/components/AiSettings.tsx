@@ -75,8 +75,7 @@ export function AiSettings({ onboarding = false, onConnectionChange }: Props = {
   if (!isAndroidPreview()) return <WebAiSettings key={account.user?.id} onboarding={onboarding} onConnectionChange={onConnectionChange} beforeDisable={beforeDisable} />;
   return <section className={'settings-section' + (onboarding ? ' onboarding-ai-settings' : '')} id="ai-settings">
     {!onboarding && <h2>{t('Настройки ИИ')}</h2>}
-    {!onboarding && profile.aiConsent?.enabled && <Button variant="secondary" onClick={() => void beforeDisable()}>{t('Отключить ИИ')}</Button>}
-    <AiSetup beforeDisable={beforeDisable} value={choice} onChange={setChoice} onReady={ready}/>
+    <AiSetup canDisable={!onboarding && !!profile.aiConsent?.enabled} beforeDisable={beforeDisable} value={choice} onChange={setChoice} onReady={ready}/>
   </section>;
 }
 

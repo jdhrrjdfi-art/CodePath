@@ -18,7 +18,8 @@ function formatTransferBytes(value: number) {
   const unit = value >= 1e9 ? 1e9 : value >= 1e6 ? 1e6 : 1e3;
   return `${(value / unit).toFixed(1)} ${unit === 1e9 ? 'GB' : unit === 1e6 ? 'MB' : 'KB'}`;
 }
-export function AiSetup({ value, onChange, onReady, beforeDisable }: {
+export function AiSetup({ value, onChange, onReady, beforeDisable, canDisable = false }: {
+  canDisable?: boolean;
   beforeDisable?: () => Promise<void>;
   value?: AiSetupChoice; onChange: (value: AiSetupChoice) => void; onReady: (ready: boolean) => void;
 }) {
@@ -156,7 +157,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
     setWorking(true); setSaved(false); setError('');
     try {
       if(endpoint==='select'&&body.mode==='none')await beforeDisable?.();
-      if(nativeOffline&&endpoint==='select'&&body.mode==='none'){onSelected?.();setSaved(true);return;}
+      if (nativeOffline && endpoint === 'select' && body.mode === 'none') return;
       if (nativeOffline && nativeModels) {
         const selectedId = typeof body.modelId === 'string' ? body.modelId : undefined;
         if (endpoint === 'download' || endpoint === 'pause') {
@@ -188,6 +189,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
           onSelected?.(); setSaved(true); await refresh(); return;
         }
         if (endpoint === 'remove' && selectedId) {
+          if (canDisable && (catalog?.modelId === selectedId || model?.selected)) await beforeDisable?.();
           await requestDeviceModelOnce('remove', selectedId);
           setRemovePending(null); await refresh(); return;
         }
@@ -272,9 +274,21 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
         {transferState === 'downloading' && <Button variant="secondary" disabled={pausing} onClick={() => void action('pause', { modelId: transferModel.id })}><Pause size={17}/>{t('Пауза')}</Button>}
         {transferState === 'paused' && <Button variant="secondary" disabled={working} onClick={() => void action('download', { modelId: transferModel.id })}>{t('Продолжить загрузку')}</Button>}
       </div>}
-      {removable && !transferring && (removePending === modelId
-        ? <div className="ai-setup-remove-confirm"><Button variant="secondary" onClick={() => setRemovePending(null)}>{t('Отмена')}</Button><Button variant="secondary" disabled={working} onClick={() => void action('remove', { modelId })}>{t('Подтвердить удаление')}</Button></div>
-        : <Button variant="secondary" disabled={working} onClick={() => setRemovePending(modelId)}>{t('Удалить модель')}</Button>)}
+      {!transferring && (canDisable || removable) && (
+        removePending === modelId && removable ?
+          <div className="native-model-actions" role="group" aria-label={t('Подтвердить удаление')}>
+            <p role="alert"><strong>{model.title}</strong> · {t('Удалить файлы этой модели с устройства?')}</p>
+            <Button type="button" variant="secondary" disabled={working} onClick={() => setRemovePending(null)}>{t('Отмена')}</Button>
+            <Button type="button" variant="secondary" className="native-delete" disabled={working}
+              onClick={() => void action('remove', { modelId })}>{t('Подтвердить удаление')}</Button>
+          </div> :
+          <div className="native-model-actions">
+            {canDisable && <Button type="button" variant="secondary" disabled={working}
+              onClick={() => void action('select', { mode: 'none', modelId })}>{t('Отключить ИИ')}</Button>}
+            {removable && <Button type="button" variant="secondary" className="native-delete" disabled={working}
+              onClick={() => setRemovePending(modelId)}>{t('Удалить модель')}</Button>}
+          </div>
+      )}
       {error && <p role="alert">{t(error)}</p>}
     </div>;
   }
@@ -368,6 +382,7 @@ export function AiSetup({ value, onChange, onReady, beforeDisable }: {
 
     </section>}
 
+    {canDisable && <Button type="button" variant="secondary" disabled={working} onClick={() => void action('select', { mode: 'none', modelId })}>{t('Отключить ИИ')}</Button>}
     {working && mode !== 'api' && <p role="status">{t('Применяем настройку')}</p>}
     {catalogError && <div className="ai-connection-error">
       <p role="alert">{t(catalogError)}</p>

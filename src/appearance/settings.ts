@@ -61,7 +61,7 @@ export function appearanceSettings(input?: Partial<AppearanceSettings>): Appeara
     typingStyle: typingStyle(input?.typingStyle),
     typingSpeed: motionSpeed(input?.typingSpeed ?? input?.motionSpeed),
     typography: typographyPreferences(input?.typography),
-    sounds: soundPreferences(input?.sounds),
+    sounds: { ...soundPreferences(input?.sounds), enabled: false },
   };
 }
 function tint(hue: number, saturation: number, lightness: number) {
@@ -217,11 +217,10 @@ export function applyAppearance(preference: 'dark' | 'light' | 'system', input: 
     root.dataset.canvasReady = 'true';
     rememberPalette(theme,palette);
     (globalThis as typeof globalThis & { CodePathCanvas?: { postMessage: (color: string) => void } }).CodePathCanvas?.postMessage(canvas);
-  (globalThis as typeof globalThis & { CodePathAppIcon?: { postMessage: (choice: string) => void } }).CodePathAppIcon?.postMessage(value.accent + '|' + theme);
   }
   // During reveals CSS already excludes colour transitions. Enumerating every
   // animation here would force synchronous style and layout on each press.
-  if (paletteChanged && !root.dataset.paletteTransition && !root.dataset.homeReveal && typeof CSSTransition !== 'undefined') {
+  if (paletteChanged && root.dataset.mobileReveal === undefined && !root.dataset.paletteTransition && !root.dataset.homeReveal && typeof CSSTransition !== 'undefined') {
     for (const animation of root.getAnimations({ subtree: true })) {
       if (animation instanceof CSSTransition && /color|^(fill|stroke)$/.test(animation.transitionProperty)) animation.finish();
     }

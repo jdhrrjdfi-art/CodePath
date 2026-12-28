@@ -1,8 +1,6 @@
 package dev.codepath.ai.preview;
 
 import android.graphics.Color;
-import android.content.ComponentName;
-import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.webkit.CookieManager;
@@ -44,7 +42,6 @@ public final class MainActivity extends ComponentActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        applyLauncherIcon(getPreferences(MODE_PRIVATE).getString("launcherAccent", "sage"), getPreferences(MODE_PRIVATE).getString("launcherTheme", "dark"));
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         FrameLayout container = new FrameLayout(this);
         // Continue the app canvas behind the display cutout inset. A solid
@@ -164,12 +161,6 @@ public final class MainActivity extends ComponentActivity {
                 getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(color));
                 getPreferences(MODE_PRIVATE).edit().putInt("canvas", color).apply();
             });
-            WebViewCompat.addWebMessageListener(webView, "CodePathAppIcon", Collections.singleton(origin), (view, message, source, mainFrame, proxy) -> {
-                if (!mainFrame || message.getData() == null) return;
-                String[] choice = message.getData().split("\\|", -1);
-                if (choice.length != 2) return;
-                applyLauncherIcon(choice[0], choice[1]);
-            });
         }
         assistant = new AssistantBridge(this, webView, files);
         if (BuildConfig.SHARED_SERVER_ORIGIN.isEmpty()) {
@@ -179,31 +170,6 @@ public final class MainActivity extends ComponentActivity {
             settings.setUserAgentString(settings.getUserAgentString() + " CodePathAndroidRemote/1");
             webView.loadUrl(BuildConfig.SHARED_SERVER_ORIGIN + "/");
         }
-    }
-
-    private void applyLauncherIcon(String accent, String theme) {
-        String[] accents = {"sage", "sky", "violet", "amber", "rose", "cyan", "indigo", "orange", "white"};
-        boolean validAccent = false;
-        for (String candidate : accents) if (candidate.equals(accent)) validAccent = true;
-        if (!validAccent || !("dark".equals(theme) || "light".equals(theme))) return;
-        String selected = getPackageName() + ".Launcher" + Character.toUpperCase(accent.charAt(0)) + accent.substring(1) + Character.toUpperCase(theme.charAt(0)) + theme.substring(1);
-        PackageManager manager = getPackageManager();
-        ComponentName selectedComponent = new ComponentName(this, selected);
-        if (manager.getComponentEnabledSetting(selectedComponent) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
-            manager.setComponentEnabledSetting(selectedComponent, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
-        }
-        for (String candidate : accents) for (String mode : new String[]{"dark", "light"}) {
-            String name = getPackageName() + ".Launcher" + Character.toUpperCase(candidate.charAt(0)) + candidate.substring(1) + Character.toUpperCase(mode.charAt(0)) + mode.substring(1);
-            ComponentName component = new ComponentName(this, name);
-            int current = manager.getComponentEnabledSetting(component);
-            boolean wanted = name.equals(selected);
-            if (wanted && current != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
-                manager.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
-            } else if (!wanted && (current == PackageManager.COMPONENT_ENABLED_STATE_ENABLED || current == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)) {
-                manager.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
-            }
-        }
-        getPreferences(MODE_PRIVATE).edit().putString("launcherAccent", accent).putString("launcherTheme", theme).apply();
     }
 
     private static WebResourceResponse response(int status, String reason, String mime, String body) {

@@ -193,7 +193,7 @@ small { font-size: var(--font-ui-small); }
   .sidebar .nav-item { font-size:17px; }
 }
 .topbar { height: 72px; padding: 0 44px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(16px); }
-@media(max-width:760px), (orientation:landscape) and (max-height:500px){.app-shell .topbar{position:sticky;top:0;z-index:60;padding-top:0;height:56px;background:color-mix(in srgb,var(--panel) 46%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}}
+@media(max-width:760px), (orientation:landscape) and (max-height:500px){.app-shell .topbar{position:sticky;top:0;z-index:60;padding-top:0;height:56px;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none}.app-shell .topbar-actions{pointer-events:auto}}
 .breadcrumb { display: flex; gap: 13px; align-items: center; font-size: var(--font-ui-small); color: var(--muted); }
 .breadcrumb > svg, .desktop-crumb { color: var(--quiet); }
 .topbar-actions { display: flex; align-items: center; gap: 23px; margin-left: auto; }
