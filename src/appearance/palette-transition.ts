@@ -486,6 +486,9 @@ function startWave(current:Layers,target:PalettePaint,x:number,y:number,now:numb
     }
   }
   const {width,height}=current;
-  const wave:PaletteWave={paint:target,x,y,radius:Math.hypot(Math.max(x,width-x),Math.max(y,height-y)),start:now,duration:Math.round(1200*motionSpeedMultiplier(document.documentElement.dataset.motionSpeed))};
+  // Keep the short settings wipe close to the toolbar's 570 ms transition.
+  // Welcome uses its own longer choreography.
+  const duration = current.liveWelcome ? 1200 : width < 760 ? 640 : 780;
+  const wave:PaletteWave={paint:target,x,y,radius:Math.hypot(Math.max(x,width-x),Math.max(y,height-y)),start:now,duration:Math.round(duration*motionSpeedMultiplier(document.documentElement.dataset.motionSpeed))};
   current.model.waves.push(wave);refreshMasks(current);syncControls(current,previousTheme!==target.options.theme);
 }

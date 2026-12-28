@@ -211,7 +211,7 @@ html[data-motion="on"] .brand-home-link:active .brand { transform: scale(.85); }
   box-shadow: none;
 }
 .app-shell .settings-page .settings-section .preferences-summary { background: transparent; border: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.app-shell .settings-page .settings-section :is(.theme-option, .accent-option, .interface-font-card, .motion-style-option, .background-option, .typography-sample, .motion-style-art, .motion-sample) {
+.app-shell .settings-page .settings-section :is(.theme-option, .accent-option, .interface-font-card, .motion-style-option, .background-option, .typography-sample, .motion-style-art) {
   background: var(--glass-control);
   border-color: transparent;
   box-shadow: none;
@@ -1775,7 +1775,7 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
 :root[data-theme] {
   --tile-face:rgb(245 249 255 / 4%);
   --tile-rim:rgb(238 244 255 / 14%);
-  --tile-blur:blur(4px);
+  --tile-blur:blur(1.25px);
   --tile-shadow:inset 0 1px 0 #ffffff12,0 5px 14px -8px #05031159;
 }
 :root[data-theme=light] {
@@ -1806,6 +1806,12 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   --glass-light:0%;
   --muted:color-mix(in srgb,var(--text) 88%,transparent);
   --tile-optics:var(--glass-card, );
+  /* The panel already diffuses the wallpaper. Retain just the rim on its controls. */
+  @media (prefers-reduced-transparency: no-preference) {
+    &:where(.settings-section *):is(.theme-option,.motion-style-option,.interface-font-card,.background-option,.typing-style-choice) {
+      --tile-blur:blur(0px);
+    }
+  }
   &:is(.language-group-card,.language-choice-card,.choice-card,.ai-setup-option,.motion-preview-card,.motion-preview-result,
        .interest-home-card,.path-course-card,.preferences-course,.playground-choice,.stat-card,.interface-font-card,
        .statistics-intro,.statistics-card,.statistics-pro-grid > div,.workbench-layout-choices > button) {

@@ -1,16 +1,15 @@
 import { t } from "../i18n/locale";
-import { CircleCheck, Pause, Sparkles, Settings, BookOpen } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Pause } from 'lucide-react';
+import { useState } from 'react';
 import { appearanceSettings } from '../appearance/settings';
 import { motionStyles, type MotionStyle } from '../appearance/motion-presets';
-import { useSurfaceMotion } from '../appearance/motion';
+import { MotionPreview } from './MotionPreview';
 import { useLearning } from '../state/learning-context';
-import { Button, SectionTitle } from './ui';
+import { SectionTitle } from './ui';
 
 export function MotionSettings() {
   const { profile, updateSettings } = useLearning(), value = appearanceSettings(profile.settings.appearance);
-  const [sample, setSample] = useState(0), preview = useRef<HTMLDivElement>(null);
-  useSurfaceMotion(preview, sample, 'reveal');
+  const [sample, setSample] = useState(0);
   const update = (patch: Partial<typeof value>) => updateSettings({ appearance: { ...value, ...patch } });
   return <section id="settings-motion" className="settings-section motion-settings" aria-labelledby="motion-settings-title">
     <SectionTitle title={t("Анимации и нажатия")} />
@@ -21,14 +20,6 @@ export function MotionSettings() {
       </button>)}
       <button type="button" className="motion-style-option" data-style="none" aria-label={t("Анимации: Без анимаций. Мгновенные переходы и неподвижный фон.")} aria-pressed={!value.motion} onClick={() => update({ motion: false })}><span className="motion-style-art motion-style-off" aria-hidden="true"><Pause size={28} /></span><span className="motion-style-title"><strong>{t("Без анимаций")}</strong></span><span className="motion-style-description">{t("Мгновенные переходы и неподвижный фон.")}</span></button>
     </div>
-    <Button variant="secondary" onClick={() => setSample(previous => previous + 1)}><Sparkles size={16} />{t("Предпросмотр анимаций")}</Button>
-    <div ref={preview} key={sample} className="motion-sample motion-preview" data-scene={sample % 3} aria-label={t("Пример анимации")}>
-      <div className="motion-preview-depth" aria-hidden="true" />
-      <div className="motion-preview-navigation" aria-hidden="true"><BookOpen/><Settings/></div>
-      <div className="motion-preview-card"><BookOpen size={22}/><strong>{t("Мой путь")}</strong></div>
-      <div className="motion-preview-card"><Settings size={22}/><strong>{t("Настройки")}</strong></div>
-      <div className="motion-preview-dropdown"><Settings size={18}/>{t('Настройки')}</div>
-      <div className="motion-preview-result"><CircleCheck size={22}/><strong>{t("Упражнение проверено")}</strong></div>
-    </div>
+    <MotionPreview revision={sample}/>
   </section>;
 }

@@ -1600,6 +1600,7 @@ const translations: Readonly<Record<string, string>> = {
   "Быстро": "Fast",
   "Предпросмотр анимаций": "Preview animations",
   "Пример анимации": "Animation sample",
+  "Смена дня и ночи": "Day and night transition",
   "Так выглядит завершение": "This is what completion looks like",
   "Спокойный режим": "Quiet mode",
   "Это только пример, учебный прогресс не меняется.": "Just a sample — learning progress is unchanged.",
