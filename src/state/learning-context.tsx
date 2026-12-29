@@ -244,7 +244,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     const commit=()=>update(previous => ({ ...previous, settings: merge(previous.settings) }));
     if(settings.theme!==undefined||before.theme!==next.theme||appearanceSettings(before.appearance).accent!==appearanceSettings(next.appearance).accent||appearanceSettings(before.appearance).customAccent!==appearanceSettings(next.appearance).customAccent){
       // flushSync runs the appearance layout effect before the wave begins.
-      transitionPalette(commit);
+      transitionPalette(commit, settings.theme);
     }else commit();
   }, [update]);
   const mergeCloudProgress = useCallback((progress: AccountProgress,state?:PortableState|null,stateRevision?:number,conflicts:PortableStateConflict[] = []) => update(previous => {

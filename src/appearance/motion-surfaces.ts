@@ -81,7 +81,7 @@ export function installMotionSurfaces() {
   document.addEventListener('toggle', toggle, true);
   const finishDisclosures = () => { for (const effect of [...disclosures.values()]) effect.finish(); };
   const preference = new MutationObserver(finishDisclosures);
-  preference.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level', 'data-motion-style', 'data-motion-speed'] });
+  preference.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level'] });
   const visibility = () => { if (document.hidden) finishDisclosures(); };
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   document.addEventListener('visibilitychange', visibility); media.addEventListener('change', finishDisclosures);

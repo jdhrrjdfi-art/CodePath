@@ -11,7 +11,8 @@ function lensMap(w: number, h: number, r: number) {
   if (!ctx) return;
   const offsets = ctx.createImageData(width, height);
   const depth = Math.min(radius, height * .26, 12);
-  const travel = depth * (r >= h / 2 ? 1.95 : 1.55);
+  // Keep the thumb's thin edge from sampling the opposite side of the track.
+  const travel = depth * (h <= 32 ? .47 : r >= h / 2 ? 1.95 : 1.55);
   const ior = 1.48;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = 4 * (y * width + x);
@@ -64,7 +65,7 @@ export const GlassOptics = memo(function GlassOptics() {
       {profile('cp-glass-bar', 270, 46, 16)}
       {profile('cp-glass-dock', 340, 70, 35)}
       {profile('cp-glass-tab', 84, 58, 29)}
-      {profile('cp-glass-thumb', 40, 30, 15)}
+      {profile('cp-glass-thumb', 32, 24, 12)}
     </defs>
   </svg>;
 });

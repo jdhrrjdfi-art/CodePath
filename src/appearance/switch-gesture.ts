@@ -1,6 +1,3 @@
-import { springStep } from './motion';
-import { motionSpeedMultiplier } from './motion-presets';
-
 const travel = 18;
 const holdMs = 180;
 
@@ -26,11 +23,10 @@ export function installSwitchGestures() {
     let start = position, x = event.clientX, time = event.timeStamp;
     const lift = () => {
       if (button.disabled || !button.isConnected || button.hasAttribute('data-held')) return;
-      const matrix = getComputedStyle(thumb).transform;
-      if (matrix !== 'none') position = start = new DOMMatrixReadOnly(matrix).m41;
-      thumb.getAnimations().filter(a => a.id === 'codepath-switch').forEach(a => a.cancel());
+      const rendered = parseFloat(getComputedStyle(thumb).translate);
+      if (Number.isFinite(rendered)) position = start = rendered;
       button.dataset.held = '';
-      thumb.style.transform = 'translateX(' + position + 'px)';
+      thumb.style.translate = position + 'px';
     };
     const timer = window.setTimeout(lift, holdMs);
     const events = new AbortController();
@@ -39,6 +35,7 @@ export function installSwitchGestures() {
       clearTimeout(timer);
       events.abort();
       delete button.dataset.held;
+      thumb.style.removeProperty('translate');
       thumb.style.removeProperty('transform');
       dispose = undefined;
     };
@@ -50,18 +47,9 @@ export function installSwitchGestures() {
       cleanup();
       if (!lifted) return;
       const next = cancelled ? checked : dragged ? position >= travel/2 : !checked;
-      if (elastic()) {
-        const spring = config.motionStyle === 'spring', airy = config.motionStyle === 'airy';
-        const end = next ? travel : 0;
-        const frames = Array.from({length:21}, (_,i) => {
-          const t = i/20;
-          const dx = i === 20 ? 0 : springStep(position-end,0,t,spring ? 11 : 8,spring ? .56 : airy ? .78 : .94).offset;
-          const stretch = 1 + Math.sin(Math.PI*t) * (spring ? .16 : airy ? .1 : .05);
-          return {transform:'translateX('+(end+dx)+'px) scale('+stretch+','+(1/stretch)+')'};
-        });
-        thumb.animate(frames,{duration:(spring ? 280 : airy ? 255 : 210)*motionSpeedMultiplier(config.motionSpeed),id:'codepath-switch'});
-      }
-      if (dragged && !cancelled) {
+      // One transition owns the slide, including a reversal in mid-flight.
+      // Android may suppress the native click after a long touch.
+      if (!cancelled) {
         skip = button;
         if (next !== checked) button.click();
       }
@@ -74,11 +62,14 @@ export function installSwitchGestures() {
       dragged = true;
       lift();
       position = Math.min(travel, Math.max(0, start+dx));
-      const stretch = elastic() ? 1+Math.min(.18,Math.abs(e.clientX-x)/Math.max(8,e.timeStamp-time)*.22) : 1;
+      const elasticity = config.motionStyle === 'spring' ? .15 : config.motionStyle === 'airy' ? .09 : .045;
+      const stretch = elastic() ? 1+elasticity*Math.min(1,Math.abs(e.clientX-x)/Math.max(8,e.timeStamp-time)*2) : 1;
       x = e.clientX;
       time = e.timeStamp;
-      thumb.style.transform = 'translateX('+position+'px) scale('+stretch+','+(1/stretch)+')';
+      thumb.style.translate = position+'px';
+      thumb.style.transform = 'scale('+stretch+','+(1/stretch)+')';
     },options);
+    button.addEventListener('contextmenu',e=>e.preventDefault(),options);
     button.addEventListener('pointerup',finish,options);
     button.addEventListener('lostpointercapture',finish,options);
     button.addEventListener('pointercancel',finish,options);

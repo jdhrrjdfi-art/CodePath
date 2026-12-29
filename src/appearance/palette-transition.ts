@@ -1,3 +1,4 @@
+import {resolvedTheme} from './settings';
 import {flushSync} from 'react-dom';
 import {motionSpeedMultiplier} from './motion-presets';
 import {beginBackgroundWaves,paletteRadius,prepareOutgoingBackground} from './background-renderer';
@@ -216,7 +217,6 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
 }
 export function rememberPaletteOrigin(element:Element,event:Pick<MouseEvent,'detail'|'clientX'|'clientY'>){
   const toolbar = element.matches('.topbar [data-palette-control]');
-  if (toolbar) mobileReveal?.finish();
   const box = toolbar || !event.detail ? element.getBoundingClientRect() : undefined;
   origin = {toolbar, at:performance.now(),
     x:box ? box.x + box.width/2 : event.clientX, y:box ? box.y + box.height/2 : event.clientY};
@@ -432,38 +432,64 @@ window.addEventListener('scroll',()=>{
   layers.scrollY=window.scrollY;
   layers.pendingScroll=true;
 },{passive:true});
-let mobileReveal: { finish: () => void } | undefined;
-function compactTransition(commit: () => void) {
+type ThemePreference = 'light' | 'dark' | 'system';
+type MobileReveal = {
+  target?: 'light' | 'dark';
+  retarget: (theme:ThemePreference, commit:()=>void)=>void;
+  settle: ()=>void;
+};
+let mobileReveal: MobileReveal | undefined;
+
+// During a reversal the live tree still holds the incoming palette. Resolve
+// the next tap from the user's latest choice, including taps before ready.
+export function nextToolbarTheme(dark: boolean) {
+  const current = mobileReveal?.target ?? (dark ? 'dark' : 'light');
+  return current === 'dark' ? 'light' : 'dark';
+}
+
+function compactTransition(commit: () => void, preference?:ThemePreference) {
   const root = document.documentElement;
   const point = origin;
   origin = undefined;
   stop();
-  // A second press settles the pending change first, even before the
-  // browser has taken the first snapshot. Never queue viewport captures.
   if (mobileReveal) {
-    mobileReveal.finish();
-    commit();
-    return;
+    if (preference && mobileReveal.target) return mobileReveal.retarget(preference,commit);
+    mobileReveal.settle();
   }
-  if (!point || performance.now() - point.at > 600 || !document.startViewTransition ||
+  const target = preference && resolvedTheme(preference);
+  if (target === root.dataset.theme || !point || performance.now() - point.at > 600 ||
       root.dataset.motion !== 'on' || root.dataset.motionLevel === 'minimal' ||
       matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      document.querySelector('.accent-wheel-control[data-dragging],dialog[open],.monaco-editor,iframe')) {
+      document.querySelector('.accent-wheel-control[data-dragging],dialog[open],.monaco-editor:focus-within,iframe:focus')) {
     commit();
     return;
   }
-  const radius = Math.ceil(Math.hypot(Math.max(point.x, innerWidth - point.x), Math.max(point.y, innerHeight - point.y)));
-  root.style.setProperty('--palette-center', point.x + 'px ' + point.y + 'px');
-  root.style.setProperty('--palette-radius', radius + 'px');
-  root.dataset.mobileReveal = '';
+  const radius = Math.ceil(Math.hypot(Math.max(point.x, innerWidth - point.x), Math.max(point.y, innerHeight - point.y)))+2;
+  const speed = motionSpeedMultiplier(root.dataset.motionSpeed);
+  const duration = Math.round((root.dataset.motionStyle === 'airy' ? 480 : root.dataset.motionStyle === 'spring' ? 400 : 430)*speed);
   let applied = false;
   const apply = () => {
     if (applied) return;
     applied = true;
     flushSync(commit);
   };
-  // Chromium can target the document instead of the live button beneath
-  // a transition. Allow only a real tap inside a palette control to repeat.
+  const fallback = () => {
+    apply();
+    if (document.hidden || !root.animate || root.dataset.motion !== 'on') return;
+    // Older WebViews cannot snapshot the previous scene. Animate a local
+    // highlight without duplicating the DOM or allocating another canvas.
+    const control = document.elementFromPoint(point.x,point.y)?.closest('[data-palette-control],[data-palette-value]');
+    control?.animate([{boxShadow:'0 0 0 0 var(--accent)'},{boxShadow:'0 0 0 14px transparent'}],
+      {duration,easing:'ease-out',id:'palette-feedback'});
+  };
+  if (!document.startViewTransition) return fallback();
+  root.style.setProperty('--palette-center', point.x + 'px ' + point.y + 'px');
+  root.style.setProperty('--palette-radius', radius + 'px');
+  root.style.setProperty('--palette-time', duration + 'ms');
+  root.dataset.mobileReveal = '';
+  let wipe: Animation | undefined, pending: (()=>void) | undefined, frame=0;
+  let previous=0;
+  let transition:ViewTransition;
   function repeat(event: MouseEvent) {
     if (!event.isTrusted || event.target !== root || !event.detail) return;
     const controls = document.querySelectorAll<HTMLButtonElement>('.topbar [data-palette-control], .theme-option[data-palette-value]');
@@ -471,31 +497,64 @@ function compactTransition(commit: () => void) {
       const box = button.getBoundingClientRect();
       if (event.clientX >= box.left && event.clientX < box.right &&
           event.clientY >= box.top && event.clientY < box.bottom) {
-        mobileReveal?.finish();
+        rememberPaletteOrigin(button,event);
         button.click();
         break;
       }
     }
   }
-  document.addEventListener('click', repeat, true);
-  const cleanup = () => {
-    document.removeEventListener('click', repeat, true);
+  const finishPending = () => {
+    const final = pending;
+    pending = undefined;
+    if (final) flushSync(final);
+  };
+  function cleanup() {
+    if (mobileReveal !== current) return;
+    cancelAnimationFrame(frame);
+    document.removeEventListener('click',repeat,true);
+    mobileReveal = undefined;
+    finishPending();
     delete root.dataset.mobileReveal;
     root.style.removeProperty('--palette-center');
     root.style.removeProperty('--palette-radius');
-    mobileReveal = undefined;
+    root.style.removeProperty('--palette-time');
+  }
+  // Reverse the existing scene instead of interrupting it with another capture.
+  function sample() {
+    if (!wipe || mobileReveal !== current || wipe.playState !== 'running') return;
+    const time = Number(wipe.currentTime), delta = time-previous;
+    if (Math.abs(delta)>52) wipe.currentTime = previous + Math.sign(delta)*34;
+    previous = Number(wipe.currentTime);
+    const reverse = current.target !== target;
+    if (reverse !== (wipe.playbackRate < 0) && (!reverse || previous >= 70)) {
+      wipe.reverse();
+    }
+    frame=requestAnimationFrame(sample);
+  }
+  const current:MobileReveal = {
+    target,
+    retarget(theme, change) {
+      current.target = resolvedTheme(theme);
+      pending = theme === preference ? undefined : change;
+    },
+    settle() { transition.skipTransition(); apply(); cleanup(); }
   };
+  mobileReveal = current;
+  document.addEventListener('click', repeat, true);
   try {
-    const transition = document.startViewTransition(apply);
-    const current = mobileReveal = { finish() { transition.skipTransition(); apply(); } };
-    // Skips (including a tab being hidden) reject ready, but still commit.
-    void transition.ready.catch(() => {});
-    const done = () => { if (mobileReveal === current) cleanup(); };
-    void transition.finished.then(done, done);
-  } catch { cleanup(); apply(); }
+    transition = document.startViewTransition(apply);
+    void transition.ready.then(() => {
+      if (mobileReveal !== current) return;
+      wipe = document.getAnimations().find(a=>a instanceof CSSAnimation && a.animationName==='mobile-palette-reveal');
+      if (!wipe) return;
+      void wipe.finished.then(finishPending,()=>{});
+      sample();
+    }, () => { if (mobileReveal===current) fallback(); });
+    void transition.finished.then(cleanup,cleanup);
+  } catch { cleanup(); fallback(); }
 }
-export function transitionPalette(commit:()=>void){
-  if (compactPalette() || mobileReveal) return compactTransition(commit);
+export function transitionPalette(commit:()=>void, preference?:ThemePreference){
+  if (compactPalette() || mobileReveal) return compactTransition(commit, preference);
   if(document.querySelector('.accent-wheel-control[data-dragging]')){
     origin=undefined;
     stop();

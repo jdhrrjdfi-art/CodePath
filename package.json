@@ -8,14 +8,14 @@
   "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Короткий тап переключает без увеличения. Удерживай или тяни бегунок для эффекта линзы.",
-      "Ускорена нижняя панель. Настройки стекла применяются к плиткам в разных разделах.",
-      "Исправлены переводы и оформление подписей."
+      "Повторное нажатие меняет направление волны при смене темы",
+      "Стиль и скорость управляют движением переключателей. Удержание увеличивает линзу без сдвига в сторону",
+      "Убраны дубли иконок и букв на плитках направлений"
     ],
     "en": [
-      "Tap to toggle without magnification. Hold or drag for a glass lens.",
-      "Faster tab changes and consistent glass settings across cards.",
-      "Improved translations and labels."
+      "Tap again to reverse the theme transition",
+      "Switches follow your motion style and speed. Hold to lift the lens without shifting it sideways",
+      "Removed duplicated icons and text on topic cards"
     ]
   },
   "description": "Local-first programming practice with real browser execution",

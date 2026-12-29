@@ -24,7 +24,9 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
   if (!box.width || !box.height) return;
   const root = document.documentElement.dataset;
   const timing = motionTiming(root.motionLevel, root.motionStyle, root.motionSpeed);
-  const limit = timing.rich ? 16 : 12;
+  const spring = timing.preset === 'spring', airy = timing.preset === 'airy';
+  const limit = (timing.rich ? 16 : 12) * (spring ? 1.2 : airy ? .94 : .78);
+  const damping = spring ? .56 : airy ? .76 : .92;
   const velocity = [0, 0, 0, 0];
   const frequency = 30 * (timing.rich ? 250 : 220) / timing.duration;
   let pose: number[] | undefined, last = 0;
@@ -61,7 +63,7 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
     let moving = false;
     for (let i = 0; i < pose.length; i++) {
       const next = springStep(pose[i] - target[i], velocity[i], dt,
-        i < 2 ? frequency : frequency * 1.55, i < 2 ? .78 : .7);
+        i < 2 ? frequency : frequency * 1.55, i < 2 ? damping : damping - .06);
       pose[i] = target[i] + next.offset;
       velocity[i] = next.velocity;
       if (Math.abs(next.offset) + Math.abs(next.velocity) / frequency > (i < 2 ? .02 : .0001)) moving = true;
@@ -103,7 +105,7 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   };
   let released: Element | null = null, releasedAt = 0;
   const motionTarget = (target: EventTarget | null) => {
-    if (!(target instanceof Element) || target.closest('.liquid-switch, .mobile-nav')) return null;
+    if (!(target instanceof Element) || target.closest('.liquid-switch, .mobile-nav, [data-palette-control]')) return null;
     const element = target.closest(controls);
     if (!element || element.matches(':disabled') || element.closest('.monaco-editor, [inert], [aria-disabled="true"], .google-provider-icon, .profile-google-link, [data-motion-ignore]')) return null;
     if (element.matches('input[type=checkbox], input[type=radio], .card-progress > .button, .path-course-select')) {
@@ -159,14 +161,12 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     for (const animation of animations) animation.cancel();
     animations.clear(); layer?.replaceChildren();
   };
-  const stamp = () => [document.documentElement.dataset.motion, document.documentElement.dataset.motionLevel, document.documentElement.dataset.motionStyle, document.documentElement.dataset.motionSpeed].join(':');
-  let mode = stamp();
+  // Let gestures already in flight settle. New gestures read the latest preset.
   const observe = new MutationObserver(() => {
-    const next = stamp();
-    if (next !== mode || document.documentElement.dataset.motion === 'off') removeAnimations();
-    mode = next;
+    const mode = document.documentElement.dataset;
+    if (mode.motion === 'off' || mode.motionLevel === 'minimal' || mode.liquidPress === 'off') removeAnimations();
   });
-  observe.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level', 'data-motion-style', 'data-motion-speed'] });
+  observe.observe(document.documentElement, { attributes:true, attributeFilter:['data-motion','data-motion-level','data-liquid-press'] });
   function animate(element: Element, event: MouseEvent, settings: AppearanceSettings) {
     const deselected = element.matches('input[type="checkbox"]') && !(element as HTMLInputElement).checked;
     element = motionTarget(element) ?? element;

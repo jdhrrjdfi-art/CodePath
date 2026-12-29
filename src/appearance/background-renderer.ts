@@ -344,6 +344,13 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
   const tick = (now: number) => {
     frame = 0;
     if (disposed || !canAnimate()) return;
+    // synchronize() paints the new palette once. Keep the captured scene stable
+    // while the compositor moves the reveal, then resume at the same phase.
+    if (document.documentElement?.dataset.mobileReveal !== undefined) {
+      last = now;
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     const modelBusy = document.documentElement?.hasAttribute?.("data-device-generating");
     const interval = 1000 / (modelBusy || paintCost > 5.5 ? 30 : quality.fps);
     if (!last || now - last + .48 >= interval) {

@@ -46,7 +46,7 @@
 }
 /* Compound controls use small profiles so only their own edge bends. */
 :root[data-theme][data-glass] :is(.app-shell,.sheet,.setup-screen)
-:is(.button-secondary,.button-primary,.editor-settings-access):not(.danger-button,.native-delete,.button-danger,.reset-data-button) {
+:is(.button-secondary,.button-primary,.editor-settings-access):not(.card-progress > .button,.danger-button,.native-delete,.button-danger,.reset-data-button) {
   -webkit-backdrop-filter:var(--tile-blur);
   backdrop-filter:var(--tile-blur) var(--glass-bar, );
   box-shadow:var(--tile-shadow);
@@ -111,6 +111,8 @@
 
 /* The knob stays solid at rest. During a press its rim grows around the finger. */
 :root[data-theme] button.toggle[role=switch] {
+  --switch-time:calc(var(--surface-duration) * .76);
+  --switch-curve:cubic-bezier(.25,.65,.25,1);
   --track-x:0px;position:relative;display:inline-flex;align-items:center;
   box-sizing:border-box; width:54px; height:28px; min-height:28px; flex:0 0 54px;
   padding:0 2px; border:0; border-radius:999px; overflow:visible;
@@ -118,20 +120,32 @@
   box-shadow:inset 0 1px 2px #00000020; touch-action:pan-y;user-select:none;
   transition:background-color var(--enter-duration) var(--ease-surface);
 }
+:root[data-motion-style=spring] button.toggle[role=switch] {
+  --switch-time:calc(var(--surface-duration) * 1.14);
+  --switch-curve:cubic-bezier(.24,1.45,.39,1);
+}
+:root[data-motion-style=airy] button.toggle[role=switch] {
+  --switch-time:calc(var(--surface-duration) * 1.02);
+  --switch-curve:cubic-bezier(.35,.02,.2,1);
+}
 :root[data-theme] button.toggle[role=switch]::after {content:""; position:absolute; inset:-8px -3px; border-radius:999px;}
 :root[data-theme] button.toggle[aria-checked=true] {--track-x:18px;background:var(--accent);}
 :root[data-theme] button.toggle[role=switch] > span {
   width:32px;height:24px;flex:none;display:block;background:#fff;pointer-events:none;
   border-radius:999px;box-shadow:0 1px 4px #0003,0 0 0 .6px #00000010;
-  transform:translate3d(var(--track-x),0,0);
-  transition:transform 160ms var(--ease-surface),background-color 160ms,box-shadow 160ms,scale 180ms var(--ease-surface);
+  /* Translate the centre independently. Scaling a translated transform
+     also multiplies the offset, which pushes the lens off the right end. */
+  translate:var(--track-x) 0;
+  transform:scale(1);
+  transition:translate var(--switch-time) var(--switch-curve),scale var(--switch-time) var(--switch-curve),
+    transform var(--switch-time) var(--switch-curve),background-color var(--switch-time),box-shadow var(--switch-time);
 }
 :root[data-theme] button.toggle[role=switch]:disabled {opacity:.53}
 :root[data-theme] button.toggle[data-held] > span {transition-property:scale,background-color,box-shadow}
 :root[data-motion=on][data-liquid-press=on]:not([data-glass=off]):not([data-motion-level=minimal]) button.toggle[data-held] > span {
-  background:rgb(255 255 255 / 14%);scale:1.42 1.48;
+  background:rgb(255 255 255 / 19%);scale:1.42 1.48;
   box-shadow:0 3px 8px #0003,inset 0 1px 2px #fff9,inset 0 -2px 3px #fff6,0 0 0 1px #ffffff75;
-  backdrop-filter:var(--thumb-optics, ) saturate(150%) brightness(1.12);transition-property:scale,background-color,box-shadow;
+  backdrop-filter:var(--thumb-optics, ) saturate(115%) brightness(1.04);
 }
 :root[data-theme][data-motion=off] button.toggle[role=switch],:root[data-theme][data-motion=off] button.toggle[role=switch] > span {transition:none}
 :root[data-glass] .settings-page .setting-row {align-items:center;gap:12px;min-height:46px;padding:6px 0;}
@@ -183,7 +197,7 @@
 :root[data-glass] .settings-page .native-model-picker {gap:8px;margin-top:10px}
 :root[data-glass] .settings-page .motion-style-options {margin:12px 0 6px}
 @media (max-width:760px) {
-  :root[data-glass] .app-shell:has(.settings-page) .topbar {position:relative;top:auto}
+  :root[data-glass] .app-shell .topbar {position:relative;top:auto}
   :root[data-glass] .app-shell .settings-page > .settings-section {margin-block:12px;padding:16px}
   :root[data-glass] .settings-page .settings-section > h2 {margin-bottom:10px}
   :root[data-glass] .settings-page .page-intro {margin-bottom:18px}
