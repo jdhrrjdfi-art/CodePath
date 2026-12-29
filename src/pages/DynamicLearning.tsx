@@ -29,7 +29,7 @@ import { GuidedCourseStatus } from '../components/GuidedLearning';
 import '../styles/study-flow.css';
 
 export function DynamicLearning({ programId, nodeId, mode }: { programId?: string; nodeId?: string; mode?: string }) {
-  const locale = useInterfaceLanguage();
+  useInterfaceLanguage();
   const query = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
   const { profile, dispatchDynamic } = useLearning();
   const requestedLanguage = languages.find(language => language.kind === 'programming' && language.id === query.get('language'));
@@ -87,7 +87,7 @@ export function DynamicLearning({ programId, nodeId, mode }: { programId?: strin
   return <div className="course-page dynamic-page animate-in">
     <header className="page-intro study-flow-intro">
       <h1>{t(program ? 'Твоя программа' : 'Начать обучение')}</h1>
-      {!program && !programId && <p>{locale === 'en' ? 'Choose a subject and a goal. Your first lesson starts with a short explanation, then practice.' : 'Выбери тему и цель. В первом занятии будет короткая теория, затем практика.'}</p>}
+      {!program && !programId && <p>{t('Выбери тему и цель. В первом занятии будет короткая теория, затем практика')}</p>}
     </header>
     {error && <p role="alert" className="error-banner">{error}</p>}
     {programId && !program && <p role="alert">{t("Программа не найдена. Ничего не заменено другим курсом.")}</p>}
@@ -124,7 +124,7 @@ function ProgramRequest({ previous, initial, available, busy, onGenerate }: { pr
   return <form className="dynamic-form panel study-start-form" onSubmit={event => { event.preventDefault(); if (selected) onGenerate({ subject: selected, goal, level, style, locale }, note, progress, guided); }}>
     {ambiguousLanguage && <p role="alert">{t('Укажи один язык. Для нескольких языков создай отдельные программы')}</p>}
     {previous&&<h2>{t("Предложить новую версию")}</h2>}
-    {previous ? <p>{t('Тема: ')}{previous.request.subject.title}{locale === 'en' ? '. The previous version, results and code will be kept.' : '. Прежняя версия, результаты и код сохранятся.'}</p> : <>
+    {previous ? <p>{t('Тема: ')}{previous.request.subject.title}{t('. Прежняя версия, результаты и код сохранятся')}</p> : <>
       <label>{t("Что изучать")}<select required value={subject} onChange={event => setSubject(event.target.value)}><option value="">{t("Выбери сам")}</option><optgroup label={t("Языки из существующего каталога")}>{languages.filter(item => item.kind === 'programming').map(item => <option key={item.id} value={'language:' + item.id}>{item.title}</option>)}</optgroup>{customInterests.length > 0 && <optgroup label={t("Твои направления")}>{customInterests.map(interest => <option key={interest.id} value={'custom:' + interest.id}>{interest.title}</option>)}</optgroup>}<optgroup label={t("Направления")}>{studyDomains.map(item => <option key={item.id} value={'discipline:' + item.id}>{item.title}</option>)}</optgroup><option value="custom-language">{t("Другой язык программирования")}</option><option value="topic">{t("Другая тема или специализация")}</option></select></label>
       {(subject === 'topic' || subject === 'custom-language') && <label>{t(subject==='custom-language'?"Название языка программирования":"Тема или специализация")}<input value={topic} maxLength={150} required onChange={event => setTopic(event.target.value)} placeholder={t(subject==='custom-language'?"Например, Zig, Lua или Elixir":"Например, освещение в WebGL")} /></label>}
     </>}
@@ -154,7 +154,7 @@ function ProgramReview({ program, onAccept, onRevise }: { program: DynamicProgra
     return <section className="dynamic-program panel simple-program study-program-card" aria-label={t('Принятая динамическая программа')}>
       <h2>{t(curriculum.title)}</h2>
       {nextNode ? <div className="study-program-next">
-        <p className="study-flow-kicker">{program.request.locale === 'en' ? 'Lesson' : 'Урок'} {nextIndex + 1} / {curriculum.nodes.length}</p>
+        <p className="study-flow-kicker">{t('Урок')} {nextIndex + 1} / {curriculum.nodes.length}</p>
         <p>{t(nextNode.title)}</p>
       </div> : <p role="status">{t('Программа пройдена')}</p>}
       <div className="action-group study-program-actions">

@@ -22,14 +22,12 @@
   --tab-optics:url(#cp-glass-tab);
   --thumb-optics:url(#cp-glass-thumb);
 }
-:root[data-glass]:not([data-glass=high]) {
+:root:is([data-glass=off],[data-glass=low]) {
+  --glass-section: ;
   --glass-card: ; --glass-icon: ; --glass-bar: ; --glass-wide: ;
 }
 :root[data-glass=off],:root[data-glass=low] { --tile-blur: ; --floating-tint:color-mix(in srgb,var(--panel) 92%,transparent); }
 :root[data-glass=off][data-theme] { --tile-face:var(--panel); --tile-shadow:none; --lens-shadow:none; --floating-tint:var(--panel); }
-:root[data-glass][data-theme] .app-shell :is(.settings-section,.home-advice-card,.interest-home-card,.path-course-card,.course-card,.stat-card) {
-  border-radius:var(--surface-radius);
-}
 :root[data-glass][data-theme] .app-shell :is(.topbar-actions,.home-advice,.interest-home-card,.settings-section,.statistics-page)
 :is(.icon-button,.advice-symbol,.stat-icon,.interest-home-icon,.interest-hero-emblem,.button-secondary:not(.native-delete,.danger,.button-danger,.reset-data-button)) {
   border-radius:var(--control-radius); border:1px solid var(--tile-rim);
@@ -46,6 +44,26 @@
 :root[data-glass][data-theme] .app-shell .topbar .language-switch {
   background:var(--floating-tint); border-radius:var(--control-radius);box-shadow:var(--lens-shadow);
 }
+/* Compound controls use small profiles so only their own edge bends. */
+:root[data-theme][data-glass] :is(.app-shell,.sheet,.setup-screen)
+:is(.button-secondary,.button-primary,.editor-settings-access):not(.danger-button,.native-delete,.button-danger,.reset-data-button) {
+  -webkit-backdrop-filter:var(--tile-blur);
+  backdrop-filter:var(--tile-blur) var(--glass-bar, );
+  box-shadow:var(--tile-shadow);
+}
+:root[data-theme][data-glass] .app-shell :is(.interest-home-heading,.home-advice-card,.interest-home-card)
+.button-secondary:not(.danger-button) {
+  border:1px solid var(--tile-rim);border-radius:999px;background:var(--button-tint);
+}
+:root[data-theme][data-glass] .app-shell :is(.topbar-actions,.home-advice,.interest-home,.settings-page,.statistics-page)
+:is(.icon-button,.advice-symbol,.stat-icon,.interest-home-icon,.interest-hero-emblem) {
+  border:1px solid var(--tile-rim); border-radius:var(--control-radius);
+  box-shadow:var(--tile-shadow);
+  -webkit-backdrop-filter:var(--tile-blur);
+  backdrop-filter:var(--tile-blur) var(--glass-icon, );
+}
+:root[data-glass] .app-shell .interest-hero-emblem {background:var(--button-tint)}
+:root[data-glass] .app-shell .interest-hero-emblem img {max-width:100%;height:auto}
 :root[data-theme][data-glass] .app-shell .mobile-nav {
   background:transparent;
   border-color:var(--tile-rim);box-shadow:var(--lens-shadow);
@@ -53,15 +71,36 @@
 }
 :root[data-theme][data-glass] .app-shell .mobile-nav::before {
   content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:-1;
-  background:linear-gradient(155deg,#ffffff0e 0%,transparent 37%,transparent 67%,#ffffff07),color-mix(in srgb,var(--panel) 30%,var(--floating-tint));
-  -webkit-backdrop-filter:blur(calc(6px + var(--glass-blur)));
-  backdrop-filter:var(--dock-optics, ) blur(calc(6px + var(--glass-blur))) saturate(140%);
+  background:color-mix(in srgb,var(--panel) 46%,var(--floating-tint));
+  -webkit-backdrop-filter:blur(calc(3.5px + var(--glass-blur)));
+  backdrop-filter:var(--dock-optics, ) blur(calc(3.5px + var(--glass-blur))) saturate(140%);
 }
 :root[data-glass][data-theme] .app-shell .mobile-nav > .mobile-nav-indicator {
-  background:linear-gradient(145deg,#ffffff18,transparent 48%,#ffffff0a),color-mix(in srgb,var(--accent) 10%,transparent);
-  border-color:var(--tile-rim);box-shadow:var(--lens-shadow);
-  -webkit-backdrop-filter:blur(1px);backdrop-filter:var(--tab-optics, ) saturate(145%) brightness(1.08);
+  background:color-mix(in srgb,var(--accent) 6%,transparent);
+  border:1px solid color-mix(in srgb,var(--accent) 25%,transparent);
+  box-shadow:inset 0 -1px 2px color-mix(in srgb,var(--accent) 23%,transparent),0 2px 6px #0002;
+  -webkit-backdrop-filter:saturate(155%);
+  backdrop-filter:var(--tab-optics, ) saturate(155%);
 }
+/* Specular light stays on the rim. Leave the centre clear for refracted content. */
+:root[data-glass][data-lens=on] .app-shell .mobile-nav-indicator::after {
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;padding:1.5px;
+  background:conic-gradient(from 120deg at calc(50% + var(--dock-reflection,0%)) 50%,
+    transparent,var(--rim-glint) 12%,transparent 28%,transparent 46%,var(--rim-glint) 58%,transparent 70%,transparent);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+}
+:root[data-glass] .app-shell .mobile-nav a {transition:color 110ms ease-out,transform 110ms ease-out}
+:root[data-glass] .app-shell :is(.statistics-periods,.glass-speed,.language-switch) {
+  border:1px solid var(--tile-rim);
+  box-shadow:var(--tile-shadow);
+  background-color:var(--tile-face);
+  -webkit-backdrop-filter:var(--tile-blur);
+  backdrop-filter:var(--tile-blur) var(--glass-bar, );
+}
+:root[data-glass] .app-shell .topbar .language-switch {background-color:var(--floating-tint)}
+:root[data-glass=low] .app-shell .mobile-nav > .mobile-nav-indicator {backdrop-filter:none;-webkit-backdrop-filter:none}
 :root[data-theme][data-glass] .app-shell .mobile-nav a[aria-current=page] {color:var(--accent)}
 :root[data-glass][data-lens=off] .app-shell .mobile-nav > .mobile-nav-indicator {
   backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;background:var(--accent-soft);border-color:transparent;
@@ -85,7 +124,7 @@
   width:32px;height:24px;flex:none;display:block;background:#fff;pointer-events:none;
   border-radius:999px;box-shadow:0 1px 4px #0003,0 0 0 .6px #00000010;
   transform:translate3d(var(--track-x),0,0);
-  transition:transform var(--surface-duration) var(--ease-surface),background-color 160ms,box-shadow 160ms,scale 180ms var(--ease-surface);
+  transition:transform 160ms var(--ease-surface),background-color 160ms,box-shadow 160ms,scale 180ms var(--ease-surface);
 }
 :root[data-theme] button.toggle[role=switch]:disabled {opacity:.53}
 :root[data-theme] button.toggle[data-held] > span {transition-property:scale,background-color,box-shadow}
@@ -122,6 +161,8 @@
 :root[data-glass] .glass-settings .glass-details > summary > svg {color:var(--accent);width:18px;height:18px;flex:none}
 .glass-slider {display:grid;grid-template-columns:minmax(0,1fr) 38px;column-gap:12px;margin:10px 0}
 .glass-slider label {grid-column:1/-1}
+.glass-slider:has(input:disabled) {opacity:.65}
+.glass-quality-note {font-size:.875em;color:var(--muted)}
 .glass-slider output {color:var(--accent);font-variant-numeric:tabular-nums}
 .glass-slider input {appearance:none;align-self:center;background:linear-gradient(var(--accent),var(--accent)) no-repeat left center,color-mix(in srgb,var(--text) 22%,transparent);height:5px;width:100%;min-width:0;border-radius:10px;cursor:pointer}
 .glass-slider input::-webkit-slider-thumb {appearance:none;width:32px;height:21px;border-radius:99px;background:#fff;box-shadow:0 2px 6px #0003}
@@ -161,6 +202,10 @@
 }
 @keyframes glass-disclose {from{transform:translateY(-6px);opacity:.6}to{transform:none;opacity:1}}
 @keyframes glass-dim {from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce) {
+  :root[data-theme] button.toggle[role=switch],:root[data-theme] button.toggle[role=switch] > span {transition:none}
+  :root[data-motion=on][data-liquid-press=on][data-glass][data-theme] button.toggle[data-held] > span {scale:none;background:white;backdrop-filter:none}
+}
 @media (forced-colors:active),(prefers-reduced-transparency:reduce) {
   :root[data-glass] .app-shell :is(.mobile-nav-indicator,.topbar-actions > .icon-button) {backdrop-filter:none}
   :root[data-glass] .app-shell .mobile-nav::before {backdrop-filter:none;background:var(--panel)}

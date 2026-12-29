@@ -25,12 +25,17 @@ export function glassSettings(input?: Partial<Glass>): Glass {
   };
 }
 
+export function effectiveGlassQuality(quality: GlassQuality) {
+  if (quality !== 'auto') return quality;
+  const modest = typeof navigator !== 'undefined' && ((navigator.hardwareConcurrency || 8) <= 4 ||
+    ((navigator as Navigator & {deviceMemory?:number}).deviceMemory ?? 8) <= 4);
+  return modest ? 'medium' : 'high';
+}
+
 // Only the filter strength changes while scrubbing. Lens geometry stays cached.
 export function applyGlass(input?: Partial<Glass>) {
   const g = glassSettings(input), root = document.documentElement;
-  const modest = typeof navigator !== 'undefined' && ((navigator.hardwareConcurrency || 8) <= 4 ||
-    ((navigator as Navigator & {deviceMemory?:number}).deviceMemory ?? 8) <= 4);
-  const quality = g.quality === 'auto' ? modest ? 'medium' : 'high' : g.quality;
+  const quality = effectiveGlassQuality(g.quality);
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)').matches;
   const active = g.enabled && !reduced;
   const strength = active && quality !== 'low' ? g.refraction / 70 : 0;
@@ -41,7 +46,7 @@ export function applyGlass(input?: Partial<Glass>) {
   const changed = root.dataset.bend !== attributes.bend;
   for (const [key,value] of Object.entries(attributes)) if (root.dataset[key] !== value) root.dataset[key] = value;
   root.style.setProperty('--glass-frost', g.frost+'%');
-  root.style.setProperty('--glass-blur', (active && quality !== 'low' ? Math.min(quality === 'medium' ? 6 : 14,g.blur*.14) : 0)+'px');
+  root.style.setProperty('--glass-blur', (active && quality !== 'low' ? g.blur * (quality === 'medium' ? .07 : .14) : 0)+'px');
   root.style.setProperty('--glass-edge', (active ? g.edge : 0)+'%');
   if (changed) document.querySelectorAll?.('feDisplacementMap[data-travel]').forEach(node => {
     node.setAttribute('scale',String(Number(node.getAttribute('data-travel')) * strength));

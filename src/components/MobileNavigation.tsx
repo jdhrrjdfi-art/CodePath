@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, type PointerEvent } from 'react';
 import { motionTiming } from '../appearance/motion-presets';
 import type { ComponentType } from 'react';
 import type { Page } from '../domain/types';
@@ -58,12 +58,12 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const rebound = Math.sign(distance) * Math.min(7,Math.abs(distance)*.08);
     const peak = spring ? target+rebound : overshoot;
     animation.current = lens.animate([
-      frame(start, startScaleX, startScaleY, 0, 'cubic-bezier(.18,.25,.38,.72)'),
-      frame(start + distance * (airy ? .46 : .6), 1 + stretch * (smooth ? .65 : 1.1), airy ? 1.06 : 1 - stretch * .58, .36, 'cubic-bezier(.25,.55,.55,1)'),
+      frame(start, startScaleX, startScaleY, 0, 'cubic-bezier(.2,.45,.45,.84)'),
+      frame(start + distance * (airy ? .66 : .78), 1 + stretch * (smooth ? .65 : 1.1), airy ? 1.06 : 1 - stretch * .58, .36, 'cubic-bezier(.25,.55,.55,1)'),
       frame(peak, spring ? .95 : 1 - impulse * .08, spring ? 1.045 : 1 + impulse * .06, spring ? .68 : .78, 'ease-out'),
       ...(spring ? [frame(target - rebound * .35,1.02,.99,.86,'ease-out')] : []),
       frame(target, 1, 1, 1, 'linear'),
-    ], { id: 'codepath-dock-travel', duration: timing.duration * (timing.minimal ? 1 : spring ? 1.64 : airy ? 1.55 : velocity ? 1.08 : 1.25) });
+    ], { id: 'codepath-dock-travel', duration: timing.minimal ? 90 : Math.min(230, Math.round(timing.duration * (spring ? .84 : airy ? .78 : .66))) });
   }
 
   useLayoutEffect(() => {
@@ -180,7 +180,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
       <div ref={indicator} className="mobile-nav-indicator" aria-hidden="true"/>
       {tabs.map(({ id, label, mobileLabel, icon: Icon }) => <a key={id} href={pageHref(id)} aria-label={mobileLabel === label ? label : mobileLabel + " - " + label} title={label} aria-current={page === id ? 'page' : undefined}>
         <Icon size={20} />
-        <span aria-hidden="true">{Array.from(mobileLabel).map((letter, index) => <i key={index} style={{ '--nav-letter-index': index } as CSSProperties}>{letter === ' ' ? '\u00a0' : letter}</i>)}</span>
+        <span aria-hidden="true">{mobileLabel}</span>
       </a>)}
     </nav>;
 }

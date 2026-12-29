@@ -61,10 +61,8 @@ function LoadedWorkspace({ id, starter, lesson, mode }: WorkspaceProps) {
 }
 
 function WorkspaceEditor({ initial, temporary, id, starter, lesson, mode }: WorkspaceProps & { initial: CodeFiles; temporary: boolean }) {
-  const language = useInterfaceLanguage();
-  const temporaryWarning = language === 'en'
-    ? 'Could not open the saved files. Edits are temporary; copy them before reloading.'
-    : 'Не удалось открыть сохранённые файлы. Правки временные; скопируй их перед обновлением.';
+  useInterfaceLanguage();
+  const temporaryWarning = t('Не удалось открыть сохранённые файлы. Скопируй временные правки перед обновлением страницы');
   const { recordAttempt, profile, notifyStorageError } = useLearning();
   const workbenchLayout = useWorkbenchLayout();
   const [files, setFiles] = useState(initial);

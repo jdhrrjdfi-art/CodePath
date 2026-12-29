@@ -124,7 +124,7 @@ export function GuidedCourseStatus({ program }: { program: DynamicProgram }) {
     <h2>{heading}</h2>
     {!work && current && !guide.finishedAt && !viewingCurrent && <a className="button button-primary" href={currentHref + originalCourseSuffix(program.id)}>{t('Продолжить обучение')}</a>}
     {work && <GenerationProgress target={work.target} />}
-    {stopped && <p>{en ? 'Restart preparation when you’re ready. Previously saved lessons and attempts are kept.' : 'Подготовку можно запустить снова. Сохранённые уроки и попытки останутся.'}</p>}
+    {stopped && <p>{t('Подготовку можно запустить снова. Сохранённые уроки и попытки останутся')}</p>}
     {blocked && job?.phase !== 'failed' && guide.enabled && <Button variant="secondary" disabled={checking || !profile.aiConsent?.enabled || generation.jobs.some(generationPending)} onClick={() => void retry()}>{checking ? (en ? 'Checking connection…' : 'Проверяю связь…') : (en ? 'Retry preparation' : 'Повторить подготовку')}</Button>}
     {(error || (disconnected && !checking && !job)) && <p role="alert">{error || t('Помощник не подключён')}</p>}
     {guide.finishedAt && <p>{t('Это выполнение твоей программы, не владение всем языком. Любую тему можно открыть снова; прежний код сохранён.')}</p>}

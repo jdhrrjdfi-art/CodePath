@@ -11,7 +11,7 @@ function lensMap(w: number, h: number, r: number) {
   if (!ctx) return;
   const offsets = ctx.createImageData(width, height);
   const depth = Math.min(radius, height * .26, 12);
-  const travel = depth * 1.55;
+  const travel = depth * (r >= h / 2 ? 1.95 : 1.55);
   const ior = 1.48;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = 4 * (y * width + x);
@@ -58,6 +58,7 @@ export const GlassOptics = memo(function GlassOptics() {
   return <svg width="0" height="0" style={{position:'absolute'}} aria-hidden="true" focusable="false">
     <defs>
       {profile('cp-glass-rim', 320, 200, 26)}
+      {profile('cp-glass-section', 340, 560, 24)}
       {profile('cp-glass-wide', 320, 112, 26)}
       {profile('cp-glass-icon', 40, 40, 13)}
       {profile('cp-glass-bar', 270, 46, 16)}

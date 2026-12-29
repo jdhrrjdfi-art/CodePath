@@ -226,9 +226,10 @@ test('glass matches home on path, courses, playground, progress and settings', a
   for (const width of [1440,390]) {
     await page.setViewportSize({width,height:844});
     await page.goto('/#/');
-    await page.locator('.interest-home-card').first().evaluate(async el => {
-      await Promise.all(el.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished));
-    });
+    // A viewport change can replace a running transition. Wait for the live card to settle.
+    await expect.poll(() => page.locator('.interest-home-card').first().evaluate(el =>
+      el.getAnimations().filter(a => a instanceof CSSTransition && a.playState === 'running').length
+    )).toBe(0);
     const home = await surface('.interest-home-card');
     for (const [path, selector] of [
       ['learn','.path-personal-program'], ['learn/courses/web-workshop','.course-header-card'],

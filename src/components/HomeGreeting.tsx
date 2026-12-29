@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useAccounts } from '../accounts/account-context';
 import { useLearning } from '../state/learning-context';
 import type { Profile } from '../domain/types';
-import { currentInterfaceLanguage } from '../i18n/locale';
+import { currentInterfaceLanguage, interfaceText } from '../i18n/locale';
 
 export function greetingText(profile: Profile, username: string | undefined, at = new Date(), locale: 'ru' | 'en' = 'ru'): string {
   const name = username?.replace(/^@+/, '').trim();
@@ -38,7 +38,7 @@ export function greetingText(profile: Profile, username: string | undefined, at 
   if (preferences?.interests.length) choices.push(english ? 'Continue with one of the topics you chose.' : 'Продолжим занятие?');
   const day = `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`;
   const seed = [...(day + (name ?? 'guest'))].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 0);
-  return choices[seed % choices.length];
+  return interfaceText(choices[seed % choices.length]);
 }
 
 export function useHomeGreeting(): string {

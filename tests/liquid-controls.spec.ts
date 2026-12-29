@@ -77,6 +77,7 @@ test('each motion style gives the tab lens a different pose and lands on the sel
       a.play();await a.finished;
       return [transform.a.toFixed(3),transform.d.toFixed(3),t];
     });
+    expect(Number(sample[2])).toBeLessThanOrEqual(230);
     poses.push(sample);
     const box=(await lens.boundingBox())!, target=(await nav.getByRole('link').last().boundingBox())!;
     expect(Math.abs(box.x+box.width/2-target.x-target.width/2)).toBeLessThan(2);
@@ -84,4 +85,97 @@ test('each motion style gives the tab lens a different pose and lands on the sel
   }
   expect(new Set(poses.map(([x,y])=>x+','+y)).size).toBe(3);
   console.log('Dock samples',poses);
+});
+
+test('short tap slides without magnifying, hold lifts a clear lens and cancel leaves the value intact', async ({page})=>{
+  await seedSyntheticProfile(page,{theme:'dark'});
+  const toggle = page.getByRole('switch',{name:'Линза вкладок'});
+  await toggle.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await page.waitForTimeout(550);
+  const thumb = toggle.locator('span');
+  await toggle.tap();
+  await expect(toggle).not.toBeChecked();
+  const frames=await thumb.evaluate(async el=>{
+    const scales=[];
+    for(let i=0;i<12;i++){
+      await new Promise(requestAnimationFrame);
+      const s=getComputedStyle(el);
+      scales.push([new DOMMatrixReadOnly(s.transform).a,s.scale,s.backgroundColor]);
+    }
+    return scales;
+  });
+  for(const [x,scale,color] of frames) {
+    expect(x).toBe(1);
+    expect(['none','1']).toContain(scale);
+    expect(color).toBe('rgb(255, 255, 255)');
+  }
+  const r=(await toggle.boundingBox())!;
+  await page.mouse.move(r.x+12,r.y+14);
+  await page.mouse.down();
+  await expect(toggle).not.toHaveAttribute('data-held','');
+  await expect(thumb).toHaveCSS('scale',/1.42/);
+  await expect(thumb).toHaveCSS('backdrop-filter',/cp-glass-thumb/);
+  await toggle.dispatchEvent('pointercancel',{pointerId:1});
+  await expect(toggle).not.toHaveAttribute('data-held','');
+  await expect(toggle).not.toBeChecked();
+  await page.mouse.up();
+});
+
+test('glass sliders change the rendered card with a static striped backdrop',async({page},info)=>{
+  await seedSyntheticProfile(page,{theme:'dark'});
+  const glass=page.locator('.glass-settings');
+  await glass.locator('summary').tap();
+  await page.addStyleTag({content:'.app-backdrop {background:repeating-linear-gradient(60deg,#091225 0 6px,#4f92ad 6px 13px)!important}.app-backdrop>*{visibility:hidden!important} .glass-settings,.glass-settings *{transition:none!important;animation:none!important}'});
+  await glass.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await page.waitForTimeout(500);
+  const box=(await glass.boundingBox())!;
+  // No text or controls in this strip. Only the optical effect can change it.
+  const clip={x:Math.ceil(box.x),y:Math.ceil(box.y)+36,width:14,height:Math.floor(box.height)-72};
+  const image=async()=>{await page.waitForTimeout(250);return (await page.screenshot({clip})).toString('base64')};
+  const baseline=await image();
+  const changed=async(a:string,b:string)=>page.evaluate(async([first,second])=>{
+    async function pixels(png:string){
+      const img=new Image();img.src='data:image/png;base64,'+png;await img.decode();
+      const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+      const ctx=canvas.getContext('2d')!;ctx.drawImage(img,0,0);
+      return ctx.getImageData(0,0,img.width,img.height).data;
+    }
+    const left=await pixels(first),right=await pixels(second);
+    return left.reduce((n,c,i)=>n+Number(Math.abs(c-right[i])>5),0)/left.length;
+  },[a,b]);
+  expect(await changed(baseline,await image())).toBeLessThan(.005);
+  for(const [key,value,reset] of [['refraction','0','70'],['frost','85','10'],['blur','100','0'],['edge','100','30']]){
+    const slider=glass.locator('#glass-'+key);
+    await slider.fill(value);
+    const difference=await changed(baseline,await image());
+    console.log(key,difference);
+    expect(difference,key).toBeGreaterThan(.015);
+    await slider.fill(reset);
+  }
+  for(const name of ['Матовый','Кристалл','Прозрачный']){
+    await glass.getByRole('combobox',{name:'Стиль'}).click();
+    await page.getByRole('option',{name,exact:true}).click();
+    const difference=await changed(baseline,await image());
+    if(name==='Прозрачный')expect(difference).toBeLessThan(.005);
+    else expect(difference,name).toBeGreaterThan(.015);
+  }
+  await page.screenshot({path:info.outputPath('optics.png')});
+});
+
+test('translated interface has clean labels and glass cards across mobile routes',async({page})=>{
+  await seedSyntheticProfile(page,{theme:'dark',interfaceLanguage:'en'});
+  await expect(page.locator('html')).toHaveAttribute('lang','en');
+  for(const [route,selector] of [['settings','.settings-section'],['','.interest-home-card'],['learn','.path-personal-program'],['learn/courses/web-workshop','.course-header-card'],['playground','.playground-choice'],['progress','.statistics-intro']]){
+    await page.goto('/#/'+route);
+    await expect(page.locator(selector).first()).toBeVisible();
+    const issues=await page.evaluate(selector=>{
+      const missing=Array.from(document.querySelectorAll(selector)).filter(el=>!getComputedStyle(el).backdropFilter.includes('cp-glass')).map(el=>el.className);
+      const labels=Array.from(document.querySelectorAll<HTMLElement>('main *, .mobile-nav *, .topbar *'))
+        .filter(el=>el.offsetWidth&&el.offsetHeight&&!el.closest('pre,code,textarea,[contenteditable],.monaco-editor'))
+        .flatMap(el=>[el.ariaLabel,el.title,...Array.from(el.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent)])
+        .filter(value=>value&&/[а-яё—–]|\.$/i.test(value.trim()));
+      return {missing,labels};
+    },selector);
+    expect(issues,route).toEqual({missing:[],labels:[]});
+  }
 });

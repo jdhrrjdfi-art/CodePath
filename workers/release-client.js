@@ -22,15 +22,15 @@
     row.className = 'setting-row';
     row.dataset.releaseSettings = 'pro';
     row.style.marginTop = '16px';
-    row.innerHTML = '<div style="min-width:0"><h3></h3><p role="status"></p></div><button class="toggle" type="button" role="switch"><span></span></button>';
+    row.innerHTML = '<div style="min-width:0"><h3></h3><p role="status"></p></div><button class="toggle liquid-switch" type="button" role="switch"><span></span></button>';
     row.querySelector('h3').textContent = label();
     const button = row.querySelector('button');
     button.setAttribute('aria-label',label());
     button.setAttribute('aria-checked',String(beta));
     button.style.flexShrink = '0';
     row.querySelector('p').textContent = en()
-      ? 'Pro · Try new developer builds before release. Switching reloads the page.'
-      : 'Pro · Пробуйте сборки разработчиков до релиза. При переключении страница перезагрузится.';
+      ? 'Pro · Switching channels reloads this page'
+      : 'Pro · При смене канала страница перезагрузится';
     button.onclick = () => update(beta ? 'disable' : 'enable');
     target.append(row);
   }

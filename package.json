@@ -8,14 +8,14 @@
   "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "В настройках появились преломление, матовость, размытие и свет кромки.",
-      "Переключатели можно перетаскивать. Обновлены анимации и подтверждение удаления модели.",
-      "Проверка стабильных обновлений работает и при выключенной бете."
+      "Короткий тап переключает без увеличения. Удерживай или тяни бегунок для эффекта линзы.",
+      "Ускорена нижняя панель. Настройки стекла применяются к плиткам в разных разделах.",
+      "Исправлены переводы и оформление подписей."
     ],
     "en": [
-      "Adjust glass refraction, frost, blur and edge light in Settings.",
-      "Drag switches, try the updated motion styles and confirm model removal in a compact dialog.",
-      "Check for stable releases even when beta updates are off."
+      "Tap to toggle without magnification. Hold or drag for a glass lens.",
+      "Faster tab changes and consistent glass settings across cards.",
+      "Improved translations and labels."
     ]
   },
   "description": "Local-first programming practice with real browser execution",

@@ -319,10 +319,9 @@ html[data-motion="on"] .brand-home-link:active .brand { transform: scale(.85); }
     color: var(--text);
     font-size: clamp(10px, 3.2vw, 13px);
     font-weight: 650;
-    transition: color 300ms var(--ease-surface), background-color 300ms var(--ease-surface), transform 300ms var(--ease-surface);
+    transition: color 120ms ease-out, transform 120ms ease-out;
   }
   .app-shell .mobile-nav a span { max-width: 100%; overflow: visible; text-overflow: clip; white-space: nowrap; line-height: 1.1; font-size: inherit; }
-  .app-shell .mobile-nav a span i { display: inline-block; font-style: normal; }
   .app-shell .mobile-nav a svg { flex: 0 0 24px; width: 24px; height: 24px; }
   .app-shell .mobile-nav a[aria-current="page"] {
     color: var(--text);
@@ -330,7 +329,6 @@ html[data-motion="on"] .brand-home-link:active .brand { transform: scale(.85); }
     border-color: transparent;
   }
   .app-shell .mobile-nav a { position: relative; z-index: 1; }
-  html[data-motion="on"] .app-shell .mobile-nav a[aria-current="page"] span i { animation: mobile-tab-letter-arrive 380ms var(--ease-surface) both; animation-delay: calc(var(--nav-letter-index, 0) * 16ms); }
   .app-shell .mobile-nav a:active { transform: scale(.97); }
   .app-shell .mobile-nav a:focus:not(:focus-visible) { outline: none; }
   .app-shell .page-main,
@@ -341,12 +339,9 @@ html[data-motion="on"] .brand-home-link:active .brand { transform: scale(.85); }
 @media (prefers-reduced-motion: reduce) {
   .app-shell .mobile-nav > .mobile-nav-indicator { transition: none !important; }
   .app-shell .mobile-nav[data-press="true"] > .mobile-nav-indicator, .app-shell .mobile-nav[data-dragging="true"] > .mobile-nav-indicator { scale: 1; }
-  .app-shell .mobile-nav a[aria-current="page"] span i { animation: none !important; }
 }
 html[data-motion="off"] .app-shell .mobile-nav > .mobile-nav-indicator { transition: none; }
 html[data-motion="off"] .app-shell .mobile-nav[data-press="true"] > .mobile-nav-indicator, html[data-motion="off"] .app-shell .mobile-nav[data-dragging="true"] > .mobile-nav-indicator { scale: 1; }
-html[data-motion="off"] .app-shell .mobile-nav a[aria-current="page"] span i { animation: none; }
-@keyframes mobile-tab-letter-arrive { 0% { opacity: .35; transform: translateY(.16em) scale(.82); } 72% { opacity: 1; transform: translateY(-.025em) scale(1.04); } 100% { opacity: 1; transform: none; } }
 .setup-screen { background: transparent; }
 
 /* Android WebView keeps compact page chrome and uses the same unified nav tray. */
@@ -915,23 +910,6 @@ html[data-motion="off"] .lesson-progress-ring:not([aria-valuenow]) svg { animati
 }
 @keyframes advice-spin { to { transform: rotate(360deg); } }
 @keyframes advice-arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@media (max-width: 800px) {
-  .app-shell .mobile-nav > .mobile-nav-indicator::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background:
-      radial-gradient(ellipse at calc(50% + var(--dock-reflection, 0%)) 0%, #fff9 0 1px, #ffffff62 2px, #ffffff12 16%, transparent 38%),
-      radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 68%),
-      linear-gradient(155deg, #ffffff3d 0%, #ffffff12 18%, transparent 45%, #ffffff0b 76%, #ffffff26 100%);
-    box-shadow: inset 0 1px 1px #ffffff90, inset 1px 0 1px #ffffff42, inset 0 -2px 4px #0004, 0 4px 14px #0002;
-    opacity: .64;
-    transform: translate3d(var(--dock-reflection, 0%), 0, 0);
-    pointer-events: none;
-  }
-  .app-shell .mobile-nav[data-dragging="true"] > .mobile-nav-indicator::after { opacity: 1; }
-}
 
 .progress-track > span { display: block; width: 100%; transform-origin: left; }
 @media (prefers-reduced-motion: no-preference) {
@@ -1734,7 +1712,7 @@ html[data-motion=off] .accent-wheel-control :is(.color-wheel-marker,.color-brigh
 :root[data-theme] :is(.account-provider-icon,.google-provider-icon,.advice-symbol,.stat-icon,.icon-button){
  background:var(--lens),var(--glass-control);box-shadow:var(--lens-depth);
 }
-html[data-platform=android-preview] .interest-home-heading {padding:20px;border-radius:26px;background:radial-gradient(ellipse at 90% 20%,#aa96ff48,transparent 65%),#302941;color:#faf7ff;box-shadow:var(--lens-depth)}
+.app-shell .interest-home-heading {padding:clamp(16px,4.8vw,22px)}
 html[data-platform=android-preview] .interest-home-heading .interest-hero-title{flex-direction:row-reverse;justify-content:space-between}
 html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid {grid-template-columns:minmax(0,1fr)}
 
@@ -1773,6 +1751,7 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
 }
 :root:has(#cp-glass-rim) {
   --glass-card:url(#cp-glass-rim);
+  --glass-section:url(#cp-glass-section);
   --glass-wide:url(#cp-glass-wide);
   --glass-icon:url(#cp-glass-icon);
   --glass-bar:url(#cp-glass-bar);
@@ -1788,7 +1767,10 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   .path-personal-program, .path-module, .statistics-intro, .statistics-section, .statistics-pro-grid > div,
   .progress-empty, .empty-state.panel, .guided-course-status, .dynamic-form, .dynamic-program, .dynamic-theory,
   .dynamic-activities, .dynamic-result, .native-lesson-panel, .theory-content, .screen-block,
-  .workbench-layout-choices > button, .project-files, .account-providers, .ai-setup-detail
+  .workbench-layout-choices > button, .project-files, .account-providers, .ai-setup-detail,
+  .interest-home-heading, .panel:not(.dynamic-code,.live-debugger), .course-context-empty, .program-steps > li, .project-list > button,
+  .model-choice, .tutor-choice, .custom-theme-palette, .typography-sample, .editor-font-preview, .pro-benefits > div,
+  .lesson-row, .path-lesson, .google-account-panel, .ai-settings-help, .program-evidence, .lesson-check-note
 ) {
   --glass-contact:50% 50%;
   --glass-light:0%;
@@ -1801,7 +1783,7 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
     }
   }
   &:is(.language-group-card,.language-choice-card,.choice-card,.ai-setup-option,.motion-preview-card,.motion-preview-result,
-       .interest-home-card,.path-course-card,.preferences-course,.playground-choice,.stat-card,.interface-font-card,
+       .interest-home-heading,.interest-home-card,.path-course-card,.preferences-course,.playground-choice,.stat-card,.interface-font-card,
        .statistics-intro,.statistics-card,.statistics-pro-grid > div,.workbench-layout-choices > button) {
     --tile-optics:var(--glass-wide, );
   }
@@ -1815,32 +1797,22 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   /* Nested controls already sit on refracted content. */
   &:is(.home-advice-card,.path-personal-program,.statistics-intro,.statistics-section,.course-header-card,
        .screen-library-card,.guided-course-status,.ai-setup-detail,.path-course-card,.course-card,.playground-banner) {
-    & :is(.button,:where(:root[data-theme=dark]) .icon-button,:where(:root[data-theme=dark]) .advice-symbol) {
-      -webkit-backdrop-filter:none;
-      backdrop-filter:none;
-      box-shadow:none;
-    }
-    & :is(.button-secondary,:where(:root[data-theme=dark]) .icon-button) {
-      border-color:transparent;
-      background:color-mix(in srgb,var(--text) 6%,transparent);
-      &:hover { background:color-mix(in srgb,var(--text) 11%,transparent); }
-    }
     & .button:not(.card-progress > .button) { border-radius:999px; }
-    & .icon-button { border-radius:50%; }
+    & .button-secondary:hover { background:color-mix(in srgb,var(--text) 11%,transparent); }
   }
   background:
     radial-gradient(ellipse 80px 60px at var(--glass-contact),color-mix(in srgb,white var(--glass-light),transparent),transparent),
     var(--tile-face);
   border:1px solid var(--tile-rim);
-  border-radius:26px;
+  border-radius:var(--surface-radius,26px);
   box-shadow:var(--tile-shadow);
   -webkit-backdrop-filter:var(--tile-blur);
   backdrop-filter:var(--tile-blur) var(--tile-optics, );
-  /* Full sections can span many screens. Keep their reading plane flat. */
+  /* A taller map keeps the bend near the rim on long sections. */
   &:is(.settings-section,.study-chapter-card,.study-program-card,.statistics-chart,.prepared-course-overview,
        .dynamic-form,.dynamic-program,.dynamic-activities,.dynamic-theory,.dynamic-result,.native-lesson-panel,
        .theory-content,.screen-block,.project-files,.path-module[open]) {
-    --tile-optics: ;
+    --tile-optics:var(--glass-section, );
   }
   @media (prefers-reduced-motion:no-preference) {
     &:where([data-motion=on]:not([data-motion-level=minimal]) *):is(button,a,label,[role=button],[aria-pressed],[aria-checked],.path-course-card,.interest-home-card,.language-choice-card) {
@@ -1879,8 +1851,11 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
     --tile-face:var(--panel);
   }
+  :root:is([data-glass=low],[data-glass=off]) & {
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
   @media (prefers-reduced-transparency:reduce) {
-    &:not(.nav-item,.sidebar-hour-limit,.preferences-step,.account-switch-option,.ai-setup-model) { --tile-blur:blur(5px); }
+    background:var(--panel);backdrop-filter:none;-webkit-backdrop-filter:none;
   }
   @media (forced-colors:active) {
     --tile-face:var(--panel);
