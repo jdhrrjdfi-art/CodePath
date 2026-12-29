@@ -35,7 +35,7 @@ export function BackgroundSettings() {
   useEffect(() => { if (profile.settings.theme !== 'system') return; const media = matchMedia('(prefers-color-scheme: dark)'); const refresh = () => refreshSystemTheme(value => value + 1); media.addEventListener('change', refresh); return () => media.removeEventListener('change', refresh); }, [profile.settings.theme]);
   const effectiveTheme = profile.settings.theme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : profile.settings.theme;
   const accent = appearanceTokens(effectiveTheme, value.accent, false, value.customAccent)['--accent'];
-  return <section id="settings-custom-background" className="settings-section background-settings"><SectionTitle title={t("Фон пространства")} />
+  return <section id="settings-custom-background" className="settings-section open-options background-settings"><SectionTitle title={t("Фон пространства")} />
     <div className="background-options" role="group" aria-label={t("Фон приложения")}>{(Object.entries(backgroundPresets) as [BackgroundPreset, typeof backgroundPresets[BackgroundPreset]][]).map(([id, preset]) => <button key={id} type="button" className="background-option" aria-pressed={value.background === id} onClick={() => updateSettings({ appearance: { ...value, background: id }, exploredFeatures:id==='none'?profile.settings.exploredFeatures:[...new Set([...(profile.settings.exploredFeatures??[]),'custom-background'])] })}>
       <span className="background-thumbnail-wrap"><BackgroundThumbnail preset={id} accent={accent} theme={effectiveTheme} />{id === 'none' && <span className="background-clean-mark" aria-hidden="true" />}</span>
       <span className="background-option-title"><strong>{preset.title}</strong></span>

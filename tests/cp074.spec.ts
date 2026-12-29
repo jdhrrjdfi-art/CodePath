@@ -70,26 +70,27 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const icons = await cards.locator('.advice-symbol svg').evaluateAll(nodes => nodes.map(node => node.innerHTML));
     expect(new Set(icons).size).toBe(3);
-    const paintMatches = (index: number, reference: number) => cards.evaluateAll((els, [a, b]) => {
-      const left = getComputedStyle(els[a]);
-      const right = getComputedStyle(els[b]);
-      return left.backgroundImage === right.backgroundImage && left.borderTopColor === right.borderTopColor;
-    }, [index, reference]);
     await page.mouse.move(1, 1);
     await expect(cards.first()).toHaveAttribute('data-kind', 'course');
+    await expect(cards.first()).toHaveCSS('backdrop-filter', /cp-glass-rim/);
     for (const index of [1, 2]) {
-      expect(await paintMatches(index, 0)).toBe(false);
-      await cards.nth(index).hover();
-      await expect.poll(() => paintMatches(index, 0)).toBe(true);
+      const row = cards.nth(index);
+      const link = row.locator('a');
+      await expect(row).toHaveAttribute('data-kind', 'setting');
+      await expect(row).toHaveCSS('backdrop-filter', 'none');
+      await expect(row).toHaveCSS('background-image', 'none');
+      const rest = await link.evaluate(el => getComputedStyle(el).backgroundColor);
+      await link.hover();
+      await expect(link).not.toHaveCSS('background-color', rest);
       await page.locator('.home-advice-grid').screenshot({path: info.outputPath(theme + index + '.png')});
       await page.mouse.move(1, 1);
-      await expect.poll(() => paintMatches(index, 3 - index)).toBe(true);
-      expect(await paintMatches(index, 0)).toBe(false);
+      await expect(link).toHaveCSS('background-color', rest);
     }
     await cards.nth(1).locator('.advice-dismiss').focus();
-    await page.keyboard.press('Tab');
-    await expect(cards.nth(1).locator('a')).toBeFocused();
-    await expect.poll(() => paintMatches(1, 0)).toBe(true);
+    await page.keyboard.press('Shift+Tab');
+    const focused = cards.nth(1).locator('a');
+    await expect(focused).toBeFocused();
+    await expect(focused).toHaveCSS('outline-style', 'solid');
   });
 }
 

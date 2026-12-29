@@ -1759,8 +1759,8 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
 }
 :root[data-theme] :is(.app-shell, .setup-screen, .sheet, .setup-screen .setup-main .setup-surface, .settings-page .settings-section, .app-shell .sidebar .animated-navigation) :is(
   .language-group-card, .language-choice-card, .choice-card, .ai-setup-option, .preferences-course, .preferences-step,
-  .settings-section:not(.onboarding-ai-settings), .motion-style-option, .interface-font-card, .typing-style-choice, .theme-option, .background-option,
-  .interest-home-card, .home-advice-card, .daily-card, .course-card, .direction-card, .interest-tile, .forecast-card,
+  .settings-section:not(.onboarding-ai-settings,.open-options), .motion-style-option, .interface-font-card, .typing-style-choice, .theme-option, .background-option,
+  .interest-home-card, .home-advice-card:not([data-kind=setting]), .daily-card, .course-card, .direction-card, .interest-tile, .forecast-card,
   .path-course-card, .path-interest-card, .playground-choice, .learning-overview-card, .skill-card, .course-header-card,
   .screen-library-card, .stat-card, .statistics-card, .statistics-chart, .progress-summary, .playground-banner,
   .motion-preview-card, .motion-preview-result, .nav-item, .sidebar-hour-limit, .study-chapter-card, .study-program-card,
@@ -1769,7 +1769,7 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
   .progress-empty, .empty-state.panel, .guided-course-status, .dynamic-form, .dynamic-program, .dynamic-theory,
   .dynamic-activities, .dynamic-result, .native-lesson-panel, .theory-content, .screen-block,
   .workbench-layout-choices > button, .project-files, .account-providers, .ai-setup-detail,
-  .interest-home-heading, .panel:not(.dynamic-code,.live-debugger), .course-context-empty, .program-steps > li, .project-list > button,
+  .panel:not(.dynamic-code,.live-debugger), .course-context-empty, .program-steps > li, .project-list > button,
   .model-choice, .tutor-choice, .custom-theme-palette, .typography-sample, .editor-font-preview, .pro-benefits > div,
   .lesson-row, .path-lesson, .google-account-panel, .ai-settings-help, .program-evidence, .lesson-check-note
 ) {
@@ -1784,7 +1784,7 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
     }
   }
   &:is(.language-group-card,.language-choice-card,.choice-card,.ai-setup-option,.motion-preview-card,.motion-preview-result,
-       .interest-home-heading,.interest-home-card,.path-course-card,.preferences-course,.playground-choice,.stat-card,.interface-font-card,
+       .interest-home-card,.path-course-card,.preferences-course,.playground-choice,.stat-card,.interface-font-card,
        .statistics-intro,.statistics-card,.statistics-pro-grid > div,.workbench-layout-choices > button) {
     --tile-optics:var(--glass-wide, );
   }

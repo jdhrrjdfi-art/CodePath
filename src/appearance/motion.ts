@@ -5,7 +5,7 @@ export type { MotionEvent } from './motion-presets';
 export const motionTiles = [
   '.language-group-card', '.language-choice-card', '.choice-card', '.ai-setup-option', '.preferences-course', '.preferences-step',
   '.motion-style-option', '.interface-font-card', '.theme-option', '.background-option',
-  '.interest-home-card', '.home-advice-card', '.daily-card', '.course-card', '.direction-card', '.interest-tile', '.forecast-card',
+  '.interest-home-card', '.home-advice-card:not([data-kind=setting])', '.daily-card', '.course-card', '.direction-card', '.interest-tile', '.forecast-card',
   '.path-course-card', '.path-interest-card', '.playground-choice', '.learning-overview-card', '.skill-card', '.course-header-card',
   '.screen-library-card', '.stat-card', '.statistics-card', '.statistics-chart', '.progress-summary', '.playground-banner',
 ].join(', ');
@@ -13,7 +13,7 @@ export const glassControls = motionTiles + ', .typing-style-choice, .nav-item, .
 // Larger panels accept direct pulls without taking over nested checkboxes.
 export const glassSurfaces = [
   glassControls,
-  '.settings-section:not(.onboarding-ai-settings)', '.motion-preview-card', '.motion-preview-result', '.sidebar-hour-limit',
+  '.settings-section:not(.onboarding-ai-settings,.open-options)', '.motion-preview-card', '.motion-preview-result', '.sidebar-hour-limit',
   '.study-chapter-card', '.study-program-card', '.course-overview', '.interest-overview', '.prepared-course-overview',
   '.path-personal-program', '.path-module', '.statistics-intro', '.statistics-section', '.statistics-pro-grid > div',
   '.progress-empty', '.empty-state.panel', '.guided-course-status', '.dynamic-form', '.dynamic-program', '.dynamic-theory',

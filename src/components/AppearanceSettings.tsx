@@ -47,7 +47,7 @@ export function AppearanceSettings() {
   };
   const typography = (patch: Partial<TypographyPreferences>) => update({ typography: { ...value.typography, ...patch } });
   return <>
-    <section id="settings-custom-accent" className="settings-section"><SectionTitle title={t("Цвета и тема")} />
+    <section id="settings-custom-accent" className="settings-section open-options"><SectionTitle title={t("Цвета и тема")} />
       <div className="theme-options">{(['dark', 'light', 'system'] as const).map(theme => <button key={theme} className="theme-option" data-palette-value={'theme:'+theme} aria-pressed={profile.settings.theme === theme} onClick={() => updateSettings({ theme })}>
         <span className={'theme-preview preview-' + theme}><i /><span><b /><b /><b /></span></span>
         <span>{theme === 'dark' ? <Moon size={17} /> : theme === 'light' ? <Sun size={17} /> : <Monitor size={17} />} {theme === 'dark' ? t("Тёмная") : theme === 'light' ? t("Светлая") : t("Как в системе")}</span>
@@ -67,7 +67,7 @@ export function AppearanceSettings() {
     </section>
     <GlassSettings />
     <BackgroundSettings />
-    <section id="settings-fonts" className="settings-section"><SectionTitle title={t("Шрифты интерфейса")} />
+    <section id="settings-fonts" className="settings-section open-options"><SectionTitle title={t("Шрифты интерфейса")} />
       <div className="interface-fonts" role="group" aria-label={t("Шрифт интерфейса")}>{(Object.entries(interfaceFonts) as [InterfaceFont, typeof interfaceFonts.system][]).filter(([id])=>id!=='custom'||customFontName).map(([id, font]) => <button type="button" className="interface-font-card" key={id} aria-pressed={value.typography.font === id} onClick={() => typography({ font: id })} style={{ fontFamily: font.stack }}><span>{t("Аа")}</span><strong>{id==='custom'?customFontName:font.title}</strong></button>)}<button type="button" className="interface-font-card custom-font-add" disabled={fontLoading} onClick={()=>fontInput.current?.click()}><span aria-hidden="true">+</span><strong>{t(fontLoading?'Загружаем шрифт…':'Добавить свой шрифт')}</strong></button></div>
       <input ref={fontInput} type="file" hidden accept=".woff,.woff2,.ttf,.otf,font/woff,font/woff2,font/ttf,font/otf" onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(!file)return;setFontLoading(true);setFontStatus('');void installCustomFont(file).then(name=>{setCustomFontName(name);typography({font:'custom'});setFontStatus(t('Шрифт добавлен'));}).catch(error=>setFontStatus(error instanceof Error&&!(error instanceof DOMException)?t(error.message):t('Не удалось добавить шрифт'))).finally(()=>setFontLoading(false));}}/>
       {fontStatus&&<p className="settings-small-print" role="status">{fontStatus}</p>}

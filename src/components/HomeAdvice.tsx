@@ -1,8 +1,12 @@
 import { fetchTutor } from '../ai/tutor-fetch';
 import { GlassLens } from './GlassLens';
+import { accentPalettes, appearanceSettings } from '../appearance/settings';
+import { backgroundPresets } from '../appearance/backgrounds';
+import { motionStyles } from '../appearance/motion-presets';
+import { interfaceFonts } from '../appearance/typography';
 import {dailyLimit} from '../content/provider-limit.mjs';
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Palette, Image, Type, Sparkles, ChartColumn, Terminal, MapPinned, RefreshCw, X } from 'lucide-react';
+import { BookOpen, Palette, Image, Type, Sparkles, ChartColumn, Terminal, MapPinned, RefreshCw, ChevronRight, X } from 'lucide-react';
 import { useLearning } from '../state/learning-context';
 import { useGeneration } from '../state/generation-context';
 import { generationPending } from '../ai/generation-jobs';
@@ -132,6 +136,8 @@ export function learningContext(profile: Profile, settings: boolean) {
     };
     if (!appearance?.customAccent) suggest('custom-accent', t('Свой цвет'));
     if (!appearance?.background || appearance.background === 'none') suggest('custom-background', t('Фон приложения'));
+    suggest('motion', t('Анимации и нажатия'));
+    suggest('fonts', t('Шрифт интерфейса'));
   }
   // Legacy profiles can mark every setting explored. Keep three relevant
   // adjustments available for rotation without resetting any saved choices.
@@ -349,11 +355,12 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     const candidate = candidates.find(candidate => candidate.id === item.id);
     return candidate ? [{ ...item, candidate }] : [];
   });
+  const appearance = appearanceSettings(profile.settings.appearance);
   const reasons: Record<string,string> = {
-    'feature:motion': t('Характер движения'),
-    'feature:fonts': t('Шрифт интерфейса'),
-    'feature:custom-accent': t('Выбери оттенок кнопок и выделения'),
-    'feature:custom-background': t('Сейчас у тебя однотонный фон'),
+    'feature:motion': appearance.motion ? motionStyles[appearance.motionStyle].title : t('Без анимаций'),
+    'feature:fonts': interfaceFonts[appearance.typography.font].title,
+    'feature:custom-accent': appearance.customAccent ?? accentPalettes[appearance.accent].title,
+    'feature:custom-background': backgroundPresets[appearance.background].title,
   };
   const ranked = uniqueAdviceCandidates(visibleCandidates);
   const fallback = study[0] ? [{id:study[0].id,reason:t('Следующий шаг по выбранной теме'),candidate:study[0]}] : [];
@@ -381,11 +388,28 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     {busy && <p role="status">{t('Подбираем рекомендацию…')}</p>}
     {error && <p role="status">{t(error)} {error===dailyLimit&&<button className="button button-secondary advice-manual" type="button" onClick={()=>void recommend(false)}>{t('Подобрать по прогрессу')}</button>}</p>}
     {!busy && !error && visible.length===0 && <p role="status">{t('Пока нет подходящих рекомендаций.')}</p>}
-    <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => <article className="home-advice-card" data-kind={candidate.href?.startsWith('#/settings')?'setting':'course'} data-motion-item key={id} data-advice-group={candidate.courseId ? 'course:' + candidate.courseId : candidate.href ?? id}>
-      <div className="home-advice-title"><span aria-hidden="true" className="advice-symbol"><AdviceIcon id={id} /></span><h3>{candidate.title}</h3><button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button></div><p>{reason}</p>
-      <div className="home-advice-action" onClickCapture={() => {if(candidate.href)recordRecommendation(candidate.id);}}>{candidate.href ? <a className="button button-secondary" href={candidate.href}>{t(candidate.href.startsWith('#/settings')?'Попробовать':'Продолжить')}</a>
-        : <ContinueLearning language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}</div>
-      <GlassLens />
-    </article>)}</div>
+    <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => {
+      const isSetting = candidate.href?.startsWith('#/settings');
+      const title = <><span aria-hidden="true" className="advice-symbol"><AdviceIcon id={id} /></span><h3>{candidate.title}</h3></>;
+      const dismiss = <button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button>;
+      return <article className="home-advice-card" data-kind={isSetting ? 'setting' : 'course'} data-motion-item key={id}
+        data-advice-group={candidate.courseId ? 'course:' + candidate.courseId : candidate.href ?? id}>
+        {isSetting ? <>
+          <a className="home-advice-link" href={candidate.href} onClick={() => recordRecommendation(candidate.id)}>
+            {title}
+            {reason && reason !== candidate.title && <p>{reason}</p>}
+            <ChevronRight size={18} aria-hidden="true"/>
+          </a>
+          {dismiss}
+        </> : <>
+          <div className="home-advice-title">{title}{dismiss}</div>
+          <p>{reason}</p>
+          <div className="home-advice-action">{candidate.href
+            ? <a className="button button-secondary" href={candidate.href} onClick={() => recordRecommendation(candidate.id)}>{t('Продолжить')}</a>
+            : <ContinueLearning language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}</div>
+          <GlassLens />
+        </>}
+      </article>;
+    })}</div>
   </section>;
 }

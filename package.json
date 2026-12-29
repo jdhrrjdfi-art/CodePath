@@ -8,14 +8,14 @@
   "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Повторное нажатие меняет направление волны при смене темы",
-      "Стиль и скорость управляют движением переключателей. Удержание увеличивает линзу без сдвига в сторону",
-      "Убраны дубли иконок и букв на плитках направлений"
+      "Новая иконка CodePath с поддержкой системной окраски",
+      "Больше открытого фона на главной и в настройках оформления",
+      "Рекомендации настроек открываются нажатием на строку"
     ],
     "en": [
-      "Tap again to reverse the theme transition",
-      "Switches follow your motion style and speed. Hold to lift the lens without shifting it sideways",
-      "Removed duplicated icons and text on topic cards"
+      "New CodePath icon with support for system tinting",
+      "More of your wallpaper shows on Home and in appearance settings",
+      "Tap a suggestion row to open its settings"
     ]
   },
   "description": "Local-first programming practice with real browser execution",

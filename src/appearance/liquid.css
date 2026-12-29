@@ -224,3 +224,48 @@
   :root[data-glass] .app-shell :is(.mobile-nav-indicator,.topbar-actions > .icon-button) {backdrop-filter:none}
   :root[data-glass] .app-shell .mobile-nav::before {backdrop-filter:none;background:var(--panel)}
 }
+
+/* Let the wallpaper show between independent controls. The course itself keeps its lens. */
+:root[data-theme] .app-shell .interest-home .interest-home-heading,
+:root[data-theme] .app-shell .settings-page .settings-section.open-options,
+:root[data-theme] .app-shell .interest-home .home-advice-card[data-kind=setting] {
+  background:none;
+  border:0;
+  box-shadow:none;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+  padding:6px 0;
+}
+:root[data-theme] .app-shell .settings-page .settings-section.open-options {
+  margin-block:20px;
+}
+.settings-page .open-options.navigation-target-highlight {outline-width:2px;outline-offset:6px}
+.settings-page .open-options > h2 {padding-inline:4px}
+:root[data-theme] .app-shell .interest-home .home-advice-card[data-kind=setting] {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:6px;
+  padding:0;
+  border-radius:0;
+}
+.home-advice-card[data-kind=setting]::after {display:none}
+.home-advice-link {
+  display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;
+  gap:3px 12px;min-height:56px;padding:8px 4px;
+  color:var(--text);text-decoration:none;border-radius:var(--control-radius);
+}
+.home-advice-link > :is(.advice-symbol,svg) {grid-row:1 / span 2}
+.home-advice-link > svg {grid-column:3;color:var(--muted)}
+.home-advice-link > h3 {grid-column:2;margin:0;overflow-wrap:anywhere;font-size:var(--font-ui-body)}
+.home-advice-link:not(:has(p)) > h3 {grid-row:1 / span 2}
+.home-advice-link > p {grid-column:2;color:var(--muted);font-size:.875em;line-height:1.4;margin:0;overflow-wrap:anywhere}
+.home-advice-link:is(:hover,:focus-visible,:active) {background:var(--accent-soft)}
+.home-advice-link:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+.interest-home .home-advice-grid {row-gap:8px}
+@media (min-width:960px) {
+  .app-shell .interest-home .home-advice-grid:has(> [data-kind=course] + [data-kind=setting]) {
+    grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;column-gap:24px;
+    & > [data-kind=course] {grid-row:1 / span 2}
+  }
+}

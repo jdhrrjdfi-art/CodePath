@@ -126,3 +126,38 @@ test('two interest tiles bend only the background and top controls scroll out of
   expect(bottom).toBeLessThan(await page.locator('.mobile-nav').evaluate(el=>el.getBoundingClientRect().top));
   await page.screenshot({path:info.outputPath('courses.png')});
 });
+
+for (const [theme, lang, width] of [['dark','ru',360],['light','en',320]] as const) {
+  test('open home and appearance groups keep their controls ' + theme, async ({page}, info) => {
+    await page.setViewportSize({width, height:780});
+    await seedSyntheticProfile(page, {theme, interfaceLanguage:lang});
+    await page.goto('/#/');
+    await expect(page.locator('.interest-home-heading')).toHaveCSS('backdrop-filter','none');
+    const rows = page.locator('.home-advice-link');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({has:page.locator('h3')})).toHaveCount(2);
+    const background = page.locator('.home-advice-link[href$="custom-background"] p');
+    await expect(background).toHaveText(lang==='ru' ? 'Живой поток' : 'Living flow');
+    const url = await rows.first().getAttribute('href');
+    await expect(page.locator('.home-advice-card[data-kind=course]').first()).toHaveCSS('backdrop-filter',/cp-glass-rim/);
+    await expect(page.locator('.interest-home-heading')).toHaveCSS('background-image','none');
+    await expect(page.locator('link[rel=icon]')).toHaveAttribute('href',/favicon.svg.*3b/);
+    await page.waitForTimeout(850);
+    await page.screenshot({path:info.outputPath('home-'+theme+'.png')});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+    await rows.first().tap();
+    await expect(page).toHaveURL(u=>u.hash===url);
+    for (const id of ['custom-accent','custom-background','fonts']) {
+      const group = page.locator('#settings-'+id);
+      await expect(group).toHaveCSS('backdrop-filter', 'none');
+      await expect(group).toHaveCSS('background-image','none');
+      const option = group.locator('.theme-option,.background-option,.interface-font-card').first();
+      await expect(option).toHaveCSS('backdrop-filter',/cp-glass-/);
+      await group.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+      await page.waitForTimeout(420);
+      await page.screenshot({path:info.outputPath(id+'-'+theme+'.png')});
+    }
+    await expect(page.locator('.glass-settings')).toHaveCSS('backdrop-filter',/cp-glass-/);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+  });
+}
