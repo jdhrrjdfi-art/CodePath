@@ -17,40 +17,48 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.HttpsURLConnection;
 
-/** Account requests use the same server and session cookies as the website. */
+/** The installed app shares one private cookie store between accounts and the tutor. */
 final class AccountBridge {
-    private static final String ORIGIN = "https://codepath-188-120-253-90.sslip.io";
+    private static final String ORIGIN = ServiceRoutes.ORIGIN;
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private final ThreadPoolExecutor requests = new ThreadPoolExecutor(
         2, 2, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(32));
 
+    private final ThreadPoolExecutor tutorRequests = new ThreadPoolExecutor(
+        2, 2, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(16));
+    private volatile boolean closed;
+
     AccountBridge(MainActivity activity, WebView webView) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
-        String origin = BuildConfig.SHARED_SERVER_ORIGIN.isEmpty()
-            ? AssetPolicy.ORIGIN : BuildConfig.SHARED_SERVER_ORIGIN;
-        WebViewCompat.addWebMessageListener(webView, "CodePathAccounts", Collections.singleton(origin),
+        register(activity, webView, false);
+        register(activity, webView, true);
+    }
+
+    private void register(MainActivity activity, WebView webView, boolean tutor) {
+        WebViewCompat.addWebMessageListener(webView, tutor ? "CodePathTutor" : "CodePathAccounts",
+            Collections.singleton(AssetPolicy.ORIGIN),
             (view, message, source, mainFrame, reply) -> {
-                if (!mainFrame) return;
+                if (closed || !mainFrame) return;
                 try {
                     JSONObject request = new JSONObject(message.getData());
                     String id = request.getString("id");
                     String path = request.getString("path");
                     String method = request.getString("method");
-                    if (!id.matches("[a-zA-Z0-9-]{1,80}") || !path.matches("[a-zA-Z0-9/_-]{1,100}")
-                            || !("GET".equals(method) || "POST".equals(method))) return;
-                    requests.execute(() -> {
+                    if (!id.matches("[a-zA-Z0-9-]{1,80}") || !ServiceRoutes.allowed(tutor, method, path)) return;
+                    (tutor ? tutorRequests : requests).execute(() -> {
                         JSONObject result;
-                        try { result = execute(id, path, method, request); }
+                        if (closed) return;
+                        try { result = execute(id, path, method, request, tutor); }
                         catch (Exception failure) {
                             result = new JSONObject();
                             try {
                                 result.put("id", id).put("status", 503).put("body",
-                                    new JSONObject().put("error", "Сервис аккаунтов временно недоступен"));
+                                    new JSONObject().put("error", tutor ? "Наставник недоступен" : "Сервис аккаунтов временно недоступен"));
                             } catch (Exception ignored) { return; }
                         }
                         String json = result.toString();
                         activity.runOnUiThread(() -> {
-                            if (!activity.isDestroyed() && !activity.isFinishing()) {
+                            if (!closed && !activity.isDestroyed() && !activity.isFinishing()) {
                                 try { reply.postMessage(json); } catch (RuntimeException ignored) { }
                             }
                         });
@@ -59,12 +67,12 @@ final class AccountBridge {
             });
     }
 
-    private JSONObject execute(String id, String path, String method, JSONObject request) throws Exception {
-        URL url = new URL(ORIGIN + "/api/accounts/" + path);
+    private JSONObject execute(String id, String path, String method, JSONObject request, boolean tutor) throws Exception {
+        URL url = new URL(ORIGIN + (tutor ? path : "/api/accounts/" + path));
         HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
         try {
             connection.setConnectTimeout(15000);
-            connection.setReadTimeout(30000);
+            connection.setReadTimeout(tutor ? 90000 : 30000);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestMethod(method);
             connection.setRequestProperty("Origin", ORIGIN);
@@ -72,28 +80,33 @@ final class AccountBridge {
             connection.setUseCaches(false);
             String cookies = CookieManager.getInstance().getCookie(url.toString());
             if (cookies != null) connection.setRequestProperty("Cookie", cookies);
-            for (String name : new String[]{"X-CodePath-Csrf", "X-CodePath-Account-Id"}) {
+            String[] headers = tutor
+                ? new String[]{"X-CodePath-Session", "X-CodePath-Request-Id", "X-CodePath-Job-Owner"}
+                : new String[]{"X-CodePath-Csrf", "X-CodePath-Account-Id"};
+            for (String name : headers) {
                 String value = request.optString(name);
                 if (!value.isEmpty()) {
-                    if (!value.matches("[a-zA-Z0-9_-]{1,160}")) throw new IllegalArgumentException("Invalid header");
+                    if (!value.matches(tutor ? "[a-zA-Z0-9_.-]{1,200}" : "[a-zA-Z0-9_-]{1,160}")) throw new IllegalArgumentException("Invalid header");
                     connection.setRequestProperty(name, value);
                 }
             }
             if ("POST".equals(method)) {
                 byte[] body = request.getString("body").getBytes(StandardCharsets.UTF_8);
-                if (body.length > MAX_BYTES) throw new IllegalArgumentException("Request too large");
+                if (body.length > (tutor ? 131072 : MAX_BYTES)) throw new IllegalArgumentException("Request too large");
                 connection.setRequestProperty("Content-Type", "application/json");
                 connection.setDoOutput(true);
                 connection.setFixedLengthStreamingMode(body.length);
                 try (java.io.OutputStream output = connection.getOutputStream()) { output.write(body); }
             }
             int status = connection.getResponseCode();
+            boolean updatedCookies = false;
             for (Map.Entry<String, List<String>> header : connection.getHeaderFields().entrySet()) {
-                if ("Set-Cookie".equalsIgnoreCase(header.getKey())) {
+                if (!tutor && "Set-Cookie".equalsIgnoreCase(header.getKey())) {
+                    updatedCookies = true;
                     for (String cookie : header.getValue()) CookieManager.getInstance().setCookie(url.toString(), cookie);
                 }
             }
-            CookieManager.getInstance().flush();
+            if (updatedCookies) CookieManager.getInstance().flush();
             InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
             if (stream == null) throw new IllegalStateException("Empty account response");
             try (InputStream input = stream; ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
@@ -109,5 +122,5 @@ final class AccountBridge {
         } finally { connection.disconnect(); }
     }
 
-    void close() { requests.shutdownNow(); }
+    void close() { closed = true; requests.shutdownNow(); tutorRequests.shutdownNow(); }
 }

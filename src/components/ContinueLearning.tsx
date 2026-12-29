@@ -11,7 +11,7 @@ import {nextPersonalNodeId} from '../learning/navigation';
 import {Button} from './ui';
 import {GenerationProgress} from './GenerationProgress';
 import {t,currentInterfaceLanguage} from '../i18n/locale';
-import {isAndroidPreview,isAndroidSharedServer} from '../platform/environment';
+import { usesDeviceTutor } from '../ai/tutor-fetch';
 
 export function ContinueLearning({language,title,subjectKind='language',subjectKey,cardAction=false,restoreFailure=false,resumeProgram}:{language:string;title:string;subjectKind?:'language'|'topic';subjectKey?:string;courseId?:string;cardAction?:boolean;restoreFailure?:boolean;resumeProgram?:DynamicProgram}){
  const {profile,saveState}=useLearning(),generation=useGeneration();
@@ -24,7 +24,7 @@ export function ContinueLearning({language,title,subjectKind='language',subjectK
  // A progress card must resume its displayed program. The language-choice screen can still request a new plan.
  const program=resumeProgram??programs.find(program=>program.request.locale===locale);
  const disabledAI=!profile.aiConsent?.enabled || profile.aiSetup?.mode==='none';
- const offlineAndroid=isAndroidPreview()&&!isAndroidSharedServer();
+ const offlineAndroid=usesDeviceTutor(profile.aiSetup?.mode);
  const active=generation.jobs.find(job=>generationTargetsMatch(job,target)&&generationPending(job));
  const latestJob=generation.jobs.filter(job=>generationTargetsMatch(job,target)).sort((a,b)=>b.createdAt-a.createdAt)[0];
  const failed=latestJob?.input.request.locale===locale&&latestJob?.phase==='failed'&&!active&&(!program||Date.parse(program.accepted!.at)<latestJob.createdAt);

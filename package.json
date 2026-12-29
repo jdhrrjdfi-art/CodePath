@@ -8,14 +8,14 @@
   "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Новая иконка CodePath с поддержкой системной окраски",
-      "Больше открытого фона на главной и в настройках оформления",
-      "Рекомендации настроек открываются нажатием на строку"
+      "Серверный ИИ CodePath, свой API и модели на устройстве",
+      "Вход по почте и синхронизация с сайтом",
+      "Новая иконка и больше открытого фона на главной и в настройках"
     ],
     "en": [
-      "New CodePath icon with support for system tinting",
-      "More of your wallpaper shows on Home and in appearance settings",
-      "Tap a suggestion row to open its settings"
+      "Choose CodePath AI, your own API or an on-device model",
+      "Sign in by email and sync with the website",
+      "New icon and more visible wallpaper on Home and in settings"
     ]
   },
   "description": "Local-first programming practice with real browser execution",

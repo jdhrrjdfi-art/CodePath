@@ -1,3 +1,4 @@
+import { androidTutor } from '../accounts/android-request';
 import { fetchTutor } from '../ai/tutor-fetch';
 import {isCodePathPages} from '../platform/environment';
 import { currentInterfaceLanguage } from '../i18n/locale';
@@ -17,8 +18,11 @@ export const tutorApi: TutorProvider & { generateProgram(request: Record<string,
   async status(signal) {
     let expected:{provider:string;model:string}|undefined;
     let statusUrl='/api/tutor/status';
-    if(typeof window!=='undefined' && (isCodePathPages())){
+    if(typeof window!=='undefined' && (isCodePathPages() || androidTutor())){
       const profile=await loadProfile();const model=profile?.aiSetup?.browserModel;
+      if(androidTutor() && (!profile?.aiConsent?.enabled || profile.aiSetup?.mode!=='api')){
+        return {available:false, configured:false, session:null, state:'not-configured'};
+      }
       if(profile?.aiSetup?.mode==='local'&&model&&browserModels.some(item=>item.id===model)){
         let state=localModelStatus(model);
         if(!state.ready&&!state.loading&&!state.error){void loadBrowserModel(model).catch(()=>{});state=localModelStatus(model);}

@@ -276,3 +276,58 @@ test('onboarding requires a connected AI before completion', async ({ page }) =>
   expect(backend.selections).toEqual([expect.objectContaining({ mode: 'api', model: 'test/model' })]);
   expect((await readStoredProfile(page)).learningPreferences.experience).toBe('beginner');
 });
+
+test('installed Android switches between the real tutor protocol and on-device AI without sending local requests', async ({page},info)=>{
+  await page.setViewportSize({width:360,height:780});
+  await useAndroidDevice(page);
+  await page.addInitScript(()=>{
+    const sent: string[] = [];
+    const bridge = {
+      onmessage: null as null | ((event: MessageEvent<string>)=>void),
+      postMessage(raw: string) {
+        const {id,method,path,...request}=JSON.parse(raw);
+        sent.push(method+' '+path);
+        const body = method==='GET'
+          ? {available:true,configured:true,session:'v1.test-signature',engine:'cloudflare',model:'auto',providerKind:'cloud',budgetApplies:true}
+          : {ok:request['X-CodePath-Session']==='v1.test-signature' && request.body==='{}'};
+        queueMicrotask(()=>bridge.onmessage?.(new MessageEvent('message',{data:JSON.stringify({id,status:200,body})})));
+      },
+    };
+    Object.assign(window,{CodePathTutor:bridge,androidSent:sent});
+  });
+  await page.route('**/api/tutor**', route=>route.abort());
+  await seedSyntheticProfile(page,{theme:'dark'});
+  const section=page.locator('#ai-settings');
+  const button=(name:string)=>section.getByRole('button',{name,exact:true});
+  await button('Подключить').click();
+  await expect.poll(async()=>(await readStoredProfile(page)).aiSetup?.api?.provider).toBe('cloudflare');
+  await expect(section.getByText('Подключено',{exact:true})).toBeVisible();
+  await page.screenshot({path:info.outputPath('server.png')});
+  const send=()=>page.evaluate(async()=>{
+    const service=await import('/src/ai/tutor-fetch.ts');
+    try {
+      const r=await service.fetchTutor('/api/tutor',{method:'POST',headers:{'X-CodePath-Session':'v1.test-signature'},body:'{}'});
+      return (await r.json()).ok;
+    } catch { return false; }
+  });
+  expect(await send()).toBe(true);
+  await button('Через API').click();
+  await expect(section.locator('input[type=password]')).toBeVisible();
+  await expect(button('Подключить')).toBeDisabled();
+  await button('На устройстве').click();
+  await section.getByRole('button',{name:/Qwen3-4B-Q4_K_M/}).click();
+  await expect.poll(async()=>(await readStoredProfile(page)).aiSetup?.mode).toBe('local');
+  expect(await send()).toBe(false);
+  expect(await page.evaluate(()=>Reflect.get(window,'androidSent').filter((s:string)=>s.startsWith('POST')))).toEqual(['POST /api/tutor']);
+  await page.reload();
+  await expect(button('На устройстве')).toHaveAttribute('aria-pressed','true');
+  await button('На сервере').click();
+  await button('Подключить').click();
+  await expect.poll(async()=>(await readStoredProfile(page)).aiSetup?.mode).toBe('api');
+  await button('Отключить ИИ').click();
+  await expect.poll(async()=>(await readStoredProfile(page)).aiSetup?.mode).toBe('none');
+  await page.reload();
+  await expect(button('Подключить')).toBeVisible();
+  expect(await send()).toBe(false);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
+});

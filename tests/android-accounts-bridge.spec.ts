@@ -7,15 +7,27 @@ test.use({
 
 test('standalone email login uses the account bridge and opens the code entry form', async ({ page }) => {
   await page.addInitScript(() => {
+    const user = { id: 'android-test', username: 'TestStudent', provider: 'email', admin: false };
     const bridge = {
       onmessage: null as null | ((event: MessageEvent<string>) => void),
       postMessage(raw: string) {
         const request = JSON.parse(raw);
+        const data = request.body ? JSON.parse(request.body) : {};
+        if (request.path === 'email/verify' && request.method === 'POST' && data.code === '123456' &&
+            request['X-CodePath-Csrf'] === 'synthetic-csrf') sessionStorage.setItem('signed-in', 'yes');
+        const signedIn = sessionStorage.getItem('signed-in') === 'yes';
+        if (signedIn && request.path === 'me' && request.method === 'GET') sessionStorage.setItem('session-read','yes');
+        if (signedIn && request.path === 'progress' && data.action === 'read' &&
+            request['X-CodePath-Account-Id'] === user.id && request['X-CodePath-Csrf'] === 'session-csrf') {
+          sessionStorage.setItem('progress-authorized','yes');
+        }
         const body = request.path === 'config'
           ? { configured: true, emailConfigured: true, githubConfigured: false, clientId: '' }
           : request.path === 'email/start'
             ? { csrf: 'synthetic-csrf', retryAfter: 60 }
-            : { user: null, csrf: null };
+            : request.path === 'progress'
+              ? { progress:data.progress ?? {version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}}, state:null, stateRevision:0 }
+              : signedIn ? { user, csrf: 'session-csrf' } : { user: null, csrf: null };
         setTimeout(() => bridge.onmessage?.(new MessageEvent('message', {
           data: JSON.stringify({ id: request.id, status: 200, body }),
         })), 0);
@@ -37,4 +49,12 @@ test('standalone email login uses the account bridge and opens the code entry fo
   await expect(resend).toHaveClass('account-inline-action');
   expect(await resend.evaluate(button => getComputedStyle(button).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
   await expect(page.locator('.account-profile-sheet .sheet-close-icon')).toBeVisible();
+  await page.getByLabel('Код из письма').fill('123456');
+  await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('progress-authorized'))).toBe('yes');
+  await page.evaluate(()=>sessionStorage.removeItem('session-read'));
+  await page.reload();
+  await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('session-read'))).toBe('yes');
+  // A new profile resumes setup on Home. Its account menu lives in Settings.
+  await page.goto('/#/settings');
+  await expect(page.getByRole('banner').getByRole('button',{name:'TestStudent',exact:true})).toBeVisible();
 });

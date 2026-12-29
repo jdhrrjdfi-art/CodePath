@@ -1,7 +1,8 @@
-import { previewServer } from '../ai/tutor-fetch';
+import { androidTutor } from '../accounts/android-request';
+import { fetchTutor, previewServer } from '../ai/tutor-fetch';
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Cloud, KeyRound } from 'lucide-react';
-import { isAndroidPreview } from '../platform/environment';
+import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment';
 import { useGeneration } from '../state/generation-context';
 import { loadProfile } from '../storage/database';
 import { useLearning } from '../state/learning-context';
@@ -34,7 +35,7 @@ function isServerPool(status: Status) {
 }
 
 async function checkServer(signal: AbortSignal, personal = false): Promise<Status> {
-  const response = await fetch(previewServer && !personal ? '/api/server-tutor/status?model=auto&routes=1' : '/api/tutor/status?model=auto&routes=1', { signal, cache: 'no-store' });
+  const response = await fetchTutor(previewServer && !personal ? '/api/server-tutor/status?model=auto&routes=1' : '/api/tutor/status?model=auto&routes=1', { signal, cache: 'no-store' });
   if (!response.ok) throw new Error();
   const status: Status = await response.json();
   if (status.available !== true || typeof status.session !== 'string' || !status.session) throw new Error();
@@ -72,18 +73,25 @@ export function AiSettings({ onboarding = false, onConnectionChange }: Props = {
     if (value && choice) void saveAiSetup(choice);
     if (onboarding) onConnectionChange?.(value ? choice : undefined);
   }, [choice, saveAiSetup, onboarding, onConnectionChange]);
-  if (!isAndroidPreview()) return <WebAiSettings key={account.user?.id} onboarding={onboarding} onConnectionChange={onConnectionChange} beforeDisable={beforeDisable} />;
-  return <section className={'settings-section' + (onboarding ? ' onboarding-ai-settings' : '')} id="ai-settings">
+  const installed = isAndroidPreview() && !isAndroidSharedServer();
+  const localPicker = installed ? <AiSetup canDisable={!onboarding && !!profile.aiConsent?.enabled && profile.aiSetup?.mode !== 'api'}
+    beforeDisable={beforeDisable} value={choice?.mode === 'local' ? choice : undefined} onChange={setChoice} onReady={ready}/> : null;
+  if (installed && !androidTutor()) return <section className={'settings-section' + (onboarding ? ' onboarding-ai-settings' : '')} id="ai-settings">
     {!onboarding && <h2>{t('Настройки ИИ')}</h2>}
-    <AiSetup canDisable={!onboarding && !!profile.aiConsent?.enabled} beforeDisable={beforeDisable} value={choice} onChange={setChoice} onReady={ready}/>
+    {localPicker}
   </section>;
+  return <WebAiSettings key={account.user?.id} onboarding={onboarding} onConnectionChange={onConnectionChange}
+    beforeDisable={beforeDisable} localPicker={localPicker} />;
 }
 
-function WebAiSettings({ onboarding, onConnectionChange, beforeDisable }: Props & { beforeDisable: () => Promise<void> }) {
+function WebAiSettings({ onboarding, onConnectionChange, beforeDisable, localPicker }: Props & {
+  beforeDisable: () => Promise<void>; localPicker: React.ReactNode;
+}) {
   const { profile, saveAiSetup } = useLearning();
   const { user } = useAccounts();
   const preview = previewServer;
   const enabled = profile.aiConsent?.enabled === true && profile.aiSetup?.mode !== 'none';
+  const [device, setDevice] = useState(!!localPicker && profile.aiSetup?.mode === 'local');
   const [api, setApi] = useState(!!(enabled && profile.aiSetup?.api && profile.aiSetup.api.provider !== 'cloudflare'));
   const [model, setModel] = useState('');
   const [key, setKey] = useState('');
@@ -111,6 +119,7 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable }: Props 
   }, [user?.id, auth, preview]);
 
   useEffect(() => {
+    if (device) return;
     const controller = new AbortController();
     setStatus(undefined);
     const timeout = window.setTimeout(() => { controller.abort(); setStatus(null); }, 10000);
@@ -118,7 +127,7 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable }: Props 
       if (!controller.signal.aborted) setStatus(result);
     }).catch(() => { if (!controller.signal.aborted) setStatus(null); }).finally(() => clearTimeout(timeout));
     return () => { clearTimeout(timeout); controller.abort(); };
-  }, [revision, user?.id, api]);
+  }, [revision, user?.id, api, device]);
 
   const reuse = !key.trim() && saved?.model === model.trim();
   const provider = reuse ? saved?.provider : apiProvider(key, model);
@@ -128,10 +137,11 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable }: Props 
     status?.engine === provider && (preview ? status?.setupMode === 'api' : status?.model === model.trim());
   const connected = api ? personal && !error : service && !saved?.active && (configured || (onboarding && !profile.aiSetup));
   useEffect(() => {
+    if (device) return;
     if (!connected || busy) return onConnectionChange?.(undefined);
     if (profile.aiSetup) return onConnectionChange?.(profile.aiSetup);
     onConnectionChange?.(serverChoice);
-  }, [connected, busy, profile.aiSetup, onConnectionChange]);
+  }, [device, connected, busy, profile.aiSetup, onConnectionChange]);
 
   async function run(action: () => Promise<void>) {
     if (busy) return;
@@ -183,7 +193,17 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable }: Props 
   return <section className={'settings-section' + (onboarding ? ' onboarding-ai-settings' : '')} id="ai-settings">
     {!onboarding && <h2>{t('Настройки ИИ')}</h2>}
     <div className="ai-setup ai-settings-layout">
-      <div className="ai-setup-options" role="radiogroup" aria-label={t('Режим ИИ')}>
+      {localPicker ? <div className="glass-speed native-ai-modes" role="group" aria-label={t('Режим ИИ')}>
+        <button type="button" disabled={busy} aria-pressed={!device && !api} onClick={() => {
+          setDevice(false); setApi(false); setError(''); setKey('');
+        }}>{t('На сервере')}</button>
+        <button type="button" disabled={busy} aria-pressed={!device && api} onClick={() => {
+          setDevice(false); setApi(true); setError('');
+        }}>{t('Через API')}</button>
+        <button type="button" disabled={busy} aria-pressed={device} onClick={() => {
+          setDevice(true); setKey(''); setError('');
+        }}>{t('На устройстве')}</button>
+      </div> : <div className="ai-setup-options" role="radiogroup" aria-label={t('Режим ИИ')}>
         <button className="ai-setup-option" type="button" role="radio" aria-checked={!api} disabled={busy} onClick={() => void selectServer()}>
           <Cloud size={26}/><strong>{t('На сервере')}</strong>
           <span>{t('CodePath сам выберет доступную модель. Ключ не нужен.')}</span>
@@ -191,8 +211,8 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable }: Props 
         <button className="ai-setup-option" type="button" role="radio" aria-checked={api} disabled={busy} onClick={() => { setApi(true); setError(''); }}>
           <KeyRound size={26}/><strong>{t('Через API')}</strong><span>{t('Свой ключ и модель')}</span>
         </button>
-      </div>
-      <section className={api ? 'ai-setup-detail ai-settings-controls' : 'ai-settings-controls'} data-private>
+      </div>}
+      {device ? localPicker : <section className={api ? 'ai-setup-detail ai-settings-controls' : 'ai-settings-controls'} data-private>
         {api && <div className="ai-settings-fields">
           <label>{t('API-ключ')}<input type="password" value={key} maxLength={512} disabled={busy} autoComplete="off" onChange={event => { setKey(event.target.value); setError(''); }}/></label>
           <label>{t('Модель')}<input value={model} maxLength={120} disabled={busy} onChange={event => { setModel(event.target.value); setError(''); }} placeholder={provider ? suggestedApiModels[provider] ?? "model-id" : "model-id"}/></label>
@@ -221,7 +241,7 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable }: Props 
           {!onboarding && enabled && <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(beforeDisable)}>{t('Отключить ИИ')}</Button>}
           {error && <p role="alert" className="ai-connection-error">{error}</p>}
         </div>
-      </section>
+      </section>}
     </div>
   </section>;
 }

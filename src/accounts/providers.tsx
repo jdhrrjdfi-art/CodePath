@@ -36,18 +36,17 @@ export function AccountProviders() {
   return <section className="account-providers" aria-label={t('Войти через')}>
     <strong>{t('Войти через')}</strong>
     <div className="account-provider-icons">
-      {offlineAndroid ? <button type="button" className="account-provider-icon" disabled aria-label={t('Войти через Google')}><GoogleLogo/></button> :
-      account.googleConfigured&&!account.google.unsupported&&<div className="google-provider-icon" aria-busy={!account.google.ready}>
+      {!isAndroidPreview() && account.googleConfigured&&!account.google.unsupported&&<div className="google-provider-icon" aria-busy={!account.google.ready}>
         <span className="google-provider-placeholder" aria-hidden="true"><GoogleLogo monochrome/></span>
         <div ref={element}/>
       </div>}
       <button type="button" className="account-provider-icon" disabled={offlineAndroid && !androidAccounts()} onClick={account.openEmail} aria-label={t('Войти по почте')} title={t('Войти по почте')}><Mail size={25}/></button>
-      <button type="button" className="account-provider-icon" disabled={isAndroidPreview()||githubBusy}
-        aria-label={t('Войти через GitHub')} title={t('Войти через GitHub')} onClick={()=>void signInWithGithub()}><GithubLogo/></button>
-      <button type="button" className="account-provider-icon" disabled={isAndroidPreview()||githubBusy}
-        aria-label={t('Войти через Discord')} title={t('Войти через Discord')} onClick={()=>void signInWithGithub('discord')}><DiscordLogo/></button>
+      {!isAndroidPreview() && account.githubConfigured && <button type="button" className="account-provider-icon" disabled={githubBusy}
+        aria-label={t('Войти через GitHub')} title={t('Войти через GitHub')} onClick={()=>void signInWithGithub()}><GithubLogo/></button>}
+      {!isAndroidPreview() && account.discordConfigured && <button type="button" className="account-provider-icon" disabled={githubBusy}
+        aria-label={t('Войти через Discord')} title={t('Войти через Discord')} onClick={()=>void signInWithGithub('discord')}><DiscordLogo/></button>}
     </div>
     {githubError&&<p className="account-provider-error" role="alert">{t(githubError)}</p>}
-    {account.google.error&&<div className="account-provider-error"><span role={account.google.unsupported?'status':'alert'}>{t(account.google.error)}</span>{!account.google.unsupported&&<button type="button" className="icon-button" onClick={account.google.retry} aria-label={t('Обновить вход')} title={t('Обновить вход')}><RotateCw size={17}/></button>}</div>}
+    {!isAndroidPreview()&&!account.google.unsupported&&account.google.error&&<div className="account-provider-error"><span role="alert">{t(account.google.error)}</span><button type="button" className="icon-button" onClick={account.google.retry} aria-label={t('Обновить вход')} title={t('Обновить вход')}><RotateCw size={17}/></button></div>}
   </section>;
 }

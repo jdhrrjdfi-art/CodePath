@@ -2677,6 +2677,7 @@ const translations: Readonly<Record<string, string>> = {
   "Ключ действует до перезапуска сервера. Запросы могут быть платными.": "The key lasts until the server restarts. Requests may incur charges.",
   "Не удалось распознать ключ. Проверь ключ и название модели.": "Unrecognized key. Check your key and model name.",
   "На сервере": "On the server",
+  "На устройстве": "On device",
   "Модель работает на серверах Cloudflare": "The model runs on Cloudflare servers",
   "Свой ключ и модель": "Your own key and model",
   "Производитель": "Provider",

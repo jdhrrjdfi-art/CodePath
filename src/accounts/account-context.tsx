@@ -21,7 +21,7 @@ import {EmailCodeInput} from './EmailCodeInput';
 import {AccountIntegrations} from './integrations';
 import {AccountDirectory} from './directory';
 import { validateProjectLibrary, type ProjectLibrary } from '../learning/projects';
-import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment';
+import { isAndroidPreview, isAndroidSharedServer, isCodePathPages } from '../platform/environment';
 import { androidAccounts } from './android-request';
 import { recentEmail, rememberEmail } from './recent-email';
 export interface ProjectSyncReply {revision:number;library:ProjectLibrary;conflict?:boolean;history:{revision:number;updatedAt:number}[]}
@@ -67,12 +67,12 @@ export function AccountProvider({children}:{children:ReactNode}) {
     const deadline=window.setTimeout(()=>{abort.abort();setMode('error');},12000);
     void request<{configured:boolean;clientId?:string;emailConfigured?:boolean;githubConfigured?:boolean;discordConfigured?:boolean;linkingConfigured?:boolean}>('config',undefined,undefined,undefined,abort.signal).then(async config=>{
       if(abort.signal.aborted)return;
-      if(!config.configured){setMode('demo');return;}
-      setClientId(config.clientId!);
+      if(!config.configured){setMode(androidAccounts() || isCodePathPages() ? 'error' : 'demo');return;}
+      setClientId(androidAccounts() ? '' : config.clientId ?? '');
       setEmailConfigured(config.emailConfigured===true);
       setGithubConfigured(config.githubConfigured===true);
       setDiscordConfigured(config.discordConfigured===true);
-      setLinkingConfigured(config.linkingConfigured===true);
+      setLinkingConfigured(!androidAccounts() && config.linkingConfigured===true);
       const result=await request<{user:AccountUser|null;csrf:string|null}>('me',undefined,undefined,undefined,abort.signal);
       if(abort.signal.aborted||resetPending())return;
       setUser(result.user);userRef.current=result.user;

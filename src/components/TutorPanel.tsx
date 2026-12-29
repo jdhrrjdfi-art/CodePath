@@ -8,7 +8,7 @@ import { useLearning } from '../state/learning-context';
 import { modelLabel } from './AiConnection';
 import { programPreparedLessonIds } from '../learning/program-practice';
 import { Button } from './ui';
-import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment';
+import { usesDeviceTutor } from '../ai/tutor-fetch';
 import { AndroidAssistant } from './AndroidAssistant';
 import { AutomaticErrorGate, automaticHelpEnabled, boundedTutorExercise, errorHelpQuestion, type TutorFailure } from '../ai/error-help';
 import { sameTutorPermission } from '../domain/ai-consent';
@@ -23,7 +23,8 @@ export function AiConsentControl() {
 }
 interface TutorPanelProps { languageId: string; exercise?: TutorExercise; dynamicStudy?: DynamicStudyContext; onHelp?: (solution: boolean) => void; initialQuestion?: string; suggestion?: 'recommend' | 'map-goal' | 'report' | 'explain'; compact?: boolean; workbench?: boolean; failure?: TutorFailure | null; revealQuestion?: number }
 export function TutorPanel(props: TutorPanelProps) {
-  return isAndroidPreview() && !isAndroidSharedServer() ? <AndroidAssistant languageId={props.languageId} exercise={props.exercise} onHelp={props.onHelp} /> : <ServerTutorPanel {...props} />;
+  const { profile } = useLearning();
+  return usesDeviceTutor(profile.aiSetup?.mode) ? <AndroidAssistant languageId={props.languageId} exercise={props.exercise} onHelp={props.onHelp} /> : <ServerTutorPanel {...props} />;
 }
 function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggestion, initialQuestion, compact = false, workbench = false, failure, revealQuestion = 0 }: TutorPanelProps) {
   const { profile, setAutomaticErrorHelp, saveState } = useLearning();

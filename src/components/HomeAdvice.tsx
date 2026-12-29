@@ -1,4 +1,4 @@
-import { fetchTutor } from '../ai/tutor-fetch';
+import { fetchTutor, usesDeviceTutor } from '../ai/tutor-fetch';
 import { GlassLens } from './GlassLens';
 import { accentPalettes, appearanceSettings } from '../appearance/settings';
 import { backgroundPresets } from '../appearance/backgrounds';
@@ -24,7 +24,7 @@ import { describeInterest, getInterestCourses } from '../content/interests';
 import { getCourse, getCourseLessons, getLesson } from '../content/catalog';
 import { getLanguageExecutor } from '../runtime/executors';
 import { onResetIntent } from '../accounts/reset-session';
-import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment';
+
 import type { Profile } from '../domain/types';
 
 const adviceIcons: Partial<Record<string, typeof BookOpen>> = {
@@ -238,7 +238,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   const study = candidates.filter(item => !preferences.includes(item));
   const pool = { candidates: study.map(({ id, title }) => ({ id, title })), facts };
   const locale = currentInterfaceLanguage(), setup = profile.aiSetup;
-  const offline = isAndroidPreview() && !isAndroidSharedServer();
+  const offline = usesDeviceTutor(setup?.mode);
   const enabled = Boolean(!memoryOnly && setup && setup.mode !== 'none' && profile.aiConsent?.enabled &&
     (!offline || setup.mode === 'local' && hasDeviceAssistant()));
   const block = generation.jobs.some(generationPending);
