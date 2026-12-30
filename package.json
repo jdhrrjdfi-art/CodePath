@@ -8,14 +8,14 @@
   "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Серверный ИИ CodePath, свой API и модели на устройстве",
-      "Вход по почте и синхронизация с сайтом",
-      "Новая иконка и больше открытого фона на главной и в настройках"
+      "Кнопки и карточки мягко пружинят при нажатии. В настройках можно попробовать эффект и настроить его под себя.",
+      "Переключатели двигаются плавнее, а окна и панели аккуратно раскрываются и закрываются.",
+      "В списках легче проследить за изменениями. Графики и индикаторы прогресса плавно обновляются."
     ],
     "en": [
-      "Choose CodePath AI, your own API or an on-device model",
-      "Sign in by email and sync with the website",
-      "New icon and more visible wallpaper on Home and in settings"
+      "Buttons and cards spring back gently when you release them. Try the effect and adjust it in settings.",
+      "Switches glide into place, and dialogs and panels open and close smoothly.",
+      "List changes are easier to follow. Charts and progress indicators animate as values change."
     ]
   },
   "description": "Local-first programming practice with real browser execution",
