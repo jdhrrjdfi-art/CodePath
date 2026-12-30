@@ -10,7 +10,7 @@ export function Select({ label, value, options, onChange, disabled = false }: {
 }) {
   const id = useId(), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false), [active, setActive] = useState(0);
-  const present = useExitPresence(open);
+  const present = useExitPresence(open, menu);
   const [position, setPosition] = useState({ left: 12, top: 12, width: 240, maxHeight: 280 });
   const search = useRef({ text: '', at: 0 });
   const available = options.map((option, index) => option.disabled ? -1 : index).filter(index => index >= 0);
@@ -37,6 +37,7 @@ export function Select({ label, value, options, onChange, disabled = false }: {
     const desired = Math.min(288, options.length * 44 + 12);
     const upwards = bottom < desired && above > bottom;
     const maxHeight = Math.max(44, Math.min(desired, upwards ? above : bottom));
+    if (menu.current) menu.current.dataset.side = upwards ? 'above' : 'below';
     setPosition({ left: Math.max(12, Math.min(rect.left, innerWidth - Math.min(rect.width, innerWidth - 24) - 12)),
       top: upwards ? Math.max(offsetTop + 12, rect.top - maxHeight - 6) : rect.bottom + 6,
       width: Math.min(rect.width, innerWidth - 24), maxHeight });
@@ -96,7 +97,7 @@ export function Select({ label, value, options, onChange, disabled = false }: {
       <span>{options[selected]?.label ?? t("Выбери вариант")}</span><ChevronDown size={17} aria-hidden="true" />
     </button>
     {present && createPortal(<div ref={menu} id={id} role="listbox" aria-label={label} popover="manual"
-      className="select-menu" style={position} data-closing={!open || undefined} inert={!open}>
+      className="select-menu" style={position} inert={!open}>
       {options.map((option, index) => <div key={option.value} id={id + '-' + index} role="option"
         aria-selected={value === option.value} aria-disabled={option.disabled || undefined} data-highlighted={active === index} data-value={option.value}
         className="select-option" onPointerMove={() => { if (!option.disabled) setActive(index); }}

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { seedSyntheticProfile, readRecords, writePython } from './controls-helpers';
-import { readStoredProfile } from './onboarding-helpers';
+import { seedSyntheticProfile, readRecords } from './controls-helpers';
+import { mockAiSetup, readStoredProfile } from './onboarding-helpers';
 
 const output = 'artifacts/animation-system';
 const styles = [['smooth', 'Плавный'], ['spring', 'Пружинный'], ['airy', 'Воздушный']] as const;
@@ -20,16 +20,17 @@ test.beforeEach(async ({ page }) => {
   });
 });
 async function sample(page: Page) {
-  await page.getByRole('button', { name: 'Предпросмотр анимаций', exact: true }).click();
-  await expect.poll(() => page.locator('.motion-sample').evaluate(element =>
-    element.getAnimations().some(effect => effect.id === 'codepath-success' || effect.id === 'codepath-lesson'))
-  ).toBe(true);
-  return page.locator('.motion-sample').evaluate(element => {
-    const animation = element.getAnimations().find(effect => effect.id === 'codepath-success' || effect.id === 'codepath-lesson')!;
-    if (!animation) throw new Error('Actual completion animation was not started');
+  const button = page.locator('.press-sample');
+  await button.focus();
+  await page.keyboard.down('Space');
+  await expect.poll(() => button.evaluate(el => parseFloat(getComputedStyle(el).scale))).toBeGreaterThan(1);
+  await page.keyboard.up('Space');
+  return button.evaluate(element => {
+    const animation = element.getAnimations().find(effect => effect.id === 'codepath-release')!;
+    if (!animation) throw new Error('Missing elastic return after releasing Space');
     animation.pause(); const duration = Number(animation.effect!.getTiming().duration);
-    animation.currentTime = duration * .15; const first = getComputedStyle(element).transform, opacity = getComputedStyle(element).opacity;
-    animation.currentTime = duration * .7; const second = getComputedStyle(element).transform;
+    animation.currentTime = duration * .15; const first = getComputedStyle(element).scale, opacity = getComputedStyle(element).opacity;
+    animation.currentTime = duration * .7; const second = getComputedStyle(element).scale;
     const frames = (animation.effect as KeyframeEffect).getKeyframes(); animation.play();
     return { duration, first, second, frames, opacity };
   });
@@ -60,7 +61,8 @@ for (const theme of ['dark', 'light'] as const) test(`${theme}: selectable globa
 test('fixed motion timing is calm by default, disabling and re-enabling motion works', async ({ page }) => {
   await seedSyntheticProfile(page);
   await expect(page.getByRole('combobox', { name: 'Скорость анимаций', exact: true })).toHaveCount(0);
-  expect((await sample(page)).duration).toBe(416);
+  await expect(page.locator('.glass-speed button[aria-pressed=true]')).toHaveText('Обычно');
+  expect((await sample(page)).duration).toBe(460);
   await page.getByRole('button', { name: 'Анимации: Без анимаций', exact: false }).click();
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
   await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
@@ -73,13 +75,27 @@ test('fixed motion timing is calm by default, disabling and re-enabling motion w
 test('all route families share chosen motion, real card entrances and animated progress', async ({ page }) => {
   test.setTimeout(90000); await seedSyntheticProfile(page);
   await page.getByRole('button', { name: 'Анимации: Пружинный', exact: false }).click();
+  await mockAiSetup(page);
   const routes = ['/', '/learn', '/learn/courses/python-basics', '/learn/python-first-program/theory', '/studio', '/skills/python', '/program/python', '/knowledge', '/progress', '/settings', '/playground/python', '/playground/web', '/onboarding'];
   const evidence = [];
   for (const route of routes) {
     await page.evaluate(() => { (window as any).__motionCalls = []; }); await page.goto('/#' + route);
     await expect(page.locator('main h1').first()).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-motion-style', 'spring');
-    await expect.poll(() => page.evaluate(() => (window as any).__motionCalls.filter((record: any) => /^codepath-(page|reveal)$/.test(record.animation.id)).length)).toBeGreaterThan(0);
+    if (route === '/onboarding') {
+      // Setup has its own stage instead of Shell's route container.
+      const poses = await page.locator('.setup-intro').evaluate(el => {
+        const animation = el.getAnimations().find(a => (a as CSSAnimation).animationName === 'stage-settle')!;
+        animation.pause();
+        animation.currentTime = 0;
+        const first = getComputedStyle(el).translate;
+        animation.finish();
+        return [first, getComputedStyle(el).translate];
+      });
+      expect(poses[0]).not.toEqual(poses[1]);
+    } else {
+      await expect.poll(() => page.evaluate(() => (window as any).__motionCalls.filter((record: any) => /^codepath-(page|reveal)$/.test(record.animation.id)).length), { message: route }).toBeGreaterThan(0);
+    }
     evidence.push({ route, events: await page.evaluate(() => (window as any).__motionCalls.map((record: any) => record.animation.id)) });
   }
   await page.goto('/#/');
@@ -91,8 +107,9 @@ test('all route families share chosen motion, real card entrances and animated p
 });
 
 test('native disclosures animate open and closed, rapid toggles and keyboard keep the final requested state', async ({ page }) => {
-  await seedSyntheticProfile(page); await page.goto('/#/');
-  const details = page.locator('.interest-home-links').first(), summary = details.locator('summary');
+  await seedSyntheticProfile(page);
+  const details = page.locator('.privacy-details'), summary = details.locator('summary');
+  await details.scrollIntoViewIfNeeded();
   const closed = (await details.boundingBox())!.height;
   await summary.click(); await expect(details).toHaveAttribute('open', '');
   await expect.poll(() => details.evaluate(element => element.getAnimations().some(animation => animation.id === 'codepath-disclosure'))).toBe(true);
@@ -130,14 +147,16 @@ test('off and OS reduced motion cancel all finite effects and preserve the previ
   await page.getByRole('button', { name: 'Анимации: Воздушный', exact: false }).click();
   await page.getByRole('button', { name: 'Анимации: Без анимаций', exact: false }).click();
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
-  await page.getByRole('button', { name: 'Предпросмотр анимаций', exact: true }).click();
+  await expect(page.locator('.press-sample')).toBeDisabled();
+  await page.locator('.motion-style-option[data-style=none]').hover();
   expect(await page.evaluate(() => document.getAnimations().filter(animation => animation.playState === 'running').length)).toBe(0);
   await expect(page.locator('.app-backdrop-canvas')).toHaveAttribute('data-animation', 'still');
   await page.reload(); await expect(page.getByRole('button', { name: 'Анимации: Без анимаций', exact: false })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('switch', { name: 'Анимации интерфейса', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Анимации: Воздушный', exact: false })).toHaveAttribute('aria-pressed', 'true');
   await page.emulateMedia({ reducedMotion: 'reduce' }); await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
-  await page.getByRole('button', { name: 'Предпросмотр анимаций', exact: true }).click();
+  await expect(page.locator('.motion-system-note')).toBeVisible();
+  await page.locator('.motion-style-option[data-style=airy]').hover();
   expect(await page.evaluate(() => document.getAnimations().filter(animation => animation.playState === 'running').length)).toBe(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' }); await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
   expect((await readStoredProfile(page)).settings.appearance?.motionStyle).toBe('airy');
@@ -149,7 +168,12 @@ test('real Python and Monaco stay usable without moving editor hit areas or anim
   await expect(page.locator('.monaco-editor')).toBeVisible();
   await page.waitForTimeout(650);
   await page.evaluate(() => { (window as any).__motionCalls = []; });
-  await writePython(page, 'print("animations keep Python working")');
+  // Monaco's EditContext can be a zero-sized input. Exercise the rendered editor and its real keyboard path.
+  const editor = page.getByRole('textbox', { name: 'Редактор python', exact: true });
+  await editor.focus();
+  await editor.press('ControlOrMeta+A');
+  await page.keyboard.insertText('print("animations keep Python working")');
+  await expect(page.locator('.monaco-editor .view-line').first()).toContainText('animations keep Python working');
   expect(await page.evaluate(() => (window as any).__motionCalls.every((record: any) => !record.element.closest('.monaco-editor')))).toBe(true);
   await page.getByRole('button', { name: 'Запустить', exact: true }).click();
   await expect(page.getByRole('log', { name: 'Вывод программы Python', exact: true })).toContainText('animations keep Python working', { timeout: 75000 });
@@ -166,26 +190,25 @@ test('real Python and Monaco stay usable without moving editor hit areas or anim
   expect(await page.locator('.sheet-content').evaluate(element => !element.getAnimations().some(animation => (animation.effect as KeyframeEffect).getKeyframes().some(frame => frame.transform && frame.transform !== 'none')))).toBe(true);
 });
 
-test('changing style cancels an in-flight effect and disabling motion settles a closing disclosure', async ({ page }) => {
+test('turning motion off settles a moving press and an open disclosure', async ({ page }) => {
   await seedSyntheticProfile(page);
-  await sample(page);
-  await page.locator('.motion-sample').evaluate(element => {
-    const animation = element.getAnimations().find(animation => animation.id === 'codepath-success')!;
-    animation.pause(); (window as any).__previousMotion = animation;
-  });
-  await page.getByRole('button', { name: 'Анимации: Воздушный', exact: false }).click();
-  expect(await page.evaluate(() => (window as any).__previousMotion.playState)).toBe('idle');
-  await page.goto('/#/playground/python');
-  await page.getByRole('button', { name: 'Шрифт и вид · настройки редактора', exact: true }).click();
-  const details = page.locator('.editor-font-preview'), summary = details.locator('summary');
-  await summary.click(); await expect(details).not.toHaveAttribute('open');
-  await summary.click(); await expect(details).toHaveAttribute('open', '');
-  await expect.poll(() => details.evaluate(element => element.getAnimations().some(animation => animation.id === 'codepath-disclosure'))).toBe(true);
+  const details = page.locator('.privacy-details'), summary = details.locator('summary');
   await summary.click();
+  await expect(details).toHaveAttribute('open', '');
+  await expect.poll(() => details.evaluate(element => element.style.overflow)).toBe('');
+  await summary.click();
+  await details.evaluate(element => {
+    const closing = element.getAnimations().find(animation => animation.id === 'codepath-disclosure')!;
+    closing.pause();
+    const release = element.querySelector('summary')!.getAnimations().find(a => a.id === 'codepath-release')!;
+    release.pause();
+    (window as any).__previousMotion = release;
+  });
   await page.evaluate(async () => {
     const { applyAppearance, appearanceSettings } = await import('/src/appearance/settings.ts');
     applyAppearance('light', { ...appearanceSettings(), motion: false }, false);
   });
+  await expect.poll(() => page.evaluate(() => (window as any).__previousMotion.playState)).toBe('idle');
   await expect(details).not.toHaveAttribute('open'); await expect(details).toHaveCSS('overflow', 'visible');
   expect(await details.evaluate(element => element.getAnimations().length)).toBe(0);
 });

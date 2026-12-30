@@ -1,14 +1,14 @@
 import { t } from "../i18n/locale";
 import { useRef, type ReactNode } from 'react';
 import { useSurfaceMotion } from '../appearance/motion';
-import { ArrowRight, Check, CircleAlert, LoaderCircle, RotateCcw, Terminal, X } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, RotateCcw, Terminal, X } from 'lucide-react';
 import type { ExecutionPhase, ConsoleExecution } from '../runtime/contracts';
 import type { ExerciseAssessment, ExerciseHelpState } from '../domain/practice';
 import type { PythonExercise } from '../domain/python';
 import type { TestResult } from '../domain/types';
 import { diagnosePythonProblem, rawPythonProblem } from '../learning/exercise-feedback';
 import { useLearning } from '../state/learning-context';
-import { Button } from './ui';
+import { Button, RuntimeState } from './ui';
 
 interface PythonRuntimeView {
   phase: ExecutionPhase;
@@ -23,17 +23,24 @@ export function PythonResult({ runtime, source, onRun, exercise, help, onNext, n
 }) {
   const { saveState } = useLearning();
   const success = runtime.results.length > 0 && runtime.results.every((result) => result.passed);
-  const surface = useRef<HTMLElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
   useSurfaceMotion(surface, runtime.phase + ':' + runtime.execution?.durationMs + ':' + runtime.results.map(result => result.passed).join(','), success ? onNext ? 'success' : 'lesson' : runtime.busy ? 'run' : 'result', runtime.phase !== 'idle');
   const label = { idle: t("Готов к запуску"), loading: t("Загружаем Python…"), running: t("Выполняем…"), success: t("Выполнено"), error: t("Есть ошибка"), stopped: t("Остановлено"), timeout: t("Время истекло") }[runtime.phase];
   const problem = runtime.assessment?.context.problem ?? (runtime.execution ? rawPythonProblem(runtime.execution) : undefined);
   const diagnosis = runtime.assessment?.diagnosis ?? (problem ? diagnosePythonProblem(problem) : undefined);
   const line = diagnosis?.line ? source.split('\n')[diagnosis.line - 1] : undefined;
-  return <section ref={surface} data-guide-target="preview" className="result-panel python-result" aria-label={t("Результат выполнения Python")}>
-    <div className="preview-toolbar"><span><Terminal size={15} />{t("Вывод Python")}</span><span className="runtime-state" role="status">{label}</span><button className="icon-button" aria-label={t("Перезапустить и выполнить код")} onClick={onRun} disabled={runtime.busy}><RotateCcw size={15} /></button></div>
+  return <section data-guide-target="preview" className="result-panel python-result" aria-label={t("Результат выполнения Python")}>
+    <div className="preview-toolbar"><span><Terminal size={15} />{t("Вывод Python")}</span><RuntimeState phase={runtime.phase} label={label} /><button className="icon-button" aria-label={t("Перезапустить и выполнить код")} onClick={onRun} disabled={runtime.busy}><RotateCcw size={15} /></button></div>
     {guide}
-    {runtime.busy && <div className="python-loading" role="status"><LoaderCircle size={18} className="spin" /><p>{runtime.phase === 'loading' ? t("Готовим Python к запуску. В первый раз понадобится немного времени.") : t("Код выполняется. Если программа зависла, нажми «Остановить».")}</p></div>}
-    <div className="python-output" role="log" aria-label={t("Вывод программы Python")}>{runtime.execution?.stdout ? <pre>{runtime.execution.stdout}</pre> : <p className="muted">{runtime.execution?.status === 'success' ? t("Программа завершилась без вывода. Чтобы показать текст, используй print().") : t("Здесь появится то, что выведет print().")}</p>}</div>
+    <div ref={surface} className="python-output" role="log" aria-label={t("Вывод программы Python")} aria-busy={runtime.busy}>
+      {runtime.busy ? <p className="python-loading">{runtime.phase === 'loading'
+        ? t("Готовим Python к запуску. В первый раз понадобится немного времени.")
+        : t("Код выполняется. Если программа зависла, нажми «Остановить».")}</p>
+        : runtime.execution?.stdout ? <pre>{runtime.execution.stdout}</pre>
+        : <p className="muted">{runtime.execution?.status === 'success'
+          ? t("Программа завершилась без вывода. Чтобы показать текст, используй print().")
+          : t("Здесь появится то, что выведет print().")}</p>}
+    </div>
     {runtime.execution?.stderr && <details className="python-stderr"><summary>{t("Дополнительные сообщения программы")}</summary><pre>{runtime.execution.stderr}</pre></details>}
     {runtime.execution?.error && <div className="python-error" role="alert" aria-label={t("Ошибка выполнения Python")}>
       <h3><CircleAlert size={17} />{runtime.phase === 'stopped' ? t("Программа остановлена") : diagnosis?.title ?? t("Запуск не завершён")}</h3>

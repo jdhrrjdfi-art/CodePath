@@ -1,3 +1,5 @@
+import { MotionList } from './MotionList';
+import { ActivityIndicator } from './ui';
 import { fetchTutor, usesDeviceTutor } from '../ai/tutor-fetch';
 import { GlassLens } from './GlassLens';
 import { accentPalettes, appearanceSettings } from '../appearance/settings';
@@ -385,10 +387,10 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
         <RefreshCw size={20} aria-hidden="true"/>
       </button>
     </header>
-    {busy && <p role="status">{t('Подбираем рекомендацию…')}</p>}
+    {busy && <p role="status" className="advice-loading"><ActivityIndicator />{t('Подбираем рекомендацию…')}</p>}
     {error && <p role="status">{t(error)} {error===dailyLimit&&<button className="button button-secondary advice-manual" type="button" onClick={()=>void recommend(false)}>{t('Подобрать по прогрессу')}</button>}</p>}
     {!busy && !error && visible.length===0 && <p role="status">{t('Пока нет подходящих рекомендаций.')}</p>}
-    <div className="home-advice-grid" key={revision} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => {
+    <MotionList className="home-advice-grid" aria-busy={busy} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => {
       const isSetting = candidate.href?.startsWith('#/settings');
       const title = <><span aria-hidden="true" className="advice-symbol"><AdviceIcon id={id} /></span><h3>{candidate.title}</h3></>;
       const dismiss = <button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button>;
@@ -410,6 +412,6 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
           <GlassLens />
         </>}
       </article>;
-    })}</div>
+    })}</MotionList>
   </section>;
 }

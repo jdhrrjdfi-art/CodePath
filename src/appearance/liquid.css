@@ -182,9 +182,34 @@
 .glass-slider input::-webkit-slider-thumb {appearance:none;width:32px;height:21px;border-radius:99px;background:#fff;box-shadow:0 2px 6px #0003}
 .glass-slider input::-moz-range-thumb {width:32px;height:21px;border-radius:99px;background:#fff;box-shadow:0 2px 6px #0003;border:0}
 .glass-slider button {width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--tile-rim);color:var(--text);background:var(--button-tint);border-radius:50%}
-.glass-speed {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--button-tint);border-radius:16px;gap:2px;padding:4px}
+.glass-speed {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--button-tint);border-radius:16px;gap:2px;padding:4px;overflow:clip}
 .glass-speed button {background:none;border:0;border-radius:12px;padding:10px 0;font-weight:600;font-size:clamp(11px,3.4vw,14px);color:var(--muted)}
-.glass-speed button[aria-pressed=true] {background:var(--tile-face);color:var(--accent);box-shadow:var(--tile-shadow)}
+.glass-speed button[aria-pressed=true] {color:var(--accent)}
+.segmented-control {position:relative;isolation:isolate}
+.segmented-control button {position:relative;z-index:1}
+.segmented-control .segment-indicator {
+  position:absolute;left:0;top:0;pointer-events:none;visibility:hidden;
+  background:var(--accent-soft);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent);
+  border-radius:inherit;
+}
+.segmented-control .segment-indicator[data-visible=true] {visibility:visible}
+.glass-speed .segment-indicator {
+  border-radius:12px;box-shadow:var(--tile-shadow);
+  background:color-mix(in srgb,var(--text) 9%,var(--tile-face));
+}
+.segmented-control > button[aria-pressed=true] {background:transparent;box-shadow:none}
+.preferences-sheet .segmented-control .segment-indicator {border-radius:10px}
+:root[data-theme] .sheet.preferences-sheet .preferences-step-list.segmented-control > .preferences-step[aria-pressed] {
+  border-color:transparent; background:transparent; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-motion=on]:not([data-motion-level=minimal]) .segment-indicator[data-ready] {
+    transition:transform calc(var(--surface-duration)*1.26) var(--ease-surface), width var(--surface-duration) var(--ease-surface);
+  }
+  html[data-motion-style=spring][data-motion=on]:not([data-motion-level=minimal]) .segment-indicator[data-ready] {
+    transition-timing-function:cubic-bezier(.24,1.13,.34,1);
+  }
+}
 :root[data-theme] .remove-model-dialog {width:min(340px,calc(100vw - 32px));padding:20px 16px 16px;box-sizing:border-box;margin:auto;color:var(--text);text-align:center;background:color-mix(in srgb,var(--panel) 93%,transparent);border:1px solid var(--tile-rim);border-radius:24px;box-shadow:var(--lens-shadow);backdrop-filter:blur(14px)}
 .remove-model-dialog::backdrop {background:#02050c70}
 .remove-model-dialog h3 {font-size:1.05rem;line-height:1.32;overflow-wrap:anywhere;margin:0 0 16px}
@@ -203,19 +228,13 @@
   :root[data-glass] .settings-page .page-intro {margin-bottom:18px}
   :root[data-glass] .app-shell .settings-page .settings-section .setting-row h3 {font-size:15px}
   :root[data-glass] .app-shell .settings-page .native-model-actions .button {min-height:46px;font-size:14px}
-  :root[data-glass] .settings-page .motion-style-option .motion-style-art {height:52px;gap:3px}
-  :root[data-glass] .settings-page .motion-style-option .motion-style-art i {max-width:12px}
-  :root[data-glass] .settings-page .motion-style-option[data-style=spring] .motion-style-art i {width:10px;height:10px;flex:none}
-  :root[data-glass] .settings-page .motion-style-option[data-style=spring] .motion-style-art i:nth-child(2) {width:16px;height:16px;max-width:16px}
 }
 @media (prefers-reduced-motion:no-preference) {
   :root[data-motion=on] .glass-details summary svg {transition:transform var(--surface-duration) var(--ease-surface)}
   :root[data-motion=on] .glass-details[open] fieldset {animation:glass-disclose var(--surface-duration) var(--ease-surface)}
   :root[data-motion=on] .glass-slider input:active::-webkit-slider-thumb {transform:scale(1.18);background:#fffe}
-  :root[data-motion=on] .remove-model-dialog::backdrop {animation:glass-dim 145ms ease-out}
 }
 @keyframes glass-disclose {from{transform:translateY(-6px);opacity:.6}to{transform:none;opacity:1}}
-@keyframes glass-dim {from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce) {
   :root[data-theme] button.toggle[role=switch],:root[data-theme] button.toggle[role=switch] > span {transition:none}
   :root[data-motion=on][data-liquid-press=on][data-glass][data-theme] button.toggle[data-held] > span {scale:none;background:white;backdrop-filter:none}

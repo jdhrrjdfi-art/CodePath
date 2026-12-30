@@ -49,7 +49,7 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
       const [tx, ty = 0] = style.translate.split(' ').map(n => parseFloat(n) || 0);
       pose = [tx, ty, sx, sy];
       last = now;
-      stopSurfaceMotion(tile);
+      stopSurfaceMotion(tile, true);
       tile.dataset.glassPull = '';
     }
     // The near edge stretches first. Keep the trailing side anchored while
@@ -97,6 +97,7 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   const removeSurfaces = installMotionSurfaces();
   const animations = new Set<Animation>();
   let pressed: Element | null = null;
+  let keyHeld = '';
   let held: ReturnType<typeof holdGlass>;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const glassEnabled = () => {
@@ -127,8 +128,8 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   };
   const cancelPress = () => {
     held?.dispose(); held = undefined;
-    if (pressed) stopSurfaceMotion(pressed);
-    pressed = null;
+    if (pressed) stopSurfaceMotion(pressed, true);
+    pressed = null; keyHeld = '';
   };
   const pointerDown = (event: PointerEvent) => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -141,12 +142,28 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     if (pressed) surfaceMotion(pressed, 'press');
   };
   const pointerUp = (event: PointerEvent) => {
-    if (!pressed || !event.isPrimary) return;
+    if (!pressed || keyHeld || !event.isPrimary) return;
     const element = pressed; pressed = null;
     if (pointerTarget(event.target) === element || element.hasAttribute('data-glass-pull') || (held && event.type === 'pointercancel')) {
       surfaceMotion(element, 'release', 0, held?.velocity); released = element; releasedAt = performance.now();
     } else stopSurfaceMotion(element);
     held?.dispose(); held = undefined;
+  };
+  const keyDown = (event: KeyboardEvent) => {
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || !glassEnabled() ||
+      (event.key !== ' ' && event.key !== 'Enter') || !(event.target instanceof Element)) return;
+    if (!event.target.matches('button, summary, [role="button"], [role="tab"]') &&
+      !(event.key === 'Enter' && event.target.matches('a[href]'))) return;
+    const element = motionTarget(event.target);
+    if (!element || pressed) return;
+    pressed = element; keyHeld = event.key;
+    surfaceMotion(element, 'press');
+  };
+  const releaseKey = (event: KeyboardEvent | FocusEvent) => {
+    if (!pressed || !keyHeld || (event instanceof KeyboardEvent && event.key !== keyHeld)) return;
+    released = pressed; releasedAt = performance.now();
+    pressed = null; keyHeld = '';
+    surfaceMotion(released, 'release');
   };
   let layer: HTMLDivElement | undefined;
   const reserveAnimation = () => {
@@ -164,37 +181,32 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   // Let gestures already in flight settle. New gestures read the latest preset.
   const observe = new MutationObserver(() => {
     const mode = document.documentElement.dataset;
-    if (mode.motion === 'off' || mode.motionLevel === 'minimal' || mode.liquidPress === 'off') removeAnimations();
+    if (mode.motion === 'off' || mode.motionLevel === 'minimal') removeAnimations();
+    else if (mode.liquidPress === 'off') { cancelPress(); stopSurfaceMotion(undefined, true); }
   });
   observe.observe(document.documentElement, { attributes:true, attributeFilter:['data-motion','data-motion-level','data-liquid-press'] });
-  function animate(element: Element, event: MouseEvent, settings: AppearanceSettings) {
+  function animate(element: Element, settings: AppearanceSettings) {
     const deselected = element.matches('input[type="checkbox"]') && !(element as HTMLInputElement).checked;
     element = motionTarget(element) ?? element;
     if (deselected) stopSurfaceMotion(element);
     if (!settings.motion || window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof element.animate !== 'function') return;
-    const rich = settings.motionLevel === 'rich', minimal = settings.motionLevel === 'minimal';
-    const timing = motionTiming(settings.motionLevel, settings.motionStyle, settings.motionSpeed);
-    if (!deselected && !(released === element && performance.now() - releasedAt < 150) && motionTarget(element)) {
+    if (!deselected && pressed !== element && !(released === element && performance.now() - releasedAt < 150) && motionTarget(element)) {
       surfaceMotion(element.closest('.theme-option, .interface-font-card, .accent-option, .skill-card') ?? element, 'release');
     }
+    if (settings.motionLevel !== 'minimal') return;
+    const timing = motionTiming(settings.motionLevel, settings.motionStyle, settings.motionSpeed);
     if (!layer) {
       layer = document.createElement('div'); layer.className = 'interaction-feedback-layer';
       layer.setAttribute('aria-hidden', 'true'); document.body.append(layer);
     }
     const rect = element.getBoundingClientRect();
-    if (minimal) {
-      reserveAnimation();
-      const outline = document.createElement('span'); outline.className = 'interaction-feedback-outline';
-      Object.assign(outline.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px', borderRadius: getComputedStyle(element).borderRadius });
-      layer.append(outline);
-      const animation = outline.animate([{ opacity: .7 }, { opacity: 0 }], { duration: timing.duration, fill: 'both' });
-      animations.add(animation);
-      const finish = () => { outline.remove(); animations.delete(animation); }; void animation.finished.then(finish, finish);
-      return;
-    }
-    // No expanding click ripples: keep tile selection motion, but avoid the
-    // distracting tap waves consistently on web, desktop and Android.
-    void rich; void event;
+    reserveAnimation();
+    const outline = document.createElement('span'); outline.className = 'interaction-feedback-outline';
+    Object.assign(outline.style, { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px', borderRadius: getComputedStyle(element).borderRadius });
+    layer.append(outline);
+    const animation = outline.animate([{ opacity: .7 }, { opacity: 0 }], { duration: timing.duration, fill: 'both' });
+    animations.add(animation);
+    const finish = () => { outline.remove(); animations.delete(animation); }; void animation.finished.then(finish, finish);
   }
   function handle(event: Event) {
     if (event.target instanceof Element && event.target.closest('.liquid-switch, .mobile-nav')) return;
@@ -205,18 +217,24 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     const settings = getSettings();
     if(event instanceof MouseEvent)rememberPaletteOrigin(element,event);
     if (settings.sounds.enabled && settings.sounds.interactions && !element.closest('[data-sound-preview]')) void prepareSound(settings.sounds).then(ready => { if (ready) playSound(feedbackKind(element)); });
-    if (event instanceof MouseEvent) animate(element, event, settings);
+    if (event instanceof MouseEvent) animate(element, settings);
   }
   document.addEventListener('click', handle, true); document.addEventListener('change', handle, true);
   document.addEventListener('pointerdown', pointerDown, true);
-  reduced.addEventListener('change', cancelPress);
+  document.addEventListener('keydown', keyDown, true);
+  document.addEventListener('keyup', releaseKey, true);
+  document.addEventListener('focusout', releaseKey, true);
+  reduced.addEventListener('change', removeAnimations);
   document.addEventListener('pointerup', pointerUp, true);
   document.addEventListener('pointercancel', pointerUp, true);
   window.addEventListener('blur', cancelPress);
   const visibility = () => { if (document.hidden) removeAnimations(); };
   document.addEventListener('visibilitychange', visibility);
   return () => {
-    reduced.removeEventListener('change', cancelPress);
+    reduced.removeEventListener('change', removeAnimations);
+    document.removeEventListener('keydown', keyDown, true);
+    document.removeEventListener('keyup', releaseKey, true);
+    document.removeEventListener('focusout', releaseKey, true);
     document.removeEventListener('click', handle, true); document.removeEventListener('change', handle, true);
     document.removeEventListener('pointerdown', pointerDown, true); document.removeEventListener('pointerup', pointerUp, true);
     document.removeEventListener('pointercancel', pointerUp, true); window.removeEventListener('blur', cancelPress);

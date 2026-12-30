@@ -1,13 +1,14 @@
+import { ConfirmDialog } from './ConfirmDialog';
 import { t, useInterfaceLanguage } from "../i18n/locale";
 import { isAndroidPreview } from '../platform/environment';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, CheckCheck, CodeXml, Download, Eye, LoaderCircle, Play, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckCheck, CodeXml, Download, Eye, Play, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react';
 import type { CodeFiles, FileName, Lesson, TestResult } from '../domain/types';
 import { loadDraft, saveDraft } from '../storage/database';
 import { useLearning } from '../state/learning-context';
 import { useRuntime } from '../runtime/useRuntime';
 import { courseHref, getCourse, getCourseLessons } from '../content/catalog';
-import { Button, Loading } from './ui';
+import { ActivityIndicator, Button, Loading } from './ui';
 import { EditorSettingsAccess } from './EditorSettings';
 import { TutorPanel } from './TutorPanel';
 import { skillForLesson } from '../learning/skills';
@@ -141,7 +142,7 @@ function WorkspaceEditor({ initial, temporary, id, starter, lesson, mode }: Work
         <div data-guide-target="editor" className="monaco-container" id="editor-panel" role="tabpanel" aria-labelledby={`tab-${file}`}>
           <Suspense fallback={<Loading text={t("Загружаем редактор…")} />}><CodeEditor files={files} file={file} id={id} onChange={(value) => updateFiles({ ...files, [file]: value })} onRun={() => execute()} /></Suspense>
         </div>
-        <div className="practice-runbar"><p>{t("Запусти код, затем проверь решение.")}</p><div className="workspace-actions"><Button aria-label={t("Запустить")} data-feedback="run" data-guide-target="run" variant="secondary" onClick={() => execute()} disabled={runtime.status === 'running'}><Play size={15} />{t("Запустить")}<span className="keyboard-hint">⌘ ↵</span></Button>{lesson && <Button data-feedback="check" data-guide-target="check" onClick={() => execute(true)} disabled={runtime.status === 'running'}>{runtime.status === 'running' ? <LoaderCircle size={16} className="spin" /> : <CheckCheck size={16} />}{t("Проверить")}</Button>}</div></div>
+        <div className="practice-runbar"><p>{t("Запусти код, затем проверь решение.")}</p><div className="workspace-actions"><Button aria-label={t("Запустить")} data-feedback="run" data-guide-target="run" variant="secondary" onClick={() => execute()} disabled={runtime.status === 'running'}><Play size={15} />{t("Запустить")}<span className="keyboard-hint">⌘ ↵</span></Button>{lesson && <Button data-feedback="check" data-guide-target="check" onClick={() => execute(true)} disabled={runtime.status === 'running'}>{runtime.status === 'running' ? <ActivityIndicator size={16} /> : <CheckCheck size={16} />}{t("Проверить")}</Button>}</div></div>
         <div className="editor-status" role="status"><span>{temporary ? temporaryWarning : saveStatus !== t('Все изменения сохранены') && <><span className={saveStatus === t("Не удалось сохранить") ? 'status-dot error-dot' : 'status-dot'} />{saveStatus}</>}</span><span>UTF-8<span className="status-spacer">·</span>{file === 'javascript' ? 'JavaScript' : file.toUpperCase()}</span></div>
       </section>
       <RuntimePreview runtime={runtime} onRun={() => execute()} next={next} />
@@ -149,6 +150,8 @@ function WorkspaceEditor({ initial, temporary, id, starter, lesson, mode }: Work
     </div>
     {mobileView === 'preview' && <div className="result-mobile-actions mobile-panel-action"><Button variant="secondary" onClick={() => setMobileView('code')}>{t("Вернуться к коду")}</Button></div>}
     <div className="workspace-footer"><span><ShieldCheck size={13} />{t("Изолированная среда · HTML / CSS / JavaScript")}</span>{!temporary && <span>{lesson && profile.completed[lesson.id] ? t("Занятие завершено ✓") : t("Ваш код сохраняется автоматически")}</span>}</div>
-    {resetOpen && <div className="modal-backdrop" onClick={() => setResetOpen(false)}><div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="reset-title" onClick={(event) => event.stopPropagation()}><RotateCcw size={25} /><h2 id="reset-title">{t("Начнём с чистого листа?")}</h2><p>{t("Код этого занятия заменится исходной заготовкой. Завершённые занятия и история сохранятся.")}</p><div><Button variant="secondary" autoFocus onClick={() => setResetOpen(false)}>{t("Оставить мой код")}</Button><Button onClick={() => { updateFiles({ ...starter }); setResetOpen(false); }}>{t("Вернуть заготовку")}</Button></div></div></div>}
+    <ConfirmDialog open={resetOpen} labelledBy="reset-title" onDismiss={() => setResetOpen(false)}>
+      <RotateCcw size={25} /><h2 id="reset-title">{t("Начнём с чистого листа?")}</h2><p>{t("Код этого занятия заменится исходной заготовкой. Завершённые занятия и история сохранятся.")}</p><div><Button variant="secondary" autoFocus onClick={() => setResetOpen(false)}>{t("Оставить мой код")}</Button><Button onClick={() => { updateFiles({ ...starter }); setResetOpen(false); }}>{t("Вернуть заготовку")}</Button></div>
+    </ConfirmDialog>
   </div>;
 }

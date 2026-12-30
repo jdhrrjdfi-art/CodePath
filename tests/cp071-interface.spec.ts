@@ -398,6 +398,6 @@ test('Language tiles match the settings sample and move into selection order', a
   await expect(page.locator('main[data-step=ai]')).toBeVisible();
   await expect(page.locator('.setup-film')).toHaveCount(0);
   await page.goto('/#/settings?from=onboarding');
-  const sample = await glass('.motion-preview-card');
+  const sample = await glass('.interface-font-card[aria-pressed=false]');
   for (const tile of [direction, language, course]) expect(tile).toEqual(sample);
 });

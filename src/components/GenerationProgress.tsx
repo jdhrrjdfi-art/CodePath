@@ -4,7 +4,7 @@ import { generationPending, generationTargetKey } from '../ai/generation-jobs';
 import type { GenerationTarget } from '../ai/generation-jobs';
 import { generationLabels, generationProfileChanged, useGeneration } from '../state/generation-context';
 import { useLearning } from '../state/learning-context';
-import { Button } from './ui';
+import { ActivityIndicator, Button } from './ui';
 import { LessonProgressRing } from './LessonProgressRing';
 import { tutorApi } from '../ai/client';
 import { recognizedGenerationFailure } from '../ai/generation-failure';
@@ -58,8 +58,9 @@ export function GenerationProgress({ target }: { target: GenerationTarget }) {
     {error&&!job?.error&&<p role="alert">{target.kind==='material'?t('Не удалось подготовить занятие. Попробуй ещё раз'):error}</p>}
     {job&&<>
       {generationPending(job)&&<div className="lesson-progress-loading">
-        {target.kind !== "plan" && ["waiting-model", "generating", "validating", "saving"].includes(job.phase) && <LessonProgressRing />}
-        <p role="status">{t(job.phase==='validating'?(target.kind==='plan'?'Проверяем программу':'Проверяем занятие'):generationLabels[job.phase])}</p></div>}
+        {target.kind !== "plan" && ["waiting-model", "generating", "validating", "saving"].includes(job.phase)
+          ? <LessonProgressRing /> : <ActivityIndicator size={24} />}
+        <p key={job.phase} role="status">{t(job.phase==='validating'?(target.kind==='plan'?'Проверяем программу':'Проверяем занятие'):generationLabels[job.phase])}</p></div>}
       {job.error&&<div role={job.phase==='cancelled'?'status':'alert'}>{message()}</div>}
       {job.phase==='failed'&&<Button variant="secondary" disabled={retrying||!profile.aiConsent?.enabled} onClick={()=>void retry()}>{retrying?t('Повторяем'):t('Повторить')}</Button>}
       {generationPending(job)&&<Button variant="ghost" disabled={stopping} onClick={()=>void stop()}>{t(job.phase==='cancelling'?'Повторить отмену':'Остановить')}</Button>}

@@ -118,7 +118,6 @@
 .nav-item.active { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent); }
 .button { border-radius: 11px; transition: transform 180ms var(--ease-surface), box-shadow 180ms var(--ease-surface), background-color 180ms; }
 .button-primary { box-shadow: 0 3px 0 color-mix(in srgb, var(--accent-text) 16%, transparent), 0 8px 22px var(--accent-soft); }
-.button:active:not(:disabled) { transform: scale(.98); }
 .language-group-card, .language-choice-card, .interest-home-card, .choice-picker .choice-card {
   transition: transform var(--enter-duration) var(--ease-surface), box-shadow calc(var(--enter-duration) + 40ms) var(--ease-surface), border-color var(--enter-duration) var(--ease-surface), background-color var(--enter-duration) var(--ease-surface);
 }
@@ -158,7 +157,7 @@ html[data-motion-level="minimal"] .button:active, html[data-motion="off"] .butto
 .preview-system > i { background:linear-gradient(135deg,#354a54 0 49.5%,#d6e6ee 50.5% 100%); }
 .preview-system b { background:color-mix(in srgb,var(--accent) 48%,#aac4ce); }
 .iframe-container, .theory-example iframe { background: var(--panel); }
-.modal-backdrop { background: #0006; }
+.confirm-dialog::backdrop { background: #0006; backdrop-filter: blur(10px); }
 .sheet::backdrop { background: #0009; }
 .interface-fonts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 22px 0; }
 .interface-font-card { display: grid; grid-template-columns: 1fr auto; gap: 12px; text-align: left; min-width: 0; border: 1px solid var(--border); background: var(--bg); border-radius: 14px; padding: 18px; }

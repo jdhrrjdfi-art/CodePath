@@ -1,3 +1,5 @@
+import { MotionList } from '../components/MotionList';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { t, useInterfaceLanguage } from '../i18n/locale';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createProject, moveProjectPath, projectPath, validateProject, validateProjectLibrary, type CodeProject, type ProjectLibrary } from '../learning/projects';
@@ -185,7 +187,7 @@ function ProjectDesk({ scope }: { scope: string }) {
     <div className="project-library-toolbar"><Select label={t('Язык проекта')} value={newLanguage} onChange={setNewLanguage} options={[...executionLanguages.map(item=>({value:item.id,label:item.title})),{value:'custom',label:t('Другой язык')}]}/>{newLanguage==='custom'&&<label>{t('Название языка программирования')}<input maxLength={150} value={customTitle} onChange={event=>setCustomTitle(event.target.value)}/></label>}<label>{t("Название нового проекта")}<input maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label><Button disabled={!library || blocked || busy || newLanguage==='custom'&&!customTitle.trim()} onClick={()=>void create()}>{t("Создать проект")}</Button><label className="button button-secondary">{t("Выберите файл")}<input className="sr-only" aria-label={t("Выберите файл")} type="file" accept=".json,application/json" disabled={!library || blocked || busy} onChange={event => void importFile(event.target)} /></label></div>
     {readPercent === null ? <p role="status">{status}</p> :
       <div className="workspace-actions"><label role="status">{t('Читаем проект…')} <progress max={100} value={readPercent}/> {readPercent}%</label><Button variant="secondary" onClick={cancelImport}>{t('Отмена')}</Button></div>}
-    {library && <nav className="project-list" aria-label={t("Сохранённые проекты")}>{library.projects.map(item => <button className="button button-secondary" aria-current={selected === item.id ? 'page' : undefined} key={item.id} onClick={() => { runtime.invalidate(); server.invalidate(); setSelected(item.id); setFile(item.entry); setProblem(''); setRemoval(null); }}>{item.name}</button>)}</nav>}
+    {library && <MotionList as="nav" className="project-list" aria-label={t("Сохранённые проекты")}>{library.projects.map(item => <button className="button button-secondary" aria-current={selected === item.id ? 'page' : undefined} key={item.id} onClick={() => { runtime.invalidate(); server.invalidate(); setSelected(item.id); setFile(item.entry); setProblem(''); setRemoval(null); }}>{item.name}</button>)}</MotionList>}
     {project && <>
       <div className="project-heading"><h2>{project.name}</h2><Button variant="secondary" onClick={() => downloadJson('codepath-project-' + project.id + '.json', project)}>{t("Экспорт проекта")}</Button><Button variant="secondary" disabled={blocked || busy} onClick={() => setRemoval({kind:'project',projectId:project.id,revision:library!.revision})}>{t("Удалить проект")}</Button></div>
       <div className="project-grid"><aside className="project-files">
@@ -210,6 +212,8 @@ function ProjectDesk({ scope }: { scope: string }) {
       </section></div>
     </>}
     {library && !library.projects.length && <p>{t("Создай первый проект или импортируй свой JSON-экспорт.")}</p>}
-    {pendingRemoval && project && <div className="modal-backdrop"><div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="remove-project-title"><h2 id="remove-project-title">{pendingRemoval.kind === 'project' ? t('Удалить проект?') : t('Удалить путь и его содержимое?')}</h2><p><strong>{pendingRemoval.kind === 'project' ? project.name : pendingRemoval.path}</strong></p><p>{t("Действие удалит выбранный код. При необходимости сначала экспортируй проект.")}</p><Button variant="secondary" autoFocus onClick={() => setRemoval(null)}>{t("Отмена")}</Button><Button onClick={remove}>{t("Подтвердить удаление")}</Button></div></div>}
+    <ConfirmDialog open={Boolean(pendingRemoval && project)} labelledBy="remove-project-title" onDismiss={() => setRemoval(null)}>
+      {pendingRemoval && project && <><h2 id="remove-project-title">{pendingRemoval.kind === 'project' ? t('Удалить проект?') : t('Удалить путь и его содержимое?')}</h2><p><strong>{pendingRemoval.kind === 'project' ? project.name : pendingRemoval.path}</strong></p><p>{t("Действие удалит выбранный код. При необходимости сначала экспортируй проект.")}</p><Button variant="secondary" autoFocus onClick={() => setRemoval(null)}>{t("Отмена")}</Button><Button onClick={remove}>{t("Подтвердить удаление")}</Button></>}
+    </ConfirmDialog>
   </div>;
 }

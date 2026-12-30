@@ -82,8 +82,3 @@
 }
 .chosen-custom-languages span {min-width: 0; white-space: normal; overflow-wrap: anywhere;}
 .chosen-custom-languages svg {flex: none;}
-@media (prefers-reduced-motion: no-preference) {
-  html[data-motion="on"]:not([data-motion-level="minimal"]) .chosen-custom-languages > button {
-    animation: picker-open var(--enter-duration) var(--ease-surface) backwards;
-  }
-}

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { writeFile } from 'node:fs/promises';
 import { seedSyntheticProfile, firstPythonPractice, writePython, readRecords } from './controls-helpers';
-import { readStoredProfile, configureLanguageHome } from './onboarding-helpers';
+import { mockAiSetup, readStoredProfile, configureLanguageHome } from './onboarding-helpers';
 import { selectDesignOption } from './select-helpers';
 
 const motionStyles = [['Плавный', 'smooth'], ['Пружинный', 'spring'], ['Воздушный', 'airy']] as const;
@@ -35,7 +35,8 @@ async function sampleMotion(page: Page, kind: string) {
 
 test('settings menus and sheets play their exit animation before unmounting', async ({ page }) => {
   await seedSyntheticProfile(page);
-  await page.evaluate(() => {
+  // The fixture starts at /index.html. Navigating to / recreates the document.
+  await page.addInitScript(() => {
     document.addEventListener('animationstart', event => {
       if (event.animationName !== 'codepath-surface-exit' || !(event.target instanceof HTMLElement)) return;
       const surface = event.target.matches('.select-menu') ? 'menu' : 'sheet';
@@ -62,7 +63,10 @@ test('settings menus and sheets play their exit animation before unmounting', as
 
 test('styled menus support keyboard, typeahead, focus, viewport placement and both palettes', async ({ page }) => {
   await seedSyntheticProfile(page); await page.goto('/#/settings');
-  await page.getByRole('button', { name: 'Ирис', exact: true }).click();
+  await page.getByRole('button', { name: 'Своя тема', exact: true }).click();
+  const wheel = page.getByRole('slider', { name: 'Выбор цвета', exact: true });
+  await wheel.press('ArrowRight');
+  await expect(page.locator('html')).toHaveAttribute('data-custom-accent', /^#[a-f0-9]{6}$/i);
   await page.goto('/#/playground/python');
   await page.getByRole('button', { name: 'Шрифт и вид · настройки редактора', exact: true }).click();
   const font = page.getByRole('combobox', { name: 'Размер шрифта редактора', exact: true });
@@ -154,7 +158,10 @@ test('ordinary routes animate with each style; off and reduced motion stop real 
       }
     }
   }
-  expect(measurements.map(item => item.duration)).toEqual([736, 736, 736]);
+  // Default speed is normal. The three page curves have different settling times.
+  await expect(page.locator('html')).toHaveAttribute('data-motion-speed', 'normal');
+  expect(measurements.map(item => item.duration)).toEqual([460, 478, 497]);
+  await mockAiSetup(page);
   await page.goto('/#/learn/python-first-program/theory');
   await page.getByRole('navigation', { name: 'Шаги теории', exact: true }).getByRole('button').first().click();
   await page.getByRole('button', { name: 'Далее', exact: true }).click();

@@ -658,10 +658,7 @@ dialog.pro-promotion-sheet {width:min(550px,calc(100% - 28px));border-radius:24p
 .preview-toolbar > span { display: inline-flex; align-items: center; gap: 7px; }
 .preview-toolbar > span:first-child { color: var(--muted); }
 .runtime-state { color: var(--quiet); font-size: var(--font-ui-small); }
-.runtime-state .status-dot { width: 4px; height: 4px; background: var(--quiet); }
-.state-ready .status-dot { background: var(--accent); }
-.state-error, .state-error .status-dot { color: var(--error); }
-.state-error .status-dot { background: var(--error); }
+.state-error { color:var(--error); }
 .preview-address { display: flex; height: 35px; align-items: center; padding: 0 11px; border-bottom: 1px solid var(--border); justify-content: space-between; background: var(--panel); }
 .address-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--quiet); opacity: .55; }
 .preview-address > span:nth-child(2) { display: flex; gap: 5px; align-items: center; color: var(--quiet); font-size: var(--font-ui-small); }
@@ -694,8 +691,7 @@ dialog.pro-promotion-sheet {width:min(550px,calc(100% - 28px));border-radius:24p
 .free-workspace .workspace-layout { grid-template-columns: minmax(300px, 1.1fr) minmax(300px, 1fr); }
 .free-workspace .iframe-container { height: 480px; }
 .mobile-workspace-tabs { display: none; }
-.modal-backdrop { position: fixed; inset: 0; z-index: 90; background: #060b0877; backdrop-filter: blur(10px); display: grid; place-items: center; padding: 20px; }
-.confirm-dialog { width: min(100%, 450px); padding: 30px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); box-shadow: var(--shadow); }
+.confirm-dialog { margin: auto; color: var(--text); width: min(calc(100% - 40px), 450px); padding: 30px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); box-shadow: var(--shadow); }
 .confirm-dialog > svg { color: var(--accent); }
 .confirm-dialog h2 { font-size: 23px; font-weight: 500; letter-spacing: -.5px; margin-top: 22px; }
 .confirm-dialog p { font-size: var(--font-ui-small); line-height: 1.9; color: var(--muted); margin: 14px 0 25px; }
@@ -1274,8 +1270,7 @@ dialog.pro-promotion-sheet {width:min(550px,calc(100% - 28px));border-radius:24p
   .practice-legacy, .legacy-draft { padding: 16px 20px; }
 }
 .python-result .preview-toolbar { gap: 12px; flex-wrap: wrap; }
-.python-loading { display: flex; gap: 12px; align-items: flex-start; padding: 22px; color: var(--muted); font-size: var(--font-ui-small); line-height: 1.8; background: var(--accent-soft); }
-.python-loading svg { margin-top: 4px; color: var(--accent); }
+.python-loading { margin:0; color:var(--muted); font-size:var(--font-ui-small); line-height:1.6; }
 .python-output { min-height: 220px; padding: 26px; flex: 1; font-size: 14px; line-height: 1.8; }
 .python-output pre, .python-stderr pre, .python-error pre { white-space: pre-wrap; overflow-wrap: anywhere; font: var(--font-ui-small)/1.8 "Cascadia Code", Consolas, monospace; margin: 0; max-height: 400px; overflow: auto; }
 .python-stderr, .python-error { border-top: 1px solid var(--border); padding: 22px; }

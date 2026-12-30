@@ -41,7 +41,14 @@
 .statistics-pro-grid h3 {font-size:15px}
 @media(max-width:900px){.statistics-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.statistics-page{gap:12px}.statistics-chart,.statistics-section{padding:13px}.statistics-details,.statistics-pro-grid{grid-template-columns:1fr}.statistics-bars{height:128px}.statistics-card{padding:11px;min-height:94px}.statistics-line{height:105px}}
-@media (hover:hover) and (prefers-reduced-motion:no-preference){html[data-motion='on'] .statistics-bar,html[data-motion='on'] .statistics-topic-track span{transition:height .45s var(--ease-surface),width .45s var(--ease-surface),background-color .25s}}
+@media(prefers-reduced-motion:no-preference) {
+  html[data-motion=on]:not([data-motion-level=minimal]) .statistics-bar {
+    transition:scale calc(var(--surface-duration)*1.64) var(--ease-surface),background-color var(--surface-duration);
+  }
+  html[data-motion=on]:not([data-motion-level=minimal]) :is(.statistics-topic-track,.accuracy-track) > span {
+    transition:width calc(var(--surface-duration)*1.6) var(--ease-surface);
+  }
+}
 .statistics-page{gap:10px;width:min(100%,960px)}
 .statistics-heading h1{font-size:clamp(27px,3.5vw,38px)}
 .statistics-periods button,.statistics-metrics button{padding:7px 10px}
@@ -69,7 +76,7 @@
 .statistics-page .statistics-bars {height:196px;gap:6px;padding:5px 2px 8px}
 .statistics-bars .statistics-bar-cell {gap:5px;min-width:32px;flex-basis:32px}
 .bar-track {display:flex;align-items:end;flex:1;min-height:0;width:min(68%,42px);border-radius:12px;background:color-mix(in srgb,var(--text) 6%,transparent);overflow:hidden}
-.bar-track .statistics-bar {width:100%;border-radius:12px;background:linear-gradient(var(--accent),color-mix(in srgb,var(--accent) 58%,var(--panel)))}
+.bar-track .statistics-bar {height:100%;transform-origin:bottom;width:100%;border-radius:12px;background:linear-gradient(var(--accent),color-mix(in srgb,var(--accent) 58%,var(--panel)))}
 .bar-value {order:-1;font-size:12px;font-weight:600}
 .statistics-page .statistics-card {display:grid;grid-template-columns:auto 1fr;align-items:center;align-content:center;gap:10px;padding:16px;min-height:115px}
 .statistics-page .statistics-card > span:not(.stat-icon) {grid-column:1/-1}
@@ -108,7 +115,7 @@
 .statistics-page,.statistics-chart,.statistics-chart-head,.statistics-section,.statistics-bars {min-width:0}
 .statistics-line-plot line {vector-effect:non-scaling-stroke}
 @media(prefers-reduced-motion:no-preference){
- html[data-motion="on"]:not([data-motion-level="minimal"]) .statistics-line-plot svg {
+ html[data-motion="on"]:not([data-motion-level="minimal"]) .statistics-line-plot svg > g {
    animation:trace-answers calc(var(--enter-duration)*3.2) var(--ease-surface) backwards
  }
  html[data-motion="on"]:not([data-motion-level="minimal"]) .statistics-topic-track span {

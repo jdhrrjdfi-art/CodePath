@@ -23,9 +23,20 @@ export const glassSurfaces = [
 export const elasticControls = glassSurfaces + ', button, a.button, [role="button"], [role="tab"], [role="switch"], summary';
 const active = new Set<Animation>();
 const reorders = new Set<Animation>();
-export function stopSurfaceMotion(element?: Element) {
-  if (!element) for (const move of reorders) move.cancel();
+export function trackLayoutMotion(animation: Animation, finished: () => void) {
+  reorders.add(animation);
+  const done = () => { reorders.delete(animation); finished(); };
+  void animation.finished.then(done, done);
+}
+export function motionEnabled() {
+  const root = document.documentElement.dataset;
+  return root.motion === 'on' && root.motionLevel !== 'minimal' && !document.hidden &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+export function stopSurfaceMotion(element?: Element, pressOnly = false) {
+  if (!element && !pressOnly) for (const move of reorders) move.cancel();
   for (const animation of active) {
+    if (pressOnly && animation.id !== 'codepath-press' && animation.id !== 'codepath-release') continue;
     if (!element || (animation.effect as KeyframeEffect | null)?.target === element) { animation.cancel(); active.delete(animation); }
   }
 }
@@ -49,7 +60,8 @@ export function springStep(offset: number, velocity: number, time: number, frequ
 
 export function surfaceMotion(element: Element | null, event: MotionEvent, delay = 0, velocity?: number[]) {
   const root = document.documentElement, level = root.dataset.motionLevel;
-  if (root.dataset.liquidPress === 'off' && (event === 'press' || event === 'release')) return () => {};
+  const contact = event === 'press' || event === 'release';
+  if (root.dataset.liquidPress === 'off' && contact) return () => {};
   if (!element || !element.isConnected || root.dataset.motion !== 'on' || document.hidden ||
     matchMedia('(prefers-reduced-motion: reduce)').matches || typeof element.animate !== 'function') return () => {};
   const focus = document.activeElement;
@@ -58,7 +70,7 @@ export function surfaceMotion(element: Element | null, event: MotionEvent, delay
   const stationary = editorHost || (event === 'select' && element.matches('.choice-card'));
   const plan = motionPlan(event, level, root.dataset.motionStyle, root.dataset.motionSpeed, stationary, event === 'item' && element.matches(motionTiles));
   // Read the interrupted pose before cancelling, so rapid presses reverse smoothly.
-  if (!stationary && level !== 'minimal' && (event === 'press' || event === 'release')) {
+  if (!stationary && level !== 'minimal' && contact) {
     plan.frames[0] = { scale: getComputedStyle(element).scale };
     if (element.matches(elasticControls)) {
       // Limit growth in pixels so even an entire row stays inside the grid gap.
@@ -76,14 +88,16 @@ export function surfaceMotion(element: Element | null, event: MotionEvent, delay
         const style = getComputedStyle(element);
         const [x, y = 0] = style.translate.split(' ').map(n => parseFloat(n) || 0);
         const [sx, sy = sx] = style.scale.split(' ').map(n => Number(n) || 1);
-        const damping = timing.preset === 'spring' ? .47 : timing.preset === 'airy' ? .71 : .94;
+        const damping = timing.preset === 'spring' ? .56 : timing.preset === 'airy' ? .73 : .9;
         const duration = plan.options.duration / 1000;
         const frequency = 7.5 / (damping * duration);
-        // Bake the return into one compositor animation, preserving the drag velocity.
+        // Down and up can fit in the same paint. Carry the unspent lift into
+        // the return as velocity rather than jumping straight to a larger size.
+        const impulse = pulled ? 0 : Math.max(0, grow - (sx - 1)) * frequency * 2.8;
         plan.options.easing = 'linear';
         plan.frames = Array.from({ length: 31 }, (_, frame) => {
           const sample = (offset: number, axis: number) => frame === 30 ? 0 :
-            springStep(offset, velocity?.[axis] ?? 0, frame * duration / 30,
+            springStep(offset, (velocity?.[axis] ?? 0) + (axis >= 2 ? impulse : 0), frame * duration / 30,
               axis < 2 ? frequency : frequency * 1.35, axis < 2 ? damping : damping - .07).offset;
           return {
             scale: (1 + sample(sx - 1, 2)) + ' ' + (1 + sample(sy - 1, 3)),
@@ -93,7 +107,7 @@ export function surfaceMotion(element: Element | null, event: MotionEvent, delay
       }
     }
   }
-  stopSurfaceMotion(element);
+  stopSurfaceMotion(element, contact);
   while (active.size >= 24) { const oldest = active.values().next().value; oldest?.cancel(); if (oldest) active.delete(oldest); }
   const animation = element.animate(plan.frames, { ...plan.options, delay, fill: event === 'press' ? 'forwards' : delay ? 'backwards' : 'none' });
   animation.id = 'codepath-' + event; active.add(animation);
@@ -101,34 +115,37 @@ export function surfaceMotion(element: Element | null, event: MotionEvent, delay
   void animation.finished.then(finished, finished);
   return () => { animation.cancel(); active.delete(animation); };
 }
-export function useSelectionMotion(reference: RefObject<HTMLElement | null>, selected: unknown) {
+export function useSelectionMotion(reference: RefObject<HTMLElement | null>, selected: unknown, segmented = false) {
   useLayoutEffect(() => {
-    const host = reference.current, indicator = host?.querySelector<HTMLElement>('.navigation-indicator');
+    const host = reference.current;
+    const indicator = host?.querySelector<HTMLElement>(segmented ? '.segment-indicator' : '.navigation-indicator');
     if (!host || !indicator) return;
-    const position = () => {
-      const target = host.querySelector<HTMLElement>('[aria-current="page"]');
+    const position = (resized = false) => {
+      const target = host.querySelector<HTMLElement>(segmented ? '[aria-pressed="true"]' : '[aria-current="page"]');
       indicator.dataset.visible = target ? 'true' : 'false';
       if (!target) return;
-      indicator.style.width = target.offsetWidth + 'px'; indicator.style.height = target.offsetHeight + 'px';
-      indicator.style.transform = `translate3d(${target.offsetLeft}px,${target.offsetTop}px,0)`;
+      const width = target.offsetWidth + 'px', height = target.offsetHeight + 'px';
+      const transform = `translate3d(${target.offsetLeft}px, ${target.offsetTop}px, 0px)`;
+      if (indicator.style.transform === transform && indicator.style.width === width && indicator.style.height === height) return;
+      indicator.style.width = width; indicator.style.height = height;
+      indicator.style.transform = transform;
       indicator.dataset.ready = 'true';
+      if (resized) indicator.getAnimations().forEach(animation => animation.finish());
     };
-    position(); const observer = new ResizeObserver(position); observer.observe(host);
+    position();
+    const observer = new ResizeObserver(() => position(true));
+    observer.observe(host);
+    // Fonts and translations can resize a label without resizing the group.
+    if (segmented) host.querySelectorAll('button').forEach(button => observer.observe(button));
     return () => observer.disconnect();
-  }, [reference, selected]);
+  }, [reference, selected, segmented]);
 }
 export function useSurfaceMotion(reference: RefObject<HTMLElement | null>, trigger: unknown, event: MotionEvent = 'reveal', enabled = true) {
   useLayoutEffect(() => {
     if (!enabled) return;
     // Start the incoming section before paint. Waiting for the next frame here
     // exposed its final position briefly before the first motion keyframe.
-    if (event === 'page') return surfaceMotion(reference.current, event);
-    const cleanups: (() => void)[] = [];
-    const frame = requestAnimationFrame(() => {
-      const element = reference.current;
-      cleanups.push(surfaceMotion(element, event));
-    });
-    return () => { cancelAnimationFrame(frame); cleanups.forEach(cleanup => cleanup()); };
+    return surfaceMotion(reference.current, event);
   }, [reference, trigger, event, enabled]);
 }
 
@@ -175,9 +192,7 @@ export function useTileReorder(host: RefObject<HTMLElement | null>) {
       });
       move.id = 'codepath-reorder';
       running.current.add(move);
-      reorders.add(move);
-      const finished = () => { running.current.delete(move); reorders.delete(move); };
-      void move.finished.then(finished, finished);
+      trackLayoutMotion(move, () => running.current.delete(move));
     }
   });
   return capture;

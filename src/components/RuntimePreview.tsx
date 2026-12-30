@@ -3,7 +3,7 @@ import { ArrowRight, Check, CheckCheck, CircleAlert, Eye, RotateCcw, ShieldCheck
 import type { LearningLesson } from '../domain/learning';
 import type { useRuntime } from '../runtime/useRuntime';
 import { useLearning } from '../state/learning-context';
-import { Button } from './ui';
+import { Button, RuntimeState } from './ui';
 import { useRef } from 'react';
 import { useSurfaceMotion } from '../appearance/motion';
 
@@ -21,7 +21,7 @@ export function RuntimePreview({ runtime, onRun, next }: { runtime: ReturnType<t
   return <section ref={surface} data-guide-target="preview" className="result-panel" aria-label={t("Результат выполнения")}>
     <div className="preview-toolbar">
       <span><Eye size={15} />{t("Предпросмотр")}</span>
-      <span className={`runtime-state state-${runtime.status}`}>{stateLabel}<span className="status-dot" /></span>
+      <RuntimeState phase={runtime.status} label={stateLabel} />
     </div>
     <div className="preview-address">
       <span className="address-dots"><i /><i /><i /></span>

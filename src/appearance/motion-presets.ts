@@ -20,7 +20,13 @@ export function motionPlan(event: MotionEvent, level: string | undefined, style:
   const timing = motionTiming(level, style, speed, event === 'success' || event === 'lesson');
   const { minimal, rich, preset } = timing;
   const pace = minimal || editor ? 1 : preset === 'airy' ? 1.08 : preset === 'spring' ? 1.04 : 1;
-  const duration = Math.round(pace * (event === 'press' ? 110 : event === 'release' ? 460 : event === 'page' && !minimal ? (rich ? 460 : 360) : event === 'chart-bar' && !minimal ? 680 : event === 'item' && !minimal ? Math.round(timing.duration / motionSpeedMultiplier(speed) * 1.85) : timing.duration / motionSpeedMultiplier(speed)) * motionSpeedMultiplier(speed));
+  const speedFactor = motionSpeedMultiplier(speed);
+  const base = event === 'press' ? 105 : event === 'release' ? 460
+    : event === 'page' && !minimal ? (rich ? 460 : 360)
+    : event === 'chart-bar' && !minimal ? 580
+    : event === 'item' && !minimal ? (rich ? 365 : 310)
+    : timing.duration / speedFactor;
+  const duration = Math.round(pace * base * speedFactor);
   const distance = rich ? 9 : 4, scale = rich ? .99 : .995;
   let frames: Keyframe[];
   if (editor || minimal) frames = [{ opacity: 1, outlineStyle: 'solid', outlineWidth: '1px', outlineOffset: '-1px', outlineColor: 'var(--accent-soft)' }, { opacity: 1, outlineStyle: 'solid', outlineWidth: '1px', outlineOffset: '-1px', outlineColor: 'transparent' }];
@@ -32,12 +38,12 @@ export function motionPlan(event: MotionEvent, level: string | undefined, style:
     { scale: '.998', offset: .76 }, { scale: '1' },
   ];
   else if (event === 'page') frames = preset === 'spring'
-    ? [{ transform: 'translate3d(0, 8px, 0)' }, { transform: 'translate3d(0, -3px, 0)', offset: .72 }, { transform: 'none' }]
-    : [{ transform: preset === 'airy' ? 'translate3d(0, 17px, 0)' : 'translate3d(14px, 0, 0)' }, { transform: 'translate3d(0, 1px, 0)', offset: .65 }, { transform: 'none' }];
+    ? [{ transform: 'translate3d(0, 10px, 0)' }, { transform: 'translate3d(0, -1.5px, 0)', offset: .72 }, { transform: 'none' }]
+    : [{ transform: preset === 'airy' ? 'translate3d(0, 13px, 0)' : 'translate3d(10px, 0, 0)' }, { transform: 'none' }];
   // Stagger tile entry without fading readable text.
   else if (event === 'item' && tile) frames = preset === 'spring'
-    ? [{ transform: 'translateY(26px) scale(.86)' }, { transform: 'translateY(-5px) scale(1.04)', offset: .68 }, { transform: 'none' }]
-    : [{ transform: preset === 'airy' ? 'translateY(18px) scale(.97)' : 'translateX(-22px)' }, { transform: 'none' }];
+    ? [{ transform: 'translateY(12px) scale(.982)' }, { transform: 'translateY(-1.5px) scale(1.003)', offset: .7 }, { transform: 'none' }]
+    : [{ transform: preset === 'airy' ? 'translateY(13px) scale(.986)' : 'translateY(8px)' }, { transform: 'none' }];
   else if (event === 'item') frames = [
     { transform: `translate3d(0, ${preset === 'airy' ? distance : rich ? 8 : 5}px, 0)` },
     { transform: preset === 'spring' ? 'translate3d(0, -3px, 0)' : 'translate3d(0, 1px, 0)', offset: .76 },

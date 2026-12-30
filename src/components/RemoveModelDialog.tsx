@@ -1,25 +1,23 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useInterfaceLanguage } from '../i18n/locale';
-import { surfaceMotion } from '../appearance/motion';
+import { exitSurface } from '../appearance/use-exit-presence';
 
 export function RemoveModelDialog({title, cancel, remove}: { title:string; cancel:()=>void; remove:()=>void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const en = useInterfaceLanguage()==='en';
   const closing = useRef(false);
+  const cancelExit = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(()=>{
     const el=ref.current!;
     el.showModal();
-    const stop=surfaceMotion(el,'menu');
-    return ()=>{stop();el.close();};
+    return ()=>{cancelExit.current?.();el.close();};
   },[]);
   function close(action:()=>void) {
     if (closing.current) return;
     closing.current=true;
     const el=ref.current!;
-    const root=document.documentElement.dataset;
-    if (root.motion!=='on' || matchMedia('(prefers-reduced-motion: reduce)').matches) return action();
-    const exit=el.animate([{opacity:1,scale:'1'},{opacity:0,scale:'.965'}],{duration:135,easing:'ease-in',fill:'forwards'});
-    void exit.finished.then(()=>{if(el.isConnected) action();},()=>{});
+    el.inert = true;
+    cancelExit.current = exitSurface(el, () => { if (el.isConnected) action(); });
   }
   return <dialog className="remove-model-dialog" ref={ref} aria-labelledby="remove-model-caption"
     onCancel={e=>{e.preventDefault();close(cancel);}} onClick={e=>{
