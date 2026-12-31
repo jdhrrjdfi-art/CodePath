@@ -1,5 +1,5 @@
 import { isAndroidPreview } from '../platform/environment';
-import {nextToolbarTheme} from '../appearance/palette-transition';
+import {nextToolbarTheme, rememberPaletteOrigin} from '../appearance/palette-transition';
 import { fetchTutor, usesDeviceTutor } from '../ai/tutor-fetch';
 import { DockSnow } from './DockSnow';
 import { appearanceSettings } from '../appearance/settings';
@@ -96,7 +96,10 @@ export function Shell({ page, routeKey, children }: { page: Page; routeKey: stri
       <div className="sidebar-hour-limit" aria-label={t('Лимит ИИ')}><div className="sidebar-limit-heading"><span><Gauge size={15}/>{t('Лимит ИИ')}</span><strong>{noModel?'—':ownModel?'':remaining===null?'—':`${remaining}%`}</strong></div>{!noModel&&(ownModel?<p>{t('Лимит CodePath не расходуется')}</p>:remaining!==null?<><div className="sidebar-limit-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={remaining} aria-label={t('Остаток часового бюджета')}><span style={{width:`${remaining}%`}}/></div><div className="sidebar-limit-reset"><span>{t('До обновления')}</span><span>{resetCountdown??'—'}</span></div></>:<p>{t('Данные о лимите загружаются')}</p>)}</div>
     </aside>
     <div className="app-main">
-      <header className="topbar"><div className="topbar-actions"><div className="topbar-account-profile"><GoogleAccountPanel profileAccess /></div><LanguageSwitch /><button data-palette-control className="icon-button" onClick={() => updateSettings({ theme: nextToolbarTheme(dark) })} aria-label={dark ? t("Включить светлую тему") : t("Включить тёмную тему")}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button><a className="icon-button topbar-settings" href="#/settings" aria-label={t("Настройки")} title={t("Настройки")} aria-current={page === 'settings' ? 'page' : undefined}><SettingsGlyph size={19} /></a></div></header>
+      <header className="topbar"><div className="topbar-actions"><div className="topbar-account-profile"><GoogleAccountPanel profileAccess /></div><LanguageSwitch /><button data-palette-control className="icon-button" onClick={event => {
+        rememberPaletteOrigin(event.currentTarget,event);
+        updateSettings({ theme: nextToolbarTheme(dark) });
+      }} aria-label={dark ? t("Включить светлую тему") : t("Включить тёмную тему")}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button><a className="icon-button topbar-settings" href="#/settings" aria-label={t("Настройки")} title={t("Настройки")} aria-current={page === 'settings' ? 'page' : undefined}><SettingsGlyph size={19} /></a></div></header>
       {storageError && <div className="storage-error" role="alert"><ShieldCheck size={18} />{storageError}</div>}
       <main ref={main} id="main" onScroll={android ? event => {
         if (routeKey === '#/settings' || navigation.some(tab => pageHref(tab.id) === routeKey)) {

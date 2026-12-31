@@ -447,7 +447,7 @@ export function nextToolbarTheme(dark: boolean) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
-let androidWave: {animation:Animation; x:number; y:number; from?:string; to?:string; front:HTMLElement; clear:()=>void} | undefined;
+let androidWave: {animation:Animation; groups:Animation[]; x:number; y:number; from?:string; to?:string; front:HTMLElement; clear:()=>void} | undefined;
 function compactTransition(commit: () => void, preference?:ThemePreference) {
   const root = document.documentElement;
   const point = origin;
@@ -500,6 +500,7 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
       if (!previous.front.style.background) previous.front.style.background = getComputedStyle(backdrop).background;
       apply();
       previous.animation.reverse();
+      previous.groups.forEach(group=>group.reverse());
       return;
     }
     previous?.clear();
@@ -507,23 +508,45 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
     const front = document.createElement('div');
     base.className = front.className = 'android-palette-layer';
     base.style.background = getComputedStyle(backdrop).background;
+    // Let each visible group keep its original contrast up to the wavefront.
+    // Read geometry before changing the theme. No copy of the app or canvas.
+    const colors: Record<string,string> = {};
+    for (const name of ['--bg','--panel','--surface','--text','--muted','--quiet','--border','--accent','--accent-text','--accent-soft']) {
+      colors[name]=root.style.getPropertyValue(name);
+    }
+    const bands: {node:HTMLElement; offset:number; color:string}[] = [];
+    const candidates = document.querySelectorAll<HTMLElement>('.app-shell .topbar,.app-shell .mobile-nav,main > :first-child > :is(section,article,.page-intro,.home-section,.lesson-card)');
+    for (const node of candidates) {
+      const rect=node.getBoundingClientRect();
+      if (!rect.height || rect.bottom<0 || rect.top>innerHeight) continue;
+      const cx=rect.left+rect.width/2, cy=(Math.max(0,rect.top)+Math.min(innerHeight,rect.bottom))/2;
+      bands.push({node,offset:Math.min(.94,Math.hypot(point.x-cx,point.y-cy)/radius),color:getComputedStyle(node).color});
+      if (bands.length>=12) break;
+    }
     root.dataset.mobileReveal = '';
     apply();
     backdrop.prepend(base, front);
     const center = ' at ' + point.x + 'px ' + point.y + 'px)';
+    const timing = {duration:Math.round(duration*1.4), fill:'both' as const, easing:'cubic-bezier(.32,.06,.27,1)'};
     const animation = front.animate([
       {clipPath:'circle(0px'+center},
       {clipPath:'circle('+radius+'px'+center}
-    ], {id:'android-palette-wave', duration:Math.round(duration*1.25), fill:'both', easing:'cubic-bezier(.27,.08,.23,1)'});
+    ], {id:'android-palette-wave', ...timing});
+    const next = Object.fromEntries(Object.keys(colors).map(name=>[name,root.style.getPropertyValue(name)]));
+    const groups = bands.map(({node,offset,color})=>node.animate([
+      {...colors,color,offset:0}, {...colors,color,offset:Math.max(0,offset-.04)},
+      {...next,color:next['--text'],offset:offset+.04}, {...next,color:next['--text'],offset:1}
+    ],{id:'android-palette-contrast',...timing}));
     const clear = () => {
       if (androidWave?.animation !== animation) return;
       androidWave = undefined;
       animation.cancel();
+      groups.forEach(group=>group.cancel());
       base.remove();
       front.remove();
       delete root.dataset.mobileReveal;
     };
-    androidWave = {animation, x:point.x, y:point.y, from, to:target, front, clear};
+    androidWave = {animation, groups, x:point.x, y:point.y, from, to:target, front, clear};
     void animation.finished.then(clear, clear);
     return;
   }

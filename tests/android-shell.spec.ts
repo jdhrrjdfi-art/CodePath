@@ -71,17 +71,50 @@ test('Android keeps live snow during a palette change and sweeps only the touche
     return a.filter((v,i)=>i%4===3&&v>0).length;
   });
   const box=(await snow.boundingBox())!;
+  await expect.poll(pixels,{timeout:7000}).toBeGreaterThan(160);
+  // Stop new impacts while measuring the amount swept off the strip.
+  await page.locator('.app-backdrop .winter-snow').evaluate(el=>el.getAnimations({subtree:true}).forEach(a=>a.pause()));
   const before=await pixels();
   expect(before).toBeGreaterThan(0);
   const cdp=await page.context().newCDPSession(page);
   for(let i=0;i<=8;i++)await cdp.send('Input.dispatchTouchEvent',{type:i?'touchMove':'touchStart',
-    touchPoints:[{x:box.x+box.width*(.25+i/16),y:box.y+box.height-3}]});
+    touchPoints:[{x:box.x+box.width*(.25+i/16),y:box.y+25}]});
   await expect(page.locator('.dock-snowball')).toBeVisible();
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await expect(page.locator('.dock-snowball')).toBeHidden();
   await expect.poll(pixels).toBeLessThan(before*.25);
   await expect(page).toHaveURL(/#\/settings/);
+  await page.locator('.app-backdrop .winter-snow').evaluate(el=>el.getAnimations({subtree:true}).forEach(a=>a.play()));
   await expect.poll(pixels,{timeout:8000}).toBeGreaterThan(before*.4);
+});
+
+test('Android deposits only real contacts on an initially empty dock',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.addStyleTag({content:'.app-backdrop .winter-snow i{animation-play-state:paused!important;animation-delay:0s!important}'});
+  const toggle=page.getByRole('switch',{name:'Падающий снег'});
+  if (await toggle.getAttribute('aria-checked')==='true') await toggle.tap();
+  await toggle.tap();
+  const canvas=page.locator('.dock-snow');
+  await expect(canvas).toBeVisible();
+  const coverage=()=>canvas.evaluate(el=>{
+    const c=el as HTMLCanvasElement;
+    const pixels=c.getContext('2d')!.getImageData(0,0,c.width,c.height).data;
+    const xs=new Set<number>();
+    for(let i=3;i<pixels.length;i+=4) if(pixels[i]) xs.add(Math.floor((i/4)%c.width));
+    return Array.from(xs);
+  });
+  expect(await coverage()).toHaveLength(0);
+  const contact=await page.locator('.app-backdrop .winter-snow i').first().evaluate(el=>{
+    const dock=document.querySelector('.dock-snow')!.getBoundingClientRect();
+    const f=el.getAnimations()[0];
+    f.currentTime=Number(f.effect!.getTiming().duration)-2;
+    const box=el.getBoundingClientRect();
+    f.play();
+    return (box.x+box.width/2-dock.x)/dock.width;
+  });
+  await expect.poll(async()=>(await coverage()).length).toBeGreaterThan(0);
+  const w=await canvas.evaluate(el=>(el as HTMLCanvasElement).width);
+  expect((await coverage()).every(x=>Math.abs(x/w-contact)<.09)).toBe(true);
 });
 
 test('Android keeps the held bar responsive and returns to its resting position on cancel',async({page})=>{

@@ -43,11 +43,11 @@ export function ApplicationBackground() {
     <GlassOptics />
     <div className="app-backdrop" data-background={value.background} aria-hidden="true">
       <canvas ref={canvas} className="app-backdrop-canvas" />
-      {value.snow && <div className="winter-snow" aria-hidden="true">{Array.from({ length: 48 }, (_, index) => (
+      {value.snow && <div className="winter-snow" aria-hidden="true">{Array.from({ length: 72 }, (_, index) => (
         <i key={index} style={{
           '--flake-x': ((index * 43 + 7) % 100) + '%',
-          '--flake-size': (index % 7 === 0 ? 9 + index % 5 : 1.5 + index % 4) + 'px',
-          '--flake-time': (5.5 + index * 7 % 13 * .51) + 's',
+          '--flake-size': (index % 7 === 0 ? 8 + index % 5 : 2.6 + index % 4) + 'px',
+          '--flake-time': (4.9 + index * 7 % 13 * .39) + 's',
           '--flake-delay': -((index * 3.7) % 18) + 's',
           '--sway': ((index % 2 ? 1 : -1) * (9 + index * 11 % 24)) + 'px',
           opacity: .36 + (index % 6) * .095,

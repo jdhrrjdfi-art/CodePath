@@ -48,7 +48,10 @@ export function AppearanceSettings() {
   const typography = (patch: Partial<TypographyPreferences>) => update({ typography: { ...value.typography, ...patch } });
   return <>
     <section id="settings-custom-accent" className="settings-section open-options"><SectionTitle title={t("Цвета и тема")} />
-      <div className="theme-options">{(['dark', 'light', 'system'] as const).map(theme => <button key={theme} className="theme-option" data-palette-value={'theme:'+theme} aria-pressed={profile.settings.theme === theme} onClick={() => updateSettings({ theme })}>
+      <div className="theme-options">{(['dark', 'light', 'system'] as const).map(theme => <button key={theme} className="theme-option" data-palette-value={'theme:'+theme} aria-pressed={profile.settings.theme === theme} onClick={event => {
+          rememberPaletteOrigin(event.currentTarget,event);
+          updateSettings({ theme });
+        }}>
         <span className={'theme-preview preview-' + theme}><i /><span><b /><b /><b /></span></span>
         <span>{theme === 'dark' ? <Moon size={17} /> : theme === 'light' ? <Sun size={17} /> : <Monitor size={17} />} {theme === 'dark' ? t("Тёмная") : theme === 'light' ? t("Светлая") : t("Как в системе")}</span>
       </button>)}<button type="button" className="theme-option custom-theme-option" aria-expanded={customThemeOpen} onClick={() => setCustomThemeOpen(open => !open)}>
