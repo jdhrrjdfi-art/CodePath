@@ -447,6 +447,7 @@ export function nextToolbarTheme(dark: boolean) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
+let androidWave: Animation | undefined;
 function compactTransition(commit: () => void, preference?:ThemePreference) {
   const root = document.documentElement;
   const point = origin;
@@ -482,6 +483,33 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
     control?.animate([{boxShadow:'0 0 0 0 var(--accent)'},{boxShadow:'0 0 0 14px transparent'}],
       {duration,easing:'ease-out',id:'palette-feedback'});
   };
+  if (root.dataset.platform === 'android-preview') {
+    // A full-document ViewTransition freezes WebView and interrupts active gestures.
+    // Animate only a translucent light front. Keep the live palette and canvas running.
+    root.dataset.mobileReveal = '';
+    apply();
+    const wave = document.createElement('div');
+    wave.className = 'android-palette-light';
+    wave.setAttribute('aria-hidden','true');
+    wave.style.left = point.x + 'px';
+    wave.style.top = point.y + 'px';
+    wave.style.background = root.dataset.theme === 'light' ? '#fff' : 'var(--accent)';
+    document.body.append(wave);
+    androidWave?.cancel();
+    const current = androidWave = wave.animate([
+      {transform:'scale(.1)',opacity:.26},
+      {opacity:.12,offset:.55},
+      {transform:'scale('+radius / 64+')',opacity:0}
+    ],{duration,easing:'cubic-bezier(.2,.65,.32,1)'});
+    const finish = () => {
+      wave.remove();
+      if (androidWave !== current) return;
+      androidWave = undefined;
+      delete root.dataset.mobileReveal;
+    };
+    void current.finished.then(finish, finish);
+    return;
+  }
   if (!document.startViewTransition) return fallback();
   root.style.setProperty('--palette-center', point.x + 'px ' + point.y + 'px');
   root.style.setProperty('--palette-radius', radius + 'px');

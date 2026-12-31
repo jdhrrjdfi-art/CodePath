@@ -129,6 +129,14 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable, localPic
     return () => { clearTimeout(timeout); controller.abort(); };
   }, [revision, user?.id, api, device]);
 
+  useEffect(() => {
+    if (!localPicker || device || status !== null) return;
+    const retry = () => { if (document.visibilityState === 'visible' && navigator.onLine) refresh(n => n+1); };
+    window.addEventListener('online',retry);
+    document.addEventListener('visibilitychange',retry);
+    return () => {window.removeEventListener('online',retry);document.removeEventListener('visibilitychange',retry);};
+  }, [device, status, localPicker]);
+
   const reuse = !key.trim() && saved?.model === model.trim();
   const provider = reuse ? saved?.provider : apiProvider(key, model);
   const service = status && isServerPool(status);

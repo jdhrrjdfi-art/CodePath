@@ -1,6 +1,13 @@
 package dev.codepath.ai.preview;
 
 import android.webkit.CookieManager;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.util.Base64;
+import androidx.webkit.JavaScriptReplyProxy;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import android.webkit.WebView;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -28,10 +35,86 @@ final class AccountBridge {
         2, 2, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(16));
     private volatile boolean closed;
 
+    private final SharedPreferences pending;
+    private final MainActivity host;
+    private JavaScriptReplyProxy signIn;
+    private String callback;
+    private boolean exchanging;
+
     AccountBridge(MainActivity activity, WebView webView) {
+        host = activity;
+        pending = activity.getSharedPreferences("browser-login", 0);
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
         register(activity, webView, false);
         register(activity, webView, true);
+        WebViewCompat.addWebMessageListener(webView, "CodePathSignIn", Collections.singleton(AssetPolicy.ORIGIN),
+            (view, message, source, mainFrame, reply) -> {
+                if (!mainFrame || closed || exchanging) return;
+                String provider = message.getData();
+                if ("ready".equals(provider)) {
+                    signIn = reply;
+                    redeem();
+                    return;
+                }
+                if (provider == null || !provider.matches("google|github|discord")) return;
+                try {
+                    byte[] entropy = new byte[32];
+                    new SecureRandom().nextBytes(entropy);
+                    String verifier = encode(entropy);
+                    String proof = encode(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
+                    pending.edit().putString("verifier",verifier).putLong("expires",System.currentTimeMillis()+720000L).apply();
+                    Uri uri = Uri.parse(ORIGIN+"/api/accounts/android/"+provider+"?challenge="+proof);
+                    activity.startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));
+                } catch (Exception unavailable) {
+                    pending.edit().clear().apply();
+                    reply.postMessage("error");
+                }
+            });
+        receive(activity.getIntent());
+    }
+
+    private static String encode(byte[] bytes) {
+        return Base64.encodeToString(bytes,Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+    }
+
+    void receive(Intent intent) {
+        if (closed || exchanging || intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        Uri uri = intent.getData();
+        if (uri == null || !"dev.codepath.ai.preview".equals(uri.getScheme()) ||
+            !"auth".equals(uri.getEncodedAuthority()) || !"/finish".equals(uri.getEncodedPath())) return;
+        String code = uri.getQueryParameter("code");
+        if (code == null || !code.matches("[A-Za-z0-9_-]{43}")) return;
+        callback = code;
+        redeem();
+    }
+
+    private void redeem() {
+        if (callback == null || signIn == null || exchanging || closed) return;
+        String verifier = pending.getString("verifier",null);
+        String code = callback;
+        callback = null;
+        if (verifier == null || pending.getLong("expires",0L) < System.currentTimeMillis()) {
+            pending.edit().clear().apply();
+            signIn.postMessage("error");
+            return;
+        }
+        exchanging = true;
+        requests.execute(() -> {
+            boolean ok = false;
+            try {
+                JSONObject payload = new JSONObject().put("code",code).put("verifier",verifier);
+                JSONObject result = execute("sign-in","android/exchange","POST",new JSONObject().put("body",payload.toString()),false);
+                ok = result.getInt("status")==200 && result.getJSONObject("body").has("user");
+                if (ok) pending.edit().clear().apply();
+            } catch (Exception failure) { /* The browser flow can be restarted. */ }
+            final String status = ok ? "success" : "error";
+            host.runOnUiThread(() -> {
+                exchanging = false;
+                if (!closed && signIn != null) {
+                    try { signIn.postMessage(status); } catch (RuntimeException ignored) { }
+                }
+            });
+        });
     }
 
     private void register(MainActivity activity, WebView webView, boolean tutor) {

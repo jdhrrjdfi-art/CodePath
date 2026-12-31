@@ -43,13 +43,15 @@ export function ApplicationBackground() {
     <GlassOptics />
     <div className="app-backdrop" data-background={value.background} aria-hidden="true">
       <canvas ref={canvas} className="app-backdrop-canvas" />
-      {value.snow && <div className="winter-snow" aria-hidden="true">{Array.from({ length: 22 }, (_, index) => (
+      {value.snow && <div className="winter-snow" aria-hidden="true">{Array.from({ length: 36 }, (_, index) => (
         <i key={index} style={{
           '--flake-x': ((index * 43 + 7) % 100) + '%',
-          '--flake-size': (2 + index % 4) + 'px',
-          '--flake-time': (11 + index % 11) + 's',
-          '--flake-delay': -((index * 7) % 21) + 's',
-        } as CSSProperties} />
+          '--flake-size': (index % 7 === 0 ? 9 + index % 5 : 1.5 + index % 4) + 'px',
+          '--flake-time': (9 + index * 7 % 13) + 's',
+          '--flake-delay': -((index * 3.7) % 18) + 's',
+          '--sway': ((index % 2 ? 1 : -1) * (9 + index * 11 % 24)) + 'px',
+          opacity: .36 + (index % 6) * .095,
+        } as CSSProperties}>{index % 7 === 0 && <Snowflake size="100%" strokeWidth={1.5}/>}</i>
       ))}</div>}
     </div>
     {profile.settings.appearance?.snow !== false && <EntrySnow />}

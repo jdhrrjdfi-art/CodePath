@@ -1,5 +1,8 @@
+import { isAndroidPreview } from '../platform/environment';
 import {nextToolbarTheme} from '../appearance/palette-transition';
 import { fetchTutor, usesDeviceTutor } from '../ai/tutor-fetch';
+import { DockSnow } from './DockSnow';
+import { appearanceSettings } from '../appearance/settings';
 import { MobileNavigation } from './MobileNavigation';
 import { LanguageSwitch } from './LanguageSwitch';
 import { t } from "../i18n/locale";
@@ -59,20 +62,31 @@ export function Shell({ page, routeKey, children }: { page: Page; routeKey: stri
   useEffect(()=>{if(shouldSyncBudgetAtZero(hourly?.resetAt,resetSeconds,zeroSyncedReset.current)){zeroSyncedReset.current=hourly!.resetAt!;statusRefresh.current();}},[hourly?.resetAt,resetSeconds]);
   const noModel=!profile.aiSetup||profile.aiSetup.mode==='none';
   const main = useRef<HTMLElement>(null);
+  const android = isAndroidPreview();
+  const positions = useRef(new Map<string, number>());
   const previousRoute = useRef(routeKey);
   useLayoutEffect(() => {
     if (previousRoute.current === routeKey) return;
     previousRoute.current = routeKey;
+    if (android && main.current) {
+      const panel = main.current;
+      panel.scrollTo({top: positions.current.get(routeKey) ?? 0, left: 0, behavior: 'instant'});
+      // Transforming a page widens WebView's visual viewport, shifting the dock.
+      // Keep the scroll container stationary, including during interrupted taps.
+      if (document.documentElement.dataset.motion === 'on' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        panel.firstElementChild?.animate([{opacity: .72}, {opacity: 1}], {duration: 150, easing:'ease-out'});
+      }
+    }
     // The dock follows <main> in the tab order. Keyboard users would otherwise
     // jump past the new page when they press Tab after activating its link.
     const active = document.activeElement;
     if (active instanceof HTMLAnchorElement && active.matches('.mobile-nav a:focus-visible') && active.hash === routeKey) {
       main.current?.focus({preventScroll: true});
     }
-  }, [routeKey]);
+  }, [routeKey, android]);
   const nav = useRef<HTMLElement>(null);
   useSelectionMotion(nav, page);
-  useSurfaceMotion(main, routeKey, 'page');
+  useSurfaceMotion(main, routeKey, 'page', !android);
   return <div className="app-shell">
     <a href="#main" className="skip-link" onClick={(event) => { event.preventDefault(); document.getElementById('main')?.focus(); }}>{t("К содержимому")}</a>
     <aside className="sidebar">
@@ -84,8 +98,13 @@ export function Shell({ page, routeKey, children }: { page: Page; routeKey: stri
     <div className="app-main">
       <header className="topbar"><div className="topbar-actions"><div className="topbar-account-profile"><GoogleAccountPanel profileAccess /></div><LanguageSwitch /><button data-palette-control className="icon-button" onClick={() => updateSettings({ theme: nextToolbarTheme(dark) })} aria-label={dark ? t("Включить светлую тему") : t("Включить тёмную тему")}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button><a className="icon-button topbar-settings" href="#/settings" aria-label={t("Настройки")} title={t("Настройки")} aria-current={page === 'settings' ? 'page' : undefined}><SettingsGlyph size={19} /></a></div></header>
       {storageError && <div className="storage-error" role="alert"><ShieldCheck size={18} />{storageError}</div>}
-      <main ref={main} id="main" data-page={page} tabIndex={-1} className={page === 'learn' || page === 'playground' ? 'workspace-main' : 'page-main'}>{children}</main>
+      <main ref={main} id="main" onScroll={android ? event => {
+        if (routeKey === '#/settings' || navigation.some(tab => pageHref(tab.id) === routeKey)) {
+          positions.current.set(routeKey, event.currentTarget.scrollTop);
+        }
+      } : undefined} data-page={page} tabIndex={-1} className={page === 'learn' || page === 'playground' ? 'workspace-main' : 'page-main'}>{children}</main>
       <MobileNavigation tabs={navigation} page={page} />
+      {appearanceSettings(profile.settings.appearance).snow && <DockSnow />}
     </div>
   </div>;
 }

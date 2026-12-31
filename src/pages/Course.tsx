@@ -1,3 +1,4 @@
+import { isAndroidPreview } from '../platform/environment';
 import { ContinueLearning } from '../components/ContinueLearning';
 import { dynamicReady, dynamicMaterial } from '../learning/dynamic';
 import { InterestIcon } from '../components/InterestIcon';
@@ -113,9 +114,13 @@ export function Course() {
     const matches=selectedPaths.filter(candidate=>candidate.program?.id===entry.program!.id);
     return entry===(matches.find(candidate=>candidate.interest.kind==='course')??matches[0]);
   });
+  const android = isAndroidPreview();
   const visibleCourses=[...(path.activeCourse?[path.activeCourse]:[]),...path.alternatives].filter(course=>
-    !paths.some(({interest})=>interest.kind==='course'&&interest.courseId===course.id||
-      interest.kind==='language'&&!isSupplementaryCourse(course.id)&&course.languageIds.includes(interest.languageId)));
+    !paths.some(({interest,program})=>interest.kind==='course'&&interest.courseId===course.id||
+      interest.kind==='language'&&(!android || program)&&!isSupplementaryCourse(course.id)&&course.languageIds.includes(interest.languageId)));
+  const personalPaths = paths.filter(({interest,program}) => !android || program ||
+    interest.kind !== 'language' || (profile.aiConsent?.enabled && profile.aiSetup?.mode !== 'none') ||
+    !visibleCourses.some(course => course.languageIds.includes(interest.languageId)));
   const catalogView = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('catalog') === '1';
   const catalog = [...new Map([...(path.activeCourse ? [path.activeCourse] : []), ...path.alternatives, ...path.catalog].map(course => [course.id, course])).values()];
   if (catalogView) return <div className="course-page my-path-page">
@@ -126,9 +131,17 @@ export function Course() {
   return <div className="course-page my-path-page">
     <header className="my-path-heading">
       <div className="page-intro"><h1>{t('Мой путь')}</h1></div>
+      {android && <a className="path-catalog-link" href="#/learn?catalog=1">{t('Каталог курсов')}</a>}
     </header>
-    {paths.length>0&&<section className="path-course-grid" aria-label={t('Изучаю')}>
-      {paths.map(({item,language,kind,program,interest})=>{
+    {android && !paths.length && !visibleCourses.length && <section aria-label={t('Выбрать курс')}>
+      <h2>{t('Выбрать курс')}</h2>
+      <div className="path-course-grid">{catalog.slice().sort((a,b) =>
+        Number(b.id === profile.selectedCourseId) - Number(a.id === profile.selectedCourseId)
+      ).slice(0,3).map(course => <PathCourseCard key={course.id} course={course} profile={profile}
+        active={false} onActivate={activate} />)}</div>
+    </section>}
+    {personalPaths.length>0&&<section className="path-course-grid" aria-label={t('Изучаю')}>
+      {personalPaths.map(({item,language,kind,program,interest})=>{
         const nodes=program?.accepted?.curriculum.nodes??[];
         const next=program&&nextPersonalNodeId(program);
         const done=(id:string)=>{

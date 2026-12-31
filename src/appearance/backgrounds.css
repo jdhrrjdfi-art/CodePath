@@ -19,7 +19,24 @@
   border-radius: 50%; background: #f0f8ff; opacity: .65; box-shadow: 0 0 5px #cdeaff;
   animation: winter-snowfall var(--flake-time) linear var(--flake-delay) infinite;
 }
-@keyframes winter-snowfall { from { transform: translate3d(-15px, 0, 0); } to { transform: translate3d(30px, calc(100dvh + 16px), 0); } }
+.app-backdrop .winter-snow { --fall:calc(100dvh - var(--snow-base,-22px) + 9px);color:#edf8ff }
+html[data-theme=light] .app-backdrop .winter-snow {color:#8ebad3}
+.app-backdrop .winter-snow i {background:currentColor}
+.app-backdrop .winter-snow i:nth-child(7n+1) {display:flex;background:none;box-shadow:none}
+@keyframes winter-snowfall {
+  0% {transform:translate3d(calc(var(--sway) * -.7),0,0) rotate(-30deg)}
+  24% {transform:translate3d(var(--sway),calc(var(--fall) * .24),0) rotate(65deg)}
+  50% {transform:translate3d(calc(var(--sway) * -.4),calc(var(--fall) * .50),0) rotate(144deg)}
+  76% {transform:translate3d(calc(var(--sway) * .65),calc(var(--fall) * .76),0) rotate(230deg)}
+  100% {transform:translate3d(0,var(--fall),0) rotate(320deg)}
+}
+.dock-snow {
+  position:fixed;inset-inline:0;margin-inline:auto;height:28px;z-index:101;pointer-events:auto;
+  touch-action:pan-y;clip-path:inset(8px 0 1px);
+  mask-image:linear-gradient(to right,transparent,#000 7%,#000 93%,transparent);
+}
+html:not([data-motion=on]) .dock-snow,html[data-motion-level=minimal] .dock-snow {display:none}
+@media(prefers-reduced-motion:reduce){.dock-snow{display:none}}
 html[data-motion="off"] .winter-snow { display: none; }
 @media (prefers-reduced-motion: reduce) { .winter-snow { display: none; } }
 
@@ -1931,7 +1948,71 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
 :root[data-mobile-reveal]::view-transition-new(root) {
   mix-blend-mode:normal; animation:mobile-palette-reveal var(--palette-time,430ms) cubic-bezier(.35,.08,.36,1) both;
 }
-:root[data-mobile-reveal] .winter-snow i { animation-play-state:paused }
+html[data-platform=android-preview] .app-shell {
+  & .path-catalog-link {color:var(--accent);font-weight:600;padding-block:10px}
+  & .my-path-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:6px 0 18px}
+  & .my-path-heading .page-intro {margin:0;padding:0}
+  & .my-path-heading .page-intro h1 {margin:0;font-size:clamp(1.4rem,6.7vw,1.8rem)}
+  & .path-catalog-link {font-size:.92rem}
+  & .playground-page > .course-page {display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:12px}
+  & .playground-page .course-page > header.page-intro {padding:6px 0 8px;margin:0;height:auto}
+  & .playground-page :is(.page-intro,.playground-choices,.custom-interest) {grid-column:1/-1}
+  & .playground-language-search {margin:0;max-width:none;min-width:0}
+  & .playground-language-search label {position:absolute;clip-path:inset(50%);width:1px;height:1px}
+  & .playground-language-search input {min-width:0;font-size:1rem}
+  & .playground-choices {display:flex;flex-direction:column;gap:0;margin:0}
+  & .playground-choices .playground-choice {
+    display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:14px;
+    padding:13px 4px;min-height:56px;
+    background:none!important;box-shadow:none!important;backdrop-filter:none!important;border-radius:0!important;
+    border:0!important;border-bottom:1px solid var(--border)!important;
+  }
+  & .playground-choices .playground-choice::before {display:none!important}
+  & .playground-choices .playground-choice::after {
+    content:"";display:block;position:static;width:8px;height:8px;flex:none;margin:0 8px 0 auto;
+    transform:rotate(45deg);
+    background:none!important;border-radius:0!important;box-shadow:none!important;opacity:.65!important;
+    border:0!important;border-block-start:2px solid var(--muted)!important;border-inline-end:2px solid var(--muted)!important;
+  }
+  & .playground-choice > :first-child {width:29px;height:29px;flex:none;filter:none;margin:0}
+  & .playground-choices .playground-choice h2 {margin:0;font-size:1rem;line-height:1.35;overflow-wrap:anywhere}
+  & .dynamic-activities {padding:4px 0 12px;box-shadow:none;background:none;border:none;backdrop-filter:none}
+  & .dynamic-question fieldset {min-inline-size:0;padding:0;border:0}
+  & .dynamic-question fieldset label {
+    display:flex;align-items:flex-start;min-width:0;padding:13px 4px;gap:12px;
+    line-height:1.45;background:none;border-radius:0;border:0;border-bottom:1px solid var(--border);box-shadow:none;
+  }
+  & .dynamic-question fieldset input {flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent)}
+  & .dynamic-question fieldset label:has(:checked) {border-color:var(--accent);color:var(--text)}
+  & .dynamic-question fieldset label > :not(input), & .dynamic-activities :is(.dynamic-task,h2,p) {min-width:0;overflow-wrap:anywhere}
+  & .dynamic-activities pre {max-width:100%;overflow-x:auto}
+}
+.android-palette-light {
+  position: fixed; width: 128px; height: 128px; margin: -64px;
+  border-radius: 50%; z-index: 200; pointer-events: none;
+  mask-image: radial-gradient(circle,transparent 22%, #0008 46%, #000 62%,transparent 71%);
+}
+@media (max-width: 760px) {
+  html[data-platform=android-preview]:has(.app-shell),
+  html[data-platform=android-preview]:has(.app-shell) body { overflow: clip; overscroll-behavior:none }
+  html[data-platform=android-preview] .app-shell {
+    position:fixed; inset:0; min-height:0; overflow:clip;
+  }
+  html[data-platform=android-preview] .app-shell .app-main {
+    height:100%; min-width:0; display:flex; flex-direction:column;
+  }
+  html[data-platform=android-preview] .app-shell .app-main > main {
+    flex:1 1 0; min-height:0; width:100%; max-width:100%;
+    overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none;
+    scroll-padding-block:12px 100px; overflow-anchor:none;
+  }
+  html[data-platform=android-preview] .app-shell .mobile-nav {
+    left:0;right:0;margin-inline:auto;transform:none;touch-action:none;
+  }
+  html[data-platform=android-preview] .app-shell .topbar {flex:none}
+  html[data-platform=android-preview] .app-shell .mobile-nav a { -webkit-tap-highlight-color:transparent }
+  html[data-platform=android-preview] .app-shell .app-main > main::-webkit-scrollbar {display:none}
+}
 @keyframes mobile-palette-reveal {
   from { clip-path:circle(0 at var(--palette-center)); }
   to { clip-path:circle(var(--palette-radius) at var(--palette-center)); }

@@ -253,11 +253,75 @@ async function sessionForToken(token, env) {
   return env.DB.prepare('SELECT u.*,s.csrf,s.digest,s.expires AS session_expires FROM account_sessions s JOIN account_users u ON u.id=s.user_id WHERE s.digest=? AND s.expires>?').bind(await hash(token), Date.now()).first();
 }
 
+import { mobileProof, returnToApp, mobileGoogle, mobilePage } from './android-login.mjs';
+
+async function issueAppCode(env, origin, proof, subject) {
+  if (!mobileProof(proof)) throw fail(403, 'Повтори вход в приложении');
+  const code = random();
+  await env.DB.prepare('INSERT INTO account_challenges(digest,nonce,csrf,origin,expires) VALUES(?,?,?,?,?)')
+    .bind(await hash('app:'+code),subject,proof,origin+'#redeem',Date.now()+120_000).run();
+  return code;
+}
+
 async function accounts(request, env, pathname) {
   const oauthCallback = /^\/api\/accounts\/(github|discord)\/callback$/u.test(pathname) && request.method === 'GET';
   const origin = oauthCallback ? new URL(request.url).origin : requestOrigin(request);
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
   await rateLimit(env, `ip:${await hash(ip)}`, 600, 60_000);
+  const mobile = /^\/api\/accounts\/android\/(google|github|discord)$/.exec(pathname);
+  if (mobile && request.method === 'GET') {
+    const provider = mobile[1];
+    const proof = new URL(request.url).searchParams.get('challenge');
+    if (!mobileProof(proof)) throw fail(400, 'Открой вход из приложения');
+    await rateLimit(env, 'mobile:'+await hash(ip), 20, 60_000);
+    const token = random(), verifier = random(), expires = Date.now()+600_000;
+    const google = provider === 'google';
+    if (google ? !env.GOOGLE_CLIENT_ID : !oauthConfigured(env,provider)) throw fail(503, 'Вход пока не настроен');
+    const state = google ? random() : 'android.'+random();
+    await env.DB.prepare('INSERT INTO account_challenges(digest,nonce,csrf,origin,expires) VALUES(?,?,?,?,?)')
+      .bind(await hash('android:'+provider+':'+token),state,verifier,origin+'#android:'+proof,expires).run();
+    const cookieValue = cookieHeader('cp_android_'+provider,token,600);
+    if (google) {
+      const page = mobileGoogle(env.GOOGLE_CLIENT_ID,state,verifier,random());
+      page.headers.append('Set-Cookie',cookieValue);
+      return page;
+    }
+    return new Response(null,{status:302,headers:{Location:await oauthAuthorization(provider,env,origin,state,verifier),
+      'Set-Cookie':cookieValue,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
+  }
+  if (pathname === '/api/accounts/android/exchange' && request.method === 'POST') {
+    const {code,verifier} = await bodyJson(request,1024);
+    if (!mobileProof(code) || !mobileProof(verifier)) throw fail(400, 'Повтори вход');
+    const grant = await env.DB.prepare('DELETE FROM account_challenges WHERE digest=? AND csrf=? AND origin=? AND expires>? RETURNING nonce')
+      .bind(await hash('app:'+code),await hash(verifier),origin+'#redeem',Date.now()).first();
+    if (!grant) throw fail(403,'Вход устарел — попробуй ещё раз');
+    return establish(request,env,grant.nonce);
+  }
+  if ((oauthCallback && new URL(request.url).searchParams.get('state')?.startsWith('android.')) ||
+      (mobile?.[1] === 'google' && request.method === 'POST')) {
+    const provider = mobile ? 'google' : pathname.split('/')[3];
+    const token = cookie(request,'cp_android_'+provider);
+    if (!mobileProof(token)) throw fail(403,'Повтори вход в приложении');
+    const params = new URL(request.url).searchParams;
+    const digest = await hash('android:'+provider+':'+token);
+    const row = await env.DB.prepare('SELECT * FROM account_challenges WHERE digest=? AND expires>?').bind(digest,Date.now()).first();
+    const prefix = origin+'#android:';
+    if (!row?.origin.startsWith(prefix) || (mobile ? request.headers.get('x-codepath-csrf') !== row.csrf :
+        params.get('state') !== row.nonce || !/^[A-Za-z0-9_-]{1,256}$/.test(params.get('code') ?? ''))) {
+      return mobilePage('<h1>Вход не завершён</h1><p>Вернись в приложение и повтори вход.</p>',random());
+    }
+    const consumed = await env.DB.prepare('DELETE FROM account_challenges WHERE digest=?').bind(digest).run();
+    if (consumed.meta.changes !== 1) throw fail(403,'Повтори вход в приложении');
+    let subject;
+    try {
+      subject = mobile ? await googleIdentity((await bodyJson(request,24_000)).credential,row.nonce,env.GOOGLE_CLIENT_ID)
+        : await oauthSubject(provider,env,origin,params.get('code'),row.csrf);
+    } catch { throw fail(401,'Не удалось подтвердить вход'); }
+    const code = await issueAppCode(env,origin,row.origin.slice(prefix.length),subject);
+    const response = mobile ? json(200,{code}) : returnToApp(code,random());
+    response.headers.append('Set-Cookie',cookieHeader('cp_android_'+provider,'',0));
+    return response;
+  }
   const oauth = /^\/api\/accounts\/(github|discord)\/(start|link|callback)$/u.exec(pathname);
   if (oauth) {
     const [, provider, action] = oauth;

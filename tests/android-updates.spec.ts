@@ -313,14 +313,16 @@ test('compact preferences keep course text readable and both actions in the foot
   await expect(course).toBeChecked();
 });
 
-test('sandbox starts with two columns, and the dock follows a drag and snaps quickly', async ({ page }) => {
+test('sandbox shows one language per row, and the dock follows a drag and snaps quickly', async ({ page }) => {
   await seedSyntheticProfile(page);
   await page.goto('/#/playground');
   await expect(page.locator('.sandbox-toolbar')).toHaveCount(0);
   const tiles = page.getByRole('navigation', { name: 'Языки песочницы' }).getByRole('link');
-  const rows = await tiles.evaluateAll(elements => elements.slice(0, 3).map(element => (element as HTMLElement).offsetTop));
-  expect(rows[0]).toBe(rows[1]);
-  expect(rows[2]).toBeGreaterThan(rows[1]);
+  await expect(tiles.first()).toBeVisible();
+  const rows = await tiles.evaluateAll(elements => elements.slice(0, 3).map(element => element.getBoundingClientRect().toJSON()));
+  expect(rows[1].top).toBeGreaterThanOrEqual(rows[0].bottom - 1);
+  expect(rows[2].top).toBeGreaterThanOrEqual(rows[1].bottom - 1);
+  expect(rows.every(row=>row.x===rows[0].x && row.width>280 && row.height>=44)).toBe(true);
   const dock = page.getByRole('navigation', { name: 'Мобильная навигация' });
   const tabBoxes = await Promise.all([1, 2].map(index => dock.getByRole('link').nth(index).boundingBox()));
   const from = tabBoxes[1]!;

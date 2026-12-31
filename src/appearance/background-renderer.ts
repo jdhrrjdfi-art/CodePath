@@ -270,7 +270,7 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     const started = performance.now();
     // A wave already interpolates the palette spatially. Never start another
     // timed colour fade on the first plain frame following the reveal.
-    if(renderer.waves || renderer.outgoing || document.documentElement?.dataset.mobileReveal !== undefined || document.documentElement?.dataset.homeReveal === 'true'){
+    if(renderer.waves || renderer.outgoing || document.documentElement?.dataset.homeReveal === 'true'){
       const signature=`${options.accent}:${options.theme}`;
       if(paletteSignature!==signature||transitionDuration){
         paletteSignature=signature;
@@ -344,13 +344,6 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
   const tick = (now: number) => {
     frame = 0;
     if (disposed || !canAnimate()) return;
-    // synchronize() paints the new palette once. Keep the captured scene stable
-    // while the compositor moves the reveal, then resume at the same phase.
-    if (document.documentElement?.dataset.mobileReveal !== undefined) {
-      last = now;
-      frame = requestAnimationFrame(tick);
-      return;
-    }
     const modelBusy = document.documentElement?.hasAttribute?.("data-device-generating");
     const interval = 1000 / (modelBusy || paintCost > 5.5 ? 30 : quality.fps);
     if (!last || now - last + .48 >= interval) {

@@ -189,6 +189,11 @@ public final class MainActivity extends ComponentActivity {
         return result;
     }
 
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        if (accounts != null) accounts.receive(intent);
+    }
+
     private void navigateBack() { if (webView != null && webView.canGoBack()) webView.goBack(); else finish(); }
     private void hideStatusBar() {
         if (Build.VERSION.SDK_INT >= 30) {

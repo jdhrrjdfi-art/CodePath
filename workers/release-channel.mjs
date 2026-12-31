@@ -145,7 +145,11 @@ export function channel({stable,latest,assets,invitations,client}) {
       }
       const beta = await active(req,env.DB);
       if (!read || path.startsWith('/api/')) {
-        const result = await (beta ? latest : stable).fetch(req,env,ctx);
+        // The app opens a system browser without the private website's beta cookie.
+        // Only its isolated sign-in endpoints and provider callbacks use this handler.
+        const appLogin = path.startsWith('/api/accounts/android/') ||
+          (/^\/api\/accounts\/(github|discord)\/callback$/.test(path) && url.searchParams.get('state')?.startsWith('android.'));
+        const result = await (beta || appLogin ? latest : stable).fetch(req,env,ctx);
         if (cookie(req,proName) && path.startsWith('/api/accounts/') &&
             /(?:^|,\s*)cp_session=/.test(result.headers.get('set-cookie') || '')) {
           const out = new Response(result.body,result);

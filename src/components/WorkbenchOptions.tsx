@@ -1,3 +1,4 @@
+import { isAndroidPreview } from '../platform/environment';
 import { useState } from 'react';
 import { PanelsTopLeft } from 'lucide-react';
 import { t } from '../i18n/locale';
@@ -15,6 +16,7 @@ export function WorkbenchOptions() {
   const { profile, updateSettings } = useLearning();
   const [open, setOpen] = useState(false);
   const layout = workbenchPreferences(profile.settings.workbench).layout;
+  if (isAndroidPreview()) return null;
   const choices: { id: WorkbenchLayout; title: string; description: string }[] = [
     { id: 'study', title: t('Учебный вид'), description: t('Условие слева, широкий редактор справа, результат под кодом.') },
     { id: 'columns', title: t('Три панели рядом'), description: t('Условие, редактор и результат в одной строке на широком экране.') },

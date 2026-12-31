@@ -8,14 +8,16 @@
   "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Кнопки и карточки мягко пружинят при нажатии. В настройках можно попробовать эффект и настроить его под себя.",
-      "Переключатели двигаются плавнее, а окна и панели аккуратно раскрываются и закрываются.",
-      "В списках легче проследить за изменениями. Графики и индикаторы прогресса плавно обновляются."
+      "Вход через Google, GitHub и Discord в браузере с возвратом в CodePath. Вход по почте остался в приложении.",
+      "Нижняя панель остаётся на месте, вкладки запоминают прокрутку. В «Моём пути» появился каталог курсов.",
+      "В разделе «Код» теперь список языков и быстрый ввод символов. Убраны настройки редактора для компьютера.",
+      "При смене темы фон продолжает двигаться. Снег на панели можно смахнуть пальцем."
     ],
     "en": [
-      "Buttons and cards spring back gently when you release them. Try the effect and adjust it in settings.",
-      "Switches glide into place, and dialogs and panels open and close smoothly.",
-      "List changes are easier to follow. Charts and progress indicators animate as values change."
+      "Sign in with Google, GitHub or Discord in your browser and return to CodePath. Email sign-in stays inside the app.",
+      "The bottom bar stays in place and tabs remember their scroll position. My path now includes the course catalog.",
+      "Code has a language list and a shortcut bar for symbols. Desktop editor settings are hidden.",
+      "The background keeps moving when you switch themes. Swipe the snow off the bottom bar."
     ]
   },
   "description": "Local-first programming practice with real browser execution",

@@ -12,6 +12,14 @@
 .mobile-code-input:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .mobile-code-suggestions { order: -1; display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 4px 8px; overflow-x: auto; background: var(--glass-control); flex-shrink: 0; font-family: var(--font-body, sans-serif); font-size: var(--font-ui-small); line-height: 1.4; }
 .mobile-code-suggestions button { flex-shrink: 0; min-height: 44px; padding: 8px 12px; border-radius: 10px; color: var(--accent); background: var(--glass-control); font-family: monospace; }
+html[data-platform=android-preview] .mobile-code-suggestions {gap:0;padding:0 4px;min-height:44px;scrollbar-width:none}
+html[data-platform=android-preview] .mobile-code-suggestions button {min-width:40px;flex:1 0 auto;padding:6px;background:none}
+html[data-platform=android-preview] .mobile-code-surface[data-line-numbers=true] :is(.mobile-code-input,.mobile-code-mirror) {padding:14px 10px 16px 40px}
+html[data-platform=android-preview] .mobile-code-surface[data-line-numbers=true] .mobile-code-line::before {left:-38px;width:27px;color:var(--muted)}
+html[data-platform=android-preview] .mobile-workspace-tabs {display:flex;gap:0}
+html[data-platform=android-preview] .mobile-workspace-tabs button {flex:1 0 auto;justify-content:center}
+html[data-platform=android-preview] .workspace-title > a.icon-button {display:inline-flex;flex:none}
+html[data-platform=android-preview] .app-shell .playground-page .learning-page {padding-bottom:calc(98px + env(safe-area-inset-bottom))}
 .mobile-code-suggestions button:hover { background: var(--shell-island-hover); }
 .mobile-code-suggestions span { color: var(--quiet); }
 .mobile-code-completions { position: absolute; z-index: 5; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); box-shadow: 0 8px 24px #0003; font-family: var(--font-body, sans-serif); font-size: var(--font-ui-small); line-height: 1.4; }

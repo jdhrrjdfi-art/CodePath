@@ -1,4 +1,5 @@
 import { currentInterfaceLanguage,t } from '../i18n/locale';
+import { isAndroidPreview } from '../platform/environment';
 import { LanguageIcon } from '../components/LanguageIcon';
 import { executionLanguages, normalizedLanguage } from '../content/execution-contract.mjs';
 import { playgroundStarter } from '../content/web-course';
@@ -28,7 +29,7 @@ export function Playground({ selection }: { selection?: string }) {
     {selection==='web'?<Workspace key="web" id="playground" starter={playgroundStarter}/>:
       active?.id==='python'?<PythonWorkspace key="python" id="playground" starter={currentInterfaceLanguage()==='en'?'print("Hello, Python!")\n':pythonPlaygroundStarter}/>:
       active||custom?<SourceDraftWorkspace key={selection} languageId={active?.id??'custom:'+normalizedLanguage(custom).id} title={active?.title??custom!}/>:
-      <div className="course-page"><header className="page-intro"><h1>{t('Песочница')}</h1></header>
+      <div className="course-page"><header className="page-intro"><h1>{isAndroidPreview() ? t('Код') : t('Песочница')}</h1></header>
         <div className="playground-language-search"><label htmlFor="playground-language">{t('Язык программирования')}</label><input id="playground-language" type="search" value={query} maxLength={100} placeholder={t('Найди язык или введи свой')} onChange={event=>setQuery(event.target.value)}/></div>
         <button className="button button-secondary add-language" aria-expanded={adding} aria-label={t('Любой язык')} onClick={()=>setAdding(value=>!value)}>+</button>
         {adding&&<section className="custom-interest"  aria-labelledby="playground-custom-language-heading"><h2 id="playground-custom-language-heading">{t('Свой язык программирования')}</h2><div className="custom-interest-fields"><label>{t('Название')}<input value={customTitle} maxLength={150} onChange={event=>{setCustomTitle(event.target.value);setCustomError('');}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();addCustomLanguage();}}} placeholder={t('Например, Zig')}/></label><button className="button button-secondary" type="button" disabled={!customTitle.trim()} onClick={addCustomLanguage}>{t('Добавить')}</button></div>{customError&&<p role="alert">{customError}</p>}</section>}

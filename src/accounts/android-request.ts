@@ -6,6 +6,11 @@ type Reply = { id: string; status: number; body: Record<string, unknown> };
 const pending = new Map<string, { resolve: (reply: Reply) => void; reject: (error: unknown) => void }>();
 const connected = new WeakSet<AccountBridge>();
 
+export function androidSignIn() {
+  if (typeof window === 'undefined') return undefined;
+  return (window as Window & { CodePathSignIn?: AccountBridge }).CodePathSignIn;
+}
+
 export function androidAccounts() {
   if (typeof window === 'undefined') return undefined;
   return (window as Window & { CodePathAccounts?: AccountBridge }).CodePathAccounts;
@@ -14,12 +19,23 @@ export function androidAccounts() {
 export function androidAccountRequest(path: string, body?: unknown, csrf?: string, accountId?: string, signal?: AbortSignal) {
   const bridge = androidAccounts();
   if (!bridge) return Promise.reject(new Error('Сервис аккаунтов недоступен'));
-  return send(bridge, {
+  const read = () => send(bridge, {
     path, method: body === undefined ? 'GET' : 'POST',
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     'X-CodePath-Csrf': csrf ?? '',
     'X-CodePath-Account-Id': accountId ?? '',
   }, signal);
+  return retryRead(read, body === undefined && (path==='config'||path==='me'),signal);
+}
+
+// Android can resume before the system has restored its network route.
+// Retry only side-effect-free reads. Never repeat a login code or a model request.
+async function retryRead(read:()=>Promise<Reply>, safe:boolean, signal?:AbortSignal|null) {
+  const result=await read();
+  if (!safe || result.status!==503 || signal?.aborted || !navigator.onLine) return result;
+  await new Promise(resolve=>setTimeout(resolve,650));
+  if (signal?.aborted) throw signal.reason;
+  return read();
 }
 
 export function androidTutor() {
@@ -29,13 +45,13 @@ export function androidTutor() {
 
 export async function androidTutorRequest(bridge: AccountBridge, path: string, init: RequestInit) {
   const headers = new Headers(init.headers);
-  const reply = await send(bridge, {
+  const reply = await retryRead(()=>send(bridge, {
     path, method: init.method ?? 'GET',
     ...(typeof init.body === 'string' ? { body: init.body } : {}),
     'X-CodePath-Session': headers.get('X-CodePath-Session') ?? '',
     'X-CodePath-Request-Id': headers.get('X-CodePath-Request-Id') ?? '',
     'X-CodePath-Job-Owner': headers.get('X-CodePath-Job-Owner') ?? '',
-  }, init.signal, true);
+  }, init.signal, true), (init.method ?? 'GET')==='GET' && path.startsWith('/api/tutor/status'),init.signal);
   return Response.json(reply.body, { status: reply.status });
 }
 

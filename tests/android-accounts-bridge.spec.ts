@@ -5,6 +5,50 @@ test.use({
   userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36 CodePathAndroidApp/1',
 });
 
+test('Android recovers a cold network failure, opens all providers and re-reads the session after browser login', async ({page})=>{
+  await page.addInitScript(()=>{
+    let signedIn=sessionStorage.getItem('browser-login')==='discord', first=!signedIn;
+    const browser={
+      onmessage:null as null|((event:MessageEvent<string>)=>void),
+      postMessage(provider:string){
+        if(provider==='ready')return;
+        sessionStorage.setItem('browser-login',provider);
+        if(provider==='discord'){
+          signedIn=true;
+          browser.onmessage?.(new MessageEvent('message',{data:'success'}));
+        }
+      }
+    };
+    const accounts={
+      onmessage:null as null|((event:MessageEvent<string>)=>void),
+      postMessage(raw:string){
+        const {id,path}=JSON.parse(raw);
+        const body=path==='config'?{configured:true,clientId:'test',emailConfigured:true,githubConfigured:true,discordConfigured:true}:
+          path==='me'?{user:signedIn?{id:'student',username:'Student',admin:false}:null,csrf:signedIn?'test':null}:
+          {progress:{version:1,completed:{},attempts:[],lessonLearning:{},lessonPractice:{}},state:null,stateRevision:0};
+        if(signedIn && path==='me')sessionStorage.setItem('browser-me','yes');
+        const status=first?503:200;
+        first=false;
+        queueMicrotask(()=>accounts.onmessage?.(new MessageEvent('message',{data:JSON.stringify({id,status,body})})));
+      }
+    };
+    Object.assign(window,{CodePathAccounts:accounts,CodePathSignIn:browser});
+  });
+  await page.goto('/#/settings');
+  await page.getByRole('banner').getByRole('button',{name:'Гость',exact:true}).click();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog.getByRole('button',{name:'Войти по почте'})).toBeEnabled();
+  for(const provider of ['Google','GitHub','Discord']){
+    await dialog.getByRole('button',{name:'Войти через '+provider}).click();
+    await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('browser-login'))).toBe(provider.toLowerCase());
+  }
+  await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('browser-me'))).toBe('yes');
+  await expect(page.getByRole('banner').getByRole('button',{name:'Student',exact:true})).toBeVisible();
+  await page.reload();
+  await page.goto('/#/settings');
+  await expect(page.getByRole('banner').getByRole('button',{name:'Student',exact:true})).toBeVisible();
+});
+
 test('standalone email login uses the account bridge and opens the code entry form', async ({ page }) => {
   await page.addInitScript(() => {
     const user = { id: 'android-test', username: 'TestStudent', provider: 'email', admin: false };

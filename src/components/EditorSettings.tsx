@@ -1,3 +1,4 @@
+import { isAndroidPreview } from '../platform/environment';
 import { LiquidSwitch } from './LiquidSwitch';
 import { t } from "../i18n/locale";
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -13,6 +14,7 @@ const PreviewEditor = lazy(() => import('../editor/CodeEditor').then(module => (
 
 export function EditorSettingsAccess() {
   const [open, setOpen] = useState(false);
+  if (isAndroidPreview()) return null;
   return <><button type="button" className="editor-settings-access" onClick={() => setOpen(true)} aria-label={t("Шрифт и вид · настройки редактора")} title={t("Настройки редактора")}><SlidersHorizontal size={15} />{t("Шрифт и вид")}</button>
     <Sheet open={open} title={t("Настройки редактора")} onClose={() => setOpen(false)} className="editor-settings-sheet"><EditorSettings /><Button variant="secondary" onClick={() => setOpen(false)}>{t("Вернуться к моему коду")}</Button></Sheet>
   </>;

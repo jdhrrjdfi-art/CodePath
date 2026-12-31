@@ -53,7 +53,7 @@ function Application() {
       const path = (url:string) => new URL(url || location.href).hash.split('?')[0];
       setHash(window.location.hash);
       // Section links within settings have their own reveal and focus target.
-      if(path(event.oldURL)!==path(event.newURL))window.scrollTo({top:0,behavior:'instant'});
+      if(!document.querySelector('html[data-platform=android-preview] .app-shell') && path(event.oldURL)!==path(event.newURL))window.scrollTo({top:0,behavior:'instant'});
     };
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);

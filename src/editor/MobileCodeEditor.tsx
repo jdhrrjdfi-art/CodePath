@@ -1,3 +1,4 @@
+import { isAndroidPreview } from '../platform/environment';
 import { t } from "../i18n/locale";
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
@@ -212,7 +213,16 @@ export function MobileCodeEditor({ language, value, onChange, onRun, options, re
     </div>
     <div className="mobile-code-suggestions" role="group" aria-label={t("Подсказки по коду")}>
       <button type="button" onPointerDown={event => event.preventDefault()} onClick={indent} aria-label={t("Вставить отступ")}>Tab</button>
-      <span id={helpId}>{t("Подсказки: Enter или касание · Ctrl+Space")}</span>
+      {isAndroidPreview() && !readOnly && ['()', '[]', '{}', '"', ':', '=', ','].map(symbol =>
+        <button key={symbol} type="button" onPointerDown={event=>event.preventDefault()} onClick={()=>{
+          const input=inputRef.current;
+          if (!input) return;
+          const {selectionStart:start,selectionEnd:end}=input;
+          const selected=input.value.slice(start,end);
+          if (symbol.length===2) insert(symbol[0]+selected+symbol[1],start,end,1,1+selected.length);
+          else insert(symbol,start,end);
+        }}>{symbol}</button>)}
+      <span id={helpId} className={isAndroidPreview() ? 'sr-only' : undefined}>{t("Подсказки: Enter или касание · Ctrl+Space")}</span>
     </div>
   </section>;
 }

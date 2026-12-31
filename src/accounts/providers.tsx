@@ -7,14 +7,16 @@ import {Mail,RotateCw} from 'lucide-react';
 import {useAccounts} from './account-context';
 import {t} from '../i18n/locale';
 import {isAndroidPreview,isAndroidSharedServer} from '../platform/environment';
-import { androidAccounts } from './android-request';
+import { androidAccounts, androidSignIn } from './android-request';
 
 export function AccountProviders() {
   const account=useAccounts(),element=useRef<HTMLDivElement>(null);
   const attach=account.google.attach;
   const [githubBusy,setGithubBusy]=useState(false),[githubError,setGithubError]=useState('');
   const offlineAndroid=isAndroidPreview()&&!isAndroidSharedServer();
+  const appSignIn=androidSignIn();
   async function signInWithGithub(provider:'github'|'discord'='github'){
+    if (appSignIn) { appSignIn.postMessage(provider); return; }
     if(githubBusy)return;
     setGithubBusy(true);setGithubError('');
     try{
@@ -36,14 +38,16 @@ export function AccountProviders() {
   return <section className="account-providers" aria-label={t('Войти через')}>
     <strong>{t('Войти через')}</strong>
     <div className="account-provider-icons">
+      {appSignIn && account.googleConfigured && <button type="button" className="account-provider-icon"
+        aria-label={t('Войти через Google')} title={t('Войти через Google')} onClick={()=>appSignIn.postMessage('google')}><GoogleLogo/></button>}
       {!isAndroidPreview() && account.googleConfigured&&!account.google.unsupported&&<div className="google-provider-icon" aria-busy={!account.google.ready}>
         <span className="google-provider-placeholder" aria-hidden="true"><GoogleLogo monochrome/></span>
         <div ref={element}/>
       </div>}
       <button type="button" className="account-provider-icon" disabled={offlineAndroid && !androidAccounts()} onClick={account.openEmail} aria-label={t('Войти по почте')} title={t('Войти по почте')}><Mail size={25}/></button>
-      {!isAndroidPreview() && account.githubConfigured && <button type="button" className="account-provider-icon" disabled={githubBusy}
+      {(!isAndroidPreview() || appSignIn) && account.githubConfigured && <button type="button" className="account-provider-icon" disabled={githubBusy}
         aria-label={t('Войти через GitHub')} title={t('Войти через GitHub')} onClick={()=>void signInWithGithub()}><GithubLogo/></button>}
-      {!isAndroidPreview() && account.discordConfigured && <button type="button" className="account-provider-icon" disabled={githubBusy}
+      {(!isAndroidPreview() || appSignIn) && account.discordConfigured && <button type="button" className="account-provider-icon" disabled={githubBusy}
         aria-label={t('Войти через Discord')} title={t('Войти через Discord')} onClick={()=>void signInWithGithub('discord')}><DiscordLogo/></button>}
     </div>
     {githubError&&<p className="account-provider-error" role="alert">{t(githubError)}</p>}
