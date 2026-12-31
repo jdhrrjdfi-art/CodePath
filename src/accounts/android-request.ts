@@ -6,6 +6,20 @@ type Reply = { id: string; status: number; body: Record<string, unknown> };
 const pending = new Map<string, { resolve: (reply: Reply) => void; reject: (error: unknown) => void }>();
 const connected = new WeakSet<AccountBridge>();
 
+// Keep network failures distinct from invalid credentials and model availability.
+export function serviceFailure(body: Record<string,unknown>, status:number) {
+  const en=document.documentElement.lang==='en';
+  if (!navigator.onLine) return en?'You are offline':'Нет подключения к интернету';
+  switch(body.connection){
+    case 'dns': return en?'Cannot resolve cpdth.pages.dev':'Не удалось найти сервер cpdth.pages.dev';
+    case 'tls': return en?'Cannot establish a secure connection':'Не удалось установить защищённое соединение';
+    case 'timeout': return en?'CodePath timed out':'Сервер CodePath не ответил вовремя';
+    case 'response': return en?'Unexpected server response':'Сервер вернул неожиданный ответ';
+    case 'network': return en?'Cannot connect to cpdth.pages.dev':'Нет соединения с cpdth.pages.dev';
+    default: return (en?'CodePath service error':'Ошибка сервиса CodePath')+' (HTTP '+status+')';
+  }
+}
+
 export function androidSignIn() {
   if (typeof window === 'undefined') return undefined;
   return (window as Window & { CodePathSignIn?: AccountBridge }).CodePathSignIn;
@@ -32,8 +46,8 @@ export function androidAccountRequest(path: string, body?: unknown, csrf?: strin
 // Retry only side-effect-free reads. Never repeat a login code or a model request.
 async function retryRead(read:()=>Promise<Reply>, safe:boolean, signal?:AbortSignal|null) {
   const result=await read();
-  if (!safe || result.status!==503 || signal?.aborted || !navigator.onLine) return result;
-  await new Promise(resolve=>setTimeout(resolve,650));
+  if (!safe || ![502,503,504].includes(result.status) || signal?.aborted || !navigator.onLine) return result;
+  await new Promise(resolve=>setTimeout(resolve,300));
   if (signal?.aborted) throw signal.reason;
   return read();
 }

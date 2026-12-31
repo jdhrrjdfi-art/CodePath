@@ -8,16 +8,14 @@
   "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Вход через Google, GitHub и Discord в браузере с возвратом в CodePath. Вход по почте остался в приложении.",
-      "Нижняя панель остаётся на месте, вкладки запоминают прокрутку. В «Моём пути» появился каталог курсов.",
-      "В разделе «Код» теперь список языков и быстрый ввод символов. Убраны настройки редактора для компьютера.",
-      "При смене темы фон продолжает двигаться. Снег на панели можно смахнуть пальцем."
+      "Аккаунты и серверный ИИ используют тот же сервис, что и на сайте. При временном сбое загрузка повторяется автоматически.",
+      "Смена темы расходится волной от пальца. Удерживайте нижнюю панель и ведите по вкладкам, чтобы выбрать нужную.",
+      "Снег быстрее накапливается на панели. Проведите над ней пальцем, чтобы скатать снежок."
     ],
     "en": [
-      "Sign in with Google, GitHub or Discord in your browser and return to CodePath. Email sign-in stays inside the app.",
-      "The bottom bar stays in place and tabs remember their scroll position. My path now includes the course catalog.",
-      "Code has a language list and a shortcut bar for symbols. Desktop editor settings are hidden.",
-      "The background keeps moving when you switch themes. Swipe the snow off the bottom bar."
+      "Accounts and hosted AI use the same service as the website. Temporary connection failures trigger a retry.",
+      "Themes ripple from your touch. Hold the bottom bar and slide across tabs to select one.",
+      "Snow settles faster. Swipe just above the bar to roll a snowball."
     ]
   },
   "description": "Local-first programming practice with real browser execution",

@@ -42,18 +42,28 @@ test('Android keeps live snow during a palette change and sweeps only the touche
   if (await toggle.getAttribute('aria-checked')!=='true') await toggle.tap();
   const snow=page.locator('.dock-snow');
   await expect(snow).toBeVisible();
-  const live=await page.evaluate(async()=>{
+  const check=await page.evaluateHandle(()=>{
     const flake=document.querySelector('.app-backdrop .winter-snow i')!;
     const fall=flake.getAnimations()[0];
     const start=Number(fall.currentTime);
     let snapshots=0;
     const original=document.startViewTransition.bind(document);
     document.startViewTransition=(...args)=>{snapshots++;return original(...args);};
-    document.querySelector<HTMLButtonElement>('.topbar [data-palette-control]')!.click();
-    await new Promise(resolve=>setTimeout(resolve,130));
-    return {snapshots,same:fall===flake.getAnimations()[0],progress:Number(fall.currentTime)-start,playing:fall.playState};
+    return ()=>({snapshots,same:fall===flake.getAnimations()[0],progress:Number(fall.currentTime)-start,playing:fall.playState});
+  });
+  await page.locator('.topbar [data-palette-control]').tap();
+  const live=await check.evaluate(async read=>{
+    await new Promise(resolve=>setTimeout(resolve,90));
+    const layers = document.querySelectorAll('.android-palette-layer');
+    const wave = layers[1]?.getAnimations().find(a=>a.id==='android-palette-wave');
+    return {clip:wave && getComputedStyle(layers[1]).clipPath,
+      different:layers.length===2 && getComputedStyle(layers[0]).backgroundColor!==getComputedStyle(layers[1]).backgroundColor,
+      ...read()};
   });
   expect(live.snapshots).toBe(0);
+  expect(live.clip).toMatch(/^circle\([1-9]/);
+  expect(live.different).toBe(true);
+  await expect(page.locator('.android-palette-layer')).toHaveCount(0);
   expect(live.same).toBe(true);expect(live.playing).toBe('running');expect(live.progress).toBeGreaterThan(0);
   const pixels=()=>snow.evaluate(el=>{
     const c=el as HTMLCanvasElement;
@@ -66,7 +76,29 @@ test('Android keeps live snow during a palette change and sweeps only the touche
   const cdp=await page.context().newCDPSession(page);
   for(let i=0;i<=8;i++)await cdp.send('Input.dispatchTouchEvent',{type:i?'touchMove':'touchStart',
     touchPoints:[{x:box.x+box.width*(.25+i/16),y:box.y+box.height-3}]});
+  await expect(page.locator('.dock-snowball')).toBeVisible();
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await expect(page.locator('.dock-snowball')).toBeHidden();
   await expect.poll(pixels).toBeLessThan(before*.25);
+  await expect(page).toHaveURL(/#\/settings/);
+  await expect.poll(pixels,{timeout:8000}).toBeGreaterThan(before*.4);
+});
+
+test('Android keeps the held bar responsive and returns to its resting position on cancel',async({page})=>{
+  await seedSyntheticProfile(page);
+  const bar=page.locator('.mobile-nav');
+  const rect=(await bar.boundingBox())!;
+  const cdp=await page.context().newCDPSession(page);
+  const touch=(type:string,x:number)=>cdp.send('Input.dispatchTouchEvent',{
+    type, touchPoints:x?[{x:rect.x+rect.width*x,y:rect.y+rect.height/2}]:[]
+  });
+  await touch('touchStart',.13);
+  await expect(bar).toHaveAttribute('data-lifted','0');
+  await expect.poll(async()=> (await bar.boundingBox())!.height).toBeGreaterThan(rect.height*1.05);
+  await touch('touchMove',.63);
+  await expect(bar).toHaveAttribute('data-lifted','2');
+  await touch('touchCancel',0);
+  await expect(bar).not.toHaveAttribute('data-lifted',/.+/);
+  await expect.poll(async()=>Math.abs((await bar.boundingBox())!.y-rect.y)).toBeLessThan(.2);
   await expect(page).toHaveURL(/#\/settings/);
 });

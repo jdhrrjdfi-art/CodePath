@@ -143,13 +143,11 @@ export function channel({stable,latest,assets,invitations,client}) {
         if (action === 'status' && read) return reply(await active(req,env.DB) ? 204 : 403);
         return await control(req,env.DB,action,invitations);
       }
-      const beta = await active(req,env.DB);
-      if (!read || path.startsWith('/api/')) {
-        // The app opens a system browser without the private website's beta cookie.
-        // Only its isolated sign-in endpoints and provider callbacks use this handler.
-        const appLogin = path.startsWith('/api/accounts/android/') ||
-          (/^\/api\/accounts\/(github|discord)\/callback$/.test(path) && url.searchParams.get('state')?.startsWith('android.'));
-        const result = await (beta || appLogin ? latest : stable).fetch(req,env,ctx);
+      // A channel chooses client assets only. Authentication (including OAuth
+      // callbacks), progress, tutor sessions and jobs share a single backend.
+      // Never block them on the availability of release preferences.
+      if (path.startsWith('/api/')) {
+        const result = await latest.fetch(req,env,ctx);
         if (cookie(req,proName) && path.startsWith('/api/accounts/') &&
             /(?:^|,\s*)cp_session=/.test(result.headers.get('set-cookie') || '')) {
           const out = new Response(result.body,result);
@@ -158,6 +156,8 @@ export function channel({stable,latest,assets,invitations,client}) {
         }
         return result;
       }
+      if (!read) return stable.fetch(req,env,ctx);
+      const beta = await active(req,env.DB);
       const app = req.method === 'GET' && !/^\/(about|guide|privacy)\/?$/.test(path);
       if (!beta) {
         const result = await stable.fetch(req,env,ctx);

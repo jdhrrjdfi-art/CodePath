@@ -1,8 +1,9 @@
-import { androidAccountRequest, androidAccounts } from './android-request';
+import { androidAccountRequest, androidAccounts, serviceFailure } from './android-request';
 export async function accountRequest<T>(path:string,body?:unknown,csrf?:string,accountId?:string,signal?:AbortSignal):Promise<T>{
   if (androidAccounts()) {
     const result = await androidAccountRequest(path, body, csrf, accountId, signal);
     if (result.status < 200 || result.status >= 300) {
+      if (result.body.connection || result.status >= 500) throw new Error(serviceFailure(result.body,result.status));
       throw new Error(typeof result.body.error === 'string' ? result.body.error : 'Сервис аккаунтов временно недоступен');
     }
     return result.body as T;

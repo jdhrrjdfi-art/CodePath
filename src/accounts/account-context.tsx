@@ -46,6 +46,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
   const [emailVerified,setEmailVerified]=useState(false),emailVerifying=useRef(false);
   const [user,setUser]=useState<AccountUser|null>(null);
   const [csrf,setCsrf]=useState('');
+  const [connectionError,setConnectionError]=useState('');
   const [bootstrapRetry,setBootstrapRetry]=useState(0);
   const userRef=useRef(user);userRef.current=user;
   const csrfRef=useRef(csrf);csrfRef.current=csrf;
@@ -85,9 +86,16 @@ export function AccountProvider({children}:{children:ReactNode}) {
   useEffect(()=>{
     setMode('loading');
     const abort=new AbortController();
-    // Both reads must settle before the profile control can expose Retry.
-    const deadline=window.setTimeout(()=>{abort.abort();setMode('error');},androidAccounts()?25000:12000);
-    void request<{configured:boolean;clientId?:string;emailConfigured?:boolean;githubConfigured?:boolean;discordConfigured?:boolean;linkingConfigured?:boolean}>('config',undefined,undefined,undefined,abort.signal).then(async config=>{
+    setConnectionError('');
+    const deadline=window.setTimeout(()=>{
+      abort.abort();
+      setConnectionError(document.documentElement.lang==='en'?'CodePath timed out':'Сервер CodePath не ответил вовремя');
+      setMode('error');
+    },12000);
+    // Configuration is public and independent of the existing session.
+    const configRead=request<{configured:boolean;clientId?:string;emailConfigured?:boolean;githubConfigured?:boolean;discordConfigured?:boolean;linkingConfigured?:boolean}>('config',undefined,undefined,undefined,abort.signal);
+    const sessionRead=()=>request<{user:AccountUser|null;csrf:string|null}>('me',undefined,undefined,undefined,abort.signal);
+    void Promise.all([configRead,androidAccounts()?sessionRead():undefined]).then(async ([config,session])=>{
       if(abort.signal.aborted)return;
       if(!config.configured){setMode(androidAccounts() || isCodePathPages() ? 'error' : 'demo');return;}
       setMobileGoogle(Boolean(androidSignIn() && config.clientId));
@@ -96,7 +104,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
       setGithubConfigured(config.githubConfigured===true);
       setDiscordConfigured(config.discordConfigured===true);
       setLinkingConfigured(!androidAccounts() && config.linkingConfigured===true);
-      const result=await request<{user:AccountUser|null;csrf:string|null}>('me',undefined,undefined,undefined,abort.signal);
+      const result=session ?? await sessionRead();
       if(abort.signal.aborted||resetPending())return;
       setUser(result.user);userRef.current=result.user;
       setCsrf(result.csrf??'');csrfRef.current=result.csrf??'';
@@ -117,7 +125,11 @@ export function AccountProvider({children}:{children:ReactNode}) {
         setError(signInResult==='discord-error'?'Не удалось привязать Discord. Попробуй ещё раз':'Не удалось войти через GitHub. Попробуй ещё раз');
       }
       if(!result.user&&new URLSearchParams(window.location.hash.split('?')[1]??'').get('signin')==='choose')setOpen(true);
-    }).catch(()=>{if(!abort.signal.aborted)setMode('error');}).finally(()=>window.clearTimeout(deadline));
+    }).catch(reason=>{
+      if(abort.signal.aborted)return;
+      if(androidAccounts() && reason instanceof Error)setConnectionError(reason.message);
+      abort.abort();setMode('error');
+    }).finally(()=>window.clearTimeout(deadline));
     return()=>{window.clearTimeout(deadline);abort.abort();};
   },[bootstrapRetry]);
   const sync=useCallback(async()=>{
@@ -350,7 +362,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
   };
   return <Context.Provider value={{mode,user,emailConfigured,googleConfigured:mobileGoogle||Boolean(clientId),githubConfigured,discordConfigured,linkingConfigured,startLink,resetSession,open:show,openMenu:showMenu,openEmail:showEmail,openDirectory:()=>{setOpen(false);setDirectoryOpen(true);},google,projects}}>{children}
     <Sheet open={open} mode={menuMode&&method==='options'?'popover':'modal'} anchorElement={menuAnchor} className={'account-profile-sheet'+(!user&&!menuMode?' account-guest-screen':'')+(menuMode&&method==='options'?' account-profile-popover':'')} headerless={Boolean(user)&&method!=='email'} iconClose title={user?(method==='email'?t('Привязать почту'):(user.username??t('Выбери свой ник'))):t(method==='email'?(registering?'Регистрация':'Войти по почте'):'Вход и регистрация')} onClose={()=>setOpen(false)}>
-      {mode==='error'&&<><p role="alert">{t('Сервис аккаунтов временно недоступен')}</p><Button type="button" variant="secondary" onClick={()=>setBootstrapRetry(value=>value+1)}>{t('Повторить подключение')}</Button></>}
+      {mode==='error'&&<><p role="alert">{connectionError || t('Сервис аккаунтов временно недоступен')}</p><Button type="button" variant="secondary" onClick={()=>setBootstrapRetry(value=>value+1)}>{t('Повторить подключение')}</Button></>}
       {mode==='loading'&&open&&<p role="status">{t('Подключаем аккаунт')}</p>}
       {!user&&mode==='real'&&method==='options'&&<>
         <AccountProviders/>

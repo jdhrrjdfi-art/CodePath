@@ -26,7 +26,7 @@ function fixture() {
     ASSETS:{fetch:req=>asset(new URL(req.url).pathname)}
   };
   const key=secret(),expired=secret();
-  const worker=channel({stable:{fetch:()=>asset('<head></head>stable')},latest:{fetch:()=>asset('beta API')},
+  const worker=channel({stable:{fetch:()=>asset('<head></head>stable')},latest:{fetch:()=>asset('shared API')},
     assets:{'/index.html':['/cp-internal/new.bin','text/html'],'/version.json':['/cp-internal/info.bin','application/json']},
     invitations:{[hash(key)]:{until:Date.now()+60000,seconds:86400},[hash(expired)]:{until:1,seconds:86400}},
     client:'// mock'});
@@ -37,6 +37,18 @@ function fixture() {
   const paid=()=>db.exec("INSERT INTO account_ai_entitlements VALUES ('member','pro')");
   return {key,expired,call,post,paid,db,session:'cp_session='+session};
 }
+
+it('keeps account, sync and tutor traffic independent of the update channel and its tables',async()=>{
+  const {call,db}=fixture();
+  const stale='__Host-cp-build='+secret()+'; __Host-cp-pro='+secret();
+  db.exec('DROP TABLE IF EXISTS cp_release_devices; DROP TABLE IF EXISTS cp_release_preferences');
+  for(const cookie of ['',stale]){
+    for(const path of ['accounts/config','accounts/me','accounts/ai/config','accounts/progress','tutor/status?model=auto','tutor/jobs/example','tutor']){
+      const method=['accounts/ai/config','accounts/progress','tutor'].includes(path)?'POST':'GET';
+      expect(await (await call('/api/'+path,cookie,{method})).text()).toBe('shared API');
+    }
+  }
+});
 
 it('serves the public client by default and refuses direct access to internal assets',async()=>{
   const {call,post}=fixture();
@@ -59,7 +71,7 @@ it('grants one device without granting Pro or disclosing the invitation',async()
   expect((await post('enable',cookie)).status).toBe(403);
   expect(await (await call('/',cookie)).text()).toContain('new.bin');
   expect((await call('/version.json',cookie)).headers.get('Cache-Control')).toContain('no-store');
-  expect(await (await call('/api/accounts/me',cookie)).text()).toBe('beta API');
+  expect(await (await call('/api/accounts/me',cookie)).text()).toBe('shared API');
   expect(JSON.stringify(db.prepare('SELECT * FROM cp_release_devices').all())).not.toContain(key);
   db.exec('UPDATE cp_release_devices SET expires=1');
   expect((await call('/api/accounts/beta/status',cookie)).status).toBe(403);

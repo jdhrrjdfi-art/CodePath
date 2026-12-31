@@ -1,4 +1,4 @@
-import { androidTutor } from '../accounts/android-request';
+import { androidTutor, serviceFailure } from '../accounts/android-request';
 import { fetchTutor, previewServer } from '../ai/tutor-fetch';
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Cloud, KeyRound } from 'lucide-react';
@@ -36,10 +36,15 @@ function isServerPool(status: Status) {
 
 async function checkServer(signal: AbortSignal, personal = false): Promise<Status> {
   const response = await fetchTutor(previewServer && !personal ? '/api/server-tutor/status?model=auto&routes=1' : '/api/tutor/status?model=auto&routes=1', { signal, cache: 'no-store' });
-  if (!response.ok) throw new Error();
+  if (!response.ok) {
+    const body=await response.json().catch(()=>({}));
+    throw new Error(androidTutor()?serviceFailure(body,response.status):'');
+  }
   const status: Status = await response.json();
   if (status.available !== true || typeof status.session !== 'string' || !status.session) throw new Error();
-  if (status.service && !status.service.routes.some(route => route.cooldownUntil <= (status.serverNow ?? Date.now()))) throw new Error();
+  if (status.service && !status.service.routes.some(route => route.cooldownUntil <= (status.serverNow ?? Date.now()))) {
+    throw new Error(document.documentElement.lang==='en'?'All models are busy. Try again shortly.':'Все модели сейчас заняты. Повтори через минуту.');
+  }
   return status;
 }
 
@@ -99,6 +104,7 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable, localPic
   const [status, setStatus] = useState<Status | null>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [connectionError,setConnectionError]=useState('');
   const [revision, refresh] = useState(0);
   const auth = useCallback(async () => {
     const result = await accountRequest<{ user: { id: string } | null; csrf: string | null }>('me');
@@ -122,10 +128,20 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable, localPic
     if (device) return;
     const controller = new AbortController();
     setStatus(undefined);
-    const timeout = window.setTimeout(() => { controller.abort(); setStatus(null); }, 10000);
+    setConnectionError('');
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      setConnectionError(document.documentElement.lang==='en'?'CodePath timed out':'Сервер CodePath не ответил вовремя');
+      setStatus(null);
+    }, 11000);
     void checkServer(controller.signal, api).then(result => {
       if (!controller.signal.aborted) setStatus(result);
-    }).catch(() => { if (!controller.signal.aborted) setStatus(null); }).finally(() => clearTimeout(timeout));
+    }).catch(reason => {
+      if (!controller.signal.aborted) {
+        if (reason instanceof Error && !(reason instanceof TypeError)) setConnectionError(reason.message);
+        setStatus(null);
+      }
+    }).finally(() => clearTimeout(timeout));
     return () => { clearTimeout(timeout); controller.abort(); };
   }, [revision, user?.id, api, device]);
 
@@ -243,7 +259,7 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable, localPic
             : connected ? <span className="ai-ready" role="status"><Check size={17}/>{t('Подключено')}</span>
             : api ? <Button type="button" disabled={(!preview && !user) || !provider || !model.trim()} onClick={() => void connectApi()}>{t('Подключить')}</Button>
             : status === null ? <div className="ai-connection-error" role="status">
-              <p>{t('Не удалось связаться с ИИ. Проверь интернет или выбери другой способ подключения')}</p>
+              <p>{connectionError || t('Не удалось связаться с ИИ. Проверь интернет или выбери другой способ подключения')}</p>
               <Button type="button" variant="secondary" onClick={() => refresh(n => n + 1)}>{t('Проверить снова')}</Button>
             </div> : <Button type="button" onClick={() => void selectServer()}>{t('Подключить')}</Button>}
           {!onboarding && enabled && <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(beforeDisable)}>{t('Отключить ИИ')}</Button>}

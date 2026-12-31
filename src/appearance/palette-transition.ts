@@ -447,7 +447,7 @@ export function nextToolbarTheme(dark: boolean) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
-let androidWave: Animation | undefined;
+let androidWave: {animation:Animation; x:number; y:number; from?:string; to?:string; front:HTMLElement; clear:()=>void} | undefined;
 function compactTransition(commit: () => void, preference?:ThemePreference) {
   const root = document.documentElement;
   const point = origin;
@@ -462,6 +462,7 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
       root.dataset.motion !== 'on' || root.dataset.motionLevel === 'minimal' ||
       matchMedia('(prefers-reduced-motion: reduce)').matches ||
       document.querySelector('.accent-wheel-control[data-dragging],dialog[open],.monaco-editor:focus-within,iframe:focus')) {
+    androidWave?.clear();
     commit();
     return;
   }
@@ -484,30 +485,46 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
       {duration,easing:'ease-out',id:'palette-feedback'});
   };
   if (root.dataset.platform === 'android-preview') {
-    // A full-document ViewTransition freezes WebView and interrupts active gestures.
-    // Animate only a translucent light front. Keep the live palette and canvas running.
+    // Only the two paints underneath the live canvas participate in the wipe.
+    // Reversing the current clip keeps its radius continuous across repeated taps.
+    const backdrop = document.querySelector<HTMLElement>('.app-backdrop');
+    const previous = androidWave;
+    if (!backdrop || !backdrop.animate || document.hidden) {
+      previous?.clear();
+      return fallback();
+    }
+    const from = root.dataset.theme;
+    if (previous && previous.animation.playState === 'running' && target &&
+        Math.hypot(previous.x-point.x,previous.y-point.y) < 12 &&
+        target === (previous.animation.playbackRate > 0 ? previous.from : previous.to)) {
+      if (!previous.front.style.background) previous.front.style.background = getComputedStyle(backdrop).background;
+      apply();
+      previous.animation.reverse();
+      return;
+    }
+    previous?.clear();
+    const base = document.createElement('div');
+    const front = document.createElement('div');
+    base.className = front.className = 'android-palette-layer';
+    base.style.background = getComputedStyle(backdrop).background;
     root.dataset.mobileReveal = '';
     apply();
-    const wave = document.createElement('div');
-    wave.className = 'android-palette-light';
-    wave.setAttribute('aria-hidden','true');
-    wave.style.left = point.x + 'px';
-    wave.style.top = point.y + 'px';
-    wave.style.background = root.dataset.theme === 'light' ? '#fff' : 'var(--accent)';
-    document.body.append(wave);
-    androidWave?.cancel();
-    const current = androidWave = wave.animate([
-      {transform:'scale(.1)',opacity:.26},
-      {opacity:.12,offset:.55},
-      {transform:'scale('+radius / 64+')',opacity:0}
-    ],{duration,easing:'cubic-bezier(.2,.65,.32,1)'});
-    const finish = () => {
-      wave.remove();
-      if (androidWave !== current) return;
+    backdrop.prepend(base, front);
+    const center = ' at ' + point.x + 'px ' + point.y + 'px)';
+    const animation = front.animate([
+      {clipPath:'circle(0px'+center},
+      {clipPath:'circle('+radius+'px'+center}
+    ], {id:'android-palette-wave', duration:Math.round(duration*1.25), fill:'both', easing:'cubic-bezier(.27,.08,.23,1)'});
+    const clear = () => {
+      if (androidWave?.animation !== animation) return;
       androidWave = undefined;
+      animation.cancel();
+      base.remove();
+      front.remove();
       delete root.dataset.mobileReveal;
     };
-    void current.finished.then(finish, finish);
+    androidWave = {animation, x:point.x, y:point.y, from, to:target, front, clear};
+    void animation.finished.then(clear, clear);
     return;
   }
   if (!document.startViewTransition) return fallback();

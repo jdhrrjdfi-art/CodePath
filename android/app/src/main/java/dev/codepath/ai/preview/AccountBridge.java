@@ -136,7 +136,8 @@ final class AccountBridge {
                             result = new JSONObject();
                             try {
                                 result.put("id", id).put("status", 503).put("body",
-                                    new JSONObject().put("error", tutor ? "Наставник недоступен" : "Сервис аккаунтов временно недоступен"));
+                                    new JSONObject().put("error", tutor ? "Наставник недоступен" : "Сервис аккаунтов временно недоступен")
+                                        .put("connection", connectionProblem(failure)));
                             } catch (Exception ignored) { return; }
                         }
                         String json = result.toString();
@@ -150,12 +151,24 @@ final class AccountBridge {
             });
     }
 
+    private static String connectionProblem(Exception failure) {
+        if (failure instanceof java.net.UnknownHostException) return "dns";
+        if (failure instanceof java.net.SocketTimeoutException) return "timeout";
+        if (failure instanceof javax.net.ssl.SSLException) return "tls";
+        if (failure instanceof org.json.JSONException) return "response";
+        return "network";
+    }
+
     private JSONObject execute(String id, String path, String method, JSONObject request, boolean tutor) throws Exception {
         URL url = new URL(ORIGIN + (tutor ? path : "/api/accounts/" + path));
         HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
         try {
-            connection.setConnectTimeout(15000);
-            connection.setReadTimeout(tutor ? 90000 : 30000);
+            // A status read must release its worker before the UI deadline.
+            // Never apply the short probe deadline to generation or login submissions.
+            boolean probe = "GET".equals(method) && (tutor ? path.startsWith("/api/tutor/status")
+                : "config".equals(path) || "me".equals(path));
+            connection.setConnectTimeout(probe ? 3200 : 15000);
+            connection.setReadTimeout(probe ? 4000 : tutor ? 90000 : 30000);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestMethod(method);
             connection.setRequestProperty("Origin", ORIGIN);

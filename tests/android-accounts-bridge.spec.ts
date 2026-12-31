@@ -40,6 +40,8 @@ test('Android recovers a cold network failure, opens all providers and re-reads 
   await expect(dialog.getByRole('button',{name:'Войти по почте'})).toBeEnabled();
   for(const provider of ['Google','GitHub','Discord']){
     await dialog.getByRole('button',{name:'Войти через '+provider}).click();
+    // A successful browser exchange replaces the guest profile and reloads the app.
+    if(provider==='Discord') await expect(page.getByRole('banner').getByRole('button',{name:'Student',exact:true})).toBeVisible();
     await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('browser-login'))).toBe(provider.toLowerCase());
   }
   await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('browser-me'))).toBe('yes');

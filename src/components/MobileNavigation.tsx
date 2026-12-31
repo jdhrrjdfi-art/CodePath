@@ -13,6 +13,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
   const indicator = useRef<HTMLDivElement>(null);
   const animation = useRef<Animation | null>(null);
   const press = useRef<Press | null>(null);
+  const hold = useRef(0);
   const suppressClick = useRef(false);
   const activeIndex = tabs.findIndex(tab => tab.id === page);
 
@@ -74,6 +75,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
 
   useLayoutEffect(() => () => {
     animation.current?.cancel();
+    window.clearTimeout(hold.current);
     if (press.current?.relaxFrame) cancelAnimationFrame(press.current.relaxFrame);
     press.current = null;
   }, []);
@@ -91,7 +93,23 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
       ? event.clientX - activeCenter : 0;
     press.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY, centers,
       dragging: false, offset: 0, grab, lastX: event.clientX, lastTime: event.timeStamp, velocity: 0, relaxFrame: 0 };
-    event.currentTarget.dataset.press = 'true';
+    const dock = event.currentTarget;
+    dock.dataset.press = 'true';
+    window.clearTimeout(hold.current);
+    hold.current = window.setTimeout(() => {
+      if (press.current && !press.current.dragging) lift(dock, centers, press.current.startX);
+    }, 110);
+  }
+
+  function lift(dock:HTMLElement, centers:number[], x:number) {
+    if (!motionEnabled() || document.documentElement.dataset.motionLevel === 'minimal') return;
+    const nearest = centers.reduce((best,center,index) =>
+      Math.abs(center-x) < Math.abs(centers[best]-x) ? index : best,0);
+    if (dock.dataset.lifted === String(nearest)) return;
+    dock.dataset.lifted = String(nearest);
+    dock.style.setProperty('--dock-preview', (centers[nearest]-centers[0])+'px');
+    dock.querySelector('[data-preview]')?.removeAttribute('data-preview');
+    dock.querySelectorAll('a')[nearest]?.setAttribute('data-preview','');
   }
 
   function move(event: PointerEvent<HTMLElement>) {
@@ -138,6 +156,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
       };
       current.relaxFrame = requestAnimationFrame(decay);
     }
+    lift(dock,current.centers,finger);
     dock.dataset.dragging = 'true';
   }
 
@@ -148,6 +167,17 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     if (current.relaxFrame) cancelAnimationFrame(current.relaxFrame);
     const dock = event.currentTarget;
     if (current.dragging && navigate) current.offset = Math.max(0, Math.min(current.centers.at(-1)! - current.centers[0], event.clientX - current.grab - current.centers[0]));
+    window.clearTimeout(hold.current);
+    if (dock.dataset.lifted !== undefined && !current.dragging) {
+      previousIndex.current = Number(dock.dataset.lifted);
+      if (!navigate) {
+        travel(null,previousIndex.current,activeIndex);
+        previousIndex.current = activeIndex;
+      }
+    }
+    delete dock.dataset.lifted;
+    dock.querySelector('[data-preview]')?.removeAttribute('data-preview');
+    dock.style.removeProperty('--dock-preview');
     delete dock.dataset.press;
     delete dock.dataset.dragging;
     for (const property of ['--dock-drag-x', '--dock-pull', '--dock-reflection']) dock.style.removeProperty(property);

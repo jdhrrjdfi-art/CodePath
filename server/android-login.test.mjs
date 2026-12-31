@@ -51,7 +51,14 @@ it.each(['github','discord'])('issues one app session for a browser %s approval 
   expect((await exchange(random())).status).toBe(403);
   const response=await exchange(verifier);
   expect(response.status).toBe(200);
-  expect((await response.json()).user.provider).toBe(provider);
+  const signedIn = (await response.json()).user;
+  expect(signedIn.provider).toBe(provider);
+  const session = response.headers.getSetCookie().find(c=>c.startsWith('cp_session=')).split(';')[0];
+  for (const suffix of ['', '; __Host-cp-build=expired']) {
+    const me = await call('me',session+suffix);
+    expect(me.status).toBe(200);
+    expect((await me.json()).user.id).toBe(signedIn.id);
+  }
   expect(response.headers.get('set-cookie')).toContain('cp_session=');
   expect(response.headers.get('set-cookie')).toContain('cp_execution=');
   expect((await exchange(verifier)).status).toBe(403);
