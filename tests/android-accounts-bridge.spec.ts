@@ -86,10 +86,19 @@ test('standalone email login uses the account bridge and opens the code entry fo
   await page.getByRole('banner').getByRole('button', { name: 'Гость', exact: true }).click();
   const email = page.getByRole('dialog').getByRole('button', { name: 'Войти по почте', exact: true });
   await expect(email).toBeEnabled();
+  await page.evaluate(()=>{
+    document.addEventListener('animationstart',event=>{
+      if(event.animationName==='account-step-in' && (event.target as Element).matches('.account-login-step'))
+        sessionStorage.setItem('entrances',String(Number(sessionStorage.getItem('entrances'))+1));
+    });
+  });
   await email.click();
+  await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('entrances'))).toBe('1');
+  await expect(page.locator('.account-login-step')).toHaveCSS('backdrop-filter',/blur/);
   await page.getByLabel('Твоя почта').fill('synthetic@example.test');
   await page.getByRole('button', { name: 'Получить код', exact: true }).click();
   await expect(page.getByLabel('Код из письма')).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('entrances'))).toBe('2');
   await expect(page.getByText('Отправка кодов ещё не настроена')).toHaveCount(0);
   const resend = page.getByRole('button', { name: /Отправить ещё раз/ });
   await expect(resend).toHaveClass('account-inline-action');
@@ -103,4 +112,31 @@ test('standalone email login uses the account bridge and opens the code entry fo
   // A new profile resumes setup on Home. Its account menu lives in Settings.
   await page.goto('/#/settings');
   await expect(page.getByRole('banner').getByRole('button',{name:'TestStudent',exact:true})).toBeVisible();
+});
+
+test('browser DNS failure keeps email available and does not repeat a code request',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'onLine',{get:()=>false});
+    const login={onmessage:null as null|((event:MessageEvent)=>void),postMessage(value:string){
+      if(value==='google')login.onmessage?.(new MessageEvent('message',{data:'browser-dns'}));
+    }};
+    const accounts={onmessage:null as null|((event:MessageEvent)=>void),postMessage(raw:string){
+      const {id,path}=JSON.parse(raw);
+      const submit=path==='email/start';
+      if(submit)sessionStorage.setItem('attempts',String(Number(sessionStorage.getItem('attempts'))+1));
+      const body=submit?{connection:'dns'}:path==='config'?{configured:true,emailConfigured:true,clientId:'test'}:{user:null,csrf:null};
+      queueMicrotask(()=>accounts.onmessage?.(new MessageEvent('message',{data:JSON.stringify({id,status:submit?503:200,body})})));
+    }};
+    Object.assign(window,{CodePathAccounts:accounts,CodePathSignIn:login});
+  });
+  await page.goto('/#/settings');
+  await page.getByRole('banner').getByRole('button',{name:'Гость',exact:true}).click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByRole('button',{name:'Войти через Google'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('Браузер не находит');
+  await dialog.getByRole('button',{name:'Войти по почте'}).click();
+  await dialog.getByLabel('Твоя почта').fill('student@example.test');
+  await dialog.getByRole('button',{name:'Получить код'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('Не удалось найти сервер cpdth.pages.dev');
+  expect(await page.evaluate(()=>sessionStorage.getItem('attempts'))).toBe('1');
 });

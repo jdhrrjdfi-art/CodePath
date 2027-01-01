@@ -275,6 +275,14 @@ test('theme wave keeps the header fixed and the keyboard shortcut out of the fra
 
 test('glass over a striped background stays blurred ahead of the theme wave', async ({page}) => {
   await seedSyntheticProfile(page,{theme:'light'});
+  // Clear glass defaults to 0%. Verify the setting before measuring actual blur.
+  await page.locator('.glass-details summary').click();
+  const blur=page.locator('#glass-blur');
+  await expect(blur).toHaveValue('0');
+  await blur.press('PageUp');
+  await blur.press('PageUp');
+  await blur.press('PageUp');
+  await expect(blur).toHaveValue('30');
   await page.goto('/#/');
   const card = page.locator('.home-advice-card').first();
   await expect(card).toBeVisible();

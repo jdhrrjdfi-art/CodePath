@@ -11,7 +11,7 @@ export function DockSnow() {
     const ctx = canvas.getContext('2d');
     if (!dock || !ctx || !flakes) return;
     let heights = new Float64Array(0), flux = new Float64Array(0);
-    let settling=0, lastFrame=0;
+    let settling=0, lastFrame=0, lastSpray=0;
     let width = 0, frame = 0, pointer = -1, lastX = 0;
     const spray: {x:number;y:number;vx:number;vy:number;size:number}[] = [];
     function render(now:number) {
@@ -60,16 +60,20 @@ export function DockSnow() {
         c.stroke();
         c.restore();
       }
+      const dt=lastSpray ? Math.min(8,(now-lastSpray)*.06) : 1;
+      lastSpray=spray.length ? now : 0;
       for (let i = spray.length-1; i >= 0; i--) {
         const p = spray[i];
         c.fillStyle = 'rgba(234,248,255,'+Math.min(1,p.size)+')';
         c.beginPath();
         c.arc(p.x,p.y,p.size,0,2*Math.PI);
         c.fill();
-        p.x += p.vx; p.y += p.vy; p.vy += .16; p.size -= .05;
+        p.x += p.vx*dt; p.y += p.vy*dt+.08*dt*dt;
+        p.vy += .16*dt; p.size -= .05*dt;
         if (p.size < .1 || p.y > 64) spray.splice(i,1);
       }
-      if (spray.length || settling>0) schedule();
+      // Clear the last drawn particle even if it expired during this frame.
+      if (lastSpray || settling>0) schedule();
     }
     function schedule() { if (!frame) frame = requestAnimationFrame(render); }
     const particles = Array.from(flakes.querySelectorAll<HTMLElement>('i'));
@@ -116,14 +120,6 @@ export function DockSnow() {
       particles.forEach(aim);
       schedule();
     }
-    const ball = document.createElement('span');
-    ball.className = 'dock-snowball';
-    ball.setAttribute('aria-hidden','true');
-    canvas.after(ball);
-    let mass = 0, direction = 1, turn = 0;
-    let flight:Animation | undefined;
-    ball.hidden = true;
-
     function land(event: Event) {
       if ((event as AnimationEvent).animationName !== 'winter-snowfall' || !width || canvas.hidden || document.hidden) return;
       const flake = event.target as HTMLElement;
@@ -132,6 +128,7 @@ export function DockSnow() {
       if (x>=0 && x<width) {
         const size = parseFloat(flake.style.getPropertyValue('--flake-size'));
         deposit(heights,x,size);
+        if(pointer!==-1 && Math.abs(x-lastX)<48) scatter(lastX,lastX);
         settling=160;
         schedule();
       }
@@ -140,57 +137,49 @@ export function DockSnow() {
       aim(flake);
     }
 
-    function roll(x:number, bottom:number, delta:number) {
-      const radius = Math.min(14,Math.sqrt(mass*.15));
-      if (radius < 1) return;
-      if (delta) direction = Math.sign(delta);
-      turn += delta/radius;
-      ball.style.transform = 'translate3d('+ (x-14) +'px,'+(bottom-radius-14)+'px,0) rotate('+turn+'rad) scale('+radius/14+')';
-      ball.hidden = false;
-    }
-
-    function brush(event: PointerEvent) {
-      if (pointer !== event.pointerId) return;
-      const rect = canvas.getBoundingClientRect();
-      const x = event.clientX-rect.left;
-      if (event.clientY < rect.top-8 || event.clientY > rect.bottom+6) {lastX=x;return;}
-      for (let i=0;i<heights.length;i++) {
-        const distance = Math.max(0, Math.min(lastX,x)-i, i-Math.max(lastX,x));
-        if (distance > 19 || !heights[i]) continue;
-        if (heights[i] > 1 && spray.length < 50 && Math.random()<.5) {
-          spray.push({x:i,y:surface(i)-2-depth(heights[i]),vx:Math.sign(x-lastX)*Math.random()*2,vy:-1-Math.random()*1.6,size:.7+Math.random()});
+    // One stroke covers the entire path between samples, even at low input rates.
+    // A stationary finger also clears fresh impacts inside its footprint.
+    function scatter(x:number, from:number) {
+      const radius=34;
+      const lo=Math.min(from,x), hi=Math.max(from,x);
+      let changed=false;
+      for(let i=Math.max(0,Math.floor(lo-radius));i<=Math.min(width-1,hi+radius);i++) {
+        const distance=Math.max(0,lo-i,i-hi);
+        if (distance>=radius || heights[i]<=0) continue;
+        const fraction=Math.min(1,(radius-distance)/9);
+        if (spray.length<88 && heights[i]>.08 && Math.random()<.65) {
+          const away=i<x ? -1 : 1;
+          spray.push({x:i,y:surface(i)-depth(heights[i]),
+            vx:away*(.45+Math.random()*1.45)+Math.max(-1.6,Math.min(1.6,(x-from)*.09)),
+            vy:-.65-Math.random()*1.8,size:.65+Math.random()*1.15});
         }
-        const removed = heights[i]*Math.min(1,(19-distance)/8);
-        heights[i] -= removed;
-        mass += removed;
+        heights[i]*=1-fraction;
+        changed=true;
       }
-      settling=160;
-      roll(event.clientX,rect.top+28,x-lastX);
+      if (changed) { settling=160; schedule(); }
+    }
+    function brush(event: PointerEvent) {
+      if (pointer!==event.pointerId) return;
+      const rect=canvas.getBoundingClientRect();
+      const x=event.clientX-rect.left;
+      if(event.clientY>=rect.top-22 && event.clientY<=rect.bottom+12) scatter(x,lastX);
       lastX=x;
-      schedule();
     }
     function start(event:PointerEvent) {
-      if (!event.isPrimary || event.button !== 0 || canvas.hidden) return;
-      const rect = canvas.getBoundingClientRect();
-      if (!rect.height || event.clientY < rect.top-8 || event.clientY > rect.bottom || event.target instanceof Element && event.target.closest('dialog,.sheet,.mobile-nav')) return;
-      if (event.clientX < rect.left || event.clientX > rect.right || !canvas.offsetWidth) return;
-      flight?.cancel();
-      mass = turn = 0;
-      ball.hidden = true;
-      pointer=event.pointerId;lastX=event.clientX-rect.left;
+      if(!event.isPrimary || event.button!==0 || canvas.hidden || pointer!==-1) return;
+      const rect=canvas.getBoundingClientRect();
+      if(!rect.height || event.clientX<rect.left-12 || event.clientX>rect.right+12 ||
+         event.clientY<rect.top-18 || event.clientY>rect.top+45) return;
+      if(event.target instanceof Element && event.target.closest('dialog,.sheet')) return;
+      pointer=event.pointerId;
+      lastX=event.clientX-rect.left;
+      if(event.target===canvas && event.isTrusted && !canvas.hasPointerCapture(pointer))
+        canvas.setPointerCapture(pointer);
+      scatter(lastX,lastX);
     }
-    const end = (event:PointerEvent) => {
-      if (event.pointerId!==pointer) return;
-      pointer=-1;
-      if (ball.hidden) return;
-      const distance = direction*Math.min(70,Math.max(24,Math.sqrt(mass)));
-      const arc = (t:number) => ({
-        offset:t, opacity:Math.min(1,(1-t)*2),
-        transform:'translate('+distance*t+'px,'+(158*t*t-58*t)+'px) '+ball.style.transform+' rotate('+direction*t*4+'rad)'
-      });
-      flight = ball.animate([0,.15,.3,.5,.75,1].map(arc),{duration:470,easing:'linear'});
-      flight.onfinish = () => {ball.hidden=true;};
-    };
+    const end=(event:PointerEvent)=>{if(event.pointerId===pointer)pointer=-1;};
+    const cancel=()=>{pointer=-1;};
+    window.addEventListener('blur',cancel);
     const observer = new ResizeObserver(resize);
     observer.observe(dock);
     resize();
@@ -202,8 +191,7 @@ export function DockSnow() {
     window.addEventListener('pointercancel',end,true);
     return () => {
       cancelAnimationFrame(frame);
-      flight?.cancel();
-      ball.remove();
+      window.removeEventListener('blur',cancel);
       observer.disconnect();
       flakes.removeEventListener('animationiteration',land);
       for (const flake of particles) flake.style.removeProperty('--land');

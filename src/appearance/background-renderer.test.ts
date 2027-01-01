@@ -230,3 +230,20 @@ it('reuses two palette buffers across 24 waves and retains one wallpaper clock',
  const paints=current.context.clearRect.mock.calls.length;finish();expect(current.context.clearRect.mock.calls.length).toBe(paints+1);current.flush(250);expect(current.context.clearRect.mock.calls.length).toBe(paints+2);
  const finishAgain=beginBackgroundWaves(current.canvas,model);current.flush(300);expect(buffers).toHaveLength(4);finishAgain();stop();expect(canvases.every(canvas=>canvas.width===1&&canvas.height===1)).toBe(true);
 });
+
+it('paints the incoming mobile wallpaper in the first reveal frame without a second fade',()=>{
+  const env=environment(), live={...options,transitionDuration:520};
+  const root={dataset:{mobileReveal:'' as string|undefined}};
+  Object.assign(env.document,{documentElement:root});
+  vi.stubGlobal('MutationObserver',class {observe(){} disconnect(){}});
+  const stop=startBackground(env.canvas,live);
+  const color=()=>String(env.gradient.addColorStop.mock.calls.find(([at])=>at===0)?.[1]);
+  const start=performance.now(),before=color();
+  live.theme='light';env.gradient.addColorStop.mockClear();env.flush(start+100);
+  const incoming=color();
+  expect(incoming).not.toBe(before);
+  root.dataset.mobileReveal=undefined;
+  env.gradient.addColorStop.mockClear();env.flush(start+700);
+  expect(color()).toBe(incoming);
+  stop();
+});

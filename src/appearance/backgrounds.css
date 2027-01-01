@@ -30,17 +30,10 @@ html[data-theme=light] .app-backdrop .winter-snow {color:#8ebad3}
   76% {transform:translate3d(calc(var(--sway) * .65),calc(var(--fall) * .76),0) rotate(230deg)}
   100% {transform:translate3d(0,var(--land,var(--fall)),0) rotate(320deg)}
 }
-.dock-snowball {
-  position:fixed;left:0;top:0;width:28px;height:28px;border-radius:50%;pointer-events:none;z-index:102;
-  background:radial-gradient(circle at 28% 60%,#bad9eb 0 4%,transparent 6%),
-    radial-gradient(circle at 67% 32%,#fff 0 7%,transparent 10%),
-    radial-gradient(circle at 34% 24%,#fff 12%,#e3f5ff 49%,#aacde4 80%,#fff);
-  box-shadow:inset 0 0 2px white,0 2px 4px #2e58884a;
-}
 .dock-snow {
   position:fixed;inset-inline:0;margin-inline:auto;height:64px;z-index:101;pointer-events:auto;
-  touch-action:pan-y;
-  clip-path:polygon(0 5px,100% 5px,100% 64px,calc(100% - 4px) 48px,calc(100% - 12px) 37px,calc(100% - 23px) 31px,calc(100% - 36px) 28px,36px 28px,23px 31px,12px 37px,4px 48px,0 64px);
+  touch-action:none;
+  clip-path:polygon(0 0,100% 0,100% 64px,calc(100% - 4px) 48px,calc(100% - 12px) 37px,calc(100% - 23px) 31px,calc(100% - 36px) 28px,36px 28px,23px 31px,12px 37px,4px 48px,0 64px);
 }
 html:not([data-motion=on]) .dock-snow,html[data-motion-level=minimal] .dock-snow {display:none}
 @media(prefers-reduced-motion:reduce){.dock-snow{display:none}}
@@ -287,7 +280,7 @@ html[data-motion="on"] .brand-home-link:active .brand { transform: scale(.85); }
     box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 24%, transparent), inset 0 -1px 1px color-mix(in srgb, var(--text) 10%, transparent), 0 10px 28px #0004;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    touch-action: pan-y;
+    touch-action: none;
     user-select: none;
     -webkit-touch-callout: none;
     box-sizing: border-box;
@@ -1780,7 +1773,7 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
 :root[data-theme] :is(.app-shell, .setup-screen, .sheet, .setup-screen .setup-main .setup-surface, .settings-page .settings-section, .app-shell .sidebar .animated-navigation) :is(
   .language-group-card, .language-choice-card, .choice-card, .ai-setup-option, .preferences-course,
   .settings-section:not(.onboarding-ai-settings,.open-options), .motion-style-option, .interface-font-card, .typing-style-choice, .theme-option, .background-option,
-  .interest-home-card, .home-advice-card:not([data-kind=setting]), .daily-card, .course-card, .direction-card, .interest-tile, .forecast-card,
+  .snow-setting-tile, .interest-home-card, .home-advice-card, .daily-card, .course-card, .direction-card, .interest-tile, .forecast-card,
   .path-course-card, .path-interest-card, .playground-choice, .learning-overview-card, .skill-card, .course-header-card,
   .screen-library-card, .stat-card, .statistics-card, .statistics-chart, .progress-summary, .playground-banner,
   .motion-preview-card, .motion-preview-result, .nav-item, .sidebar-hour-limit, .study-chapter-card, .study-program-card,
@@ -1967,12 +1960,11 @@ html[data-platform=android-preview] .app-shell {
   & .playground-language-search {margin:0;max-width:none;min-width:0}
   & .playground-language-search label {position:absolute;clip-path:inset(50%);width:1px;height:1px}
   & .playground-language-search input {min-width:0;font-size:1rem}
-  & .playground-choices {display:flex;flex-direction:column;gap:0;margin:0}
+  & .snow-setting-tile {padding:10px 14px}
+  & .playground-choices {display:flex;flex-direction:column;gap:8px;margin:0}
   & .playground-choices .playground-choice {
     display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:14px;
-    padding:13px 4px;min-height:56px;
-    background:none!important;box-shadow:none!important;backdrop-filter:none!important;border-radius:0!important;
-    border:0!important;border-bottom:1px solid var(--border)!important;
+    padding:13px 14px;min-height:56px;
   }
   & .playground-choices .playground-choice::before {display:none!important}
   & .playground-choices .playground-choice::after {
@@ -1995,17 +1987,6 @@ html[data-platform=android-preview] .app-shell {
   & .dynamic-activities pre {max-width:100%;overflow-x:auto}
 }
 @media (prefers-reduced-motion:no-preference) and (max-width:760px) {
-  html[data-motion=on]:not([data-motion-level=minimal]) .app-shell :is(.mobile-nav,.dock-snow) {
-    transform-origin:center bottom;
-    transition:scale 310ms cubic-bezier(.22,1.42,.32,1),translate 310ms cubic-bezier(.22,1.42,.32,1),box-shadow 230ms;
-  }
-  html[data-motion=on] .app-shell .mobile-nav[data-lifted] {
-    translate:0 -3px;scale:1.032 1.075;
-    box-shadow:inset 0 1px 1px #fffa,inset 0 -2px 4px var(--border),0 12px 28px #08172940;
-  }
-  html[data-motion=on] .app-shell .mobile-nav[data-lifted] + .dock-snow {
-    translate:0 -8.4px;scale:1.032 1;
-  }
   .app-shell .mobile-nav[data-lifted]:not([data-dragging]) > .mobile-nav-indicator {
     opacity:1;transform:translate3d(var(--dock-preview),0,0);
     transition:transform 195ms cubic-bezier(.2,.78,.22,1),scale 240ms cubic-bezier(.2,1.46,.34,1);
@@ -2018,30 +1999,9 @@ html[data-platform=android-preview] .app-shell {
     background:radial-gradient(ellipse at calc(42% + var(--dock-reflection,0%)) -12%,#fff7,transparent 60%),var(--accent-soft);
     box-shadow:inset 0 1px 2px #fffa,inset 0 -2px 4px var(--border),0 3px 9px #0a20422e;
   }
-  .app-shell .mobile-nav a svg {transition:scale 240ms cubic-bezier(.2,1.52,.3,1),translate 240ms ease-out}
+  .app-shell .mobile-nav a :is(svg,span) {transition:scale 240ms cubic-bezier(.2,1.52,.3,1),translate 240ms ease-out}
+  .app-shell .mobile-nav a[data-preview] span {scale:1.055;color:var(--accent)}
   .app-shell .mobile-nav a[data-preview] svg {scale:1.14;translate:0 -1px;color:var(--accent)}
-}
-/* One boundary cuts through the actual controls, glyphs and all glass layers.
-   The root has no snapshot, so the moving wallpaper remains visible. */
-:root[data-android-reveal] {view-transition-name:none}
-:root[data-android-reveal] .app-shell {view-transition-name:android-ui}
-:root[data-android-reveal]::view-transition-group(android-ui),
-:root[data-android-reveal]::view-transition-image-pair(android-ui) {
-  animation:none;pointer-events:none;isolation:isolate;
-}
-:root[data-android-reveal]::view-transition-old(android-ui),
-:root[data-android-reveal]::view-transition-new(android-ui),
-:root[data-android-reveal] .android-palette-layer + .android-palette-layer {
-  mix-blend-mode:normal;pointer-events:none;
-  animation:mobile-palette-reveal var(--palette-time) cubic-bezier(.35,.08,.36,1) both;
-}
-:root[data-android-reveal]::view-transition-old(android-ui) {animation-name:android-palette-exit}
-@keyframes android-palette-exit {
-  from {clip-path:var(--outside-from)}
-  to {clip-path:var(--outside-to)}
-}
-.android-palette-layer {
-  position:absolute; inset:0; z-index:0; pointer-events:none; background:inherit;
 }
 @media (max-width: 760px) {
   html[data-platform=android-preview]:has(.app-shell),

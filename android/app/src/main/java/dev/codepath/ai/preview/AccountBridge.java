@@ -14,15 +14,15 @@ import androidx.webkit.WebViewFeature;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.net.URL;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
-import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import javax.net.ssl.HttpsURLConnection;
 
 /** The installed app shares one private cookie store between accounts and the tutor. */
 final class AccountBridge {
@@ -36,6 +36,7 @@ final class AccountBridge {
     private volatile boolean closed;
 
     private final SharedPreferences pending;
+    private final OkHttpClient client;
     private final MainActivity host;
     private JavaScriptReplyProxy signIn;
     private String callback;
@@ -43,6 +44,9 @@ final class AccountBridge {
 
     AccountBridge(MainActivity activity, WebView webView) {
         host = activity;
+        client = new OkHttpClient.Builder()
+            .dns(new ServiceDns(activity.getSystemService(android.net.ConnectivityManager.class)))
+            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
         pending = activity.getSharedPreferences("browser-login", 0);
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
         register(activity, webView, false);
@@ -57,20 +61,43 @@ final class AccountBridge {
                     return;
                 }
                 if (provider == null || !provider.matches("google|github|discord")) return;
-                try {
-                    byte[] entropy = new byte[32];
-                    new SecureRandom().nextBytes(entropy);
-                    String verifier = encode(entropy);
-                    String proof = encode(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
-                    pending.edit().putString("verifier",verifier).putLong("expires",System.currentTimeMillis()+720000L).apply();
-                    Uri uri = Uri.parse(ORIGIN+"/api/accounts/android/"+provider+"?challenge="+proof);
-                    activity.startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));
-                } catch (Exception unavailable) {
-                    pending.edit().clear().apply();
-                    reply.postMessage("error");
-                }
+                if (openingBrowser) return;
+                openingBrowser = true;
+                requests.execute(() -> {
+                    // The system browser does not share the native API resolver.
+                    boolean resolved;
+                    try { java.net.InetAddress.getAllByName(ServiceDns.HOST); resolved=true; }
+                    catch (java.net.UnknownHostException failure) { resolved=false; }
+                    final boolean reachable=resolved;
+                    host.runOnUiThread(() -> {
+                        openingBrowser=false;
+                        if (closed || host.isFinishing() || host.isDestroyed() || exchanging) return;
+                        if (!reachable) {
+                            reply.postMessage("browser-dns");
+                            return;
+                        }
+                        launchBrowser(provider,reply);
+                    });
+                });
             });
         receive(activity.getIntent());
+    }
+
+    private boolean openingBrowser;
+
+    private void launchBrowser(String provider, JavaScriptReplyProxy reply) {
+        try {
+            byte[] entropy = new byte[32];
+            new SecureRandom().nextBytes(entropy);
+            String verifier = encode(entropy);
+            String proof = encode(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
+            pending.edit().putString("verifier",verifier).putLong("expires",System.currentTimeMillis()+720000L).apply();
+            Uri uri = Uri.parse(ORIGIN+"/api/accounts/android/"+provider+"?challenge="+proof);
+            host.startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));
+        } catch (Exception unavailable) {
+            pending.edit().clear().apply();
+            reply.postMessage("error");
+        }
     }
 
     private static String encode(byte[] bytes) {
@@ -153,58 +180,47 @@ final class AccountBridge {
 
     private static String connectionProblem(Exception failure) {
         if (failure instanceof java.net.UnknownHostException) return "dns";
-        if (failure instanceof java.net.SocketTimeoutException) return "timeout";
+        if (failure instanceof java.io.InterruptedIOException) return "timeout";
         if (failure instanceof javax.net.ssl.SSLException) return "tls";
         if (failure instanceof org.json.JSONException) return "response";
         return "network";
     }
 
     private JSONObject execute(String id, String path, String method, JSONObject request, boolean tutor) throws Exception {
-        URL url = new URL(ORIGIN + (tutor ? path : "/api/accounts/" + path));
-        HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
-        try {
-            // A status read must release its worker before the UI deadline.
-            // Never apply the short probe deadline to generation or login submissions.
-            boolean probe = "GET".equals(method) && (tutor ? path.startsWith("/api/tutor/status")
-                : "config".equals(path) || "me".equals(path));
-            connection.setConnectTimeout(probe ? 3200 : 15000);
-            connection.setReadTimeout(probe ? 4000 : tutor ? 90000 : 30000);
-            connection.setInstanceFollowRedirects(false);
-            connection.setRequestMethod(method);
-            connection.setRequestProperty("Origin", ORIGIN);
-            connection.setRequestProperty("Accept", "application/json");
-            connection.setUseCaches(false);
-            String cookies = CookieManager.getInstance().getCookie(url.toString());
-            if (cookies != null) connection.setRequestProperty("Cookie", cookies);
-            String[] headers = tutor
-                ? new String[]{"X-CodePath-Session", "X-CodePath-Request-Id", "X-CodePath-Job-Owner"}
-                : new String[]{"X-CodePath-Csrf", "X-CodePath-Account-Id"};
-            for (String name : headers) {
-                String value = request.optString(name);
-                if (!value.isEmpty()) {
-                    if (!value.matches(tutor ? "[a-zA-Z0-9_.-]{1,200}" : "[a-zA-Z0-9_-]{1,160}")) throw new IllegalArgumentException("Invalid header");
-                    connection.setRequestProperty(name, value);
-                }
+        String url = ORIGIN + (tutor ? path : "/api/accounts/" + path);
+        boolean probe = "GET".equals(method) && (tutor ? path.startsWith("/api/tutor/status")
+            : "config".equals(path) || "me".equals(path));
+        OkHttpClient transport = client.newBuilder()
+            .connectTimeout(probe ? 3200 : 15000, TimeUnit.MILLISECONDS)
+            .readTimeout(probe ? 4 : tutor ? 90 : 30, TimeUnit.SECONDS)
+            .callTimeout(probe ? 5 : tutor ? 105 : 42, TimeUnit.SECONDS).build();
+        Request.Builder connection = new Request.Builder().url(url)
+            .header("Origin", ORIGIN).header("Accept", "application/json");
+        String cookies = CookieManager.getInstance().getCookie(url);
+        if (cookies != null) connection.header("Cookie", cookies);
+        String[] headers = tutor
+            ? new String[]{"X-CodePath-Session", "X-CodePath-Request-Id", "X-CodePath-Job-Owner"}
+            : new String[]{"X-CodePath-Csrf", "X-CodePath-Account-Id"};
+        for (String name : headers) {
+            String value = request.optString(name);
+            if (!value.isEmpty()) {
+                if (!value.matches(tutor ? "[a-zA-Z0-9_.-]{1,200}" : "[a-zA-Z0-9_-]{1,160}")) throw new IllegalArgumentException("Invalid header");
+                connection.header(name, value);
             }
-            if ("POST".equals(method)) {
-                byte[] body = request.getString("body").getBytes(StandardCharsets.UTF_8);
-                if (body.length > (tutor ? 131072 : MAX_BYTES)) throw new IllegalArgumentException("Request too large");
-                connection.setRequestProperty("Content-Type", "application/json");
-                connection.setDoOutput(true);
-                connection.setFixedLengthStreamingMode(body.length);
-                try (java.io.OutputStream output = connection.getOutputStream()) { output.write(body); }
+        }
+        if ("POST".equals(method)) {
+            byte[] body = request.getString("body").getBytes(StandardCharsets.UTF_8);
+            if (body.length > (tutor ? 131072 : MAX_BYTES)) throw new IllegalArgumentException("Request too large");
+            connection.post(RequestBody.create(body,okhttp3.MediaType.get("application/json")));
+        } else if ("DELETE".equals(method)) connection.delete();
+        try (Response response = transport.newCall(connection.build()).execute()) {
+            int status = response.code();
+            if (!tutor && !response.headers("Set-Cookie").isEmpty()) {
+                for (String cookie : response.headers("Set-Cookie")) CookieManager.getInstance().setCookie(url, cookie);
+                CookieManager.getInstance().flush();
             }
-            int status = connection.getResponseCode();
-            boolean updatedCookies = false;
-            for (Map.Entry<String, List<String>> header : connection.getHeaderFields().entrySet()) {
-                if (!tutor && "Set-Cookie".equalsIgnoreCase(header.getKey())) {
-                    updatedCookies = true;
-                    for (String cookie : header.getValue()) CookieManager.getInstance().setCookie(url.toString(), cookie);
-                }
-            }
-            if (updatedCookies) CookieManager.getInstance().flush();
-            InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
-            if (stream == null) throw new IllegalStateException("Empty account response");
+            if (response.body()==null) throw new IllegalStateException("Empty account response");
+            InputStream stream = response.body().byteStream();
             try (InputStream input = stream; ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192];
                 int read;
@@ -215,7 +231,7 @@ final class AccountBridge {
                 JSONObject body = new JSONObject(bytes.toString(StandardCharsets.UTF_8.name()));
                 return new JSONObject().put("id", id).put("status", status).put("body", body);
             }
-        } finally { connection.disconnect(); }
+        }
     }
 
     void close() { closed = true; requests.shutdownNow(); tutorRequests.shutdownNow(); }

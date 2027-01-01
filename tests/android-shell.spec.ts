@@ -52,24 +52,16 @@ test('Android keeps live snow during a palette change and sweeps only the touche
   const live=await check.evaluate(async read=>{
     const animations=()=>document.getAnimations().filter((a):a is CSSAnimation=>a instanceof CSSAnimation);
     const start=performance.now();
-    while(performance.now()-start<1400 && !animations().some(a=>a.animationName==='android-palette-exit' && Number(a.currentTime)>45))
+    while(performance.now()-start<1400 && !animations().some(a=>a.animationName==='mobile-palette-reveal' && Number(a.currentTime)>45))
       await new Promise(requestAnimationFrame);
-    const layers = document.querySelectorAll('.android-palette-layer');
-    const active=animations().filter(a=>a.animationName==='android-palette-exit'||a.animationName==='mobile-palette-reveal');
-    return {clip:layers[1] && getComputedStyle(layers[1]).clipPath,
-      root:getComputedStyle(document.documentElement).viewTransitionName,
-      plane:getComputedStyle(document.querySelector('.theme-option')!.closest('.app-shell')!).viewTransitionName,
-      animations:active.map(a=>(a.effect as KeyframeEffect).pseudoElement),
-      different:layers.length===2 && getComputedStyle(layers[0]).backgroundColor!==getComputedStyle(layers[1]).backgroundColor,
+    const active=animations().filter(a=>a.animationName==='mobile-palette-reveal');
+    return {animations:active.map(a=>(a.effect as KeyframeEffect).pseudoElement),
+      clip:getComputedStyle(document.documentElement,'::view-transition-new(root)').clipPath,
       ...read()};
   });
-  expect(live.root).toBe('none');
-  expect(live.plane).toBe('android-ui');
-  expect(live.animations).toEqual(expect.arrayContaining(['::view-transition-old(android-ui)','::view-transition-new(android-ui)']));
-  expect(live.animations).not.toContain('::view-transition-old(root)');
+  expect(live.animations).toEqual(['::view-transition-new(root)']);
   expect(live.clip).toMatch(/^circle\([1-9]/);
-  expect(live.different).toBe(true);
-  await expect(page.locator('.android-palette-layer')).toHaveCount(0);
+  await expect(page.locator('html[data-mobile-reveal],.android-palette-layer')).toHaveCount(0);
   expect(live.same).toBe(true);expect(live.playing).toBe('running');expect(live.progress).toBeGreaterThan(0);
   const pixels=()=>snow.evaluate(el=>{
     const c=el as HTMLCanvasElement;
@@ -85,9 +77,9 @@ test('Android keeps live snow during a palette change and sweeps only the touche
   const cdp=await page.context().newCDPSession(page);
   for(let i=0;i<=8;i++)await cdp.send('Input.dispatchTouchEvent',{type:i?'touchMove':'touchStart',
     touchPoints:[{x:box.x+box.width*(.25+i/16),y:box.y+25}]});
-  await expect(page.locator('.dock-snowball')).toBeVisible();
+  await expect(page.locator('.dock-snowball')).toHaveCount(0);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-  await expect(page.locator('.dock-snowball')).toBeHidden();
+
   await expect.poll(pixels).toBeLessThan(before*.25);
   await expect(page).toHaveURL(/#\/settings/);
   await page.locator('.app-backdrop .winter-snow').evaluate(el=>el.getAnimations({subtree:true}).forEach(a=>a.play()));
@@ -119,8 +111,17 @@ test('Android deposits only real contacts on an initially empty dock',async({pag
     return (box.x+box.width/2-dock.x)/dock.width;
   });
   await expect.poll(async()=>(await coverage()).length).toBeGreaterThan(0);
+  await page.locator('.app-backdrop .winter-snow i').first().evaluate(el=>el.getAnimations()[0].pause());
   const w=await canvas.evaluate(el=>(el as HTMLCanvasElement).width);
   expect((await coverage()).every(x=>Math.abs(x/w-contact)<.09)).toBe(true);
+  const strip=(await canvas.boundingBox())!;
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
+    {x:strip.x+strip.width*contact,y:strip.y+35}]});
+  // No move: a press on the top edge of the dock must scatter a single deposit.
+  await expect.poll(async()=>(await coverage()).length).toBe(0);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  await expect(page).toHaveURL(/#\/settings/);
 });
 
 test('Android keeps the held bar responsive and returns to its resting position on cancel',async({page})=>{
@@ -133,11 +134,30 @@ test('Android keeps the held bar responsive and returns to its resting position 
   });
   await touch('touchStart',.13);
   await expect(bar).toHaveAttribute('data-lifted','0');
-  await expect.poll(async()=> (await bar.boundingBox())!.height).toBeGreaterThan(rect.height*1.05);
+  const lens=bar.locator('.mobile-nav-indicator');
+  await expect.poll(async()=> (await lens.boundingBox())!.height).toBeGreaterThan((rect.height-14)*1.08);
+  expect(await bar.boundingBox()).toEqual(rect);
+  await expect(bar.locator('a[data-preview]')).toHaveCount(1);
   await touch('touchMove',.63);
   await expect(bar).toHaveAttribute('data-lifted','2');
   await touch('touchCancel',0);
   await expect(bar).not.toHaveAttribute('data-lifted',/.+/);
   await expect.poll(async()=>Math.abs((await bar.boundingBox())!.y-rect.y)).toBeLessThan(.2);
   await expect(page).toHaveURL(/#\/settings/);
+});
+
+test('rapid Android theme taps resolve to the last choice without stale overlays',async({page})=>{
+  await seedSyntheticProfile(page,{theme:'light'});
+  const toggle=page.locator('.topbar [data-palette-control]');
+  const box=(await toggle.boundingBox())!;
+  const tap=()=>page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+  for(const count of [2,3]){
+    await tap();
+    await expect(page.locator('html[data-mobile-reveal]')).toHaveCount(1);
+    for(let i=1;i<count;i++)await tap();
+    await expect(page.locator('html[data-mobile-reveal],.android-palette-layer,.palette-surface')).toHaveCount(0);
+    await expect(page.locator('html')).toHaveAttribute('data-theme',count===2?'light':'dark');
+    expect(await page.evaluate(()=>document.getAnimations().filter(a=>
+      (a.effect as KeyframeEffect)?.pseudoElement?.includes('view-transition')).length)).toBe(0);
+  }
 });

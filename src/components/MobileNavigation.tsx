@@ -81,7 +81,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
   }, []);
 
   function start(event: PointerEvent<HTMLElement>) {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (press.current || !event.isPrimary || event.button !== 0) return;
     suppressClick.current = false;
     const centers = Array.from(event.currentTarget.querySelectorAll('a'), link => {
       const bounds = link.getBoundingClientRect();
@@ -95,10 +95,13 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
       dragging: false, offset: 0, grab, lastX: event.clientX, lastTime: event.timeStamp, velocity: 0, relaxFrame: 0 };
     const dock = event.currentTarget;
     dock.dataset.press = 'true';
+    // Capture on the link so a short tap still follows its native href.
+    const link = (event.target as Element).closest('a');
+    if (event.pointerType === 'touch' && event.isTrusted) (link ?? dock).setPointerCapture(event.pointerId);
     window.clearTimeout(hold.current);
     hold.current = window.setTimeout(() => {
       if (press.current && !press.current.dragging) lift(dock, centers, press.current.startX);
-    }, 110);
+    }, 90);
   }
 
   function lift(dock:HTMLElement, centers:number[], x:number) {
@@ -117,7 +120,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     if (!current || current.id !== event.pointerId) return;
     const distance = Math.abs(event.clientX - current.startX);
     if (!current.dragging) {
-      if (Math.abs(event.clientY - current.startY) > 12 && distance < 8) {
+      if (Math.abs(event.clientY - current.startY) > 28 && distance < 8) {
         finish(event, false);
         return;
       }
@@ -197,8 +200,11 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
   return <nav className="mobile-nav" data-active-index={activeIndex} aria-label={t('Мобильная навигация')}
       onPointerDown={start} onPointerMove={move} onPointerUp={event => finish(event, true)}
       onPointerCancel={event => finish(event, false)}
-      onLostPointerCapture={event => { if (event.target === event.currentTarget) finish(event, false); }}
-      onPointerLeave={event => { if (!press.current?.dragging) finish(event, false); }}
+      onLostPointerCapture={event => {
+        // A drag transfers capture from the pressed link to the dock.
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) finish(event, false);
+      }}
+      onPointerLeave={event => { if (event.pointerType === 'mouse' && !press.current?.dragging) finish(event, false); }}
       onContextMenu={event => { if (press.current) event.preventDefault(); }}
       onDragStart={event => event.preventDefault()}
       onClickCapture={event => {

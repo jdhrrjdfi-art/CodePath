@@ -9,13 +9,14 @@ const connected = new WeakSet<AccountBridge>();
 // Keep network failures distinct from invalid credentials and model availability.
 export function serviceFailure(body: Record<string,unknown>, status:number) {
   const en=document.documentElement.lang==='en';
-  if (!navigator.onLine) return en?'You are offline':'Нет подключения к интернету';
   switch(body.connection){
     case 'dns': return en?'Cannot resolve cpdth.pages.dev':'Не удалось найти сервер cpdth.pages.dev';
     case 'tls': return en?'Cannot establish a secure connection':'Не удалось установить защищённое соединение';
     case 'timeout': return en?'CodePath timed out':'Сервер CodePath не ответил вовремя';
     case 'response': return en?'Unexpected server response':'Сервер вернул неожиданный ответ';
-    case 'network': return en?'Cannot connect to cpdth.pages.dev':'Нет соединения с cpdth.pages.dev';
+    case 'network':
+      if(!navigator.onLine) return en?'You are offline':'Нет подключения к интернету';
+      return en?'Cannot connect to cpdth.pages.dev':'Нет соединения с cpdth.pages.dev';
     default: return (en?'CodePath service error':'Ошибка сервиса CodePath')+' (HTTP '+status+')';
   }
 }
@@ -46,7 +47,7 @@ export function androidAccountRequest(path: string, body?: unknown, csrf?: strin
 // Retry only side-effect-free reads. Never repeat a login code or a model request.
 async function retryRead(read:()=>Promise<Reply>, safe:boolean, signal?:AbortSignal|null) {
   const result=await read();
-  if (!safe || ![502,503,504].includes(result.status) || signal?.aborted || !navigator.onLine) return result;
+  if (!safe || ![502,503,504].includes(result.status) || signal?.aborted) return result;
   await new Promise(resolve=>setTimeout(resolve,300));
   if (signal?.aborted) throw signal.reason;
   return read();
@@ -66,6 +67,7 @@ export async function androidTutorRequest(bridge: AccountBridge, path: string, i
     'X-CodePath-Request-Id': headers.get('X-CodePath-Request-Id') ?? '',
     'X-CodePath-Job-Owner': headers.get('X-CodePath-Job-Owner') ?? '',
   }, init.signal, true), (init.method ?? 'GET')==='GET' && path.startsWith('/api/tutor/status'),init.signal);
+  if (reply.body.connection) throw new Error(serviceFailure(reply.body,reply.status));
   return Response.json(reply.body, { status: reply.status });
 }
 

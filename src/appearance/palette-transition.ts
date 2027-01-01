@@ -439,7 +439,6 @@ type MobileReveal = {
   settle: ()=>void;
 };
 let mobileReveal: MobileReveal | undefined;
-
 // During a reversal the live tree still holds the incoming palette. Resolve
 // the next tap from the user's latest choice, including taps before ready.
 export function nextToolbarTheme(dark: boolean) {
@@ -447,16 +446,6 @@ export function nextToolbarTheme(dark: boolean) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
-// Exclude the revealed circle from the old transparent foreground. Merely
-// painting the new one on top doubles glass opacity and leaves ghost glyphs.
-function outsideCircle(x:number,y:number,r:number) {
-  const path = ['0 0','100% 0','100% 100%','0 100%','0 0'];
-  for (let i=0;i<=96;i++) {
-    const angle = (i%96)*Math.PI/48;
-    path.push((x+Math.cos(angle)*r).toFixed(2)+'px '+(y+Math.sin(angle)*r).toFixed(2)+'px');
-  }
-  return 'polygon(evenodd,'+path.join(',')+')';
-}
 function compactTransition(commit: () => void, preference?:ThemePreference) {
   const root = document.documentElement;
   const point = origin;
@@ -493,33 +482,18 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
       {duration,easing:'ease-out',id:'palette-feedback'});
   };
   if (!document.startViewTransition) return fallback();
-  const android = root.dataset.platform === 'android-preview';
-  const backdrop = android && document.querySelector<HTMLElement>('.app-shell')
-    ? document.querySelector<HTMLElement>('.app-backdrop') : null;
-  let base:HTMLElement | undefined, front:HTMLElement | undefined;
-  let companions:Animation[]=[];
-  if (backdrop) {
-    // Capture just the UI plane. The canvas and snowfall remain in the live
-    // document, above these two wallpaper paints and outside the captured UI.
-    base = document.createElement('div');
-    front = document.createElement('div');
-    base.className = front.className = 'android-palette-layer';
-    base.style.background = getComputedStyle(backdrop).background;
-    root.style.setProperty('--outside-from',outsideCircle(point.x,point.y,0));
-    root.style.setProperty('--outside-to',outsideCircle(point.x,point.y,radius));
-    root.dataset.androidReveal = '';
-  }
+  // A single opaque viewport capture keeps glyphs, glass and wallpaper aligned.
+  // Only the incoming circle animates, on the browser's own timeline.
   root.style.setProperty('--palette-center', point.x + 'px ' + point.y + 'px');
   root.style.setProperty('--palette-radius', radius + 'px');
-  root.style.setProperty('--palette-time', Math.round(duration*(backdrop ? 1.32 : 1)) + 'ms');
+  root.style.setProperty('--palette-time', duration + 'ms');
   root.dataset.mobileReveal = '';
-  let wipe: Animation | undefined, pending: (()=>void) | undefined, frame=0;
-  let previous=0;
+  let wipe: Animation | undefined, pending: (()=>void) | undefined;
   let transition:ViewTransition;
   function repeat(event: MouseEvent) {
     if (!event.isTrusted || !event.detail) return;
     // The browser routes touches on the captured UI to its nearest live parent.
-    if (event.target !== root && (!backdrop || event.target !== document.getElementById('root'))) return;
+    if (event.target !== root && event.target !== document.getElementById('root')) return;
     const controls = document.querySelectorAll<HTMLButtonElement>('.topbar [data-palette-control], .theme-option[data-palette-value]');
     for (const button of controls) {
       const box = button.getBoundingClientRect();
@@ -538,64 +512,40 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
   };
   function cleanup() {
     if (mobileReveal !== current) return;
-    cancelAnimationFrame(frame);
     document.removeEventListener('click',repeat,true);
     mobileReveal = undefined;
     finishPending();
-    base?.remove();
-    front?.remove();
-    delete root.dataset.androidReveal;
-    root.style.removeProperty('--outside-from');
-    root.style.removeProperty('--outside-to');
     delete root.dataset.mobileReveal;
     root.style.removeProperty('--palette-center');
     root.style.removeProperty('--palette-radius');
     root.style.removeProperty('--palette-time');
   }
   // Reverse the existing scene instead of interrupting it with another capture.
-  function sample() {
-    if (!wipe || mobileReveal !== current || wipe.playState !== 'running') return;
-    const time = Number(wipe.currentTime), delta = time-previous;
-    if (Math.abs(delta)>52) {
-      wipe.currentTime = previous + Math.sign(delta)*34;
-      for (const other of companions) other.currentTime=wipe.currentTime;
-    }
-    previous = Number(wipe.currentTime);
-    const reverse = current.target !== target;
-    if (reverse !== (wipe.playbackRate < 0) && (!reverse || previous >= 70)) {
-      wipe.reverse();
-      for (const other of companions) other.reverse();
-    }
-    frame=requestAnimationFrame(sample);
+  function syncDirection() {
+    if (!wipe || mobileReveal!==current || wipe.playState==='finished') return;
+    if ((current.target!==target)!==(wipe.playbackRate<0)) wipe.reverse();
   }
   const current:MobileReveal = {
     target,
     retarget(theme, change) {
       current.target = resolvedTheme(theme);
       pending = theme === preference ? undefined : change;
+      syncDirection();
     },
     settle() { transition.skipTransition(); apply(); cleanup(); }
   };
   mobileReveal = current;
   document.addEventListener('click', repeat, true);
   try {
-    transition = document.startViewTransition(()=>{
-      apply();
-      if (mobileReveal===current && backdrop && base && front) backdrop.prepend(base,front);
-    });
+    transition = document.startViewTransition(apply);
     void transition.ready.then(() => {
       if (mobileReveal !== current) return;
-      const animations = document.getAnimations().filter((a):a is CSSAnimation=>a instanceof CSSAnimation);
-      wipe = animations.find(a=>a.animationName==='mobile-palette-reveal' &&
-        (!backdrop || (a.effect as KeyframeEffect).pseudoElement==='::view-transition-new(android-ui)'));
-      if (backdrop) {
-        companions = animations.filter(a=>a.animationName==='android-palette-exit' ||
-          a.animationName==='mobile-palette-reveal' && a!==wipe);
-        if (wipe && wipe.startTime!==null) for (const other of companions) other.startTime=wipe.startTime;
-      }
+      wipe = document.getAnimations().find(a=>a instanceof CSSAnimation &&
+        a.animationName==='mobile-palette-reveal' &&
+        (a.effect as KeyframeEffect).pseudoElement==='::view-transition-new(root)');
       if (!wipe) return;
       void wipe.finished.then(finishPending,()=>{});
-      sample();
+      syncDirection();
     }, () => { if (mobileReveal===current) fallback(); });
     void transition.finished.then(cleanup,cleanup);
   } catch { cleanup(); fallback(); }

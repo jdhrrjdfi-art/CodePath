@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import handler, { parseWorkersAiOutput, requestOrigin, sendLoginCode, releaseFailedEmailReservation } from '../workers/pages-entry.mjs';
 
@@ -36,7 +37,12 @@ describe('login email delivery', () => {
       return Buffer.from(data, 'base64').toString('utf8');
     });
     expect(text).toMatch(/^123456 — Код подтверждения CodePath\r\n/u);
-    expect(html).toContain('https://codepath.example/brand/codepath-mail.png');
+    expect(mime).toContain('Content-Type: multipart/related');
+    expect(html).toContain('src="cid:mark@codepath"');
+    expect(html).not.toContain('https://');
+    const png=mime.split('Content-ID: <mark@codepath>')[1].split('\r\n\r\n')[1].split('\r\n--media_')[0];
+    expect(png.split('\r\n').every(line=>line.length<=76)).toBe(true);
+    expect(Buffer.from(png,'base64')).toEqual(readFileSync(new URL('../public/brand/codepath-mail.png',import.meta.url)));
     expect(html).toContain('<html lang="ru">');
     expect(html.replace(/<[^>]*>/gu,' ').trim().replace(/\s+/gu,' ')).toMatch(/^123456 Код подтверждения CodePath Код действует 10 минут\./u);
     for (const part of [text,html]) {

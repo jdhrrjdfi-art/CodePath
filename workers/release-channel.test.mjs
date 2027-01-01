@@ -106,3 +106,12 @@ it('stops Pro access on logout even if the browser still holds the channel cooki
   db.exec('DELETE FROM account_sessions');
   expect((await call('/api/accounts/beta/status',device)).status).toBe(403);
 });
+
+it('serves the mail logo without a session even when the stable site would return HTML',async()=>{
+  const {call}=fixture();
+  const logo=await call('/brand/codepath-mail.png');
+  expect(logo.headers.get('content-type')).toBe('image/png');
+  expect(Buffer.from(await logo.arrayBuffer())).toEqual(readFileSync(new URL('../public/brand/codepath-mail.png',import.meta.url)));
+  expect((await call('/brand/codepath-mail.png','',{method:'HEAD'})).body).toBeNull();
+  expect((await call('/cp-internal/new.bin')).status).toBe(404);
+});

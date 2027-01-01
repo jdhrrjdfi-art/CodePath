@@ -69,6 +69,11 @@ export function AccountProvider({children}:{children:ReactNode}) {
       if(event.data==='success'){
         setOpen(false);setError('');setMethod('options');setMenuMode(false);
         setBootstrapRetry(n=>n+1);
+      }else if(event.data==='browser-dns'){
+        setOpen(true);
+        setError(document.documentElement.lang==='en'
+          ? 'The browser cannot find cpdth.pages.dev. Try email sign-in or reconnect and try again.'
+          : 'Браузер не находит cpdth.pages.dev. Попробуй вход по почте или повтори после смены сети.');
       }else{
         setOpen(true);setError('Вход не завершён. Выбери способ входа и попробуй ещё раз');
       }
@@ -367,7 +372,7 @@ export function AccountProvider({children}:{children:ReactNode}) {
       {!user&&mode==='real'&&method==='options'&&<>
         <AccountProviders/>
       </>}
-      {mode==='real'&&method==='email'&&<form data-private onSubmit={event=>{
+      {mode==='real'&&method==='email'&&<form key={emailCsrf?'code':'address'} className="account-login-step" data-private onSubmit={event=>{
         event.preventDefault();setError('');
         if(emailCsrf){
           void verifyEmail(code);

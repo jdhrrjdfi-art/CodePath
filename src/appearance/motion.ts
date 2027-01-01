@@ -5,7 +5,7 @@ export type { MotionEvent } from './motion-presets';
 export const motionTiles = [
   '.language-group-card', '.language-choice-card', '.choice-card', '.ai-setup-option', '.preferences-course', '.preferences-step',
   '.motion-style-option', '.interface-font-card', '.theme-option', '.background-option',
-  '.interest-home-card', '.home-advice-card:not([data-kind=setting])', '.daily-card', '.course-card', '.direction-card', '.interest-tile', '.forecast-card',
+  '.interest-home-card', '.home-advice-card', '.snow-setting-tile', '.daily-card', '.course-card', '.direction-card', '.interest-tile', '.forecast-card',
   '.path-course-card', '.path-interest-card', '.playground-choice', '.learning-overview-card', '.skill-card', '.course-header-card',
   '.screen-library-card', '.stat-card', '.statistics-card', '.statistics-chart', '.progress-summary', '.playground-banner',
 ].join(', ');
@@ -18,7 +18,7 @@ export const glassSurfaces = [
   '.path-personal-program', '.path-module', '.statistics-intro', '.statistics-section', '.statistics-pro-grid > div',
   '.progress-empty', '.empty-state.panel', '.guided-course-status', '.dynamic-form', '.dynamic-program', '.dynamic-theory',
   '.dynamic-activities', '.dynamic-result', '.native-lesson-panel', '.theory-content', '.screen-block',
-  '.workbench-layout-choices > button', '.project-files', '.account-providers', '.ai-setup-detail',
+  '.workbench-layout-choices > button', '.project-files', '.account-providers', '.account-login-step', '.ai-setup-detail',
 ].join(', ');
 export const elasticControls = glassSurfaces + ', button, a.button, [role="button"], [role="tab"], [role="switch"], summary';
 const active = new Set<Animation>();

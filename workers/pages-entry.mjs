@@ -1,3 +1,4 @@
+import { mailLogo } from '../server/mail-logo.mjs';
 import {inferService} from './service-router.mjs';
 import { accountProgress, mergeAccountProgress } from '../src/accounts/progress.js';
 import { portableState } from '../src/accounts/portable-state.js';
@@ -43,7 +44,7 @@ const providerOf = subject => subject.startsWith('github:') ? 'github' : subject
 const gmailConfigured = env => Boolean(env.CODEPATH_GMAIL_CLIENT_ID && env.CODEPATH_GMAIL_CLIENT_SECRET && env.CODEPATH_GMAIL_REFRESH_TOKEN);
 const emailConfigured = env => Boolean((gmailConfigured(env) || env.CODEPATH_SENDLIBERTY_API_KEY || env.CODEPATH_RESEND_API_KEY) && env.CODEPATH_EMAIL_FROM && env.CODEPATH_EMAIL_CODE_SECRET);
 export async function sendLoginCode(env, email, code, send = fetch, diagnostic = () => {}, siteOrigin = '', language = 'ru') {
-  const message = loginEmail({ code, language, siteOrigin });
+  const message = loginEmail({ code, language, siteOrigin, inlineLogo: gmailConfigured(env) });
   const senderName = /<[^<>]+>$/.test(env.CODEPATH_EMAIL_FROM) ? env.CODEPATH_EMAIL_FROM : `CodePath <${env.CODEPATH_EMAIL_FROM}>`;
   if (gmailConfigured(env)) {
     diagnostic('gmail_token_request');
@@ -65,6 +66,7 @@ export async function sendLoginCode(env, email, code, send = fetch, diagnostic =
     if (typeof token.access_token !== 'string' || token.access_token.length > 8192) return false;
     const encode = value => btoa(String.fromCharCode(...new TextEncoder().encode(value)));
     const boundary = `codepath_${random()}`;
+    const related = `media_${random()}`;
     // Fold the UTF-8 subject and wrap each MIME body at 76 columns (RFC 2047 / 2045).
     const part = (type, value) => [
       `--${boundary}`,
@@ -77,11 +79,22 @@ export async function sendLoginCode(env, email, code, send = fetch, diagnostic =
       `From: ${senderName}`, `To: ${email}`,
       'Subject:', ` =?UTF-8?B?${encode(message.subject)}?=`,
       'MIME-Version: 1.0',
+      `Content-Type: multipart/related; type="multipart/alternative"; boundary="${related}"`,
+      '',
+      `--${related}`,
       `Content-Type: multipart/alternative; boundary="${boundary}"`,
       '',
       ...part('plain', message.text),
       ...part('html', message.html),
-      `--${boundary}--`, '',
+      `--${boundary}--`,
+      `--${related}`,
+      'Content-Type: image/png; name="codepath.png"',
+      'Content-ID: <mark@codepath>',
+      'Content-Disposition: inline; filename="codepath.png"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      ...mailLogo.match(/.{1,76}/gu),
+      `--${related}--`, '',
     ].join('\r\n');
     const raw = b64url(new TextEncoder().encode(mime));
     diagnostic('gmail_send_request');

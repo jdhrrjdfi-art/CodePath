@@ -15,16 +15,29 @@ test('Android navigation slides its bright active segment and respects reduced m
  await page.addInitScript(()=>{const set=()=>{if(document.documentElement){document.documentElement.dataset.platform='android-preview';observer.disconnect();}};const observer=new MutationObserver(set);observer.observe(document,{childList:true,subtree:true});set();});
  await seedSyntheticProfile(page);
  const nav=page.locator('.mobile-nav');
- const before=await nav.evaluate(element=>getComputedStyle(element,'::before').transform);
+ await nav.locator('a').first().click();
+ await expect(nav).toHaveAttribute('data-active-index','0');
+ const lens=nav.locator('.mobile-nav-indicator');
+ const before=await lens.evaluate(element=>{
+   const animate=element.animate.bind(element);
+   element.animate=(frames,options)=>{
+     const animation=animate(frames,options);
+     if(animation.id==='codepath-dock-travel')element.dataset.moves=String(Number(element.dataset.moves||0)+1);
+     return animation;
+   };
+   return getComputedStyle(element).transform;
+ });
  await nav.locator('a').nth(1).click();
  await expect(page).toHaveURL(/learn/);
  await page.waitForTimeout(500);
- const after=await nav.evaluate(element=>getComputedStyle(element,'::before').transform);
+ await expect(lens).toHaveAttribute('data-moves','1');
+ const after=await lens.evaluate(element=>getComputedStyle(element).transform);
  expect(after).not.toBe(before);
  await page.emulateMedia({reducedMotion:'reduce'});
  await nav.locator('a').nth(2).click();
  await expect(page).toHaveURL(/playground/);
- const safeMotion=await nav.evaluate(element=>({transition:getComputedStyle(element,'::before').transitionDuration,label:getComputedStyle(element.querySelector('a[aria-current="page"] span')!).animationName}));
+ await expect(lens).toHaveAttribute('data-moves','1');
+ const safeMotion=await nav.evaluate(element=>({transition:getComputedStyle(element.querySelector('.mobile-nav-indicator')!).transitionDuration,label:getComputedStyle(element.querySelector('a[aria-current="page"] span')!).animationName}));
  expect(safeMotion.transition).toBe('0s');
  expect(safeMotion.label).toBe('none');
 });

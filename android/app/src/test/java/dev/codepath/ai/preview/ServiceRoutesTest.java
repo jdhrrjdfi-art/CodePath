@@ -4,6 +4,14 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ServiceRoutesTest {
+    @Test public void fallbackAcceptsOnlyPublicIpv4Literals() throws Exception {
+        assertEquals("cpdth.pages.dev",ServiceDns.HOST);
+        assertEquals("1.1.1.1",ServiceDns.publicAddress("1.1.1.1").getHostAddress());
+        for(String invalid : new String[]{"localhost","0.0.0.0","127.0.0.1","169.254.1.1","10.0.0.1",
+            "172.16.0.1","192.168.1.1","100.64.0.1","224.0.0.1","999.1.1.1","1.2.3","1.2.3.4."})
+            assertNull(invalid,ServiceDns.publicAddress(invalid));
+    }
+
     @Test public void sameServiceAndSeparateRoutes() {
         assertEquals("https://cpdth.pages.dev", ServiceRoutes.ORIGIN);
         assertTrue(ServiceRoutes.allowed(false, "GET", "me"));

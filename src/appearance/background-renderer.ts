@@ -270,7 +270,8 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     const started = performance.now();
     // A wave already interpolates the palette spatially. Never start another
     // timed colour fade on the first plain frame following the reveal.
-    if(renderer.waves || renderer.outgoing || document.documentElement?.dataset.homeReveal === 'true'){
+    if(renderer.waves || renderer.outgoing || document.documentElement?.dataset.homeReveal === 'true' ||
+        document.documentElement?.dataset.mobileReveal !== undefined){
       const signature=`${options.accent}:${options.theme}`;
       if(paletteSignature!==signature||transitionDuration){
         paletteSignature=signature;
@@ -345,7 +346,10 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     frame = 0;
     if (disposed || !canAnimate()) return;
     const modelBusy = document.documentElement?.hasAttribute?.("data-device-generating");
-    const interval = 1000 / (modelBusy || paintCost > 5.5 ? 30 : quality.fps);
+    // Spend the compositing budget on the circular edge during a mobile reveal.
+    // The background still advances, at a lower sampling rate.
+    const revealing = document.documentElement?.dataset.mobileReveal !== undefined;
+    const interval = 1000 / (revealing ? 15 : modelBusy || paintCost > 5.5 ? 30 : quality.fps);
     if (!last || now - last + .48 >= interval) {
       if (last) time += Math.min(.1, (now - last) / 1000);
       last = now; paint(now);

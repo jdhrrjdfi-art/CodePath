@@ -1,3 +1,4 @@
+import { mailLogo } from '../server/mail-logo.mjs';
 import { betaPage } from './release-page.mjs';
 
 const origin = 'https://cpdth.pages.dev';
@@ -136,6 +137,14 @@ export function channel({stable,latest,assets,invitations,client}) {
     }
     if (url.origin !== origin) return stable.fetch(req,env,ctx);
     try {
+      // Gmail's image proxy requests this public logo without a beta cookie.
+      if (read && path === '/brand/codepath-mail.png') {
+        const bytes = Uint8Array.from(atob(mailLogo), c=>c.charCodeAt(0));
+        return new Response(req.method==='HEAD'?null:bytes,{headers:{
+          'Content-Type':'image/png','Content-Length':String(bytes.length),
+          'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'
+        }});
+      }
       if (read && path === '/beta/join') return betaPage();
       if (read && path === '/beta/client.js') return reply(200,client,{'Content-Type':'application/javascript; charset=utf-8'});
       if (path.startsWith('/api/accounts/beta/')) {

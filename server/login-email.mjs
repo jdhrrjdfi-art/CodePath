@@ -1,6 +1,6 @@
 // One contiguous code per alternative. The HTML's first visible lines also
 // serve as its inbox preview, without a second copy of the heading or code.
-export function loginEmail({ code, language, siteOrigin = '' }) {
+export function loginEmail({ code, language, siteOrigin = '', inlineLogo = false }) {
   if (!/^[0-9]{6}$/u.test(code)) throw new Error('Invalid email code');
   const lang = language === 'en' ? 'en' : 'ru';
   const { subject, heading, expiry, notice } = lang === 'en'
@@ -18,7 +18,9 @@ export function loginEmail({ code, language, siteOrigin = '' }) {
       };
 
   let logo = '';
-  if (siteOrigin) {
+  if (inlineLogo) {
+    logo = '<img src="cid:mark@codepath" width="72" height="72" alt="CodePath" style="display:block;margin:0 auto 20px;border:0;border-radius:22%">';
+  } else if (siteOrigin) {
     try {
       const url = new URL(siteOrigin);
       if (url.origin === siteOrigin && url.protocol === 'https:') {

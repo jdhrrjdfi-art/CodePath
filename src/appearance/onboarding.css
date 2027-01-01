@@ -560,3 +560,29 @@ html:has(.onboarding-scene) .app-backdrop .winter-snow i {animation-play-state:p
   .onboarding-steps .setup-main[data-step] .setup-actions .setup-utilities {width:100%;justify-content:center}
   :root[data-theme] .onboarding-steps .setup-main[data-step] .setup-surface .interest-options .choice-card {padding:9px;gap:6px;min-height:50px}
 }
+
+/* Address and code share a dialog. Each new step gets its own entrance. */
+html[data-theme] .account-profile-sheet .account-login-step {
+  padding:clamp(14px,4vw,22px);
+  border-radius:24px;
+  border:1px solid color-mix(in srgb,var(--text) 15%,transparent);
+  background:linear-gradient(145deg,#ffffff12,transparent 50%),color-mix(in srgb,var(--panel) 60%,transparent);
+  box-shadow:inset 0 1px #ffffff38,inset 0 -1px #ffffff14,0 8px 24px #0001;
+  backdrop-filter:blur(12px) saturate(1.25);
+}
+.account-login-step input {min-width:0}
+@keyframes account-step-in {
+  from {opacity:0;transform:translateY(14px) scale(.975)}
+  to {opacity:1;transform:none}
+}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-motion=on]:not([data-motion-level=minimal]) .account-profile-sheet[open]:not([data-closing])
+    :is(.account-login-step,.account-providers,.account-error,.account-switcher) {
+    animation:account-step-in var(--enter-duration) var(--ease-surface) backwards;
+  }
+}
+@media (prefers-reduced-transparency:reduce) {
+  html[data-theme] .account-profile-sheet .account-login-step {background:var(--panel);backdrop-filter:none}
+}
+
+:root:is([data-glass=off],[data-glass=low]) .account-profile-sheet .account-login-step {backdrop-filter:none;background:var(--panel)}
