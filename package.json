@@ -8,14 +8,14 @@
   "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Вход по почте и серверный ИИ получили резервный поиск адреса сервера при сбое DNS. Добавлена анимация перехода от почты к коду.",
-      "Смена темы использует одну волну. При удержании увеличивается только выбранная вкладка.",
-      "Коснитесь снега или проведите пальцем по сугробу, чтобы снежинки разлетелись."
+      "Вход и ИИ восстанавливают соединение после смены сети и пробуют другие адреса сервера.",
+      "Переход между темами на Android рисует система. Увеличенная линза остаётся внутри панели, снег оседает только сверху.",
+      "Закрытые подсказки настроек больше не возвращаются. Исправлена смена карточек рекомендаций."
     ],
     "en": [
-      "Email login and hosted AI can recover from DNS failures. The login form animates between email and code entry.",
-      "Theme changes use one ripple. Holding a tab enlarges only the selection.",
-      "Touch or swipe the drift to scatter snowflakes."
+      "Sign-in and AI recover after network changes and try alternate server addresses.",
+      "Android draws the theme reveal. The larger tab lens stays inside the dock and snow settles only on top.",
+      "Dismissed settings tips stay hidden. Recommendation cards change in place."
     ]
   },
   "description": "Local-first programming practice with real browser execution",

@@ -302,7 +302,7 @@ html[data-motion="on"] .brand-home-link:active .brand { transform: scale(.85); }
     opacity: 1;
     transform: translate3d(0, 0, 0);
     will-change: transform;
-    transition: opacity 160ms ease-out, scale 230ms cubic-bezier(.22, .83, .28, 1);
+    transition: opacity 160ms ease-out;
     pointer-events: none;
   }
   .app-shell .mobile-nav > .mobile-nav-indicator {
@@ -317,7 +317,7 @@ html[data-motion="on"] .brand-home-link:active .brand { transform: scale(.85); }
   .app-shell .mobile-nav[data-press="true"] > .mobile-nav-indicator { scale: 1; }
   .app-shell .mobile-nav[data-dragging="true"] > .mobile-nav-indicator {
     transform: translate3d(var(--dock-drag-x), 0, 0);
-    scale: calc(1 + var(--dock-pull, 0) * .18) calc(1 - var(--dock-pull, 0) * .12);
+    scale: 1;
     opacity: 1;
     transition: none;
   }
@@ -921,10 +921,9 @@ html[data-motion="off"] .lesson-progress-ring:not([aria-valuenow]) svg { animati
 .advice-refresh { flex: none; width: 44px; height: 44px; }
 @media (prefers-reduced-motion: no-preference) {
   html[data-motion="on"] .advice-refresh[aria-busy="true"] svg { animation: advice-spin 720ms linear infinite; }
-  html[data-motion="on"] .home-advice-grid[data-refresh="true"] .home-advice-card { animation: advice-arrive calc(var(--surface-duration)*1.4) var(--ease-surface) backwards; }
 }
 @keyframes advice-spin { to { transform: rotate(360deg); } }
-@keyframes advice-arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
 
 .progress-track > span { display: block; width: 100%; transform-origin: left; }
 @media (prefers-reduced-motion: no-preference) {
@@ -1935,6 +1934,11 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
 @media (max-width: 540px) { .update-settings > button.button { width:100%; } }
 
 /* The browser owns the reveal. Avoid animating colours a second time underneath it. */
+/* While the native layer owns the reveal, keep the snow positions from
+   the captured frame. Resume the same animations without restarting. */
+:root:is([data-mobile-reveal=capture],[data-mobile-reveal=playing]) .winter-snow i {
+  animation-play-state: paused;
+}
 :root[data-mobile-reveal]::view-transition,
 :root[data-mobile-reveal]::view-transition-group(root),
 :root[data-mobile-reveal]::view-transition-image-pair(root),
@@ -1988,20 +1992,25 @@ html[data-platform=android-preview] .app-shell {
 }
 @media (prefers-reduced-motion:no-preference) and (max-width:760px) {
   .app-shell .mobile-nav[data-lifted]:not([data-dragging]) > .mobile-nav-indicator {
-    opacity:1;transform:translate3d(var(--dock-preview),0,0);
-    transition:transform 195ms cubic-bezier(.2,.78,.22,1),scale 240ms cubic-bezier(.2,1.46,.34,1);
-    scale:1.075 1.14;
+    /* Keep translation in dock coordinates. Individual scale multiplies the
+       translation too, pushing the fourth tab outside the right edge. */
+    opacity:1;
+    transform:translate3d(clamp(10%,var(--dock-preview),calc(290% + 9px)),0,0) scale(1.20,1.19);
+    transition:transform 195ms cubic-bezier(.2,.78,.22,1);
   }
   .app-shell .mobile-nav[data-lifted][data-dragging] > .mobile-nav-indicator {
-    scale:calc(1.06 + var(--dock-pull,0)*.09) calc(1.13 - var(--dock-pull,0)*.1);
+    --stretch:calc(10% + var(--dock-pull,0)*3%);
+    transform:translate3d(clamp(var(--stretch),var(--dock-drag-x),calc(300% + 9px - var(--stretch))),0,0)
+      scale(calc(1.20 + var(--dock-pull,0)*.06),calc(1.19 - var(--dock-pull,0)*.06));
+    transition:none;
   }
   .app-shell .mobile-nav[data-lifted] > .mobile-nav-indicator {
     background:radial-gradient(ellipse at calc(42% + var(--dock-reflection,0%)) -12%,#fff7,transparent 60%),var(--accent-soft);
     box-shadow:inset 0 1px 2px #fffa,inset 0 -2px 4px var(--border),0 3px 9px #0a20422e;
   }
   .app-shell .mobile-nav a :is(svg,span) {transition:scale 240ms cubic-bezier(.2,1.52,.3,1),translate 240ms ease-out}
-  .app-shell .mobile-nav a[data-preview] span {scale:1.055;color:var(--accent)}
-  .app-shell .mobile-nav a[data-preview] svg {scale:1.14;translate:0 -1px;color:var(--accent)}
+  .app-shell .mobile-nav a[data-preview] span {scale:1.09;color:var(--accent)}
+  .app-shell .mobile-nav a[data-preview] svg {scale:1.21;translate:0 -1px;color:var(--accent)}
 }
 @media (max-width: 760px) {
   html[data-platform=android-preview]:has(.app-shell),

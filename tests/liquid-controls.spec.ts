@@ -169,7 +169,15 @@ test('translated interface has clean labels and glass cards across mobile routes
     await page.goto('/#/'+route);
     await expect(page.locator(selector).first()).toBeVisible();
     const issues=await page.evaluate(selector=>{
-      const missing=Array.from(document.querySelectorAll(selector)).filter(el=>!getComputedStyle(el).backdropFilter.includes('cp-glass')).map(el=>el.className);
+      const missing=Array.from(document.querySelectorAll(selector)).filter(el=>{
+        // Open groups expose the wallpaper between their individual controls.
+        if(el.matches('.settings-section.open-options')) {
+          const controls=el.querySelectorAll('button.toggle,.icon-button,.glass-slider,.button,.theme-option,.background-option,.interface-font-card,.choice-card,.setting-row');
+          return getComputedStyle(el).backdropFilter!=='none' || !Array.from(controls).some(c=>
+            [getComputedStyle(c),getComputedStyle(c,'::before'),getComputedStyle(c,'::after')].some(s=>s.backdropFilter!=='none'));
+        }
+        return !getComputedStyle(el).backdropFilter.includes('cp-glass');
+      }).map(el=>el.className);
       const labels=Array.from(document.querySelectorAll<HTMLElement>('main *, .mobile-nav *, .topbar *'))
         .filter(el=>el.offsetWidth&&el.offsetHeight&&!el.closest('pre,code,textarea,[contenteditable],.monaco-editor'))
         .flatMap(el=>[el.ariaLabel,el.title,...Array.from(el.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent)])

@@ -70,7 +70,16 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
     catch { if (!controller.signal.aborted) setStatus({ available: false, session: null }); }
     finally { if (!controller.signal.aborted) setCheckingStatus(false); }
   }
-  useEffect(() => { if(profile.aiSetup?.mode!=='none')void refreshStatus(); return () => { statusRequest.current?.abort(); request.current?.abort(); }; }, [profile.aiSetup?.mode]);
+  useEffect(() => {
+    if(profile.aiSetup?.mode!=='none') void refreshStatus();
+    const reconnect=()=>{ if(!request.current && latestConsent.current?.enabled) void refreshStatus(); };
+    if(profile.aiSetup?.mode==='api') window.addEventListener('online',reconnect);
+    return () => {
+      window.removeEventListener('online',reconnect);
+      statusRequest.current?.abort();
+      request.current?.abort();
+    };
+  }, [profile.aiSetup?.mode]);
   useEffect(() => { request.current?.abort(); setAnswer(null); setError(''); setNotice(''); }, [profile.aiConsent?.at]);
   useEffect(() => { request.current?.abort(); setAnswer(null); setError(''); setNotice(''); }, [failure?.id]);
   useEffect(() => { if (!automatic && compact) request.current?.abort(); }, [automatic, compact]);

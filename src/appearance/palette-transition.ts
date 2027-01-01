@@ -446,17 +446,22 @@ export function nextToolbarTheme(dark: boolean) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
-function compactTransition(commit: () => void, preference?:ThemePreference) {
+type ThemeBridge = {
+  postMessage: (message:string) => void;
+  onmessage: ((event:MessageEvent<string>)=>void) | null;
+};
+let revealId = 0;
+function compactTransition(commit: () => void, preference?:ThemePreference, webOnly=false) {
   const root = document.documentElement;
-  const point = origin;
+  const point = origin ?? (preference ? {x:innerWidth/2,y:innerHeight/2,at:performance.now(),toolbar:false} : undefined);
   origin = undefined;
   stop();
   if (mobileReveal) {
-    if (preference && mobileReveal.target) return mobileReveal.retarget(preference,commit);
+    if (preference && mobileReveal.target) { origin=point; mobileReveal.retarget(preference,commit); origin=undefined; return; }
     mobileReveal.settle();
   }
   const target = preference && resolvedTheme(preference);
-  if (target === root.dataset.theme || !point || performance.now() - point.at > 600 ||
+  if (target === root.dataset.theme || !point ||
       root.dataset.motion !== 'on' || root.dataset.motionLevel === 'minimal' ||
       matchMedia('(prefers-reduced-motion: reduce)').matches ||
       document.querySelector('.accent-wheel-control[data-dragging],dialog[open],.monaco-editor:focus-within,iframe:focus')) {
@@ -472,6 +477,66 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
     applied = true;
     flushSync(commit);
   };
+  const bridge = (window as Window & {CodePathTheme?:ThemeBridge}).CodePathTheme;
+  if (bridge && !webOnly && preference && target) {
+    const id = ++revealId;
+    let next: {theme:ThemePreference; commit:()=>void; point:typeof point} | undefined;
+    const send = (action:string) => bridge.postMessage(JSON.stringify({
+      id, action, x:point.x / innerWidth, y:point.y / innerHeight, duration
+    }));
+    const finish = (retry=false) => {
+      if (mobileReveal !== native) return;
+      clearTimeout(timer);
+      bridge.onmessage = null;
+      mobileReveal = undefined;
+      delete root.dataset.mobileReveal;
+      if (retry && !applied) {
+        origin = next?.point ?? point;
+        return compactTransition(next?.commit ?? commit,next?.theme ?? preference,true);
+      }
+      apply();
+      if (next) {
+        origin = next.point;
+        compactTransition(next.commit,next.theme);
+      }
+    };
+    const native:MobileReveal = {
+      target,
+      retarget(theme, change) {
+        native.target = resolvedTheme(theme);
+        next = theme === preference ? undefined : {theme,commit:change,point:origin ?? point};
+        origin = undefined;
+      },
+      settle() {
+        send('cancel');
+        const last = next;
+        next = undefined;
+        finish();
+        if (last) flushSync(last.commit);
+      }
+    };
+    mobileReveal = native;
+    root.dataset.mobileReveal = 'capture';
+    const timer = window.setTimeout(()=>{send('cancel');finish(true);},duration+2600);
+    bridge.onmessage = event => {
+      if (mobileReveal !== native) return;
+      const [token,phase] = event.data.split(':');
+      if (token !== String(id)) return;
+      if (phase === 'captured') {
+        apply();
+        // postVisualStateCallback waits for the committed frame on Android.
+        send('play');
+      } else if (phase === 'playing') root.dataset.mobileReveal = 'playing';
+      else finish(phase !== 'done');
+    };
+    // Submit the stable backdrop before requesting PixelCopy. An actively
+    // changing full-screen texture can otherwise starve the window readback.
+    requestAnimationFrame(()=>{
+      if (mobileReveal !== native) return;
+      try { send('capture'); } catch { finish(true); }
+    });
+    return;
+  }
   const fallback = () => {
     apply();
     if (document.hidden || !root.animate || root.dataset.motion !== 'on') return;
@@ -490,10 +555,11 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
   root.dataset.mobileReveal = '';
   let wipe: Animation | undefined, pending: (()=>void) | undefined;
   let transition:ViewTransition;
+  let progressFrame=0;
   function repeat(event: MouseEvent) {
     if (!event.isTrusted || !event.detail) return;
     // The browser routes touches on the captured UI to its nearest live parent.
-    if (event.target !== root && event.target !== document.getElementById('root')) return;
+    if (event.target instanceof Element && event.target.closest('button,a,input,select,textarea,dialog')) return;
     const controls = document.querySelectorAll<HTMLButtonElement>('.topbar [data-palette-control], .theme-option[data-palette-value]');
     for (const button of controls) {
       const box = button.getBoundingClientRect();
@@ -512,6 +578,7 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
   };
   function cleanup() {
     if (mobileReveal !== current) return;
+    cancelAnimationFrame(progressFrame);
     document.removeEventListener('click',repeat,true);
     mobileReveal = undefined;
     finishPending();
@@ -523,13 +590,19 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
   // Reverse the existing scene instead of interrupting it with another capture.
   function syncDirection() {
     if (!wipe || mobileReveal!==current || wipe.playState==='finished') return;
-    if ((current.target!==target)!==(wipe.playbackRate<0)) wipe.reverse();
+    // reverse() leaves a pending rate until the next compositor tick.
+    // Two taps in that interval used to cancel the wrong direction.
+    const direction = current.target===target ? 1 : -1;
+    if (wipe.playbackRate !== direction) {
+      wipe.playbackRate = direction;
+      if (wipe.playState === 'paused') wipe.play();
+    }
   }
   const current:MobileReveal = {
     target,
     retarget(theme, change) {
       current.target = resolvedTheme(theme);
-      pending = theme === preference ? undefined : change;
+      pending = change;
       syncDirection();
     },
     settle() { transition.skipTransition(); apply(); cleanup(); }
@@ -544,7 +617,21 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
         a.animationName==='mobile-palette-reveal' &&
         (a.effect as KeyframeEffect).pseudoElement==='::view-transition-new(root)');
       if (!wipe) return;
-      void wipe.finished.then(finishPending,()=>{});
+      // The first rendered frame can arrive well after capture, especially
+      // on a busy phone. Start the timeline here and bound long frame gaps.
+      wipe.currentTime = 0;
+      let previous = 0;
+      const sample = () => {
+        if (!wipe || mobileReveal!==current || wipe.playState!=='running') return;
+        const time = Number(wipe.currentTime);
+        const gap = time-previous;
+        if (Math.abs(gap)>64) wipe.currentTime = previous+Math.sign(gap)*40;
+        previous = Number(wipe.currentTime);
+        progressFrame = requestAnimationFrame(sample);
+      };
+      progressFrame = requestAnimationFrame(sample);
+      // Only settle in cleanup. A newer tap can arrive between the animation
+      // finishing and the browser releasing the captured scene.
       syncDirection();
     }, () => { if (mobileReveal===current) fallback(); });
     void transition.finished.then(cleanup,cleanup);

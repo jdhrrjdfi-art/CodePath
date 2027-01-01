@@ -102,7 +102,12 @@ test('Android deposits only real contacts on an initially empty dock',async({pag
     return Array.from(xs);
   });
   expect(await coverage()).toHaveLength(0);
-  const contact=await page.locator('.app-backdrop .winter-snow i').first().evaluate(el=>{
+  // The first flake at 7% hits the shoulder. It must pass below the dock.
+  const flakes=page.locator('.app-backdrop .winter-snow i');
+  await flakes.first().evaluate(el=>el.dispatchEvent(new AnimationEvent('animationiteration',{bubbles:true,animationName:'winter-snowfall'})));
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  expect(await coverage()).toHaveLength(0);
+  const contact=await flakes.nth(1).evaluate(el=>{
     const dock=document.querySelector('.dock-snow')!.getBoundingClientRect();
     const f=el.getAnimations()[0];
     f.currentTime=Number(f.effect!.getTiming().duration)-2;
@@ -111,7 +116,7 @@ test('Android deposits only real contacts on an initially empty dock',async({pag
     return (box.x+box.width/2-dock.x)/dock.width;
   });
   await expect.poll(async()=>(await coverage()).length).toBeGreaterThan(0);
-  await page.locator('.app-backdrop .winter-snow i').first().evaluate(el=>el.getAnimations()[0].pause());
+  await flakes.nth(1).evaluate(el=>el.getAnimations()[0].pause());
   const w=await canvas.evaluate(el=>(el as HTMLCanvasElement).width);
   expect((await coverage()).every(x=>Math.abs(x/w-contact)<.09)).toBe(true);
   const strip=(await canvas.boundingBox())!;
@@ -160,4 +165,65 @@ test('rapid Android theme taps resolve to the last choice without stale overlays
     expect(await page.evaluate(()=>document.getAnimations().filter(a=>
       (a.effect as KeyframeEffect)?.pseudoElement?.includes('view-transition')).length)).toBe(0);
   }
+});
+
+test('held lens springs inside both ends even when dragged beyond the viewport',async({page})=>{
+  await seedSyntheticProfile(page);
+  const nav=page.locator('.mobile-nav');
+  const lens=nav.locator('.mobile-nav-indicator');
+  const rect=(await nav.boundingBox())!;
+  const initial=(await lens.boundingBox())!;
+  const cdp=await page.context().newCDPSession(page);
+  const contact=(type:string,x:number)=>cdp.send('Input.dispatchTouchEvent',{
+    type,touchPoints:type==='touchCancel'?[]:[{x,y:rect.y+rect.height/2}]
+  });
+  await contact('touchStart',rect.x+rect.width*.875);
+  await expect(nav).toHaveAttribute('data-lifted','3');
+  await expect.poll(async()=>(await lens.boundingBox())!.width).toBeGreaterThan(initial.width*1.16);
+  await nav.evaluate(node=>{
+    const errors:number[]=[];
+    const tick=()=>{
+      const r=node.getBoundingClientRect(),i=node.querySelector('.mobile-nav-indicator')!.getBoundingClientRect();
+      errors.push(Math.max(r.x-i.x,i.right-r.right,r.y-i.y,i.bottom-r.bottom));
+      if(node.hasAttribute('data-press')||node.getAnimations({subtree:true}).some(a=>a.id==='codepath-dock-travel')) requestAnimationFrame(tick);
+    };
+    Object.assign(window,{errors});tick();
+  });
+  for(const x of [359,310,125,1,4,208,340,359])await contact('touchMove',x);
+  await contact('touchCancel',0);
+  await expect(nav).not.toHaveAttribute('data-press','true');
+  await lens.evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)));
+  const errors=await page.evaluate(()=>Reflect.get(window,'errors') as number[]);
+  expect(errors.length).toBeGreaterThan(3);
+  expect(Math.max(...errors)).toBeLessThan(.51);
+  expect(await nav.boundingBox()).toEqual(rect);
+});
+
+test('native reveal waits for capture and queues the last tap without stacking overlays',async({page})=>{
+  await seedSyntheticProfile(page,{theme:'light'});
+  await page.evaluate(()=>{
+    const events:string[]=[];
+    const bridge={onmessage:null as null | ((e:MessageEvent)=>void),postMessage(raw:string){
+      const {action,id}=JSON.parse(raw);
+      events.push(action);
+      const send=(phase:string)=>bridge.onmessage?.(new MessageEvent('message',{data:id+':'+phase}));
+      if(action==='capture') setTimeout(()=>send('captured'),80);
+      if(action==='play'){send('playing');setTimeout(()=>send('done'),170)}
+    }};
+    Object.assign(window,{CodePathTheme:bridge,events});
+    const button=document.querySelector<HTMLButtonElement>('.topbar [data-palette-control]')!;
+    button.click();button.click();
+  });
+  const root=page.locator('html');
+  await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'events'))).toEqual(['capture','play','capture','play']);
+  await expect(root).not.toHaveAttribute('data-mobile-reveal',/.*/);
+  await expect(root).toHaveAttribute('data-theme','light');
+  expect(await page.evaluate(()=>Reflect.get(window,'CodePathTheme').onmessage)).toBeNull();
+  await page.evaluate(()=>{
+    const button=document.querySelector<HTMLButtonElement>('.topbar [data-palette-control]')!;
+    button.click();button.click();button.click();
+  });
+  await expect(root).toHaveAttribute('data-theme','dark');
+  await expect(root).not.toHaveAttribute('data-mobile-reveal',/.*/);
+  expect(await page.evaluate(()=>Reflect.get(window,'events'))).toEqual(['capture','play','capture','play','capture','play']);
 });

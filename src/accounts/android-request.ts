@@ -46,11 +46,21 @@ export function androidAccountRequest(path: string, body?: unknown, csrf?: strin
 // Android can resume before the system has restored its network route.
 // Retry only side-effect-free reads. Never repeat a login code or a model request.
 async function retryRead(read:()=>Promise<Reply>, safe:boolean, signal?:AbortSignal|null) {
-  const result=await read();
-  if (!safe || ![502,503,504].includes(result.status) || signal?.aborted) return result;
-  await new Promise(resolve=>setTimeout(resolve,300));
-  if (signal?.aborted) throw signal.reason;
-  return read();
+  const started=performance.now();
+  let result=await read();
+  if (!safe) return result;
+  // Android's online event can precede DNS/network validation by seconds.
+  // Bound the retry window to leave time for the final native call.
+  for (const delay of [300,900,1800]) {
+    if (![502,503,504].includes(result.status) || signal?.aborted ||
+        result.body.connection==='tls' || result.body.connection==='response' ||
+        performance.now()-started+delay>6300) break;
+    if (delay>300 && !result.body.connection) break;
+    await new Promise(resolve=>setTimeout(resolve,delay));
+    if (signal?.aborted) throw signal.reason;
+    result=await read();
+  }
+  return result;
 }
 
 export function androidTutor() {

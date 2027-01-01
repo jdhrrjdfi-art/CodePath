@@ -16,7 +16,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
-import okhttp3.RequestBody;
 import okhttp3.Response;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -37,6 +36,7 @@ final class AccountBridge {
 
     private final SharedPreferences pending;
     private final OkHttpClient client;
+    private final ServiceDns dns;
     private final MainActivity host;
     private JavaScriptReplyProxy signIn;
     private String callback;
@@ -44,9 +44,8 @@ final class AccountBridge {
 
     AccountBridge(MainActivity activity, WebView webView) {
         host = activity;
-        client = new OkHttpClient.Builder()
-            .dns(new ServiceDns(activity.getSystemService(android.net.ConnectivityManager.class)))
-            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
+        dns = new ServiceDns(activity.getSystemService(android.net.ConnectivityManager.class));
+        client = ServiceTransport.client(dns);
         pending = activity.getSharedPreferences("browser-login", 0);
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
         register(activity, webView, false);
@@ -191,7 +190,7 @@ final class AccountBridge {
         boolean probe = "GET".equals(method) && (tutor ? path.startsWith("/api/tutor/status")
             : "config".equals(path) || "me".equals(path));
         OkHttpClient transport = client.newBuilder()
-            .connectTimeout(probe ? 3200 : 15000, TimeUnit.MILLISECONDS)
+            .connectTimeout(probe ? 1550 : 3800, TimeUnit.MILLISECONDS)
             .readTimeout(probe ? 4 : tutor ? 90 : 30, TimeUnit.SECONDS)
             .callTimeout(probe ? 5 : tutor ? 105 : 42, TimeUnit.SECONDS).build();
         Request.Builder connection = new Request.Builder().url(url)
@@ -211,7 +210,7 @@ final class AccountBridge {
         if ("POST".equals(method)) {
             byte[] body = request.getString("body").getBytes(StandardCharsets.UTF_8);
             if (body.length > (tutor ? 131072 : MAX_BYTES)) throw new IllegalArgumentException("Request too large");
-            connection.post(RequestBody.create(body,okhttp3.MediaType.get("application/json")));
+            connection.post(ServiceTransport.once(body));
         } else if ("DELETE".equals(method)) connection.delete();
         try (Response response = transport.newCall(connection.build()).execute()) {
             int status = response.code();
@@ -234,5 +233,5 @@ final class AccountBridge {
         }
     }
 
-    void close() { closed = true; requests.shutdownNow(); tutorRequests.shutdownNow(); }
+    void close() { closed = true; dns.close(); client.dispatcher().cancelAll(); requests.shutdownNow(); tutorRequests.shutdownNow(); }
 }

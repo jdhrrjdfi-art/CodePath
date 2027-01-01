@@ -12,6 +12,11 @@ import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Future;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import okhttp3.Dns;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -24,9 +29,20 @@ import org.json.JSONObject;
 final class ServiceDns implements Dns {
     static final String HOST = URI.create(ServiceRoutes.ORIGIN).getHost();
     private final ConnectivityManager manager;
+    private final ExecutorService system = Executors.newSingleThreadExecutor();
+    private Future<List<InetAddress>> pending;
+    private Network previous;
+    private List<InetAddress> cached;
+    private long expires;
+    private int next;
+
+    void close() {
+        system.shutdownNow();
+        resolver.dispatcher().cancelAll();
+    }
     private final OkHttpClient resolver = new OkHttpClient.Builder()
         .callTimeout(2500,TimeUnit.MILLISECONDS).followRedirects(false)
-        .followSslRedirects(false).retryOnConnectionFailure(false).build();
+        .followSslRedirects(false).retryOnConnectionFailure(true).build();
 
     ServiceDns(ConnectivityManager manager) { this.manager = manager; }
 
@@ -42,29 +58,77 @@ final class ServiceDns implements Dns {
             (Build.VERSION.SDK_INT < 28 || link.getPrivateDnsServerName() == null);
     }
 
-    @Override public List<InetAddress> lookup(String host) throws UnknownHostException {
-        try { return Dns.SYSTEM.lookup(host); }
-        catch (UnknownHostException unavailable) {
-            if (!HOST.equals(host) || !ordinaryNetwork()) throw unavailable;
-            // An isolated client sends no session, provider, email or prompt.
-            Request query = new Request.Builder().url("https://dns.google/resolve?name="+HOST+"&type=A").build();
-            try (Response reply = resolver.newCall(query).execute()) {
-                if (reply.isSuccessful() && reply.body()!=null) {
-                    JSONObject json = new JSONObject(reply.peekBody(8192).string());
-                    List<InetAddress> addresses = new ArrayList<>();
-                    JSONArray answers = json.getJSONArray("Answer");
-                    if (json.getInt("Status")!=0) throw unavailable;
-                    for(int i=0;i<answers.length();i++) {
-                        JSONObject record = answers.getJSONObject(i);
-                        if (record.getInt("type")!=1 || !(HOST+".").equals(record.getString("name"))) continue;
-                        InetAddress address = publicAddress(record.getString("data"));
-                        if (address!=null) addresses.add(address);
-                    }
-                    if (!addresses.isEmpty()) return addresses;
-                }
-            } catch (IOException | JSONException ignored) { /* Report the original lookup failure. */ }
-            throw unavailable;
+    // config, me and tutor status often start together. Share one bounded
+    // lookup on the active network. Android DNS itself can outlive an HTTP call.
+    @Override public synchronized List<InetAddress> lookup(String host) throws UnknownHostException {
+        if (!HOST.equals(host) || !ordinaryNetwork()) {
+            cached = null;
+            return Dns.SYSTEM.lookup(host);
         }
+        Network network = manager.getActiveNetwork();
+        if (network == null) throw new UnknownHostException(host);
+        if (!network.equals(previous)) {
+            previous = network;
+            cached = null;
+            if (pending != null) pending.cancel(true);
+            pending = null;
+        }
+        if (cached == null || System.nanoTime() >= expires) {
+            if (pending == null || pending.isDone()) pending = system.submit(() ->
+                java.util.Arrays.asList(network.getAllByName(host)));
+            try {
+                cached = pending.get(450,TimeUnit.MILLISECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new UnknownHostException(host);
+            } catch (ExecutionException | TimeoutException failure) {
+                if (!network.equals(manager.getActiveNetwork()) || !ordinaryNetwork())
+                    throw new UnknownHostException(host);
+                try { cached = fallback(); }
+                catch (UnknownHostException unavailable) {
+                    if (!pending.isDone()) throw unavailable;
+                    try { cached = pending.get(); }
+                    catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw unavailable;
+                    } catch (ExecutionException failed) { throw unavailable; }
+                }
+            }
+            expires = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            next = 0;
+        }
+        // A second read also tries a different first address if the previous
+        // connection stalled after TCP connect, before receiving any HTTP data.
+        List<InetAddress> result = new ArrayList<>(cached);
+        java.util.Collections.rotate(result, -next);
+        next = (next+1)%result.size();
+        return result;
+    }
+
+    private List<InetAddress> fallback() throws UnknownHostException {
+        UnknownHostException unavailable = new UnknownHostException(HOST);
+        // An isolated client sends no session, provider, email or prompt.
+        Request query = new Request.Builder().url("https://dns.google/resolve?name="+HOST+"&type=A").build();
+        try (Response reply = resolver.newCall(query).execute()) {
+            if (reply.isSuccessful() && reply.body()!=null) {
+                JSONObject json = new JSONObject(reply.peekBody(8192).string());
+                List<InetAddress> addresses = new ArrayList<>();
+                JSONArray answers = json.getJSONArray("Answer");
+                if (json.getInt("Status")!=0) throw unavailable;
+                for(int i=0;i<answers.length();i++) {
+                    JSONObject record = answers.getJSONObject(i);
+                    if (record.getInt("type")!=1 || !answerForService(record.getString("name"))) continue;
+                    InetAddress address = publicAddress(record.getString("data"));
+                    if (address!=null) addresses.add(address);
+                }
+                if (!addresses.isEmpty()) return addresses;
+            }
+        } catch (IOException | JSONException ignored) { /* Report the original lookup failure. */ }
+        throw unavailable;
+    }
+
+    static boolean answerForService(String name) {
+        return HOST.equalsIgnoreCase(name) || (HOST+".").equalsIgnoreCase(name);
     }
 
     static InetAddress publicAddress(String literal) throws UnknownHostException {

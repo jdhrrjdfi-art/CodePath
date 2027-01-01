@@ -20,14 +20,14 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
   const previousIndex = useRef(activeIndex);
   const motionEnabled = () => document.documentElement.dataset.motion === "on" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  function travel(from: number | null, fromIndex: number, toIndex: number, velocity = 0) {
+  function travel(from: number | null, fromIndex: number, toIndex: number, velocity = 0, released?: DOMMatrixReadOnly) {
     const lens = indicator.current;
     if (!lens) return;
     const width = parseFloat(getComputedStyle(lens).width);
     const step = width + 3;
     const last = (tabs.length - 1) * step;
     const running = animation.current;
-    let startScaleX = 1, startScaleY = 1;
+    let startScaleX = released?.a ?? 1, startScaleY = released?.d ?? 1;
     if (from === null && running?.playState === 'running') {
       const transform = getComputedStyle(lens).transform;
       if (transform !== 'none') {
@@ -109,6 +109,7 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const nearest = centers.reduce((best,center,index) =>
       Math.abs(center-x) < Math.abs(centers[best]-x) ? index : best,0);
     if (dock.dataset.lifted === String(nearest)) return;
+    animation.current?.cancel();
     dock.dataset.lifted = String(nearest);
     dock.style.setProperty('--dock-preview', (centers[nearest]-centers[0])+'px');
     dock.querySelector('[data-preview]')?.removeAttribute('data-preview');
@@ -143,7 +144,11 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const pull = moving ? Math.max(-1, Math.min(1, current.velocity)) : 0;
     if (current.relaxFrame) cancelAnimationFrame(current.relaxFrame);
     const raw = finger - first, lower = 0, upper = Math.max(0, last - first);
-    const bounded = Math.max(lower, Math.min(upper, raw));
+    // Compress the last part of the pull symmetrically at both stops.
+    const zone = Math.min(upper / 2, 32);
+    const easeEdge = (d:number) => zone > 0 && d < zone ? zone * Math.exp(d / zone - 1) : d;
+    const bounded = !moving ? Math.max(lower, Math.min(upper, raw))
+      : raw < upper / 2 ? easeEdge(raw) : upper - easeEdge(upper - raw);
     current.offset = bounded;
     dock.style.setProperty('--dock-drag-x', current.offset + 'px');
     if (moving) {
@@ -171,27 +176,30 @@ export function MobileNavigation({ tabs, page }: { tabs: readonly Tab[]; page: P
     const dock = event.currentTarget;
     if (current.dragging && navigate) current.offset = Math.max(0, Math.min(current.centers.at(-1)! - current.centers[0], event.clientX - current.grab - current.centers[0]));
     window.clearTimeout(hold.current);
-    if (dock.dataset.lifted !== undefined && !current.dragging) {
-      previousIndex.current = Number(dock.dataset.lifted);
-      if (!navigate) {
-        travel(null,previousIndex.current,activeIndex);
-        previousIndex.current = activeIndex;
-      }
-    }
+    const held = dock.dataset.lifted;
+    const released = held !== undefined && indicator.current
+      ? new DOMMatrixReadOnly(getComputedStyle(indicator.current).transform) : undefined;
     delete dock.dataset.lifted;
     dock.querySelector('[data-preview]')?.removeAttribute('data-preview');
     dock.style.removeProperty('--dock-preview');
     delete dock.dataset.press;
     delete dock.dataset.dragging;
     for (const property of ['--dock-drag-x', '--dock-pull', '--dock-reflection']) dock.style.removeProperty(property);
-    if (!current.dragging) return;
+    if (!current.dragging) {
+      if (released && held !== undefined) {
+        const index = navigate ? Number(held) : activeIndex;
+        previousIndex.current = index;
+        travel(released.m41, activeIndex, index, 0, released);
+      }
+      return;
+    }
     suppressClick.current = true;
     const index = navigate ? current.centers.reduce((nearest, center, candidate) =>
       Math.abs(center - event.clientX + current.grab) < Math.abs(current.centers[nearest] - event.clientX + current.grab) ? candidate : nearest, 0) : activeIndex;
     // Update the landing target before the hash event redraws the route.
     dock.dataset.activeIndex = String(index);
     previousIndex.current = index;
-    travel(current.offset, activeIndex, index, event.timeStamp - current.lastTime < 90 ? current.velocity : 0);
+    travel(released?.m41 ?? current.offset, activeIndex, index, event.timeStamp - current.lastTime < 90 ? current.velocity : 0, released);
     if (!navigate || index === activeIndex) return;
     playSound('tab');
     window.location.hash = pageHref(tabs[index].id);

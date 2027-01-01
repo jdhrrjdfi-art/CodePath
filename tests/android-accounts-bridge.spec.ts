@@ -140,3 +140,25 @@ test('browser DNS failure keeps email available and does not repeat a code reque
   await expect(dialog.getByRole('alert')).toContainText('Не удалось найти сервер cpdth.pages.dev');
   expect(await page.evaluate(()=>sessionStorage.getItem('attempts'))).toBe('1');
 });
+
+test('accounts and tutor recover after delayed validation without replaying a prompt',async({page})=>{
+  await page.goto('/');
+  const result=await page.evaluate(async()=>{
+    const {androidTutorRequest,androidAccountRequest}=await import('/src/accounts/android-request.ts');
+    const calls:Record<string,number>={};
+    const bridge={onmessage:null as null|((event:MessageEvent)=>void),postMessage(raw:string){
+      const {id,path}=JSON.parse(raw);
+      calls[path]=(calls[path]??0)+1;
+      const fail=calls[path]<4;
+      const body=fail?{connection:'dns'}:{available:true};
+      queueMicrotask(()=>bridge.onmessage?.(new MessageEvent('message',{data:JSON.stringify({id,status:fail?503:200,body})})));
+    }};
+    Object.assign(window,{CodePathAccounts:bridge});
+    const [config,session,tutor]=await Promise.all([
+      androidAccountRequest('config'),androidAccountRequest('me'),androidTutorRequest(bridge,'/api/tutor/status',{})
+    ]);
+    const failed=await androidTutorRequest(bridge,'/api/tutor',{method:'POST',body:'{}'}).then(()=>false,()=>true);
+    return {statuses:[config.status,session.status,tutor.status],failed,calls};
+  });
+  expect(result).toEqual({statuses:[200,200,200],failed:true,calls:{config:4,me:4,'/api/tutor/status':4,'/api/tutor':1}});
+});

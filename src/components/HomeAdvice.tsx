@@ -141,15 +141,11 @@ export function learningContext(profile: Profile, settings: boolean) {
     suggest('motion', t('Анимации и нажатия'));
     suggest('fonts', t('Шрифт интерфейса'));
   }
-  // Legacy profiles can mark every setting explored. Keep three relevant
-  // adjustments available for rotation without resetting any saved choices.
-  if(!settings){
-    for(const [key,label] of [['motion',t('Анимации и нажатия')],['fonts',t('Шрифт интерфейса')],
-      ['custom-accent',t('Свой цвет')],['custom-background',t('Фон приложения')]]){
-      if(Array.from(candidates.values()).filter(item=>item.href?.startsWith('#/settings?section=')).length>=3)break;
-      const id='feature:'+key;
-      if(!candidates.has(id))candidates.set(id,{id,title:label,href:'#/settings?section='+key});
-    }
+  // A cross is a persistent dismissal. Do not refill the settings slots
+  // from explored or hidden items when there are fewer than two left.
+  for (const key of profile.settings.dismissedSuggestions ?? []) candidates.delete('feature:'+key);
+  for (const id of profile.settings.dismissedRecommendations ?? []) {
+    if (candidates.get(id)?.href?.startsWith('#/settings?section=')) candidates.delete(id);
   }
   if (!settings && interests.length) candidates.set('feature:my-path', {id:'feature:my-path',title:t('Мой путь'),href:'#/learn'});
   if(!Array.from(candidates.values()).some(item=>!item.href?.startsWith('#/settings?section='))){
@@ -231,7 +227,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   const { profile, updateSettings, storageSessionIssue, saveState } = useLearning(), generation = useGeneration();
   const memoryOnly = Boolean(storageSessionIssue) || saveState === 'error';
   const [cached, setCached] = useState<{ signature: string; advice: Advice[] }>();
-  const [revision, setRevision] = useState(0);
+  const [slots, setSlots] = useState<string[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const running = useRef<AbortController | null>(null);
   const localRecommendationFor = useRef('');
@@ -300,8 +296,9 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     localRecommendationFor.current=signature;
     const controller = new AbortController();
     running.current = controller;
-    setCached(undefined);
-    setBusy(true);
+    // A local refresh may complete on the next microtask. Keep the live
+    // rows mounted while the draft key is read, including during a dismissal.
+    if (allowAi) setBusy(true);
     setError('');
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(90000)]);
     try {
@@ -339,13 +336,11 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
       if (!advice.length) throw new Error('No recommendation');
       if (!controller.signal.aborted) {
         setCached({ signature, advice });
-        setRevision(value => value + 1);
         if (!memoryOnly && storageWritable()) void saveSourceDraft('home-advice', 'latest', JSON.stringify({ key, advice, at: Date.now() })).catch(() => {});
       }
     } catch (problem) {
       if (!controller.signal.aborted && request.candidates.length > 0) {
         setCached({signature,advice:localAdvice(request)});
-        setRevision(value=>value+1);
         setError('');
       } else if (!controller.signal.aborted) setError(problem instanceof Error && [dailyLimit,'Слишком много запросов — попробуй позже'].includes(problem.message) ? problem.message : 'Не удалось получить рекомендацию. Попробуй ещё раз');
     } finally {
@@ -366,9 +361,12 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
   };
   const ranked = uniqueAdviceCandidates(visibleCandidates);
   const fallback = study[0] ? [{id:study[0].id,reason:t('Следующий шаг по выбранной теме'),candidate:study[0]}] : [];
-  const visible = busy || error ? [] : settings ? ranked : [
+  // Replace only the dismissed slot. Its neighbour stays under the same finger.
+  const shown = preferences.slice(0,2);
+  if (shown.length === 2 && (shown[0].id === slots[1] || shown[1].id === slots[0])) shown.reverse();
+  const visible = settings ? ranked : [
     ...(ranked.length ? ranked.slice(0, 1) : fallback),
-    ...preferences.slice(0, 2).map(candidate => ({ id: candidate.id, candidate, reason: reasons[candidate.id] })),
+    ...shown.map(candidate => ({ id: candidate.id, candidate, reason: reasons[candidate.id] })),
   ];
   function recordRecommendation(id: string, dismissed = false) {
     const history = profile.settings.recommendationHistory ?? [];
@@ -377,6 +375,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
       ? { dismissedRecommendations: [...hidden.filter(value=>value!==id),id].slice(-128) }
       : { recommendationHistory: [...history.filter(value=>value!==id),id].slice(-128) };
     if (dismissed && id.startsWith('feature:')) changes.dismissedSuggestions = [...new Set([...(profile.settings.dismissedSuggestions ?? []), id.slice(8)])].slice(-64);
+    if (dismissed) setSlots(shown.map(item => item.id));
     updateSettings(changes);
   }
   const heading = settings ? t('Рекомендации ИИ') : t('Рекомендуем');
@@ -390,7 +389,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     {busy && <p role="status" className="advice-loading"><ActivityIndicator />{t('Подбираем рекомендацию…')}</p>}
     {error && <p role="status">{t(error)} {error===dailyLimit&&<button className="button button-secondary advice-manual" type="button" onClick={()=>void recommend(false)}>{t('Подобрать по прогрессу')}</button>}</p>}
     {!busy && !error && visible.length===0 && <p role="status">{t('Пока нет подходящих рекомендаций.')}</p>}
-    <MotionList className="home-advice-grid" aria-busy={busy} data-refresh={revision > 0 || undefined}>{visible.map(({ id, reason, candidate }) => {
+    <MotionList swap className="home-advice-grid" aria-busy={busy}>{visible.map(({ id, reason, candidate }) => {
       const isSetting = candidate.href?.startsWith('#/settings');
       const title = <><span aria-hidden="true" className="advice-symbol"><AdviceIcon id={id} /></span><h3>{candidate.title}</h3></>;
       const dismiss = <button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button>;
@@ -408,7 +407,7 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
           <p>{reason}</p>
           <div className="home-advice-action">{candidate.href
             ? <a className="button button-secondary" href={candidate.href} onClick={() => recordRecommendation(candidate.id)}>{t('Продолжить')}</a>
-            : <ContinueLearning language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}</div>
+            : <ContinueLearning variant="secondary" language={candidate.language!} title={candidate.title} subjectKind={candidate.subjectKind} subjectKey={candidate.subjectKey} courseId={candidate.courseId} />}</div>
           <GlassLens />
         </>}
       </article>;

@@ -13,7 +13,7 @@ import {GenerationProgress} from './GenerationProgress';
 import {t,currentInterfaceLanguage} from '../i18n/locale';
 import { usesDeviceTutor } from '../ai/tutor-fetch';
 
-export function ContinueLearning({language,title,subjectKind='language',subjectKey,cardAction=false,restoreFailure=false,resumeProgram}:{language:string;title:string;subjectKind?:'language'|'topic';subjectKey?:string;courseId?:string;cardAction?:boolean;restoreFailure?:boolean;resumeProgram?:DynamicProgram}){
+export function ContinueLearning({language,title,subjectKind='language',subjectKey,variant,cardAction=false,restoreFailure=false,resumeProgram}:{language:string;title:string;subjectKind?:'language'|'topic';subjectKey?:string;courseId?:string;variant?:'primary'|'secondary';cardAction?:boolean;restoreFailure?:boolean;resumeProgram?:DynamicProgram}){
  const {profile,saveState}=useLearning(),generation=useGeneration();
  const [error,setError]=useState(''),[requested,setRequested]=useState(false),[initiated,setInitiated]=useState(false);
  const starting=useRef(false),jobId=useRef<string|null>(null);
@@ -40,7 +40,7 @@ export function ContinueLearning({language,title,subjectKind='language',subjectK
    finally{starting.current=false;setRequested(false);}
  }
  useEffect(()=>{if(active)jobId.current=active.id;const generated=jobId.current?profile.dynamicLearning?.programs[jobId.current]:undefined;if(generated?.guide&&generated.request.locale===locale)window.location.hash='/studio/'+generated.id+'/'+generated.guide.currentNodeId;},[active,profile.dynamicLearning,locale]);
- return <div className={'interest-course-progress'+(cardAction?' card-progress':'')}><Button aria-label={cardAction?t('Продолжить обучение'):undefined} disabled={(!disabledAI&&Boolean(active))||requested||!generation.ready||saveState!=='saved'} onClick={()=>{
+ return <div className={'interest-course-progress'+(cardAction?' card-progress':'')}><Button variant={variant} aria-label={cardAction?t('Продолжить обучение'):undefined} disabled={(!disabledAI&&Boolean(active))||requested||!generation.ready||saveState!=='saved'} onClick={()=>{
   if (disabledAI) { window.location.hash = '/settings?section=ai'; return; }
   if (offlineAndroid) {
     window.location.hash = '/learn/device-lesson?' + new URLSearchParams({ topic: title, subject: subject.key });

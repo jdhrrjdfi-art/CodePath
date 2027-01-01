@@ -38,6 +38,7 @@ public final class MainActivity extends ComponentActivity {
     private AssistantBridge assistant;
     private AndroidFileBridge files;
     private AccountBridge accounts;
+    private ThemeReveal reveal;
     private float nativeSafeTopDp;
 
     @Override public void onCreate(Bundle state) {
@@ -96,6 +97,7 @@ public final class MainActivity extends ComponentActivity {
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) { applyNativeSafeTop(); }
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (reveal != null) reveal.close();
                 container.removeView(view);
                 view.destroy();
                 webView = null;
@@ -146,7 +148,10 @@ public final class MainActivity extends ComponentActivity {
             @Override public void handleOnBackPressed() { navigateBack(); }
         });
         new AndroidUpdates(this, webView);
-        if (BuildConfig.SHARED_SERVER_ORIGIN.isEmpty()) accounts = new AccountBridge(this, webView);
+        if (BuildConfig.SHARED_SERVER_ORIGIN.isEmpty()) {
+            accounts = new AccountBridge(this, webView);
+            reveal = new ThemeReveal(this, container, webView);
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             String origin = BuildConfig.SHARED_SERVER_ORIGIN.isEmpty() ? AssetPolicy.ORIGIN : BuildConfig.SHARED_SERVER_ORIGIN;
             WebViewCompat.addWebMessageListener(webView, "CodePathLifecycle", Collections.singleton(origin), (view, message, source, mainFrame, proxy) -> {
@@ -221,5 +226,5 @@ public final class MainActivity extends ComponentActivity {
         if (requestCode == UPDATE_INSTALL_REQUEST && resultCode == RESULT_OK) recreate();
     }
     @Override protected void onResume() { super.onResume(); hideStatusBar(); if (webView != null) webView.onResume(); }
-    @Override protected void onDestroy() { if (assistant != null) assistant.close(); if (accounts != null) accounts.close(); if (files != null) files.close(); if (webView != null) webView.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { if (reveal != null) reveal.close(); if (assistant != null) assistant.close(); if (accounts != null) accounts.close(); if (files != null) files.close(); if (webView != null) webView.destroy(); super.onDestroy(); }
 }

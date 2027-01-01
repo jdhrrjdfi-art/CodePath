@@ -16,15 +16,17 @@ export function DockSnow() {
     const spray: {x:number;y:number;vx:number;vy:number;size:number}[] = [];
     function render(now:number) {
       frame = 0;
+      const reveal = document.documentElement.dataset.mobileReveal;
+      if (reveal === 'capture' || reveal === 'playing') { schedule(); return; }
       const c = ctx!;
       c.clearRect(0,0,width,64);
-      // A strip has no pixels until something actually lands on it. Trace both
-      // contours so even the rounded shoulders of the dock can hold snow.
+      // Snow rests on the crown, never on the vertical sides.
       if (settling>0) {
         // Fixed simulation steps, bounded on low frame rate devices.
         const steps=Math.min(12,Math.max(1,Math.round((now-lastFrame)*.25)));
         for(let i=0;i<steps && settling>0;i++) {
           const moving=settle(heights,flux,Math.max(0,(settling-144)/16));
+          trimEdges();
           if (!moving && settling<=144) settling=0;
           else settling--;
         }
@@ -46,8 +48,8 @@ export function DockSnow() {
         c.beginPath();
         c.moveTo(first,surface(first));
         for(let j=first;j<=last;j++) {
-          const y=surface(j)-depth(heights[j]);
-          const next=j===last ? surface(j) : surface(j+1)-depth(heights[j+1]);
+          const y=surface(j)-pile(j);
+          const next=j===last ? surface(j) : surface(j+1)-pile(j+1);
           c.quadraticCurveTo(j+.5,y,j+1,(y+next)*.5);
         }
         c.save();
@@ -79,6 +81,16 @@ export function DockSnow() {
     const particles = Array.from(flakes.querySelectorAll<HTMLElement>('i'));
     const targets = new Map<HTMLElement,number>();
     let left = 0, top = 0, viewport = 0;
+    const margin = 21;
+    const onTop = (x:number) => x >= margin && x < width-margin;
+    function trimEdges() {
+      heights.fill(0,0,margin);
+      heights.fill(0,Math.max(0,width-margin));
+    }
+    function pile(x:number) {
+      const t = Math.min(1,Math.max(0,(Math.min(x,width-1-x)-margin)/13));
+      return depth(heights[x])*t*t*(3-2*t);
+    }
     function surface(x:number) {
       const edge = Math.max(0,36-Math.min(x+.5,width-x-.5));
       return 28+36-Math.sqrt(Math.max(0,36*36-edge*edge));
@@ -88,9 +100,9 @@ export function DockSnow() {
     function aim(flake:HTMLElement) {
       const size = parseFloat(flake.style.getPropertyValue('--flake-size'));
       const x = Math.floor(viewport*parseFloat(flake.style.getPropertyValue('--flake-x'))/100 + size/2 - left);
-      const hit = x>=0 && x<width;
+      const hit = onTop(x);
       targets.set(flake,x);
-      const y = hit ? top+surface(x)-28-depth(heights[x]) : innerHeight+size;
+      const y = hit ? top+surface(x)-28-pile(x) : innerHeight+size;
       const end = (y+12-size).toFixed(1)+'px';
       if (flake.style.getPropertyValue('--land')!==end) flake.style.setProperty('--land',end);
     }
@@ -116,6 +128,7 @@ export function DockSnow() {
         flux = new Float64Array(width);
         heights = Float64Array.from({length:width},(_,i) =>
           old.length ? old[Math.floor(i*old.length/width)] : 0);
+        trimEdges();
       }
       particles.forEach(aim);
       schedule();
@@ -125,9 +138,10 @@ export function DockSnow() {
       const flake = event.target as HTMLElement;
       const x = targets.get(flake);
       if (x===undefined) return;
-      if (x>=0 && x<width) {
+      if (onTop(x)) {
         const size = parseFloat(flake.style.getPropertyValue('--flake-size'));
         deposit(heights,x,size);
+        trimEdges();
         if(pointer!==-1 && Math.abs(x-lastX)<48) scatter(lastX,lastX);
         settling=160;
         schedule();

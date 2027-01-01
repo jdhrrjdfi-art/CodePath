@@ -199,7 +199,7 @@ html[data-motion-level="minimal"] .motion-sample-track > span { animation: motio
     & .interest-home-heading .interest-hero-title {animation:stage-settle calc(var(--stage-beat)*2.4) var(--ease-surface) backwards}
     /* Fading a whole grid isolates its children from the wallpaper they refract. */
     & .setup-main .setup-surface > .choice-picker,
-    & .interest-home .home-advice-grid:not([data-refresh]) > .home-advice-card {animation:stage-settle calc(var(--stage-beat)*2.6) var(--ease-surface) calc(var(--stage-beat)*.6) backwards}
+    & .interest-home .home-advice-grid:not([data-replacing]) > .home-advice-card {animation:stage-settle calc(var(--stage-beat)*2.6) var(--ease-surface) calc(var(--stage-beat)*.6) backwards}
     & .interest-home .interest-home-grid {animation:stage-settle calc(var(--stage-beat)*2.8) var(--ease-surface) var(--stage-beat) backwards}
     & .module-total svg {transition:transform var(--enter-duration) var(--ease-surface)}
     & .path-module[open] .module-track > span {animation:module-fill calc(var(--stage-beat)*2.5) var(--ease-surface) backwards;transform-origin:left}
@@ -209,7 +209,7 @@ html[data-motion-level="minimal"] .motion-sample-track > span { animation: motio
       background:linear-gradient(100deg,var(--accent),var(--accent-soft));transform-origin:left;
       animation:choice-wave calc(var(--stage-beat)*2.5) var(--ease-surface) both;
     }
-    & :is(.theme-option[aria-pressed="true"],.choice-card.chosen,.home-advice-card)::after {
+    & :is(.theme-option[aria-pressed="true"],.choice-card.chosen)::after {
       content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;opacity:0;
       background:radial-gradient(ellipse at center,var(--accent-soft),transparent 65%);
       animation:tile-light calc(var(--stage-beat)*3) var(--ease-surface) both
