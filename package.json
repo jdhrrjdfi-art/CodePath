@@ -9,12 +9,12 @@
   "androidReleaseNotes": {
     "ru": [
       "Аккаунты и серверный ИИ используют тот же сервис, что и на сайте. При временном сбое загрузка повторяется автоматически.",
-      "Смена темы расходится волной от пальца. Удерживайте нижнюю панель и ведите по вкладкам, чтобы выбрать нужную.",
+      "Волна смены темы проходит через плитки, надписи и значки одновременно. Удерживайте нижнюю панель и ведите по вкладкам, чтобы выбрать нужную.",
       "Снежинки оседают на панели там, где упали. Проведите пальцем по сугробу, чтобы скатать снежок."
     ],
     "en": [
       "Accounts and hosted AI use the same service as the website. Temporary connection failures trigger a retry.",
-      "Themes ripple from your touch. Hold the bottom bar and slide across tabs to select one.",
+      "The theme ripple now moves across cards, text and icons together. Hold the bottom bar and slide across tabs to select one.",
       "Snow builds up where flakes land on the bar. Swipe through the drift to roll a snowball."
     ]
   },

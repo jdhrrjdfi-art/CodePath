@@ -447,7 +447,16 @@ export function nextToolbarTheme(dark: boolean) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
-let androidWave: {animation:Animation; groups:Animation[]; x:number; y:number; from?:string; to?:string; front:HTMLElement; clear:()=>void} | undefined;
+// Exclude the revealed circle from the old transparent foreground. Merely
+// painting the new one on top doubles glass opacity and leaves ghost glyphs.
+function outsideCircle(x:number,y:number,r:number) {
+  const path = ['0 0','100% 0','100% 100%','0 100%','0 0'];
+  for (let i=0;i<=96;i++) {
+    const angle = (i%96)*Math.PI/48;
+    path.push((x+Math.cos(angle)*r).toFixed(2)+'px '+(y+Math.sin(angle)*r).toFixed(2)+'px');
+  }
+  return 'polygon(evenodd,'+path.join(',')+')';
+}
 function compactTransition(commit: () => void, preference?:ThemePreference) {
   const root = document.documentElement;
   const point = origin;
@@ -462,7 +471,6 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
       root.dataset.motion !== 'on' || root.dataset.motionLevel === 'minimal' ||
       matchMedia('(prefers-reduced-motion: reduce)').matches ||
       document.querySelector('.accent-wheel-control[data-dragging],dialog[open],.monaco-editor:focus-within,iframe:focus')) {
-    androidWave?.clear();
     commit();
     return;
   }
@@ -484,82 +492,34 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
     control?.animate([{boxShadow:'0 0 0 0 var(--accent)'},{boxShadow:'0 0 0 14px transparent'}],
       {duration,easing:'ease-out',id:'palette-feedback'});
   };
-  if (root.dataset.platform === 'android-preview') {
-    // Only the two paints underneath the live canvas participate in the wipe.
-    // Reversing the current clip keeps its radius continuous across repeated taps.
-    const backdrop = document.querySelector<HTMLElement>('.app-backdrop');
-    const previous = androidWave;
-    if (!backdrop || !backdrop.animate || document.hidden) {
-      previous?.clear();
-      return fallback();
-    }
-    const from = root.dataset.theme;
-    if (previous && previous.animation.playState === 'running' && target &&
-        Math.hypot(previous.x-point.x,previous.y-point.y) < 12 &&
-        target === (previous.animation.playbackRate > 0 ? previous.from : previous.to)) {
-      if (!previous.front.style.background) previous.front.style.background = getComputedStyle(backdrop).background;
-      apply();
-      previous.animation.reverse();
-      previous.groups.forEach(group=>group.reverse());
-      return;
-    }
-    previous?.clear();
-    const base = document.createElement('div');
-    const front = document.createElement('div');
+  if (!document.startViewTransition) return fallback();
+  const android = root.dataset.platform === 'android-preview';
+  const backdrop = android && document.querySelector<HTMLElement>('.app-shell')
+    ? document.querySelector<HTMLElement>('.app-backdrop') : null;
+  let base:HTMLElement | undefined, front:HTMLElement | undefined;
+  let companions:Animation[]=[];
+  if (backdrop) {
+    // Capture just the UI plane. The canvas and snowfall remain in the live
+    // document, above these two wallpaper paints and outside the captured UI.
+    base = document.createElement('div');
+    front = document.createElement('div');
     base.className = front.className = 'android-palette-layer';
     base.style.background = getComputedStyle(backdrop).background;
-    // Let each visible group keep its original contrast up to the wavefront.
-    // Read geometry before changing the theme. No copy of the app or canvas.
-    const colors: Record<string,string> = {};
-    for (const name of ['--bg','--panel','--surface','--text','--muted','--quiet','--border','--accent','--accent-text','--accent-soft']) {
-      colors[name]=root.style.getPropertyValue(name);
-    }
-    const bands: {node:HTMLElement; offset:number; color:string}[] = [];
-    const candidates = document.querySelectorAll<HTMLElement>('.app-shell .topbar,.app-shell .mobile-nav,main > :first-child > :is(section,article,.page-intro,.home-section,.lesson-card)');
-    for (const node of candidates) {
-      const rect=node.getBoundingClientRect();
-      if (!rect.height || rect.bottom<0 || rect.top>innerHeight) continue;
-      const cx=rect.left+rect.width/2, cy=(Math.max(0,rect.top)+Math.min(innerHeight,rect.bottom))/2;
-      bands.push({node,offset:Math.min(.94,Math.hypot(point.x-cx,point.y-cy)/radius),color:getComputedStyle(node).color});
-      if (bands.length>=12) break;
-    }
-    root.dataset.mobileReveal = '';
-    apply();
-    backdrop.prepend(base, front);
-    const center = ' at ' + point.x + 'px ' + point.y + 'px)';
-    const timing = {duration:Math.round(duration*1.4), fill:'both' as const, easing:'cubic-bezier(.32,.06,.27,1)'};
-    const animation = front.animate([
-      {clipPath:'circle(0px'+center},
-      {clipPath:'circle('+radius+'px'+center}
-    ], {id:'android-palette-wave', ...timing});
-    const next = Object.fromEntries(Object.keys(colors).map(name=>[name,root.style.getPropertyValue(name)]));
-    const groups = bands.map(({node,offset,color})=>node.animate([
-      {...colors,color,offset:0}, {...colors,color,offset:Math.max(0,offset-.04)},
-      {...next,color:next['--text'],offset:offset+.04}, {...next,color:next['--text'],offset:1}
-    ],{id:'android-palette-contrast',...timing}));
-    const clear = () => {
-      if (androidWave?.animation !== animation) return;
-      androidWave = undefined;
-      animation.cancel();
-      groups.forEach(group=>group.cancel());
-      base.remove();
-      front.remove();
-      delete root.dataset.mobileReveal;
-    };
-    androidWave = {animation, groups, x:point.x, y:point.y, from, to:target, front, clear};
-    void animation.finished.then(clear, clear);
-    return;
+    root.style.setProperty('--outside-from',outsideCircle(point.x,point.y,0));
+    root.style.setProperty('--outside-to',outsideCircle(point.x,point.y,radius));
+    root.dataset.androidReveal = '';
   }
-  if (!document.startViewTransition) return fallback();
   root.style.setProperty('--palette-center', point.x + 'px ' + point.y + 'px');
   root.style.setProperty('--palette-radius', radius + 'px');
-  root.style.setProperty('--palette-time', duration + 'ms');
+  root.style.setProperty('--palette-time', Math.round(duration*(backdrop ? 1.32 : 1)) + 'ms');
   root.dataset.mobileReveal = '';
   let wipe: Animation | undefined, pending: (()=>void) | undefined, frame=0;
   let previous=0;
   let transition:ViewTransition;
   function repeat(event: MouseEvent) {
-    if (!event.isTrusted || event.target !== root || !event.detail) return;
+    if (!event.isTrusted || !event.detail) return;
+    // The browser routes touches on the captured UI to its nearest live parent.
+    if (event.target !== root && (!backdrop || event.target !== document.getElementById('root'))) return;
     const controls = document.querySelectorAll<HTMLButtonElement>('.topbar [data-palette-control], .theme-option[data-palette-value]');
     for (const button of controls) {
       const box = button.getBoundingClientRect();
@@ -582,6 +542,11 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
     document.removeEventListener('click',repeat,true);
     mobileReveal = undefined;
     finishPending();
+    base?.remove();
+    front?.remove();
+    delete root.dataset.androidReveal;
+    root.style.removeProperty('--outside-from');
+    root.style.removeProperty('--outside-to');
     delete root.dataset.mobileReveal;
     root.style.removeProperty('--palette-center');
     root.style.removeProperty('--palette-radius');
@@ -591,11 +556,15 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
   function sample() {
     if (!wipe || mobileReveal !== current || wipe.playState !== 'running') return;
     const time = Number(wipe.currentTime), delta = time-previous;
-    if (Math.abs(delta)>52) wipe.currentTime = previous + Math.sign(delta)*34;
+    if (Math.abs(delta)>52) {
+      wipe.currentTime = previous + Math.sign(delta)*34;
+      for (const other of companions) other.currentTime=wipe.currentTime;
+    }
     previous = Number(wipe.currentTime);
     const reverse = current.target !== target;
     if (reverse !== (wipe.playbackRate < 0) && (!reverse || previous >= 70)) {
       wipe.reverse();
+      for (const other of companions) other.reverse();
     }
     frame=requestAnimationFrame(sample);
   }
@@ -610,10 +579,20 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
   mobileReveal = current;
   document.addEventListener('click', repeat, true);
   try {
-    transition = document.startViewTransition(apply);
+    transition = document.startViewTransition(()=>{
+      apply();
+      if (mobileReveal===current && backdrop && base && front) backdrop.prepend(base,front);
+    });
     void transition.ready.then(() => {
       if (mobileReveal !== current) return;
-      wipe = document.getAnimations().find(a=>a instanceof CSSAnimation && a.animationName==='mobile-palette-reveal');
+      const animations = document.getAnimations().filter((a):a is CSSAnimation=>a instanceof CSSAnimation);
+      wipe = animations.find(a=>a.animationName==='mobile-palette-reveal' &&
+        (!backdrop || (a.effect as KeyframeEffect).pseudoElement==='::view-transition-new(android-ui)'));
+      if (backdrop) {
+        companions = animations.filter(a=>a.animationName==='android-palette-exit' ||
+          a.animationName==='mobile-palette-reveal' && a!==wipe);
+        if (wipe && wipe.startTime!==null) for (const other of companions) other.startTime=wipe.startTime;
+      }
       if (!wipe) return;
       void wipe.finished.then(finishPending,()=>{});
       sample();

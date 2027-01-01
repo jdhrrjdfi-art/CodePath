@@ -46,21 +46,27 @@ test('Android keeps live snow during a palette change and sweeps only the touche
     const flake=document.querySelector('.app-backdrop .winter-snow i')!;
     const fall=flake.getAnimations()[0];
     const start=Number(fall.currentTime);
-    let snapshots=0;
-    const original=document.startViewTransition.bind(document);
-    document.startViewTransition=(...args)=>{snapshots++;return original(...args);};
-    return ()=>({snapshots,same:fall===flake.getAnimations()[0],progress:Number(fall.currentTime)-start,playing:fall.playState});
+    return ()=>({same:fall===flake.getAnimations()[0],progress:Number(fall.currentTime)-start,playing:fall.playState});
   });
   await page.locator('.topbar [data-palette-control]').tap();
   const live=await check.evaluate(async read=>{
-    await new Promise(resolve=>setTimeout(resolve,90));
+    const animations=()=>document.getAnimations().filter((a):a is CSSAnimation=>a instanceof CSSAnimation);
+    const start=performance.now();
+    while(performance.now()-start<1400 && !animations().some(a=>a.animationName==='android-palette-exit' && Number(a.currentTime)>45))
+      await new Promise(requestAnimationFrame);
     const layers = document.querySelectorAll('.android-palette-layer');
-    const wave = layers[1]?.getAnimations().find(a=>a.id==='android-palette-wave');
-    return {clip:wave && getComputedStyle(layers[1]).clipPath,
+    const active=animations().filter(a=>a.animationName==='android-palette-exit'||a.animationName==='mobile-palette-reveal');
+    return {clip:layers[1] && getComputedStyle(layers[1]).clipPath,
+      root:getComputedStyle(document.documentElement).viewTransitionName,
+      plane:getComputedStyle(document.querySelector('.theme-option')!.closest('.app-shell')!).viewTransitionName,
+      animations:active.map(a=>(a.effect as KeyframeEffect).pseudoElement),
       different:layers.length===2 && getComputedStyle(layers[0]).backgroundColor!==getComputedStyle(layers[1]).backgroundColor,
       ...read()};
   });
-  expect(live.snapshots).toBe(0);
+  expect(live.root).toBe('none');
+  expect(live.plane).toBe('android-ui');
+  expect(live.animations).toEqual(expect.arrayContaining(['::view-transition-old(android-ui)','::view-transition-new(android-ui)']));
+  expect(live.animations).not.toContain('::view-transition-old(root)');
   expect(live.clip).toMatch(/^circle\([1-9]/);
   expect(live.different).toBe(true);
   await expect(page.locator('.android-palette-layer')).toHaveCount(0);

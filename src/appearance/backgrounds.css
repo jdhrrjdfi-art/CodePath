@@ -2021,6 +2021,25 @@ html[data-platform=android-preview] .app-shell {
   .app-shell .mobile-nav a svg {transition:scale 240ms cubic-bezier(.2,1.52,.3,1),translate 240ms ease-out}
   .app-shell .mobile-nav a[data-preview] svg {scale:1.14;translate:0 -1px;color:var(--accent)}
 }
+/* One boundary cuts through the actual controls, glyphs and all glass layers.
+   The root has no snapshot, so the moving wallpaper remains visible. */
+:root[data-android-reveal] {view-transition-name:none}
+:root[data-android-reveal] .app-shell {view-transition-name:android-ui}
+:root[data-android-reveal]::view-transition-group(android-ui),
+:root[data-android-reveal]::view-transition-image-pair(android-ui) {
+  animation:none;pointer-events:none;isolation:isolate;
+}
+:root[data-android-reveal]::view-transition-old(android-ui),
+:root[data-android-reveal]::view-transition-new(android-ui),
+:root[data-android-reveal] .android-palette-layer + .android-palette-layer {
+  mix-blend-mode:normal;pointer-events:none;
+  animation:mobile-palette-reveal var(--palette-time) cubic-bezier(.35,.08,.36,1) both;
+}
+:root[data-android-reveal]::view-transition-old(android-ui) {animation-name:android-palette-exit}
+@keyframes android-palette-exit {
+  from {clip-path:var(--outside-from)}
+  to {clip-path:var(--outside-to)}
+}
 .android-palette-layer {
   position:absolute; inset:0; z-index:0; pointer-events:none; background:inherit;
 }
