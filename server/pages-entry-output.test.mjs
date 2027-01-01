@@ -42,7 +42,9 @@ describe('login email delivery', () => {
     expect(html).not.toContain('https://');
     const png=mime.split('Content-ID: <mark@codepath>')[1].split('\r\n\r\n')[1].split('\r\n--media_')[0];
     expect(png.split('\r\n').every(line=>line.length<=76)).toBe(true);
-    expect(Buffer.from(png,'base64')).toEqual(readFileSync(new URL('../public/brand/codepath-mail.png',import.meta.url)));
+    const currentIcon=readFileSync(new URL('../public/brand/codepath-touch.png',import.meta.url));
+    expect(Buffer.from(png,'base64')).toEqual(currentIcon);
+    expect(readFileSync(new URL('../public/brand/codepath-mail.png',import.meta.url))).toEqual(currentIcon);
     expect(html).toContain('<html lang="ru">');
     expect(html.replace(/<[^>]*>/gu,' ').trim().replace(/\s+/gu,' ')).toMatch(/^123456 Код подтверждения CodePath Код действует 10 минут\./u);
     for (const part of [text,html]) {
