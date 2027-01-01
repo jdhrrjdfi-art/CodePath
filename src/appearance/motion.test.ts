@@ -23,7 +23,12 @@ it('keeps spring position and velocity continuous across frame rates and reversa
 
 afterEach(() => { stopSurfaceMotion(); vi.unstubAllGlobals(); });
 function environment(level = 'rich', reduced = false, hidden = false) {
-  vi.stubGlobal('document', { hidden, documentElement: { dataset: { motion: level === 'off' ? 'off' : 'on', motionLevel: level } } });
+  const dataset = { motion: level === 'off' ? 'off' : 'on', motionLevel: level };
+  vi.stubGlobal('document', { hidden, documentElement: {
+    dataset,
+    hasAttribute: (name: string) => name.startsWith('data-') &&
+      Object.hasOwn(dataset, name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())),
+  } });
   vi.stubGlobal('matchMedia', () => ({ matches: reduced }));
   const animations: { cancel: ReturnType<typeof vi.fn>; id: string; finished: Promise<void> }[] = [];
   const animate = vi.fn(() => {
