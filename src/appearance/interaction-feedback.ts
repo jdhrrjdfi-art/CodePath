@@ -25,7 +25,8 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
   const root = document.documentElement.dataset;
   const timing = motionTiming(root.motionLevel, root.motionStyle, root.motionSpeed);
   const spring = timing.preset === 'spring', airy = timing.preset === 'airy';
-  const limit = (timing.rich ? 16 : 12) * (spring ? 1.2 : airy ? .94 : .78);
+  const button = tile.matches('button,a[href],summary,[role=button],[role=option],[role=tab],[role=radio]');
+  const limit = button ? (spring ? 20 : 16) : (timing.rich ? 16 : 12) * (spring ? 1.2 : airy ? .94 : .78);
   const damping = spring ? .56 : airy ? .76 : .92;
   const velocity = [0, 0, 0, 0];
   const frequency = 30 * (timing.rich ? 250 : 220) / timing.duration;
@@ -39,7 +40,7 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
     // A radial limit prevents diagonal pulls from gaining extra travel.
     const deltaX = point.clientX - down.clientX, deltaY = point.clientY - down.clientY;
     const distance = Math.hypot(deltaX, deltaY);
-    const pull = Math.tanh(distance / 76);
+    const pull = Math.tanh(distance / (button ? 38 : 76));
     const dx = deltaX / (distance || 1) * pull, dy = deltaY / (distance || 1) * pull;
     tile.style.setProperty('--glass-contact', x + 'px ' + y + 'px');
     if (!pose) {
@@ -48,7 +49,7 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
       const [sx, sy = sx] = style.scale.split(' ').map(n => Number(n) || 1);
       const [tx, ty = 0] = style.translate.split(' ').map(n => parseFloat(n) || 0);
       pose = [tx, ty, sx, sy];
-      last = now;
+      last = now - 1000 / 60;
       stopSurfaceMotion(tile, true);
       tile.dataset.glassPull = '';
     }
@@ -56,7 +57,7 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
     // the slower center catches up, with compression across the drag axis.
     const sx = Math.min(.13, 1.8 * limit / box.width) * Math.abs(dx);
     const sy = Math.min(.13, 1.8 * limit / box.height) * Math.abs(dy);
-    const lift = Math.min(.045, 7 / Math.max(box.width, box.height)) * (1 - pull);
+    const lift = Math.min(button ? .1 : .045, (button ? 14 : 7) / Math.max(box.width, box.height)) * (1 - pull);
     const target = [limit * dx, limit * dy, (1 + lift + sx) / (1 + sy * .38), (1 + lift + sy) / (1 + sx * .38)];
     const dt = Math.min((now - last) / 1000, .032);
     last = now;
@@ -106,7 +107,7 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   };
   let released: Element | null = null, releasedAt = 0;
   const motionTarget = (target: EventTarget | null) => {
-    if (!(target instanceof Element) || target.closest('.liquid-switch, .mobile-nav, [data-palette-control]')) return null;
+    if (!(target instanceof Element) || target.closest('.liquid-switch, .mobile-nav')) return null;
     const element = target.closest(controls);
     if (!element || element.matches(':disabled') || element.closest('.monaco-editor, [inert], [aria-disabled="true"], .google-provider-icon, .profile-google-link, [data-motion-ignore]')) return null;
     if (element.matches('input[type=checkbox], input[type=radio], .card-progress > .button, .path-course-select')) {
@@ -134,8 +135,9 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   const pointerDown = (event: PointerEvent) => {
     if (!event.isPrimary || event.button !== 0) return;
     cancelPress();
+    // Horizontal swipes move this row directly. Avoid a second glass drag.
     pressed = pointerTarget(event.target);
-    if (pressed instanceof HTMLElement && pressed.matches(elasticControls) && glassEnabled() &&
+    if (pressed instanceof HTMLElement && !pressed.matches('.home-advice-link') && pressed.matches(elasticControls) && glassEnabled() &&
         !pressed.querySelector('iframe,.monaco-editor,.monaco-container')) {
       held = holdGlass(pressed, event);
     }

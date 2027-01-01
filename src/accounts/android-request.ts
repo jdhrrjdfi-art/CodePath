@@ -9,6 +9,10 @@ const connected = new WeakSet<AccountBridge>();
 // Keep network failures distinct from invalid credentials and model availability.
 export function serviceFailure(body: Record<string,unknown>, status:number) {
   const en=document.documentElement.lang==='en';
+  const detail=typeof body.phase==='string' && ['start','dns','tcp','tls','http1','h2','body'].includes(body.phase)
+    ? ' · '+body.phase.toUpperCase() : '';
+  return describe()+detail;
+  function describe() {
   switch(body.connection){
     case 'dns': return en?'Cannot resolve cpdth.pages.dev':'Не удалось найти сервер cpdth.pages.dev';
     case 'tls': return en?'Cannot establish a secure connection':'Не удалось установить защищённое соединение';
@@ -18,6 +22,7 @@ export function serviceFailure(body: Record<string,unknown>, status:number) {
       if(!navigator.onLine) return en?'You are offline':'Нет подключения к интернету';
       return en?'Cannot connect to cpdth.pages.dev':'Нет соединения с cpdth.pages.dev';
     default: return (en?'CodePath service error':'Ошибка сервиса CodePath')+' (HTTP '+status+')';
+  }
   }
 }
 
@@ -34,7 +39,7 @@ export function androidAccounts() {
 export function androidAccountRequest(path: string, body?: unknown, csrf?: string, accountId?: string, signal?: AbortSignal) {
   const bridge = androidAccounts();
   if (!bridge) return Promise.reject(new Error('Сервис аккаунтов недоступен'));
-  const read = () => send(bridge, {
+  const read = (retry:boolean) => send(bridge, { retry,
     path, method: body === undefined ? 'GET' : 'POST',
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     'X-CodePath-Csrf': csrf ?? '',
@@ -45,9 +50,9 @@ export function androidAccountRequest(path: string, body?: unknown, csrf?: strin
 
 // Android can resume before the system has restored its network route.
 // Retry only side-effect-free reads. Never repeat a login code or a model request.
-async function retryRead(read:()=>Promise<Reply>, safe:boolean, signal?:AbortSignal|null) {
+async function retryRead(read:(retry:boolean)=>Promise<Reply>, safe:boolean, signal?:AbortSignal|null) {
   const started=performance.now();
-  let result=await read();
+  let result=await read(false);
   if (!safe) return result;
   // Android's online event can precede DNS/network validation by seconds.
   // Bound the retry window to leave time for the final native call.
@@ -58,7 +63,7 @@ async function retryRead(read:()=>Promise<Reply>, safe:boolean, signal?:AbortSig
     if (delay>300 && !result.body.connection) break;
     await new Promise(resolve=>setTimeout(resolve,delay));
     if (signal?.aborted) throw signal.reason;
-    result=await read();
+    result=await read(true);
   }
   return result;
 }
@@ -70,7 +75,7 @@ export function androidTutor() {
 
 export async function androidTutorRequest(bridge: AccountBridge, path: string, init: RequestInit) {
   const headers = new Headers(init.headers);
-  const reply = await retryRead(()=>send(bridge, {
+  const reply = await retryRead(retry=>send(bridge, { retry,
     path, method: init.method ?? 'GET',
     ...(typeof init.body === 'string' ? { body: init.body } : {}),
     'X-CodePath-Session': headers.get('X-CodePath-Session') ?? '',
@@ -81,7 +86,7 @@ export async function androidTutorRequest(bridge: AccountBridge, path: string, i
   return Response.json(reply.body, { status: reply.status });
 }
 
-function send(bridge: AccountBridge, message: Record<string,string>, signal?: AbortSignal | null, tutor = false) {
+function send(bridge: AccountBridge, message: Record<string,string|boolean>, signal?: AbortSignal | null, tutor = false) {
   if (!connected.has(bridge)) {
     connected.add(bridge);
     bridge.onmessage = event => {

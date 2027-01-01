@@ -10,6 +10,20 @@ import okio.BufferedSink;
 final class ServiceTransport {
     private ServiceTransport() {}
 
+    // Only coarse phase names cross the WebView boundary. Never expose
+    // headers, addresses, payloads or exception messages.
+    static final class Trace extends okhttp3.EventListener {
+        volatile String phase = "start";
+        @Override public void dnsStart(okhttp3.Call call, String host) { phase="dns"; }
+        @Override public void connectStart(okhttp3.Call call, java.net.InetSocketAddress address,
+                                          java.net.Proxy proxy) { phase="tcp"; }
+        @Override public void secureConnectStart(okhttp3.Call call) { phase="tls"; }
+        @Override public void connectionAcquired(okhttp3.Call call, okhttp3.Connection connection) {
+            phase=connection.protocol()==okhttp3.Protocol.HTTP_2 ? "h2" : "http1";
+        }
+        @Override public void responseBodyStart(okhttp3.Call call) { phase="body"; }
+    }
+
     static OkHttpClient client(Dns dns) {
         return new OkHttpClient.Builder().dns(dns)
             .followRedirects(false).followSslRedirects(false)

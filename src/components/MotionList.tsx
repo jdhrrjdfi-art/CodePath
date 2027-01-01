@@ -59,6 +59,8 @@ export class MotionList extends Component<Props, State, Map<HTMLElement, Box> | 
       this.moves.delete(node);
     }
     const after = positions(host);
+    const swap = this.props.swap && rows.length > count;
+    const exitTime = Math.round(Math.min(185,timing.duration*.55));
     nodes.forEach((node, i) => {
       const prev = before.get(node), next = after.get(node)!;
       const leaving = i >= count;
@@ -68,12 +70,16 @@ export class MotionList extends Component<Props, State, Map<HTMLElement, Box> | 
         if (this.moves.get(node)?.id === 'codepath-list-exit') return;
         this.moves.get(node)?.cancel();
         const style = node.style;
+        if (node.dataset.swipeDirection) style.translate='';
         style.setProperty('--row-x', prev.x + 'px');
         style.setProperty('--row-y', prev.y + 'px');
         style.setProperty('--row-w', prev.width + 'px');
         style.setProperty('--row-h', prev.height + 'px');
         frames = [{ opacity: prev.opacity, transform: 'none' }, { opacity: 0, transform: 'translateY(-6px) scale(.985)' }];
-        duration = timing.duration * .72;
+        if (swap) {
+          frames = [{ opacity:prev.opacity, transform:'none' }, { opacity:0, transform:node.dataset.swipeDirection==='right'?'translate3d(36px,0,0)':'translate3d(-36px,0,0)' }];
+        }
+        duration = swap ? exitTime : timing.duration * .72;
       } else if (!prev) {
         frames = [{ opacity: 0, transform: 'translateY(9px) scale(.985)' }, { opacity: 1, transform: 'none' }];
       } else {
@@ -81,8 +87,12 @@ export class MotionList extends Component<Props, State, Map<HTMLElement, Box> | 
         if (Math.hypot(x, y) < .5 && prev.opacity === '1') return;
         frames = [{ opacity: prev.opacity, transform: `translate(${x}px,${y}px)` }, { opacity: 1, transform: 'none' }];
       }
-      const replacing = !prev && host.hasAttribute('data-replacing') && rows.length > count;
-      const move = node.animate(frames, { duration, delay: replacing ? timing.duration * .55 : 0, easing: leaving ? 'ease-in' : timing.easing, fill: 'both' });
+      const replacing = !prev && swap;
+      if (replacing) {
+        frames = [{opacity:0,transform:'translate3d(18px,0,0)'},{opacity:1,transform:'none'}];
+        duration = Math.min(280,timing.duration*.85);
+      }
+      const move = node.animate(frames, { duration, delay: replacing ? exitTime : 0, easing: leaving ? 'ease-in' : timing.easing, fill: 'both' });
       move.id = leaving ? 'codepath-list-exit' : prev ? 'codepath-reorder' : 'codepath-list-enter';
       this.moves.set(node, move);
       trackLayoutMotion(move, () => {

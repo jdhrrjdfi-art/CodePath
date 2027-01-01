@@ -37,6 +37,8 @@ final class AccountBridge {
     private final SharedPreferences pending;
     private final OkHttpClient client;
     private final ServiceDns dns;
+    private final OkHttpClient compatibility;
+    private volatile boolean preferHttp1;
     private final MainActivity host;
     private JavaScriptReplyProxy signIn;
     private String callback;
@@ -46,6 +48,8 @@ final class AccountBridge {
         host = activity;
         dns = new ServiceDns(activity.getSystemService(android.net.ConnectivityManager.class));
         client = ServiceTransport.client(dns);
+        compatibility = ServiceTransport.client(dns).newBuilder()
+            .protocols(Collections.singletonList(okhttp3.Protocol.HTTP_1_1)).build();
         pending = activity.getSharedPreferences("browser-login", 0);
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
         register(activity, webView, false);
@@ -129,7 +133,7 @@ final class AccountBridge {
             boolean ok = false;
             try {
                 JSONObject payload = new JSONObject().put("code",code).put("verifier",verifier);
-                JSONObject result = execute("sign-in","android/exchange","POST",new JSONObject().put("body",payload.toString()),false);
+                JSONObject result = execute("sign-in","android/exchange","POST",new JSONObject().put("body",payload.toString()),false,new ServiceTransport.Trace());
                 ok = result.getInt("status")==200 && result.getJSONObject("body").has("user");
                 if (ok) pending.edit().clear().apply();
             } catch (Exception failure) { /* The browser flow can be restarted. */ }
@@ -157,13 +161,14 @@ final class AccountBridge {
                     (tutor ? tutorRequests : requests).execute(() -> {
                         JSONObject result;
                         if (closed) return;
-                        try { result = execute(id, path, method, request, tutor); }
+                        ServiceTransport.Trace trace = new ServiceTransport.Trace();
+                        try { result = execute(id, path, method, request, tutor, trace); }
                         catch (Exception failure) {
                             result = new JSONObject();
                             try {
                                 result.put("id", id).put("status", 503).put("body",
                                     new JSONObject().put("error", tutor ? "Наставник недоступен" : "Сервис аккаунтов временно недоступен")
-                                        .put("connection", connectionProblem(failure)));
+                                        .put("phase",trace.phase).put("connection", connectionProblem(failure)));
                             } catch (Exception ignored) { return; }
                         }
                         String json = result.toString();
@@ -185,12 +190,14 @@ final class AccountBridge {
         return "network";
     }
 
-    private JSONObject execute(String id, String path, String method, JSONObject request, boolean tutor) throws Exception {
+    private JSONObject execute(String id, String path, String method, JSONObject request, boolean tutor, ServiceTransport.Trace trace) throws Exception {
         String url = ORIGIN + (tutor ? path : "/api/accounts/" + path);
         boolean probe = "GET".equals(method) && (tutor ? path.startsWith("/api/tutor/status")
             : "config".equals(path) || "me".equals(path));
-        OkHttpClient transport = client.newBuilder()
-            .connectTimeout(probe ? 1550 : 3800, TimeUnit.MILLISECONDS)
+        boolean alternate = preferHttp1 || (probe && request.optBoolean("retry"));
+        OkHttpClient transport = (alternate ? compatibility : client).newBuilder()
+            .eventListener(trace)
+            .connectTimeout(probe ? 2200 : 4600, TimeUnit.MILLISECONDS)
             .readTimeout(probe ? 4 : tutor ? 90 : 30, TimeUnit.SECONDS)
             .callTimeout(probe ? 5 : tutor ? 105 : 42, TimeUnit.SECONDS).build();
         Request.Builder connection = new Request.Builder().url(url)
@@ -228,10 +235,11 @@ final class AccountBridge {
                     bytes.write(buffer, 0, read);
                 }
                 JSONObject body = new JSONObject(bytes.toString(StandardCharsets.UTF_8.name()));
+                if (probe && response.isSuccessful() && alternate) preferHttp1=true;
                 return new JSONObject().put("id", id).put("status", status).put("body", body);
             }
         }
     }
 
-    void close() { closed = true; dns.close(); client.dispatcher().cancelAll(); requests.shutdownNow(); tutorRequests.shutdownNow(); }
+    void close() { closed = true; dns.close(); client.dispatcher().cancelAll(); compatibility.dispatcher().cancelAll(); requests.shutdownNow(); tutorRequests.shutdownNow(); }
 }

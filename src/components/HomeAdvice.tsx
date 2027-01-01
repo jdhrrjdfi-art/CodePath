@@ -129,23 +129,16 @@ export function learningContext(profile: Profile, settings: boolean) {
     candidates.set('feature:playground', { id: 'feature:playground', title: t('Попробовать свой пример в песочнице'), href: '#/playground' });
   }
   if (!settings) {
-    const explored = new Set(profile.settings.exploredFeatures ?? []);
-    const appearance = profile.settings.appearance;
-    const suggest = (key: string, label: string) => {
-      if (explored.has(key)) return;
+    // Rank previously explored or dismissed settings last, including profiles
+    // that exhausted the old deck. There are always two alternatives in reserve.
+    const suggest = (key: string, title: string) => {
       const id = 'feature:' + key;
-      candidates.set(id, { id, title: label, href: '#/settings?section=' + key });
+      candidates.set(id, { id, title, href: '#/settings?section=' + key });
     };
-    if (!appearance?.customAccent) suggest('custom-accent', t('Свой цвет'));
-    if (!appearance?.background || appearance.background === 'none') suggest('custom-background', t('Фон приложения'));
+    suggest('custom-accent', t('Свой цвет'));
+    suggest('custom-background', t('Фон приложения'));
     suggest('motion', t('Анимации и нажатия'));
     suggest('fonts', t('Шрифт интерфейса'));
-  }
-  // A cross is a persistent dismissal. Do not refill the settings slots
-  // from explored or hidden items when there are fewer than two left.
-  for (const key of profile.settings.dismissedSuggestions ?? []) candidates.delete('feature:'+key);
-  for (const id of profile.settings.dismissedRecommendations ?? []) {
-    if (candidates.get(id)?.href?.startsWith('#/settings?section=')) candidates.delete(id);
   }
   if (!settings && interests.length) candidates.set('feature:my-path', {id:'feature:my-path',title:t('Мой путь'),href:'#/learn'});
   if(!Array.from(candidates.values()).some(item=>!item.href?.startsWith('#/settings?section='))){
@@ -375,8 +368,28 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
       ? { dismissedRecommendations: [...hidden.filter(value=>value!==id),id].slice(-128) }
       : { recommendationHistory: [...history.filter(value=>value!==id),id].slice(-128) };
     if (dismissed && id.startsWith('feature:')) changes.dismissedSuggestions = [...new Set([...(profile.settings.dismissedSuggestions ?? []), id.slice(8)])].slice(-64);
-    if (dismissed) setSlots(shown.map(item => item.id));
+    if (dismissed && shown.some(item=>item.id===id)) {
+      setSlots(shown.map(item => item.id));
+    }
     updateSettings(changes);
+  }
+  const swipe=useRef<{pointer:number;x:number;y:number;dx:number}|null>(null);
+  const blockClick=useRef(false);
+  function finishSwipe(event:React.PointerEvent<HTMLElement>,id:string,cancel=false) {
+    const drag=swipe.current;
+    if (!drag || event.pointerId!==drag.pointer) return;
+    swipe.current=null;
+    if(!drag.dx)return;
+    const card=event.currentTarget;
+    blockClick.current=true;
+    const offset=card.style.translate;
+    if(!cancel && Math.abs(drag.dx)>=Math.min(70,card.clientWidth*.22)) {
+      card.dataset.swipeDirection=drag.dx<0?'left':'right';
+      recordRecommendation(id,true);
+    } else {
+      card.style.translate='';
+      if(offset) card.animate([{translate:offset},{translate:'0px'}],{duration:180,easing:'ease-out'});
+    }
   }
   const heading = settings ? t('Рекомендации ИИ') : t('Рекомендуем');
   return <section className="home-advice" aria-label={heading}>
@@ -394,6 +407,30 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
       const title = <><span aria-hidden="true" className="advice-symbol"><AdviceIcon id={id} /></span><h3>{candidate.title}</h3></>;
       const dismiss = <button type="button" className="icon-button advice-dismiss" aria-label={t('Скрыть рекомендацию')} onClick={() => recordRecommendation(candidate.id, true)}><X size={16}/></button>;
       return <article className="home-advice-card" data-kind={isSetting ? 'setting' : 'course'} data-motion-item key={id}
+        onPointerDown={event=>{
+          blockClick.current=false;
+          if(!isSetting || !event.isPrimary || event.button!==0 || (event.target as Element).closest('button')) return;
+          swipe.current={pointer:event.pointerId,x:event.clientX,y:event.clientY,dx:0};
+        }}
+        onPointerMove={event=>{
+          const drag=swipe.current;
+          if(!drag || drag.pointer!==event.pointerId)return;
+          const dx=event.clientX-drag.x;
+          if(!drag.dx){
+            if(Math.abs(event.clientY-drag.y)>Math.abs(dx)){swipe.current=null;return;}
+            if(Math.abs(dx)<8)return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }
+          drag.dx=dx;
+          if(document.documentElement.dataset.motion==='on' && document.documentElement.dataset.motionLevel!=='minimal')
+            event.currentTarget.style.translate= Math.sign(dx)*Math.min(Math.abs(dx)*.7,90)+'px';
+        }}
+        onPointerUp={event=>finishSwipe(event,id)}
+        onPointerCancel={event=>finishSwipe(event,id,true)}
+        onLostPointerCapture={event=>{if(!event.currentTarget.hasPointerCapture(event.pointerId))finishSwipe(event,id,true)}}
+        onClickCapture={event=>{
+          if(blockClick.current && event.detail){event.preventDefault();event.stopPropagation();blockClick.current=false;}
+        }}
         data-advice-group={candidate.courseId ? 'course:' + candidate.courseId : candidate.href ?? id}>
         {isSetting ? <>
           <a className="home-advice-link" href={candidate.href} onClick={() => recordRecommendation(candidate.id)}>

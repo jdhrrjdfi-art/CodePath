@@ -50,17 +50,17 @@ test('Android keeps live snow during a palette change and sweeps only the touche
   });
   await page.locator('.topbar [data-palette-control]').tap();
   const live=await check.evaluate(async read=>{
-    const animations=()=>document.getAnimations().filter((a):a is CSSAnimation=>a instanceof CSSAnimation);
+    const animations=()=>document.getAnimations().filter(a=>a.id==='mobile-palette-reveal');
     const start=performance.now();
-    while(performance.now()-start<1400 && !animations().some(a=>a.animationName==='mobile-palette-reveal' && Number(a.currentTime)>45))
+    while(performance.now()-start<1400 && !animations().some(a=>a.id==='mobile-palette-reveal' && Number(a.currentTime)>45))
       await new Promise(requestAnimationFrame);
-    const active=animations().filter(a=>a.animationName==='mobile-palette-reveal');
-    return {animations:active.map(a=>(a.effect as KeyframeEffect).pseudoElement),
-      clip:getComputedStyle(document.documentElement,'::view-transition-new(root)').clipPath,
+    const active=animations();
+    return {animations:active.map(a=>a.id),
+      clip:getComputedStyle(document.querySelector('.home-palette')!).clipPath,
       ...read()};
   });
-  expect(live.animations).toEqual(['::view-transition-new(root)']);
-  expect(live.clip).toMatch(/^circle\([1-9]/);
+  expect(live.animations).toEqual(['mobile-palette-reveal']);
+  expect(live.clip).toMatch(/^path\(evenodd/);
   await expect(page.locator('html[data-mobile-reveal],.android-palette-layer')).toHaveCount(0);
   expect(live.same).toBe(true);expect(live.playing).toBe('running');expect(live.progress).toBeGreaterThan(0);
   const pixels=()=>snow.evaluate(el=>{
@@ -199,31 +199,61 @@ test('held lens springs inside both ends even when dragged beyond the viewport',
   expect(await nav.boundingBox()).toEqual(rect);
 });
 
-test('native reveal waits for capture and queues the last tap without stacking overlays',async({page})=>{
+test('Android bounds the wave after a slow frame and reverses at the current radius',async({page})=>{
   await seedSyntheticProfile(page,{theme:'light'});
-  await page.evaluate(()=>{
-    const events:string[]=[];
-    const bridge={onmessage:null as null | ((e:MessageEvent)=>void),postMessage(raw:string){
-      const {action,id}=JSON.parse(raw);
-      events.push(action);
-      const send=(phase:string)=>bridge.onmessage?.(new MessageEvent('message',{data:id+':'+phase}));
-      if(action==='capture') setTimeout(()=>send('captured'),80);
-      if(action==='play'){send('playing');setTimeout(()=>send('done'),170)}
-    }};
-    Object.assign(window,{CodePathTheme:bridge,events});
+  const sample=await page.evaluate(async()=>{
     const button=document.querySelector<HTMLButtonElement>('.topbar [data-palette-control]')!;
-    button.click();button.click();
+    const start=performance.now();
+    button.click();
+    const next=()=>new Promise(requestAnimationFrame);
+    let animation:Animation|undefined;
+    while(performance.now()-start<2000){
+      animation=document.getAnimations().find(a=>a.id==='mobile-palette-reveal');
+      if(animation&&Number(animation.currentTime)>150)break;
+      await next();
+    }
+    if(!animation)throw Error('missing wave');
+    const initial=Number(animation.currentTime);
+    const stall=performance.now()+180;
+    while(performance.now()<stall){ /* simulate a missed frame on a busy WebView */ }
+    await next();
+    const before=Number(animation.currentTime);
+    if (before <= initial || before-initial > 66) throw Error('Skipped wave after a slow frame');
+    button.click();
+    const same=document.getAnimations().includes(animation);
+    await next();await next();
+    return {duration:Number(animation.effect!.getTiming().duration),before,after:Number(animation.currentTime),same,rate:animation.playbackRate};
   });
-  const root=page.locator('html');
-  await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'events'))).toEqual(['capture','play','capture','play']);
-  await expect(root).not.toHaveAttribute('data-mobile-reveal',/.*/);
-  await expect(root).toHaveAttribute('data-theme','light');
-  expect(await page.evaluate(()=>Reflect.get(window,'CodePathTheme').onmessage)).toBeNull();
-  await page.evaluate(()=>{
-    const button=document.querySelector<HTMLButtonElement>('.topbar [data-palette-control]')!;
-    button.click();button.click();button.click();
-  });
-  await expect(root).toHaveAttribute('data-theme','dark');
-  await expect(root).not.toHaveAttribute('data-mobile-reveal',/.*/);
-  expect(await page.evaluate(()=>Reflect.get(window,'events'))).toEqual(['capture','play','capture','play','capture','play']);
+  expect(sample.duration).toBeGreaterThanOrEqual(590);
+  expect(sample.same).toBe(true);
+  expect(sample.rate).toBe(-1);
+  expect(sample.after).toBeLessThan(sample.before);
+  await expect(page.locator('html')).not.toHaveAttribute('data-mobile-reveal',/.*/);
+  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+});
+
+test('settings suggestion tracks swipes, springs back on cancel and only changes its own slot',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.goto('/#/');
+  const cards=page.locator('.home-advice-card[data-kind=setting]:not([inert])');
+  await expect(cards).toHaveCount(2);
+  const cdp=await page.context().newCDPSession(page);
+  for(const direction of [0,1,-1]){
+    const row=cards.first();
+    await row.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    const before=await cards.locator('h3').allTextContents();
+    const r=(await row.boundingBox())!;
+    const send=(type:string,delta?:number)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:delta===undefined?[]:[{x:r.x+r.width*.42+delta,y:r.y+r.height*.5}]});
+    await send('touchStart',0);
+    await send('touchMove',(direction||1)*40);
+    await send('touchMove',(direction||1)*100);
+    await expect.poll(()=>row.evaluate(n=>Math.abs(parseFloat(getComputedStyle(n).translate)))).toBeGreaterThan(20);
+    await send(direction?'touchEnd':'touchCancel');
+    await expect(page.locator('.home-advice-card[inert]')).toHaveCount(0);
+    if(direction)await expect(row.locator('h3')).not.toHaveText(before[0]);
+    else await expect(row.locator('h3')).toHaveText(before[0]);
+    await expect(cards.last().locator('h3')).toHaveText(before[1]);
+    await expect(page).not.toHaveURL(/settings/);
+    await row.evaluate(n=>Promise.allSettled(n.getAnimations().map(a=>a.finished)));
+  }
 });

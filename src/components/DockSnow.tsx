@@ -16,8 +16,6 @@ export function DockSnow() {
     const spray: {x:number;y:number;vx:number;vy:number;size:number}[] = [];
     function render(now:number) {
       frame = 0;
-      const reveal = document.documentElement.dataset.mobileReveal;
-      if (reveal === 'capture' || reveal === 'playing') { schedule(); return; }
       const c = ctx!;
       c.clearRect(0,0,width,64);
       // Snow rests on the crown, never on the vertical sides.

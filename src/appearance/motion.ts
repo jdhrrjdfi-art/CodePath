@@ -20,7 +20,7 @@ export const glassSurfaces = [
   '.dynamic-activities', '.dynamic-result', '.native-lesson-panel', '.theory-content', '.screen-block',
   '.workbench-layout-choices > button', '.project-files', '.account-providers', '.account-login-step', '.ai-setup-detail',
 ].join(', ');
-export const elasticControls = glassSurfaces + ', button, a.button, [role="button"], [role="tab"], [role="switch"], summary';
+export const elasticControls = glassSurfaces + ', button, a[href], [role="radio"], [role="option"], [role="button"], [role="tab"], [role="switch"], summary';
 const active = new Set<Animation>();
 const reorders = new Set<Animation>();
 export function trackLayoutMotion(animation: Animation, finished: () => void) {
@@ -76,7 +76,8 @@ export function surfaceMotion(element: Element | null, event: MotionEvent, delay
       // Limit growth in pixels so even an entire row stays inside the grid gap.
       const bounds = element.getBoundingClientRect();
       const timing = motionTiming(level, root.dataset.motionStyle, root.dataset.motionSpeed);
-      const grow = Math.min(timing.rich ? .065 : .045, (timing.rich ? 10 : 7) / Math.max(1, bounds.width, bounds.height)) *
+      const button=element.matches('button,a[href],summary,[role=button],[role=option],[role=tab],[role=radio]');
+      const grow = button ? Math.min(timing.rich ? .115 : .085, 16 / Math.max(1, bounds.width, bounds.height)) : Math.min(timing.rich ? .065 : .045, (timing.rich ? 10 : 7) / Math.max(1, bounds.width, bounds.height)) *
         (timing.preset === 'spring' ? 1.18 : timing.preset === 'airy' ? .86 : .55);
       if (event === 'press') {
         const returning = element.getAnimations().some(a => a.id === 'codepath-release');
@@ -88,7 +89,7 @@ export function surfaceMotion(element: Element | null, event: MotionEvent, delay
         const style = getComputedStyle(element);
         const [x, y = 0] = style.translate.split(' ').map(n => parseFloat(n) || 0);
         const [sx, sy = sx] = style.scale.split(' ').map(n => Number(n) || 1);
-        const damping = timing.preset === 'spring' ? .56 : timing.preset === 'airy' ? .73 : .9;
+        const damping = button ? .54 : timing.preset === 'spring' ? .56 : timing.preset === 'airy' ? .73 : .9;
         const duration = plan.options.duration / 1000;
         const frequency = 7.5 / (damping * duration);
         // Down and up can fit in the same paint. Carry the unspent lift into
@@ -111,6 +112,7 @@ export function surfaceMotion(element: Element | null, event: MotionEvent, delay
   while (active.size >= 24) { const oldest = active.values().next().value; oldest?.cancel(); if (oldest) active.delete(oldest); }
   const animation = element.animate(plan.frames, { ...plan.options, delay, fill: event === 'press' ? 'forwards' : delay ? 'backwards' : 'none' });
   animation.id = 'codepath-' + event; active.add(animation);
+  if (root.hasAttribute('data-mobile-reveal')) element.dispatchEvent(new CustomEvent('surface-motion', {bubbles:true,detail:animation}));
   const finished = () => { if (event !== 'press') active.delete(animation); };
   void animation.finished.then(finished, finished);
   return () => { animation.cancel(); active.delete(animation); };

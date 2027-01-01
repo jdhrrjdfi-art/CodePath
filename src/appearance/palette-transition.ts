@@ -54,21 +54,33 @@ function mirrorMotion(source: HTMLElement, copy: HTMLElement) {
     else twin.currentTime = animation.currentTime;
     if (animation.playState === 'paused') twin.pause();
     following.set(animation,twin);
+    if (animation.id.startsWith('codepath-')) {
+      animation.addEventListener('cancel', () => twin.cancel(), {once:true});
+    }
   }
   source.getAnimations({subtree:true}).forEach(follow);
   const started = (event: Event) => {
     if (event.target instanceof Element) event.target.getAnimations().forEach(follow);
   };
+  const surface = (event: Event) => {
+    if (event instanceof CustomEvent && event.detail instanceof Animation) follow(event.detail);
+  };
+  source.addEventListener('surface-motion',surface);
   source.addEventListener('animationstart',started);
   const changes = new MutationObserver(records => {
-    for (const {target} of records) {
+    for (const {target,attributeName} of records) {
       const twin = counterpart(target);
+      if (attributeName?.startsWith('data-glass-') && twin instanceof Element && target instanceof Element) {
+        twin.toggleAttribute(attributeName,target.hasAttribute(attributeName));
+        continue;
+      }
       if (target instanceof HTMLElement && twin instanceof HTMLElement) twin.style.cssText = target.style.cssText;
       if (target instanceof Text && twin instanceof Text) twin.data = target.data;
     }
   });
-  changes.observe(source,{subtree:true,attributes:true,attributeFilter:['style'],characterData:true});
+  changes.observe(source,{subtree:true,attributes:true,attributeFilter:['style','data-glass-held','data-glass-pull'],characterData:true});
   return () => {
+    source.removeEventListener('surface-motion',surface);
     source.removeEventListener('animationstart',started);
     changes.disconnect();
     following.forEach(animation => animation.cancel());
@@ -77,12 +89,12 @@ function mirrorMotion(source: HTMLElement, copy: HTMLElement) {
 
 // The live page always shows the newest theme. Each older front flips which
 // theme is visible, so one even-odd clip can draw the whole burst of rings.
-function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: HTMLCanvasElement) {
+function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: HTMLCanvasElement, mobile?:{duration:number;end:()=>void}) {
   const root = document.documentElement;
   const {x,y} = origin ?? {x: innerWidth - 48, y: 32};
   const w = innerWidth, h = innerHeight;
   const radius = Math.ceil(Math.hypot(Math.max(x, w-x), Math.max(y, h-y))) + 4;
-  const duration = Math.round(570 * motionSpeedMultiplier(root.dataset.motionSpeed));
+  const duration = mobile?.duration ?? Math.round(570 * motionSpeedMultiplier(root.dataset.motionSpeed));
   const {host,body,shadow} = paletteHost('home-palette',surfaceSheet());
   const panels = Array.from(content.querySelectorAll<HTMLElement>('.settings-page > .settings-section'));
   const bounds = panels.map(panel => panel.getBoundingClientRect());
@@ -118,9 +130,18 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
   };
   offsets();
   const mirror = mirrorMotion(content,shell);
+  const main = content.querySelector('main');
+  const copiedMain = shell.querySelector('main');
+  const drift = content.querySelector<HTMLCanvasElement>('.dock-snow');
+  const snowCopy = shell.querySelector<HTMLCanvasElement>('.dock-snow')?.getContext('2d');
+  const syncMain = () => {
+    if (main && copiedMain) copiedMain.scrollTop = main.scrollTop;
+    cull();
+  };
   const twins = shell.querySelectorAll<HTMLElement>('.settings-page > .settings-section');
+  const initialScroll=main?.scrollTop ?? 0;
   const cull = () => {
-    const delta = offset - initialOffset;
+    const delta = offset - initialOffset + (main?.scrollTop ?? 0)-initialScroll;
     bounds.forEach(({top,bottom,height},i) => {
       const away = bottom < delta - 140 || top > delta + h + 140;
       if (twins[i].hasAttribute('data-reveal-offscreen') === away) return;
@@ -138,21 +159,43 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
   function watchProgress(wipe: Animation) {
     cancelAnimationFrame(watch);
     let previous = 0;
-    const sample = () => {
-      if (animation !== wipe || wipe.playState !== 'running') return;
-      const time = Number(wipe.currentTime);
-      const gap = time - previous;
-      if (gap > 50 && typeof wipe.startTime === 'number') {
-        wipe.startTime += gap - 32;
+    // WebView may report a delayed compositor start and then finish before
+    // the next paint. Advance the mobile mask only on presented frames.
+    if (mobile) {
+      wipe.pause();
+      wipe.currentTime = 0;
+    }
+    const sample = (now: number) => {
+      if (animation !== wipe) return;
+      if (mobile) {
+        const step = previous ? Math.min(65, Math.max(0, now - previous)) : 16;
+        previous = now;
+        const position = Number(wipe.currentTime) + step * wipe.playbackRate;
+        wipe.currentTime = Math.max(0, Math.min(duration, position));
+        if (position <= 0 || position >= duration) return stop();
+        if (snowCopy && drift?.width && drift.height) {
+          snowCopy.clearRect(0,0,drift.width,drift.height);
+          snowCopy.drawImage(drift,0,0);
+        }
+      } else {
+        if (wipe.playState !== 'running') return;
+        const gap = Number(wipe.currentTime) - previous;
+        if (Math.abs(gap) > 50 && typeof wipe.startTime === 'number') {
+          wipe.startTime += (Math.abs(gap) - 32)/Math.abs(wipe.playbackRate);
+        }
+        previous = Number(wipe.currentTime);
       }
-      previous = Number(wipe.currentTime);
       watch = requestAnimationFrame(sample);
     };
     watch = requestAnimationFrame(sample);
   }
   const stop = () => {
-    if (themeReveal?.stop !== stop) return;
-    themeReveal = undefined;
+    if (!mobile && themeReveal?.stop !== stop) return;
+    if (!mobile) themeReveal = undefined;
+    main?.removeEventListener('scroll',syncMain);
+    window.removeEventListener('scroll',scroll);
+    window.removeEventListener('hashchange',stop);
+    window.removeEventListener('resize',stop);
     cancelAnimationFrame(watch);
     animation?.cancel();
     mirror();
@@ -160,6 +203,7 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
     releaseSnow?.();
     host.remove();
     delete root.dataset.homeReveal;
+    mobile?.end();
   };
   function clipAt(time: number) {
     let path = starts.length % 2 ? 'M0 0H' + w + 'V' + h + 'H0Z' : '';
@@ -194,6 +238,14 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
       if (toggle) shell.querySelector('[data-palette-control]')?.replaceWith(toggle);
     }
     if (!host.isConnected) document.body.append(host);
+    if (mobile) {
+      syncMain();
+      if (snowCopy && drift?.width && drift.height) snowCopy.drawImage(drift,0,0);
+      main?.addEventListener('scroll',syncMain,{passive:true});
+      window.addEventListener('scroll',scroll,{passive:true});
+      window.addEventListener('hashchange',stop);
+      window.addEventListener('resize',stop);
+    }
     // Preserve the rendered phase of each unfinished front.
     starts = starts.map(s => s-elapsed).filter(s => s > -duration);
     starts.push(0);
@@ -202,7 +254,7 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
     const single = starts.length === 1;
     const frames = single ? [{clipPath:clipAt(0)}, {clipPath:clipAt(duration)}]
       : Array.from({length: 33}, (_, i) => ({clipPath: clipAt(duration*i/32)}));
-    const wipe = host.animate(frames, {duration,fill:'both',
+    const wipe = host.animate(frames, {id:mobile?'mobile-palette-reveal':'desktop-palette-reveal',duration,fill:'both',
       easing:single ? 'cubic-bezier(.333333,0,.666667,1)' : 'linear'});
     animation = wipe;
     watchProgress(wipe);
@@ -213,7 +265,13 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
     offsets();
     cull();
   };
-  return {stop,advance,scroll};
+  function direction(forward:boolean) {
+    if(!animation)return;
+    if(!forward && Number(animation.currentTime)<1) animation.currentTime=1;
+    animation.playbackRate=forward?1:-1;
+    if(!mobile && animation.playState==='finished')animation.play();
+  }
+  return {stop,advance,scroll,direction};
 }
 export function rememberPaletteOrigin(element:Element,event:Pick<MouseEvent,'detail'|'clientX'|'clientY'>){
   const toolbar = element.matches('.topbar [data-palette-control]');
@@ -245,13 +303,12 @@ function surfaceSheet(){
     :host(:not(.home-palette)) *, :host(:not(.home-palette)) *::before, :host(:not(.home-palette)) *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
   `);return sheet;
 }
-// Mobile WebViews have a small GPU budget. Never duplicate the document,
-// wallpaper buffers or thumbnail canvases to switch palettes on these devices.
+// Use a single reversible front on small screens.
 function compactPalette() {
   return document.documentElement.dataset.platform === 'android-preview' ||
     matchMedia('(pointer: coarse), (max-width: 760px)').matches;
 }
-const warm=()=>{if(compactPalette())return;surfaceSheet();for(const s of document.styleSheets)if(s.href&&!cssSources.has(s.href)&&new URL(s.href).origin===location.origin){const href=s.href;void fetch(href).then(r=>{if(!r.ok||!r.headers.get('content-type')?.includes('text/css'))throw new Error('Stylesheet not available');return r.text();}).then(css=>{cssSources.set(href,css.replace(/url\((['\"]?)([^)'\"]+)\1\)/g,(all,q:string,url:string)=>url.startsWith('data:')?all:`url(${q}${new URL(url,href).href}${q})`));surfaceSheet();}).catch(()=>{});}};
+const warm=()=>{surfaceSheet();for(const s of document.styleSheets)if(s.href&&!cssSources.has(s.href)&&new URL(s.href).origin===location.origin){const href=s.href;void fetch(href).then(r=>{if(!r.ok||!r.headers.get('content-type')?.includes('text/css'))throw new Error('Stylesheet not available');return r.text();}).then(css=>{cssSources.set(href,css.replace(/url\((['\"]?)([^)'\"]+)\1\)/g,(all,q:string,url:string)=>url.startsWith('data:')?all:`url(${q}${new URL(url,href).href}${q})`));surfaceSheet();}).catch(()=>{});}};
 if('requestIdleCallback' in window)window.requestIdleCallback(warm,{timeout:1000});
 window.addEventListener('load',warm,{once:true});
 
@@ -446,18 +503,13 @@ export function nextToolbarTheme(dark: boolean) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
-type ThemeBridge = {
-  postMessage: (message:string) => void;
-  onmessage: ((event:MessageEvent<string>)=>void) | null;
-};
-let revealId = 0;
-function compactTransition(commit: () => void, preference?:ThemePreference, webOnly=false) {
+function compactTransition(commit: () => void, preference?:ThemePreference) {
   const root = document.documentElement;
   const point = origin ?? (preference ? {x:innerWidth/2,y:innerHeight/2,at:performance.now(),toolbar:false} : undefined);
   origin = undefined;
   stop();
   if (mobileReveal) {
-    if (preference && mobileReveal.target) { origin=point; mobileReveal.retarget(preference,commit); origin=undefined; return; }
+    if (preference && mobileReveal.target) return mobileReveal.retarget(preference,commit);
     mobileReveal.settle();
   }
   const target = preference && resolvedTheme(preference);
@@ -468,174 +520,41 @@ function compactTransition(commit: () => void, preference?:ThemePreference, webO
     commit();
     return;
   }
-  const radius = Math.ceil(Math.hypot(Math.max(point.x, innerWidth - point.x), Math.max(point.y, innerHeight - point.y)))+2;
-  const speed = motionSpeedMultiplier(root.dataset.motionSpeed);
-  const duration = Math.round((root.dataset.motionStyle === 'airy' ? 480 : root.dataset.motionStyle === 'spring' ? 400 : 430)*speed);
-  let applied = false;
-  const apply = () => {
-    if (applied) return;
-    applied = true;
-    flushSync(commit);
-  };
-  const bridge = (window as Window & {CodePathTheme?:ThemeBridge}).CodePathTheme;
-  if (bridge && !webOnly && preference && target) {
-    const id = ++revealId;
-    let next: {theme:ThemePreference; commit:()=>void; point:typeof point} | undefined;
-    const send = (action:string) => bridge.postMessage(JSON.stringify({
-      id, action, x:point.x / innerWidth, y:point.y / innerHeight, duration
-    }));
-    const finish = (retry=false) => {
-      if (mobileReveal !== native) return;
-      clearTimeout(timer);
-      bridge.onmessage = null;
-      mobileReveal = undefined;
-      delete root.dataset.mobileReveal;
-      if (retry && !applied) {
-        origin = next?.point ?? point;
-        return compactTransition(next?.commit ?? commit,next?.theme ?? preference,true);
-      }
-      apply();
-      if (next) {
-        origin = next.point;
-        compactTransition(next.commit,next.theme);
-      }
-    };
-    const native:MobileReveal = {
-      target,
-      retarget(theme, change) {
-        native.target = resolvedTheme(theme);
-        next = theme === preference ? undefined : {theme,commit:change,point:origin ?? point};
-        origin = undefined;
-      },
-      settle() {
-        send('cancel');
-        const last = next;
-        next = undefined;
-        finish();
-        if (last) flushSync(last.commit);
-      }
-    };
-    mobileReveal = native;
-    root.dataset.mobileReveal = 'capture';
-    const timer = window.setTimeout(()=>{send('cancel');finish(true);},duration+2600);
-    bridge.onmessage = event => {
-      if (mobileReveal !== native) return;
-      const [token,phase] = event.data.split(':');
-      if (token !== String(id)) return;
-      if (phase === 'captured') {
-        apply();
-        // postVisualStateCallback waits for the committed frame on Android.
-        send('play');
-      } else if (phase === 'playing') root.dataset.mobileReveal = 'playing';
-      else finish(phase !== 'done');
-    };
-    // Submit the stable backdrop before requesting PixelCopy. An actively
-    // changing full-screen texture can otherwise starve the window readback.
-    requestAnimationFrame(()=>{
-      if (mobileReveal !== native) return;
-      try { send('capture'); } catch { finish(true); }
-    });
+  const content=document.querySelector<HTMLElement>('.app-shell,.setup-screen');
+  const backdrop=document.querySelector<HTMLElement>('.app-backdrop');
+  const canvas=document.querySelector<HTMLCanvasElement>('.app-backdrop-canvas');
+  if (!content || !backdrop || !canvas || !canClipCircle || !('adoptedStyleSheets' in ShadowRoot.prototype)) {
+    commit();
     return;
   }
-  const fallback = () => {
-    apply();
-    if (document.hidden || !root.animate || root.dataset.motion !== 'on') return;
-    // Older WebViews cannot snapshot the previous scene. Animate a local
-    // highlight without duplicating the DOM or allocating another canvas.
-    const control = document.elementFromPoint(point.x,point.y)?.closest('[data-palette-control],[data-palette-value]');
-    control?.animate([{boxShadow:'0 0 0 0 var(--accent)'},{boxShadow:'0 0 0 14px transparent'}],
-      {duration,easing:'ease-out',id:'palette-feedback'});
-  };
-  if (!document.startViewTransition) return fallback();
-  // A single opaque viewport capture keeps glyphs, glass and wallpaper aligned.
-  // Only the incoming circle animates, on the browser's own timeline.
-  root.style.setProperty('--palette-center', point.x + 'px ' + point.y + 'px');
-  root.style.setProperty('--palette-radius', radius + 'px');
-  root.style.setProperty('--palette-time', duration + 'ms');
-  root.dataset.mobileReveal = '';
-  let wipe: Animation | undefined, pending: (()=>void) | undefined;
-  let transition:ViewTransition;
-  let progressFrame=0;
-  function repeat(event: MouseEvent) {
-    if (!event.isTrusted || !event.detail) return;
-    // The browser routes touches on the captured UI to its nearest live parent.
-    if (event.target instanceof Element && event.target.closest('button,a,input,select,textarea,dialog')) return;
-    const controls = document.querySelectorAll<HTMLButtonElement>('.topbar [data-palette-control], .theme-option[data-palette-value]');
-    for (const button of controls) {
-      const box = button.getBoundingClientRect();
-      if (event.clientX >= box.left && event.clientX < box.right &&
-          event.clientY >= box.top && event.clientY < box.bottom) {
-        rememberPaletteOrigin(button,event);
-        button.click();
-        break;
-      }
-    }
-  }
-  const finishPending = () => {
-    const final = pending;
-    pending = undefined;
-    if (final) flushSync(final);
-  };
-  function cleanup() {
-    if (mobileReveal !== current) return;
-    cancelAnimationFrame(progressFrame);
-    document.removeEventListener('click',repeat,true);
-    mobileReveal = undefined;
-    finishPending();
+  const speed=motionSpeedMultiplier(root.dataset.motionSpeed);
+  const duration=Math.round((root.dataset.motionStyle==='airy'?740:root.dataset.motionStyle==='spring'?590:650)*speed);
+  let pending:(()=>void)|undefined;
+  let applied=false;
+  const end=()=>{
+    if(mobileReveal!==current)return;
+    mobileReveal=undefined;
+    if(pending) flushSync(pending);
     delete root.dataset.mobileReveal;
-    root.style.removeProperty('--palette-center');
-    root.style.removeProperty('--palette-radius');
-    root.style.removeProperty('--palette-time');
-  }
-  // Reverse the existing scene instead of interrupting it with another capture.
-  function syncDirection() {
-    if (!wipe || mobileReveal!==current || wipe.playState==='finished') return;
-    // reverse() leaves a pending rate until the next compositor tick.
-    // Two taps in that interval used to cancel the wrong direction.
-    const direction = current.target===target ? 1 : -1;
-    if (wipe.playbackRate !== direction) {
-      wipe.playbackRate = direction;
-      if (wipe.playState === 'paused') wipe.play();
-    }
-  }
-  const current:MobileReveal = {
-    target,
-    retarget(theme, change) {
-      current.target = resolvedTheme(theme);
-      pending = change;
-      syncDirection();
-    },
-    settle() { transition.skipTransition(); apply(); cleanup(); }
   };
-  mobileReveal = current;
-  document.addEventListener('click', repeat, true);
-  try {
-    transition = document.startViewTransition(apply);
-    void transition.ready.then(() => {
-      if (mobileReveal !== current) return;
-      wipe = document.getAnimations().find(a=>a instanceof CSSAnimation &&
-        a.animationName==='mobile-palette-reveal' &&
-        (a.effect as KeyframeEffect).pseudoElement==='::view-transition-new(root)');
-      if (!wipe) return;
-      // The first rendered frame can arrive well after capture, especially
-      // on a busy phone. Start the timeline here and bound long frame gaps.
-      wipe.currentTime = 0;
-      let previous = 0;
-      const sample = () => {
-        if (!wipe || mobileReveal!==current || wipe.playState!=='running') return;
-        const time = Number(wipe.currentTime);
-        const gap = time-previous;
-        if (Math.abs(gap)>64) wipe.currentTime = previous+Math.sign(gap)*40;
-        previous = Number(wipe.currentTime);
-        progressFrame = requestAnimationFrame(sample);
-      };
-      progressFrame = requestAnimationFrame(sample);
-      // Only settle in cleanup. A newer tap can arrive between the animation
-      // finishing and the browser releasing the captured scene.
-      syncDirection();
-    }, () => { if (mobileReveal===current) fallback(); });
-    void transition.finished.then(cleanup,cleanup);
-  } catch { cleanup(); fallback(); }
+  // Clip a live outgoing palette over the real interactive screen. Never
+  // capture the viewport or redirect clicks from an inert screenshot.
+  origin=point;
+  const scene=beginThemeReveal(content,backdrop,canvas,{duration,end});
+  origin=undefined;
+  const current:MobileReveal={
+    target,
+    retarget(theme,change){
+      current.target=resolvedTheme(theme);
+      pending=theme===preference?undefined:change;
+      scene.direction(current.target===target);
+    },
+    settle:scene.stop
+  };
+  mobileReveal=current;
+  root.dataset.mobileReveal='';
+  try { scene.advance(()=>{applied=true;flushSync(commit);}); }
+  catch { scene.stop(); if(!applied)flushSync(commit); }
 }
 export function transitionPalette(commit:()=>void, preference?:ThemePreference){
   if (compactPalette() || mobileReveal) return compactTransition(commit, preference);

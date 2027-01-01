@@ -1514,6 +1514,10 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
 
 /* Use the same elastic drag for ordinary buttons and full-card actions. */
 @media (prefers-reduced-motion:no-preference) {
+  html[data-motion=on][data-liquid-press=on]:not([data-motion-level=minimal]) :is(button,a.button,.icon-button,summary):not(.liquid-switch,[role=slider]) {
+    touch-action:pan-y pinch-zoom;
+    -webkit-touch-callout:none;
+  }
   html[data-motion=on]:not([data-motion-level=minimal]) [data-glass-held] {
     user-select:none;
     -webkit-user-select:none;
@@ -1934,23 +1938,8 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
 @media (max-width: 540px) { .update-settings > button.button { width:100%; } }
 
 /* The browser owns the reveal. Avoid animating colours a second time underneath it. */
-/* While the native layer owns the reveal, keep the snow positions from
-   the captured frame. Resume the same animations without restarting. */
-:root:is([data-mobile-reveal=capture],[data-mobile-reveal=playing]) .winter-snow i {
-  animation-play-state: paused;
-}
-:root[data-mobile-reveal]::view-transition,
-:root[data-mobile-reveal]::view-transition-group(root),
-:root[data-mobile-reveal]::view-transition-image-pair(root),
-:root[data-mobile-reveal]::view-transition-old(root),
-:root[data-mobile-reveal]::view-transition-new(root) { pointer-events:none; }
 :root[data-mobile-reveal], :root[data-mobile-reveal] :is(.app-shell,.setup-screen) * {
   transition-property:transform,translate,scale,opacity,--glass-light!important;
-}
-:root[data-mobile-reveal]::view-transition-group(root),
-:root[data-mobile-reveal]::view-transition-old(root) { animation:none; mix-blend-mode:normal; }
-:root[data-mobile-reveal]::view-transition-new(root) {
-  mix-blend-mode:normal; animation:mobile-palette-reveal var(--palette-time,430ms) cubic-bezier(.35,.08,.36,1) both;
 }
 html[data-platform=android-preview] .app-shell {
   & .path-catalog-link {color:var(--accent);font-weight:600;padding-block:10px}
@@ -2032,8 +2021,4 @@ html[data-platform=android-preview] .app-shell {
   html[data-platform=android-preview] .app-shell .topbar {flex:none}
   html[data-platform=android-preview] .app-shell .mobile-nav a { -webkit-tap-highlight-color:transparent }
   html[data-platform=android-preview] .app-shell .app-main > main::-webkit-scrollbar {display:none}
-}
-@keyframes mobile-palette-reveal {
-  from { clip-path:circle(0 at var(--palette-center)); }
-  to { clip-path:circle(var(--palette-radius) at var(--palette-center)); }
 }

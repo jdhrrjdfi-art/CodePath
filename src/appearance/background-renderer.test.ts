@@ -247,20 +247,3 @@ it('paints the incoming mobile wallpaper in the first reveal frame without a sec
   expect(color()).toBe(incoming);
   stop();
 });
-
-it('native reveal holds the wallpaper frame and resumes after the hardware clip',()=>{
-  const env=environment(), root={dataset:{mobileReveal:'capture' as string|undefined}};
-  Object.assign(env.document,{documentElement:root});
-  vi.stubGlobal('MutationObserver',class {observe(){} disconnect(){}});
-  const stop=startBackground(env.canvas,{...options});
-  const start=performance.now();
-  env.gradient.addColorStop.mockClear();
-  env.flush(start+100);
-  root.dataset.mobileReveal='playing';
-  env.flush(start+250);
-  expect(env.gradient.addColorStop).not.toHaveBeenCalled();
-  root.dataset.mobileReveal=undefined;
-  env.flush(start+480);
-  expect(env.gradient.addColorStop).toHaveBeenCalled();
-  stop();
-});

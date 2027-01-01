@@ -146,8 +146,10 @@ test('accounts and tutor recover after delayed validation without replaying a pr
   const result=await page.evaluate(async()=>{
     const {androidTutorRequest,androidAccountRequest}=await import('/src/accounts/android-request.ts');
     const calls:Record<string,number>={};
+    const modes:boolean[]=[];
     const bridge={onmessage:null as null|((event:MessageEvent)=>void),postMessage(raw:string){
       const {id,path}=JSON.parse(raw);
+      if(path==='config')modes.push(JSON.parse(raw).retry);
       calls[path]=(calls[path]??0)+1;
       const fail=calls[path]<4;
       const body=fail?{connection:'dns'}:{available:true};
@@ -158,7 +160,7 @@ test('accounts and tutor recover after delayed validation without replaying a pr
       androidAccountRequest('config'),androidAccountRequest('me'),androidTutorRequest(bridge,'/api/tutor/status',{})
     ]);
     const failed=await androidTutorRequest(bridge,'/api/tutor',{method:'POST',body:'{}'}).then(()=>false,()=>true);
-    return {statuses:[config.status,session.status,tutor.status],failed,calls};
+    return {statuses:[config.status,session.status,tutor.status],failed,calls,modes};
   });
-  expect(result).toEqual({statuses:[200,200,200],failed:true,calls:{config:4,me:4,'/api/tutor/status':4,'/api/tutor':1}});
+  expect(result).toEqual({statuses:[200,200,200],failed:true,modes:[false,true,true,true],calls:{config:4,me:4,'/api/tutor/status':4,'/api/tutor':1}});
 });

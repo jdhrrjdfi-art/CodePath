@@ -271,6 +271,7 @@
 @media (max-width:760px) {
   /* Reserve two title lines so the next close target stays put during a swap. */
   .home-advice-grid > .home-advice-card[data-kind=setting] {
+    touch-action:pan-y pinch-zoom;
     min-block-size:calc(4em + 30px);
   }
   .home-advice-card[data-kind=setting] .advice-dismiss {

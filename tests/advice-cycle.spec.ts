@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {seedSyntheticProfile} from './controls-helpers';
 import {readStoredProfile} from './onboarding-helpers';
 
-test('cross hides settings permanently, exhausting the deck keeps the study card', async ({page})=>{
+test('dismissed settings rotate after alternatives without moving their neighbour', async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await seedSyntheticProfile(page);
   await page.goto('/#/');
@@ -13,18 +13,20 @@ test('cross hides settings permanently, exhausting the deck keeps the study card
   const study=cards.locator('.home-advice-title h3');
   const initial=await study.innerText();
   await settings.evaluateAll(rows=>Promise.allSettled(rows.flatMap(row=>row.getAnimations().map(a=>a.finished))));
-  for(let left=3;left>=0;left--){
-    const row=settings.first();
+  for(let step=0;step<8;step++){
+    const index=step%2;
+    const row=settings.nth(index);
     const title=await row.locator('h3').innerText();
     await row.locator('.advice-dismiss').scrollIntoViewIfNeeded();
-    const neighbour=()=>settings.nth(1).evaluate(n=>({id:n.getAttribute('data-advice-group'),y:n.getBoundingClientRect().top-n.parentElement!.getBoundingClientRect().top}));
-    const other=left>=2 ? await neighbour() : null;
+    const neighbour=()=>settings.nth(1-index).evaluate(n=>({id:n.getAttribute('data-advice-group'),y:n.getBoundingClientRect().top-n.parentElement!.getBoundingClientRect().top}));
+    const other=await neighbour();
     hidden.add(title);
     await row.locator('.advice-dismiss').click();
     await expect(page.locator('.home-advice-card[inert]')).toHaveCount(0);
-    await expect(settings).toHaveCount(Math.min(2,left));
+    await expect(settings).toHaveCount(2);
     const titles=await settings.locator('h3').allTextContents();
-    expect(titles.filter(t=>hidden.has(t))).toEqual([]);
+    expect(titles).not.toContain(title);
+    expect(new Set(titles).size).toBe(2);
     if(other) {
       const after=await neighbour();
       expect(after.id).toBe(other.id);
@@ -35,18 +37,31 @@ test('cross hides settings permanently, exhausting the deck keeps the study card
   expect(hidden.size).toBe(4);
   await expect.poll(async()=>(await readStoredProfile(page)).settings.dismissedSuggestions?.length).toBe(4);
   await page.reload();
-  await expect(cards).toHaveCount(1);
-  await expect(settings).toHaveCount(0);
+  await expect(cards).toHaveCount(3);
+  await expect(settings).toHaveCount(2);
   await expect(page.locator('.advice-refresh')).toBeEnabled();
   for(let n=0;n<7;n++){
     const skipped=await study.innerText();
     await cards.first().locator('.advice-dismiss').click();
     await expect(study).not.toHaveText(skipped);
-    await expect(settings).toHaveCount(0);
+    await expect(settings).toHaveCount(2);
   }
 });
 
-test('learning recommendations persist preferences and affect the next request',async({page})=>{
+test('settings recommendation opens the background chooser and saves the selected background',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.goto('/#/');
+  await page.locator('.home-advice-card a[href="#/settings?section=custom-background"]').click();
+  const section=page.locator('#settings-custom-background');
+  await expect(section).toBeInViewport();
+  const choice=section.locator('.background-option[aria-pressed=false]').first();
+  const index=await choice.evaluate(el=>Array.from(el.parentElement!.children).indexOf(el));
+  await choice.click();
+  await page.reload();
+  await expect(section.locator('.background-option').nth(index)).toHaveAttribute('aria-pressed','true');
+});
+
+test('saved learning preferences from earlier profiles affect the next request',async({page})=>{
   await page.route('**/api/tutor/status*',r=>r.fulfill({json:{available:true,session:'mock-session',providerKind:'cloud'}}));
   const requests:Array<{learningRequest:{style:string},revisionNote:string}>=[];
   await page.route('**/api/tutor/jobs/*',route=>{
@@ -55,19 +70,17 @@ test('learning recommendations persist preferences and affect the next request',
     return route.fulfill({status:202,json:{id:r.url().split('/').at(-1),state:'generating'}});
   });
   await seedSyntheticProfile(page);
-  for(const [key,value] of [['study-style','concise'],['lesson-length','15']]){
-    await page.goto('/#/');
-    await page.locator('.home-advice-card a[href="#/settings?section='+key+'"]').click();
-    const section=page.locator('#settings-'+key);
-    await expect(section).toBeInViewport();
-    await expect.poll(async()=>{
-      const box=await section.boundingBox();
-      return Math.abs(box!.y+box!.height/2-(await page.evaluate(()=>innerHeight))/2);
-    }).toBeLessThan(100);
-    await section.getByRole('combobox').click();
-    await page.locator('[role=option][data-value="'+value+'"]').click();
-    await expect.poll(async()=>{const p=await readStoredProfile(page);return String(key==='study-style'?p.settings.studyStyle:p.settings.lessonMinutes)}).toBe(value);
-  }
+  await page.evaluate(async()=>{
+    const {loadProfile,saveProfile}=await import('/src/storage/database.ts');
+    const profile=(await loadProfile())!;
+    profile.settings.studyStyle='concise';
+    profile.settings.lessonMinutes=15;
+    await saveProfile(profile);
+  });
+  await expect.poll(async()=>{
+    const {settings}=await readStoredProfile(page);
+    return [settings.studyStyle,settings.lessonMinutes];
+  }).toEqual(['concise',15]);
   await page.reload();
   await page.goto('/#/');
   await page.locator('.interest-home-card').first().getByRole('button',{name:'Продолжить обучение'}).click();

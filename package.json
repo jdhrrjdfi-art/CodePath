@@ -8,14 +8,16 @@
   "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Вход и ИИ восстанавливают соединение после смены сети и пробуют другие адреса сервера.",
-      "Переход между темами на Android рисует система. Увеличенная линза остаётся внутри панели, снег оседает только сверху.",
-      "Закрытые подсказки настроек больше не возвращаются. Исправлена смена карточек рекомендаций."
+      "Повторное нажатие разворачивает волну темы. Снег и фон продолжают двигаться.",
+      "Рекомендации настроек снова чередуются. Смахивание закрывает одну карточку.",
+      "Кнопки тянутся за пальцем и пружинят при отпускании.",
+      "Добавлены резервное разрешение адреса и подключение по HTTP/1.1 для входа и ИИ. Ошибки показывают этап соединения."
     ],
     "en": [
-      "Sign-in and AI recover after network changes and try alternate server addresses.",
-      "Android draws the theme reveal. The larger tab lens stays inside the dock and snow settles only on top.",
-      "Dismissed settings tips stay hidden. Recommendation cards change in place."
+      "Tap again to reverse the theme wave while snow and wallpaper keep moving.",
+      "Settings tips rotate again, replacing only the dismissed card.",
+      "Buttons follow your finger and spring back when released.",
+      "Account and AI checks can use another DNS resolver and HTTP/1.1. Errors identify the connection stage."
     ]
   },
   "description": "Local-first programming practice with real browser execution",

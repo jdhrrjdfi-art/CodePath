@@ -349,14 +349,6 @@ export function startBackground(canvas: HTMLCanvasElement, options: BackgroundOp
     // Spend the compositing budget on the circular edge during a mobile reveal.
     // The background still advances, at a lower sampling rate.
     const reveal = document.documentElement?.dataset.mobileReveal;
-    // Android is compositing a cached frame over the new theme. The mutation
-    // observer paints the incoming palette once. Avoid dirtying the full
-    // canvas and every refracting surface again while the native clip runs.
-    if (reveal === 'capture' || reveal === 'playing') {
-      last = now;
-      frame = requestAnimationFrame(tick);
-      return;
-    }
     const interval = 1000 / (reveal !== undefined ? 15 : modelBusy || paintCost > 5.5 ? 30 : quality.fps);
     if (!last || now - last + .48 >= interval) {
       if (last) time += Math.min(.1, (now - last) / 1000);

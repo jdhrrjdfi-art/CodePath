@@ -29,6 +29,7 @@ import org.json.JSONObject;
 final class ServiceDns implements Dns {
     static final String HOST = URI.create(ServiceRoutes.ORIGIN).getHost();
     private final ConnectivityManager manager;
+    private final ExecutorService resolvers = Executors.newFixedThreadPool(2);
     private final ExecutorService system = Executors.newSingleThreadExecutor();
     private Future<List<InetAddress>> pending;
     private Network previous;
@@ -37,6 +38,7 @@ final class ServiceDns implements Dns {
     private int next;
 
     void close() {
+        resolvers.shutdownNow();
         system.shutdownNow();
         resolver.dispatcher().cancelAll();
     }
@@ -53,7 +55,8 @@ final class ServiceDns implements Dns {
         NetworkCapabilities caps = manager.getNetworkCapabilities(network);
         LinkProperties link = manager.getLinkProperties(network);
         return caps != null && link != null &&
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) &&
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
             (Build.VERSION.SDK_INT < 28 || link.getPrivateDnsServerName() == null);
     }
@@ -105,10 +108,39 @@ final class ServiceDns implements Dns {
         return result;
     }
 
+    // Some Android networks cannot complete the OS validation probe even
+    // though HTTPS works. Never override a VPN, captive portal or custom DNS.
     private List<InetAddress> fallback() throws UnknownHostException {
+        java.util.concurrent.CompletionService<List<InetAddress>> ready =
+            new java.util.concurrent.ExecutorCompletionService<>(resolvers);
+        Future<List<InetAddress>> google = ready.submit(() -> query("https://dns.google/resolve"));
+        Future<List<InetAddress>> cloudflare = null;
+        try {
+            Future<List<InetAddress>> first = ready.poll(250,TimeUnit.MILLISECONDS);
+            if (first != null) {
+                try { return first.get(); } catch (ExecutionException failed) { /* try the other resolver */ }
+            }
+            cloudflare = ready.submit(() -> query("https://cloudflare-dns.com/dns-query"));
+            long until = System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(2400);
+            for (int left=first==null?2:1;left>0;left--) {
+                Future<List<InetAddress>> answer=ready.poll(until-System.nanoTime(),TimeUnit.NANOSECONDS);
+                if(answer==null) break;
+                try { return answer.get(); } catch (ExecutionException failed) { /* other request may succeed */ }
+            }
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+        } finally {
+            google.cancel(true);
+            if (cloudflare!=null) cloudflare.cancel(true);
+        }
+        throw new UnknownHostException(HOST);
+    }
+
+    private List<InetAddress> query(String endpoint) throws UnknownHostException {
         UnknownHostException unavailable = new UnknownHostException(HOST);
         // An isolated client sends no session, provider, email or prompt.
-        Request query = new Request.Builder().url("https://dns.google/resolve?name="+HOST+"&type=A").build();
+        Request query = new Request.Builder().url(endpoint+"?name="+HOST+"&type=A")
+            .header("Accept","application/dns-json").build();
         try (Response reply = resolver.newCall(query).execute()) {
             if (reply.isSuccessful() && reply.body()!=null) {
                 JSONObject json = new JSONObject(reply.peekBody(8192).string());

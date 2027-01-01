@@ -145,6 +145,17 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable, localPic
     return () => { clearTimeout(timeout); controller.abort(); };
   }, [revision, user?.id, api, device]);
 
+  useEffect(()=>{
+    if (device || status!==null || !androidTutor()) return;
+    const retry=()=>{if (!document.hidden && navigator.onLine) refresh(value=>value+1);};
+    window.addEventListener('online',retry);
+    document.addEventListener('visibilitychange',retry);
+    return ()=>{
+      window.removeEventListener('online',retry);
+      document.removeEventListener('visibilitychange',retry);
+    };
+  },[device,status]);
+
   useEffect(() => {
     if (!localPicker || device || status !== null) return;
     const retry = () => { if (document.visibilityState === 'visible' && navigator.onLine) refresh(n => n+1); };
@@ -175,6 +186,7 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable, localPic
       const message = problem instanceof Error ? problem.message : '';
       if (message === 'Ключ отклонён провайдером') setError(t('Ключ отклонён провайдером'));
       else if (message === 'Квота провайдера исчерпана') setError(t('Квота провайдера исчерпана'));
+      else if (androidTutor() && / · (DNS|TCP|TLS|H2|HTTP1|BODY|START)$/.test(message)) setError(message);
       else setError(t('Не удалось применить настройку - проверь поля и подключение'));
     }
     finally { setBusy(false); }

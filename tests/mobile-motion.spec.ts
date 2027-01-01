@@ -8,22 +8,22 @@ test('reuse the mobile reveal in both directions and persist the last choice',as
   const button=page.locator('.topbar [data-palette-control]');
   await button.scrollIntoViewIfNeeded();
   await page.evaluate(()=>{
-    const start=document.startViewTransition.bind(document);
-    document.startViewTransition=(...args)=>{
-      const root=document.documentElement;
-      root.dataset.captures=String(Number(root.dataset.captures||0)+1);
-      const transition=start(...args);
-      void transition.ready.then(()=>{
-        const animation=document.getAnimations().find(a=>a instanceof CSSAnimation && a.animationName==='mobile-palette-reveal')!;
+    const root=document.documentElement;
+    document.startViewTransition=()=>{throw Error('The mobile wave must not capture the screen')};
+    const animate=Element.prototype.animate;
+    Element.prototype.animate=function(keyframes,options){
+      const animation=animate.call(this,keyframes,options);
+      if(animation.id==='mobile-palette-reveal'){
+        root.dataset.captures=String(Number(root.dataset.captures||0)+1);
         const sample=()=>{
-          if(!animation||animation.playState!=='running')return;
+          if(animation.playState==='idle')return;
           if(animation.playbackRate<0)root.dataset.reversed='yes';
           if(Number(animation.currentTime)>60)root.dataset.started='yes';
           requestAnimationFrame(sample);
         };
-        sample();
-      },()=>{root.dataset.skipped='yes'});
-      return transition;
+        requestAnimationFrame(sample);
+      }
+      return animation;
     };
   });
   const box=(await button.boundingBox())!;
