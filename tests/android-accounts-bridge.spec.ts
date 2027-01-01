@@ -104,6 +104,13 @@ test('standalone email login uses the account bridge and opens the code entry fo
   await expect(resend).toHaveClass('account-inline-action');
   expect(await resend.evaluate(button => getComputedStyle(button).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
   await expect(page.locator('.account-profile-sheet .sheet-close-icon')).toBeVisible();
+  await page.locator('.sheet-close-icon').click();
+  await page.getByRole('banner').getByRole('button',{name:'Гость',exact:true}).click();
+  await page.getByRole('button',{name:'Создать аккаунт по почте',exact:true}).click();
+  await expect(page.getByLabel('Код из письма')).toBeVisible();
+  const rect=(await page.locator('dialog[open]').boundingBox())!;
+  expect(rect.height).toBeLessThan(750);
+  expect(rect.width).toBeLessThan(365);
   await page.getByLabel('Код из письма').fill('123456');
   await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem('progress-authorized'))).toBe('yes');
   await page.evaluate(()=>sessionStorage.removeItem('session-read'));

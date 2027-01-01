@@ -60,7 +60,7 @@ test('Android keeps live snow during a palette change and sweeps only the touche
       ...read()};
   });
   expect(live.animations).toEqual(['mobile-palette-reveal']);
-  expect(live.clip).toMatch(/^path\(evenodd/);
+  expect(live.clip).toMatch(/^circle\(/);
   await expect(page.locator('html[data-mobile-reveal],.android-palette-layer')).toHaveCount(0);
   expect(live.same).toBe(true);expect(live.playing).toBe('running');expect(live.progress).toBeGreaterThan(0);
   const pixels=()=>snow.evaluate(el=>{
@@ -203,6 +203,9 @@ test('Android bounds the wave after a slow frame and reverses at the current rad
   await seedSyntheticProfile(page,{theme:'light'});
   const sample=await page.evaluate(async()=>{
     const button=document.querySelector<HTMLButtonElement>('.topbar [data-palette-control]')!;
+    const mutations: string[]=[];
+    const observer=new MutationObserver(()=>mutations.push(document.documentElement.dataset.theme!));
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
     const start=performance.now();
     button.click();
     const next=()=>new Promise(requestAnimationFrame);
@@ -222,8 +225,10 @@ test('Android bounds the wave after a slow frame and reverses at the current rad
     button.click();
     const same=document.getAnimations().includes(animation);
     await next();await next();
-    return {duration:Number(animation.effect!.getTiming().duration),before,after:Number(animation.currentTime),same,rate:animation.playbackRate};
+    observer.disconnect();
+    return {mutations,duration:Number(animation.effect!.getTiming().duration),before,after:Number(animation.currentTime),same,rate:animation.playbackRate};
   });
+  expect(sample.mutations).toEqual([]);
   expect(sample.duration).toBeGreaterThanOrEqual(590);
   expect(sample.same).toBe(true);
   expect(sample.rate).toBe(-1);
@@ -247,7 +252,7 @@ test('settings suggestion tracks swipes, springs back on cancel and only changes
     await send('touchStart',0);
     await send('touchMove',(direction||1)*40);
     await send('touchMove',(direction||1)*100);
-    await expect.poll(()=>row.evaluate(n=>Math.abs(parseFloat(getComputedStyle(n).translate)))).toBeGreaterThan(20);
+    await expect.poll(()=>row.evaluate(n=>Math.abs(parseFloat(getComputedStyle(n).translate)))).toBeGreaterThan(95);
     await send(direction?'touchEnd':'touchCancel');
     await expect(page.locator('.home-advice-card[inert]')).toHaveCount(0);
     if(direction)await expect(row.locator('h3')).not.toHaveText(before[0]);
@@ -255,5 +260,87 @@ test('settings suggestion tracks swipes, springs back on cancel and only changes
     await expect(cards.last().locator('h3')).toHaveText(before[1]);
     await expect(page).not.toHaveURL(/settings/);
     await row.evaluate(n=>Promise.allSettled(n.getAnimations().map(a=>a.finished)));
+  }
+});
+
+test('held buttons follow vertical Android touches without activating after a drag',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.goto('/#/');
+  const cdp=await page.context().newCDPSession(page);
+  for (const selector of ['.topbar-settings','.home-advice-card .button']){
+    const button=page.locator(selector).first();
+    await button.scrollIntoViewIfNeeded();
+    const b=(await button.boundingBox())!;
+    const send=(type:string,dy?:number)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:dy===undefined?[]:[{x:b.x+b.width/2,y:b.y+b.height/2+dy}]});
+    await send('touchStart',0);
+    await page.waitForTimeout(260);
+    await send('touchMove',18);
+    await send('touchMove',64);
+    await expect.poll(()=>button.evaluate(el=>Math.abs(parseFloat(getComputedStyle(el).translate.split(' ')[1])||0))).toBeGreaterThan(7);
+    await send('touchEnd');
+    await expect(button).not.toHaveAttribute('data-glass-held','');
+    await expect(page).toHaveURL(/#\/$/);
+  }
+});
+
+test('reset stays inside a compact dialog and can be cancelled',async({page})=>{
+  await seedSyntheticProfile(page);
+  await page.goto('/#/settings');
+  await page.locator('.reset-data > button').click();
+  const sheet=page.locator('dialog.reset-sheet');
+  await expect(sheet).toBeVisible();
+  const rect=(await sheet.boundingBox())!;
+  expect(rect.width).toBeLessThan(350);
+  expect(rect.height).toBeLessThan(740);
+  await page.setViewportSize({width:360,height:385});
+  await sheet.locator('input').focus();
+  await expect.poll(()=>sheet.evaluate(s=>s.getBoundingClientRect().bottom)).toBeLessThan(385);
+  await sheet.getByRole('button',{name:'Отмена',exact:true}).click();
+  await expect(sheet).toBeHidden();
+});
+
+test('mobile wave paints a single disc without rectangular gaps on both themes',async({page})=>{
+  await seedSyntheticProfile(page,{theme:'light'});
+  await page.goto('/#/');
+  const button=page.locator('.topbar [data-palette-control]');
+  await expect(button).toBeVisible();
+  for(const theme of ['light','dark']){
+    const mask=await page.evaluate(()=>{
+      const proto=Animation.prototype;
+      const descriptor=Object.getOwnPropertyDescriptor(proto,'currentTime')!;
+      Object.defineProperty(proto,'currentTime',{...descriptor,set(this:Animation,value:number){
+        descriptor.set!.call(this,this.id==='mobile-palette-reveal'?Math.min(160,value):value);
+      }});
+      (window as any).resumeWave=()=>Object.defineProperty(proto,'currentTime',descriptor);
+      const control=document.querySelector<HTMLElement>('.topbar [data-palette-control]')!;
+      control.click();
+      return document.documentElement.dataset.theme;
+    });
+    expect(mask).toBe(theme);
+    await page.waitForFunction(()=>document.getAnimations().some(a=>a.id==='mobile-palette-reveal'&&Number(a.currentTime)===160));
+    const screenshot=await page.screenshot();
+    const mismatch=await page.evaluate(async ({data,theme})=>{
+      const clip=getComputedStyle(document.querySelector('.mobile-palette')!).clipPath;
+      const [radius,x,y]=clip.match(/[0-9.]+/g)!.map(Number);
+      const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+      const canvas=document.createElement('canvas');canvas.width=innerWidth;canvas.height=innerHeight;
+      const ctx=canvas.getContext('2d')!;ctx.drawImage(img,0,0,innerWidth,innerHeight);
+      const pixels=ctx.getImageData(0,0,innerWidth,innerHeight).data;
+      let wrong=0,count=0;
+      for(let j=16;j<innerHeight-24;j+=32)for(let i=16;i<innerWidth-16;i+=32){
+        const distance=Math.hypot(i-x,j-y)-radius;
+        if(Math.abs(distance)<24)continue;
+        let light=0;
+        for(let dy=-8;dy<8;dy++)for(let dx=-8;dx<8;dx++){
+          if(pixels[4*((j+dy)*innerWidth+i+dx)+1]>135)light++;
+        }
+        if((light>128)!==((distance>0)===(theme==='light')))wrong++;
+        count++;
+      }
+      (window as any).resumeWave();
+      return wrong/count;
+    },{data:screenshot.toString('base64'),theme});
+    expect(mismatch).toBeLessThan(.08);
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme==='light'?'dark':'light');
   }
 });

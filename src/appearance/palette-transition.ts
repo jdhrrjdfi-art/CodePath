@@ -1,4 +1,4 @@
-import {resolvedTheme} from './settings';
+import {appearanceTokens, resolvedTheme, type AccentColor} from './settings';
 import {flushSync} from 'react-dom';
 import {motionSpeedMultiplier} from './motion-presets';
 import {beginBackgroundWaves,paletteRadius,prepareOutgoingBackground} from './background-renderer';
@@ -89,13 +89,23 @@ function mirrorMotion(source: HTMLElement, copy: HTMLElement) {
 
 // The live page always shows the newest theme. Each older front flips which
 // theme is visible, so one even-odd clip can draw the whole burst of rings.
-function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: HTMLCanvasElement, mobile?:{duration:number;end:()=>void}) {
+function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: HTMLCanvasElement, mobile?:{duration:number;end:()=>void;preview?:'light'|'dark'}) {
   const root = document.documentElement;
   const {x,y} = origin ?? {x: innerWidth - 48, y: 32};
   const w = innerWidth, h = innerHeight;
   const radius = Math.ceil(Math.hypot(Math.max(x, w-x), Math.max(y, h-y))) + 4;
   const duration = mobile?.duration ?? Math.round(570 * motionSpeedMultiplier(root.dataset.motionSpeed));
   const {host,body,shadow} = paletteHost('home-palette',surfaceSheet());
+  // Draw the requested palette inside a simple expanding disc. The live
+  // document stays in its original theme until the disc covers it completely.
+  const preview = mobile?.preview;
+  if (mobile) host.classList.add('mobile-palette');
+  if (preview) {
+    host.dataset.theme = preview;
+    const tokens = appearanceTokens(preview, (root.dataset.accent || 'sage') as AccentColor, false, root.dataset.customAccent || undefined);
+    for (const [key,value] of Object.entries(tokens)) host.style.setProperty(key,value);
+    host.style.colorScheme = preview;
+  }
   const panels = Array.from(content.querySelectorAll<HTMLElement>('.settings-page > .settings-section'));
   const bounds = panels.map(panel => panel.getBoundingClientRect());
   const shell = content.cloneNode(true) as HTMLElement;
@@ -216,30 +226,35 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
   }
   function advance(change: () => void) {
     const theme = root.dataset.theme!;
-    const previous = backgrounds.get(theme) ?? getComputedStyle(backdrop).background;
+    const previous = preview ? '' : backgrounds.get(theme) ?? getComputedStyle(backdrop).background;
     backgrounds.set(theme,previous);
     const tokens = root.style.cssText;
-    const toggle = content.querySelector('[data-palette-control]')?.cloneNode(true);
+    const toggle = !preview && content.querySelector('[data-palette-control]')?.cloneNode(true);
     // Two presses can arrive in one frame. Identical circles would cancel
     // in an even-odd path, so keep at least one sample between fronts.
     const elapsed = Math.max(duration/32, Number(animation?.currentTime ?? 0));
     animation?.cancel();
 
-    if (!root.dataset.homeReveal) root.dataset.homeReveal = 'true';
-    wallpaper?.capture();
-    change();
-    if (root.dataset.theme === theme) return stop();
+    if (!preview && !root.dataset.homeReveal) root.dataset.homeReveal = 'true';
+    wallpaper?.capture(preview ? {theme:preview,accent:host.style.getPropertyValue('--accent')} : undefined);
+    if (!preview) {
+      change();
+      if (root.dataset.theme === theme) return stop();
+    }
     wallpaper?.paint();
     paper.style.background = previous;
-    if (host.dataset.theme !== theme) {
+    if (!preview && host.dataset.theme !== theme) {
       host.dataset.theme = theme;
       host.style.cssText = tokens;
       offsets();
       if (toggle) shell.querySelector('[data-palette-control]')?.replaceWith(toggle);
     }
+    if (mobile) root.dataset.mobileReveal='';
     if (!host.isConnected) document.body.append(host);
     if (mobile) {
-      syncMain();
+      // Reading main.scrollTop after mounting the shadow would synchronously
+      // lay out both pages before the first frame. Use the pre-mount sample.
+      if (copiedMain && initialScroll) copiedMain.scrollTop=initialScroll;
       if (snowCopy && drift?.width && drift.height) snowCopy.drawImage(drift,0,0);
       main?.addEventListener('scroll',syncMain,{passive:true});
       window.addEventListener('scroll',scroll,{passive:true});
@@ -252,10 +267,10 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
     // A single circle has an exact cubic interpolation. Only overlapping
     // circles need individual timelines as the older ones reach the edge.
     const single = starts.length === 1;
-    const frames = single ? [{clipPath:clipAt(0)}, {clipPath:clipAt(duration)}]
+    const frames = preview ? [0,radius].map(r=>({clipPath:'circle('+r+'px at '+x+'px '+y+'px)'})) : single ? [{clipPath:clipAt(0)}, {clipPath:clipAt(duration)}]
       : Array.from({length: 33}, (_, i) => ({clipPath: clipAt(duration*i/32)}));
     const wipe = host.animate(frames, {id:mobile?'mobile-palette-reveal':'desktop-palette-reveal',duration,fill:'both',
-      easing:single ? 'cubic-bezier(.333333,0,.666667,1)' : 'linear'});
+      easing:preview ? 'cubic-bezier(.2,.48,.38,1)' : single ? 'cubic-bezier(.333333,0,.666667,1)' : 'linear'});
     animation = wipe;
     watchProgress(wipe);
     wipe.onfinish = () => { if (animation === wipe) stop(); };
@@ -300,6 +315,9 @@ function surfaceSheet(){
     .palette-body>.app-backdrop{position:absolute!important;inset:0!important;z-index:0!important;}
     .palette-body :is(.app-shell,.setup-screen){opacity:1!important;}
     *,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;}
+    /* Android WebView reuses rectangular backdrop tiles across a circular
+       clip. Only the temporary replica must avoid sampling the live layer. */
+    :host(.mobile-palette) *, :host(.mobile-palette) *::before, :host(.mobile-palette) *::after,
     :host(:not(.home-palette)) *, :host(:not(.home-palette)) *::before, :host(:not(.home-palette)) *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
   `);return sheet;
 }
@@ -529,32 +547,33 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
   }
   const speed=motionSpeedMultiplier(root.dataset.motionSpeed);
   const duration=Math.round((root.dataset.motionStyle==='airy'?740:root.dataset.motionStyle==='spring'?590:650)*speed);
-  let pending:(()=>void)|undefined;
+  let pending:(()=>void)|undefined=target ? commit : undefined;
   let applied=false;
   const end=()=>{
     if(mobileReveal!==current)return;
     mobileReveal=undefined;
-    if(pending) flushSync(pending);
+    if (pending) {
+      root.dataset.homeReveal='true';
+      try { flushSync(pending); } finally { delete root.dataset.homeReveal; }
+    }
     delete root.dataset.mobileReveal;
   };
-  // Clip a live outgoing palette over the real interactive screen. Never
-  // capture the viewport or redirect clicks from an inert screenshot.
+  // Cancelling before completion must never apply the intermediate theme.
   origin=point;
-  const scene=beginThemeReveal(content,backdrop,canvas,{duration,end});
+  const scene=beginThemeReveal(content,backdrop,canvas,{duration,end,preview:target});
   origin=undefined;
   const current:MobileReveal={
     target,
     retarget(theme,change){
       current.target=resolvedTheme(theme);
-      pending=theme===preference?undefined:change;
+      pending=current.target===target ? change : undefined;
       scene.direction(current.target===target);
     },
     settle:scene.stop
   };
   mobileReveal=current;
-  root.dataset.mobileReveal='';
   try { scene.advance(()=>{applied=true;flushSync(commit);}); }
-  catch { scene.stop(); if(!applied)flushSync(commit); }
+  catch { scene.stop(); if(!target && !applied)flushSync(commit); }
 }
 export function transitionPalette(commit:()=>void, preference?:ThemePreference){
   if (compactPalette() || mobileReveal) return compactTransition(commit, preference);

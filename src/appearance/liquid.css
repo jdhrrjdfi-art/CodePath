@@ -303,3 +303,10 @@
     & > [data-kind=course] {grid-row:1 / span 2}
   }
 }
+
+.home-advice-card[data-kind=setting][data-swiping] {
+  transition:none!important;will-change:translate;
+}
+.home-advice-card[data-kind=setting] .home-advice-link {
+  -webkit-user-drag:none;user-select:none;-webkit-touch-callout:none;
+}

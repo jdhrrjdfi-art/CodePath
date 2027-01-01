@@ -60,7 +60,9 @@ export class MotionList extends Component<Props, State, Map<HTMLElement, Box> | 
     }
     const after = positions(host);
     const swap = this.props.swap && rows.length > count;
-    const exitTime = Math.round(Math.min(185,timing.duration*.55));
+    const outgoing = nodes.slice(count).find(n=>n.dataset.swipeDirection);
+    const direction = outgoing?.dataset.swipeDirection==='right' ? 1 : -1;
+    const exitTime = Math.round(Math.min(430,Math.max(260,timing.duration*1.12)));
     nodes.forEach((node, i) => {
       const prev = before.get(node), next = after.get(node)!;
       const leaving = i >= count;
@@ -77,7 +79,9 @@ export class MotionList extends Component<Props, State, Map<HTMLElement, Box> | 
         style.setProperty('--row-h', prev.height + 'px');
         frames = [{ opacity: prev.opacity, transform: 'none' }, { opacity: 0, transform: 'translateY(-6px) scale(.985)' }];
         if (swap) {
-          frames = [{ opacity:prev.opacity, transform:'none' }, { opacity:0, transform:node.dataset.swipeDirection==='right'?'translate3d(36px,0,0)':'translate3d(-36px,0,0)' }];
+          const sign=node.dataset.swipeDirection==='right'?1:-1;
+          const remaining=node.dataset.swipeDirection ? Math.max(24,prev.width+12-sign*prev.x) : 72;
+          frames = [{ opacity:prev.opacity, transform:'none' }, { opacity:0, transform:'translate3d('+sign*remaining+'px,0,0)' }];
         }
         duration = swap ? exitTime : timing.duration * .72;
       } else if (!prev) {
@@ -89,10 +93,10 @@ export class MotionList extends Component<Props, State, Map<HTMLElement, Box> | 
       }
       const replacing = !prev && swap;
       if (replacing) {
-        frames = [{opacity:0,transform:'translate3d(18px,0,0)'},{opacity:1,transform:'none'}];
-        duration = Math.min(280,timing.duration*.85);
+        frames = [{opacity:0,transform:'translate3d('+(-direction*(outgoing?90:48))+'px,0,0)'},{opacity:1,transform:'none'}];
+        duration = Math.min(500,Math.max(330,timing.duration*1.4));
       }
-      const move = node.animate(frames, { duration, delay: replacing ? exitTime : 0, easing: leaving ? 'ease-in' : timing.easing, fill: 'both' });
+      const move = node.animate(frames, { duration, delay: replacing ? exitTime*.56 : 0, easing: swap ? 'cubic-bezier(.21,.66,.23,1)' : leaving ? 'ease-in' : timing.easing, fill: 'both' });
       move.id = leaving ? 'codepath-list-exit' : prev ? 'codepath-reorder' : 'codepath-list-enter';
       this.moves.set(node, move);
       trackLayoutMotion(move, () => {

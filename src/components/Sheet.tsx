@@ -26,11 +26,22 @@ export function Sheet({ open, title, onClose, children, footer, iconClose = fals
         element.dataset.anchored='true';
       }
     }
+    const viewport=window.visualViewport;
+    const fit=()=>{
+      if (!viewport || mode!=='modal') return;
+      element.style.setProperty('--dialog-height',viewport.height+'px');
+      element.style.setProperty('--dialog-top',viewport.offsetTop+'px');
+    };
+    fit();
+    viewport?.addEventListener('resize',fit);
+    viewport?.addEventListener('scroll',fit);
     const outside = (event: PointerEvent) => { if (mode === 'popover' && !element.contains(event.target as Node)) close.current(); };
     const escape = (event: KeyboardEvent) => { if (mode === 'popover' && event.key === 'Escape') close.current(); };
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('keydown', escape);
     return () => {
+      viewport?.removeEventListener('resize',fit);
+      viewport?.removeEventListener('scroll',fit);
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('keydown', escape);
       // A non-modal popover may finish closing after focus has moved to another control.

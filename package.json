@@ -8,16 +8,14 @@
   "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Повторное нажатие разворачивает волну темы. Снег и фон продолжают двигаться.",
-      "Рекомендации настроек снова чередуются. Смахивание закрывает одну карточку.",
-      "Кнопки тянутся за пальцем и пружинят при отпускании.",
-      "Добавлены резервное разрешение адреса и подключение по HTTP/1.1 для входа и ИИ. Ошибки показывают этап соединения."
+      "Тема меняется по кругу. При отмене исходная тема остаётся на месте.",
+      "Кнопки можно оттягивать после удержания. Карточки рекомендаций следуют за пальцем.",
+      "Регистрация по почте и сброс данных открываются в компактных окнах. Можно вернуться к вводу кода."
     ],
     "en": [
-      "Tap again to reverse the theme wave while snow and wallpaper keep moving.",
-      "Settings tips rotate again, replacing only the dismissed card.",
-      "Buttons follow your finger and spring back when released.",
-      "Account and AI checks can use another DNS resolver and HTTP/1.1. Errors identify the connection stage."
+      "Reverse the circular reveal without changing the original theme.",
+      "Hold and pull buttons. Settings tips follow your swipe.",
+      "Email registration and reset use compact dialogs. Reopen the code form without requesting another email."
     ]
   },
   "description": "Local-first programming practice with real browser execution",

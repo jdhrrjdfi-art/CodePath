@@ -214,7 +214,7 @@ export function prepareOutgoingBackground(canvas: HTMLCanvasElement, layer: HTML
   if (!context) return;
   layer.append(surface);
   return {
-    capture() { renderer.outgoing = {context, options:{...renderer.options}}; },
+    capture(palette?: Pick<BackgroundOptions,'theme'|'accent'>) { renderer.outgoing = {context, options:{...renderer.options,...palette}}; },
     paint() { renderer.repaint?.(); },
     release() { if (renderer.outgoing?.context === context) renderer.outgoing = undefined; }
   };

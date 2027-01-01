@@ -379,16 +379,17 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
     const drag=swipe.current;
     if (!drag || event.pointerId!==drag.pointer) return;
     swipe.current=null;
-    if(!drag.dx)return;
+    if(!drag.dx && !event.currentTarget.dataset.swiping)return;
     const card=event.currentTarget;
     blockClick.current=true;
     const offset=card.style.translate;
+    delete card.dataset.swiping;
     if(!cancel && Math.abs(drag.dx)>=Math.min(70,card.clientWidth*.22)) {
       card.dataset.swipeDirection=drag.dx<0?'left':'right';
       recordRecommendation(id,true);
     } else {
       card.style.translate='';
-      if(offset) card.animate([{translate:offset},{translate:'0px'}],{duration:180,easing:'ease-out'});
+      if(offset) card.animate([{translate:offset},{translate:'0px'}],{id:'advice-return',duration:390,easing:'cubic-bezier(.2,.95,.27,1.15)'});
     }
   }
   const heading = settings ? t('Рекомендации ИИ') : t('Рекомендуем');
@@ -410,20 +411,29 @@ export function HomeAdvice({ settings = false }: { settings?: boolean } = {}) {
         onPointerDown={event=>{
           blockClick.current=false;
           if(!isSetting || !event.isPrimary || event.button!==0 || (event.target as Element).closest('button')) return;
-          swipe.current={pointer:event.pointerId,x:event.clientX,y:event.clientY,dx:0};
+          const card=event.currentTarget;
+          const returning=card.getAnimations().find(a=>a.id==='advice-return');
+          let start=event.clientX;
+          if(returning){
+            const offset=parseFloat(getComputedStyle(card).translate)||0;
+            start-=offset;
+            returning.cancel();
+          }
+          swipe.current={pointer:event.pointerId,x:start,y:event.clientY,dx:0};
         }}
         onPointerMove={event=>{
           const drag=swipe.current;
           if(!drag || drag.pointer!==event.pointerId)return;
           const dx=event.clientX-drag.x;
-          if(!drag.dx){
+          if(!event.currentTarget.dataset.swiping){
+            if(Math.hypot(dx,event.clientY-drag.y)<6)return;
             if(Math.abs(event.clientY-drag.y)>Math.abs(dx)){swipe.current=null;return;}
-            if(Math.abs(dx)<8)return;
+            event.currentTarget.dataset.swiping='true';
             event.currentTarget.setPointerCapture(event.pointerId);
           }
           drag.dx=dx;
           if(document.documentElement.dataset.motion==='on' && document.documentElement.dataset.motionLevel!=='minimal')
-            event.currentTarget.style.translate= Math.sign(dx)*Math.min(Math.abs(dx)*.7,90)+'px';
+            event.currentTarget.style.translate= dx+'px';
         }}
         onPointerUp={event=>finishSwipe(event,id)}
         onPointerCancel={event=>finishSwipe(event,id,true)}

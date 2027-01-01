@@ -32,6 +32,14 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
   const frequency = 30 * (timing.rich ? 250 : 220) / timing.duration;
   let pose: number[] | undefined, last = 0;
   let frame = 0, point = down;
+  let dragged = false;
+  // A quick vertical swipe scrolls the page. After a deliberate hold,
+  // keep both axes with the button before Android can cancel the pointer.
+  const lockAfterHold = (e:TouchEvent) => {
+    if (e.cancelable && e.touches.length===1 && (dragged || e.timeStamp-down.timeStamp>=140)) e.preventDefault();
+  };
+  const touchButton = button && down.pointerType==='touch';
+  if (touchButton) tile.addEventListener('touchmove',lockAfterHold,{passive:false});
   const update = (now: number) => {
     frame = 0;
     if (!tile.isConnected) return;
@@ -76,12 +84,15 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
   const move = (event: PointerEvent) => {
     if (event.pointerId !== down.pointerId) return;
     point = event;
-    if (!frame) frame = requestAnimationFrame(update);
+    if (Math.hypot(point.clientX-down.clientX,point.clientY-down.clientY)>10) dragged = true;
+    if (!pose) update(performance.now());
+    else if (!frame) frame = requestAnimationFrame(update);
   };
   update(performance.now());
   tile.dataset.glassHeld = '';
   document.addEventListener('pointermove', move, { passive: true, capture: true });
   const dispose = () => {
+    tile.removeEventListener('touchmove',lockAfterHold);
     document.removeEventListener('pointermove', move, true);
     cancelAnimationFrame(frame);
     delete tile.dataset.glassHeld;
@@ -90,7 +101,7 @@ function holdGlass(tile: HTMLElement, down: PointerEvent) {
     tile.style.removeProperty('--glass-contact');
     tile.style.removeProperty('--glass-pull');
   };
-  return { dispose, velocity };
+  return { dispose, velocity, dragged:()=>touchButton && dragged };
 }
 
 export function installInteractionFeedback(getSettings: () => AppearanceSettings) {
@@ -98,6 +109,7 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   const removeSurfaces = installMotionSurfaces();
   const animations = new Set<Animation>();
   let pressed: Element | null = null;
+  let suppressClick: Element | null = null;
   let keyHeld = '';
   let held: ReturnType<typeof holdGlass>;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -135,6 +147,7 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   const pointerDown = (event: PointerEvent) => {
     if (!event.isPrimary || event.button !== 0) return;
     cancelPress();
+    suppressClick=null;
     // Horizontal swipes move this row directly. Avoid a second glass drag.
     pressed = pointerTarget(event.target);
     if (pressed instanceof HTMLElement && !pressed.matches('.home-advice-link') && pressed.matches(elasticControls) && glassEnabled() &&
@@ -146,6 +159,7 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
   const pointerUp = (event: PointerEvent) => {
     if (!pressed || keyHeld || !event.isPrimary) return;
     const element = pressed; pressed = null;
+    if (held?.dragged()) suppressClick=element;
     if (pointerTarget(event.target) === element || element.hasAttribute('data-glass-pull') || (held && event.type === 'pointercancel')) {
       surfaceMotion(element, 'release', 0, held?.velocity); released = element; releasedAt = performance.now();
     } else stopSurfaceMotion(element);
@@ -211,6 +225,9 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     const finish = () => { outline.remove(); animations.delete(animation); }; void animation.finished.then(finish, finish);
   }
   function handle(event: Event) {
+    if (event instanceof MouseEvent && event.detail && event.target instanceof Node && suppressClick?.contains(event.target)) {
+      suppressClick=null;event.preventDefault();event.stopImmediatePropagation();return;
+    }
     if (event.target instanceof Element && event.target.closest('.liquid-switch, .mobile-nav')) return;
     if (!event.isTrusted || !(event.target instanceof Element) || document.hidden) return;
     const element = event.target.closest(controls);

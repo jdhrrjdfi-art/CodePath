@@ -1517,6 +1517,7 @@ html[data-motion="on"] .sheet .profile-integration:hover, html[data-motion="on"]
   html[data-motion=on][data-liquid-press=on]:not([data-motion-level=minimal]) :is(button,a.button,.icon-button,summary):not(.liquid-switch,[role=slider]) {
     touch-action:pan-y pinch-zoom;
     -webkit-touch-callout:none;
+    &:is(.icon-button,.account-provider-icon,.topbar button,.sheet-close-icon) {touch-action:pinch-zoom}
   }
   html[data-motion=on]:not([data-motion-level=minimal]) [data-glass-held] {
     user-select:none;
@@ -1938,7 +1939,7 @@ html[data-platform=android-preview] .app-shell .interest-home .home-advice-grid 
 @media (max-width: 540px) { .update-settings > button.button { width:100%; } }
 
 /* The browser owns the reveal. Avoid animating colours a second time underneath it. */
-:root[data-mobile-reveal], :root[data-mobile-reveal] :is(.app-shell,.setup-screen) * {
+:root[data-mobile-reveal], :root[data-mobile-reveal][data-home-reveal] :is(.app-shell,.setup-screen) * {
   transition-property:transform,translate,scale,opacity,--glass-light!important;
 }
 html[data-platform=android-preview] .app-shell {

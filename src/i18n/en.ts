@@ -1601,6 +1601,8 @@ const translations: Readonly<Record<string, string>> = {
   "Не удалось загрузить аккаунты": "Could not load accounts",
   "Не удалось добавить аккаунт": "Could not add account",
   "Не удалось переключить аккаунт": "Could not switch accounts",
+  "Создать аккаунт по почте": "Sign up with email",
+  "Повторить проверку": "Try verification again",
   "Регистрация": "Sign up",
   "Не удалось сохранить ник": "Could not save username",
   "Подключаем…": "Connecting…",

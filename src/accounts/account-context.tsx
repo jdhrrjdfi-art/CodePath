@@ -60,7 +60,11 @@ export function AccountProvider({children}:{children:ReactNode}) {
   const show=useCallback(()=>{setMenuMode(false);setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
   const showMenu=useCallback((anchor:HTMLElement)=>{setMenuAnchor(anchor);setMenuMode(true);setError('');setSwitching(false);setMethod('options');setOpen(true);},[]);
   const [registering,setRegistering]=useState(false);
-  const showEmail=useCallback(()=>{setRegistering(false);setMenuMode(false);setError('');setMethod('email');setEmailCsrf('');setCode('');setEmail(rememberedEmail);setEditEmail(!rememberedEmail);setOpen(true);},[rememberedEmail]);
+  const showEmail=useCallback((signup=false)=>{
+    setRegistering(signup);setMenuMode(false);setError('');setMethod('email');setOpen(true);
+    if (emailCsrf && !userRef.current && !emailVerified && Date.now()<resendAt+540000) return;
+    setEmailCsrf('');setCode('');setEmail(signup?'':rememberedEmail);setEditEmail(signup||!rememberedEmail);
+  },[rememberedEmail,emailCsrf,emailVerified,resendAt]);
   useEffect(()=>{if(!open||method!=='email'||!emailCsrf)return;const timer=window.setInterval(()=>setClock(Date.now()),1000);return()=>window.clearInterval(timer);},[open,method,emailCsrf]);
   useEffect(()=>{
     const bridge=androidSignIn();
@@ -365,12 +369,13 @@ export function AccountProvider({children}:{children:ReactNode}) {
     try{await sync();await request('saved/switch',{slot},csrf,user.id);window.location.reload();}
     catch(reason){setError(reason instanceof Error?reason.message:'Не удалось переключить аккаунт');setBusy(false);}
   };
-  return <Context.Provider value={{mode,user,emailConfigured,googleConfigured:mobileGoogle||Boolean(clientId),githubConfigured,discordConfigured,linkingConfigured,startLink,resetSession,open:show,openMenu:showMenu,openEmail:showEmail,openDirectory:()=>{setOpen(false);setDirectoryOpen(true);},google,projects}}>{children}
-    <Sheet open={open} mode={menuMode&&method==='options'?'popover':'modal'} anchorElement={menuAnchor} className={'account-profile-sheet'+(!user&&!menuMode?' account-guest-screen':'')+(menuMode&&method==='options'?' account-profile-popover':'')} headerless={Boolean(user)&&method!=='email'} iconClose title={user?(method==='email'?t('Привязать почту'):(user.username??t('Выбери свой ник'))):t(method==='email'?(registering?'Регистрация':'Войти по почте'):'Вход и регистрация')} onClose={()=>setOpen(false)}>
+  return <Context.Provider value={{mode,user,emailConfigured,googleConfigured:mobileGoogle||Boolean(clientId),githubConfigured,discordConfigured,linkingConfigured,startLink,resetSession,open:show,openMenu:showMenu,openEmail:()=>showEmail(),openDirectory:()=>{setOpen(false);setDirectoryOpen(true);},google,projects}}>{children}
+    <Sheet open={open} mode={menuMode&&method==='options'?'popover':'modal'} anchorElement={menuAnchor} className={'account-profile-sheet'+(!user&&!menuMode?' account-guest-screen':'')+(method==='email'?' account-email-sheet':'')+(menuMode&&method==='options'?' account-profile-popover':'')} headerless={Boolean(user)&&method!=='email'} iconClose title={user?(method==='email'?t('Привязать почту'):(user.username??t('Выбери свой ник'))):t(method==='email'?(registering?'Регистрация':'Войти по почте'):'Вход и регистрация')} onClose={()=>setOpen(false)}>
       {mode==='error'&&<><p role="alert">{connectionError || t('Сервис аккаунтов временно недоступен')}</p><Button type="button" variant="secondary" onClick={()=>setBootstrapRetry(value=>value+1)}>{t('Повторить подключение')}</Button></>}
       {mode==='loading'&&open&&<p role="status">{t('Подключаем аккаунт')}</p>}
       {!user&&mode==='real'&&method==='options'&&<>
         <AccountProviders/>
+        {emailConfigured&&<Button type="button" className="account-register" onClick={()=>showEmail(true)}>{t('Создать аккаунт по почте')}</Button>}
       </>}
       {mode==='real'&&method==='email'&&<form key={emailCsrf?'code':'address'} className="account-login-step" data-private onSubmit={event=>{
         event.preventDefault();setError('');
@@ -388,11 +393,12 @@ export function AccountProvider({children}:{children:ReactNode}) {
         </>:<>
           <p>{t('Код отправлен на')} <strong>{email}</strong></p>
           <EmailCodeInput value={code} onChange={setCode} onComplete={value=>void verifyEmail(value)} disabled={busy} verified={emailVerified}/>
+          {error&&code.length===6&&!emailVerified&&<Button type="submit" disabled={busy}>{t('Повторить проверку')}</Button>}
           <button type="button" className="account-inline-action" disabled={busy||clock<resendAt} onClick={()=>{
             setBusy(true);setError('');
             void startEmailCode().then(result=>{setEmailCsrf(result.csrf);setCode('');setResendAt(Date.now()+result.retryAfter*1000);setClock(Date.now());}).catch(reason=>setError(reason.message)).finally(()=>setBusy(false));
           }}>{t('Отправить ещё раз')}{clock<resendAt?' · '+Math.ceil((resendAt-clock)/1000):''}</button>
-          <button type="button" className="account-inline-action" disabled={busy} onClick={()=>{setEmailCsrf('');setCode('');setError('');}}>{t('Другая почта')}</button>
+          <button type="button" className="account-inline-action" disabled={busy} onClick={()=>{setEmailCsrf('');setCode('');setEmail('');setEditEmail(true);setError('');}}>{t('Другая почта')}</button>
         </>}
       </form>}
       {switching&&user&&<section className="account-switcher"><h2>{t('Сменить аккаунт')}</h2>{savedAccounts.map(({slot,user:entry})=><button type="button" className="account-switch-option" key={entry.id} disabled={busy||entry.id===user.id||slot===null} onClick={()=>slot!==null&&void switchTo(slot)}><AccountAvatar name={entry.username??'?'} src={entry.avatar}/><span>{entry.username??t('Аккаунт')}</span>{entry.id===user.id&&<small>{t('Текущий')}</small>}</button>)}<Button variant="secondary" disabled={busy} onClick={()=>void addAccount()}>{t('Добавить аккаунт')}</Button><button type="button" className="account-inline-action" onClick={()=>setSwitching(false)}>{t('Назад')}</button></section>}
