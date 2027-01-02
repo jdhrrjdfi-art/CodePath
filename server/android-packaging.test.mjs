@@ -102,3 +102,10 @@ it('native source permits the expected Android update and network permissions an
   expect(source).toContain('onRenderProcessGone');
   expect(manifest).toContain('android:dataExtractionRules="@xml/data_extraction_rules"');
 });
+
+it('lets the external browser resolve its own login URL even when native DNS fails',async()=>{
+  const bridge=await readFile('android/app/src/main/java/dev/codepath/ai/preview/AccountBridge.java','utf8');
+  const open=bridge.slice(bridge.indexOf('if (provider == null'),bridge.indexOf('receive(activity.getIntent())'));
+  expect(open).toContain('launchBrowser(provider,reply)');
+  expect(open).not.toMatch(/getAllByName|browser-dns/);
+});

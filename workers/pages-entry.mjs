@@ -278,10 +278,27 @@ async function issueAppCode(env, origin, proof, subject) {
 
 async function accounts(request, env, pathname) {
   const oauthCallback = /^\/api\/accounts\/(github|discord)\/callback$/u.test(pathname) && request.method === 'GET';
+  const en=/^en\b/i.test(request.headers.get('accept-language')??'');
+  const language=en?'en':'ru';
+  // Android may open an external document after a browser verification step.
+  // Never create a login challenge from that request. A deliberate same-site
+  // link click starts the ordinary, origin-checked flow.
+  const mobile = /^\/api\/accounts\/android\/(google|github|discord)$/.exec(pathname);
+  if (mobile && request.method==='GET' && request.headers.get('sec-fetch-mode')==='navigate' &&
+      request.headers.get('sec-fetch-dest')==='document' && request.headers.get('sec-fetch-site')==='cross-site') {
+    const proof=new URL(request.url).searchParams.get('challenge');
+    if (!mobileProof(proof)) throw fail(400,'Открой вход из приложения');
+    const name={google:'Google',github:'GitHub',discord:'Discord'}[mobile[1]];
+    const heading=en?'Did you start sign-in in the CodePath app?':'Ты начал вход в приложении CodePath?';
+    const warning=en?'If someone sent you this link, close the page.':'Если ссылку прислал другой человек, закрой страницу.';
+    const label=en?'Continue with':'Продолжить через';
+    const landing=mobilePage(`<h1>${heading}</h1><p>${warning}</p><a href="/api/accounts/android/${mobile[1]}?challenge=${proof}">${label} ${name}</a>`,random(),'',language);
+    landing.headers.set('X-Frame-Options','DENY');
+    return landing;
+  }
   const origin = oauthCallback ? new URL(request.url).origin : requestOrigin(request);
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
   await rateLimit(env, `ip:${await hash(ip)}`, 600, 60_000);
-  const mobile = /^\/api\/accounts\/android\/(google|github|discord)$/.exec(pathname);
   if (mobile && request.method === 'GET') {
     const provider = mobile[1];
     const proof = new URL(request.url).searchParams.get('challenge');
@@ -295,7 +312,7 @@ async function accounts(request, env, pathname) {
       .bind(await hash('android:'+provider+':'+token),state,verifier,origin+'#android:'+proof,expires).run();
     const cookieValue = cookieHeader('cp_android_'+provider,token,600);
     if (google) {
-      const page = mobileGoogle(env.GOOGLE_CLIENT_ID,state,verifier,random());
+      const page = mobileGoogle(env.GOOGLE_CLIENT_ID,state,verifier,random(),language);
       page.headers.append('Set-Cookie',cookieValue);
       return page;
     }
@@ -321,6 +338,7 @@ async function accounts(request, env, pathname) {
     const prefix = origin+'#android:';
     if (!row?.origin.startsWith(prefix) || (mobile ? request.headers.get('x-codepath-csrf') !== row.csrf :
         params.get('state') !== row.nonce || !/^[A-Za-z0-9_-]{1,256}$/.test(params.get('code') ?? ''))) {
+      if (en) return mobilePage('<h1>Sign-in incomplete</h1><p>Return to the app and try again.</p>',random(),'','en');
       return mobilePage('<h1>Вход не завершён</h1><p>Вернись в приложение и повтори вход.</p>',random());
     }
     const consumed = await env.DB.prepare('DELETE FROM account_challenges WHERE digest=?').bind(digest).run();
@@ -331,7 +349,7 @@ async function accounts(request, env, pathname) {
         : await oauthSubject(provider,env,origin,params.get('code'),row.csrf);
     } catch { throw fail(401,'Не удалось подтвердить вход'); }
     const code = await issueAppCode(env,origin,row.origin.slice(prefix.length),subject);
-    const response = mobile ? json(200,{code}) : returnToApp(code,random());
+    const response = mobile ? json(200,{code}) : returnToApp(code,random(),language);
     response.headers.append('Set-Cookie',cookieHeader('cp_android_'+provider,'',0));
     return response;
   }

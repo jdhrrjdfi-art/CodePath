@@ -1,4 +1,4 @@
-import { androidTutor, serviceFailure } from '../accounts/android-request';
+import { androidTutor, serviceFailure, onServiceRecovery } from '../accounts/android-request';
 import { fetchTutor, previewServer } from '../ai/tutor-fetch';
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Cloud, KeyRound } from 'lucide-react';
@@ -147,22 +147,8 @@ function WebAiSettings({ onboarding, onConnectionChange, beforeDisable, localPic
 
   useEffect(()=>{
     if (device || status!==null || !androidTutor()) return;
-    const retry=()=>{if (!document.hidden && navigator.onLine) refresh(value=>value+1);};
-    window.addEventListener('online',retry);
-    document.addEventListener('visibilitychange',retry);
-    return ()=>{
-      window.removeEventListener('online',retry);
-      document.removeEventListener('visibilitychange',retry);
-    };
-  },[device,status]);
-
-  useEffect(() => {
-    if (!localPicker || device || status !== null) return;
-    const retry = () => { if (document.visibilityState === 'visible' && navigator.onLine) refresh(n => n+1); };
-    window.addEventListener('online',retry);
-    document.addEventListener('visibilitychange',retry);
-    return () => {window.removeEventListener('online',retry);document.removeEventListener('visibilitychange',retry);};
-  }, [device, status, localPicker]);
+    return onServiceRecovery(()=>refresh(n=>n+1),revision===0);
+  },[device,status,revision]);
 
   const reuse = !key.trim() && saved?.model === model.trim();
   const provider = reuse ? saved?.provider : apiProvider(key, model);

@@ -265,3 +265,42 @@ test('taps do not select control names while text fields remain selectable',asyn
  expect(await button.evaluate(e=>getComputedStyle(e).userSelect)).toBe('none');expect(await page.evaluate(()=>getSelection()?.toString())).toBe('');
  await profileTrigger(page).click();await page.locator('.account-profile-sheet .profile-name-edit').click();const field=page.locator('#profile-nickname');await expect(field).toHaveCSS('user-select','text');await field.selectText();expect(await field.evaluate(e=>(e as HTMLInputElement).selectionEnd!-(e as HTMLInputElement).selectionStart!)).toBeGreaterThan(0);
 });
+
+test('language plate fills the track and follows a drag until release',async({page})=>{
+  await accounts(page,false);
+  const group=page.locator('.topbar .language-switch');
+  const track=(await group.boundingBox())!;
+  const plate=group.locator('.language-switch-indicator');
+  const box=(await plate.boundingBox())!;
+  expect(track.height-box.height).toBeLessThanOrEqual(2);
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  await page.mouse.down();
+  await page.mouse.move(track.x+track.width*.75,box.y+box.height/2,{steps:6});
+  await expect(group).toHaveAttribute('data-language','ru');
+  await expect.poll(async()=> (await plate.boundingBox())!.width).toBeGreaterThan(box.width+1);
+  await page.mouse.up();
+  await expect(group).toHaveAttribute('data-language','en');
+});
+
+test('mobile web snow stays on the dock while scrolling and resizing',async({page})=>{
+  await page.setViewportSize({width:390,height:800});
+  await seedSyntheticProfile(page);
+  const toggle=page.getByRole('switch',{name:'Падающий снег'});
+  if(await toggle.getAttribute('aria-checked')!=='true')await toggle.click();
+  await expect(page.locator('.dock-snow')).toBeVisible();
+  for(const height of [800,710,808]){
+    await page.setViewportSize({width:390,height});
+    const frames=await page.evaluate(async()=>{
+      const nav=document.querySelector('.mobile-nav')!, snow=document.querySelector('.dock-snow')!;
+      const gaps=[];
+      for(const y of [0,160,380,210,0]){
+        window.scrollTo(0,y);
+        await new Promise(requestAnimationFrame);
+        gaps.push([scrollY,snow.getBoundingClientRect().top+28-nav.getBoundingClientRect().top]);
+      }
+      return gaps;
+    });
+    expect(Math.max(...frames.map(([scroll])=>scroll))).toBeGreaterThan(100);
+    expect(frames.every(([,gap])=>Math.abs(gap)<.6)).toBe(true);
+  }
+});

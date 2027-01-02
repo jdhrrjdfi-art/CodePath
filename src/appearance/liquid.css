@@ -310,3 +310,11 @@
 .home-advice-card[data-kind=setting] .home-advice-link {
   -webkit-user-drag:none;user-select:none;-webkit-touch-callout:none;
 }
+
+.segmented-control {touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.segmented-control[data-sliding] > .segment-indicator {transform:none!important;transition:none!important}
+@media(prefers-reduced-motion:no-preference) {
+  html[data-motion=on]:not([data-motion-level=minimal]) .segmented-control[data-held] > .segment-indicator {
+    scale:1.08;transition:scale var(--enter-duration) var(--ease-surface);
+  }
+}

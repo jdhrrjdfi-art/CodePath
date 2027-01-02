@@ -94,6 +94,16 @@ test('Android deposits only real contacts on an initially empty dock',async({pag
   await toggle.tap();
   const canvas=page.locator('.dock-snow');
   await expect(canvas).toBeVisible();
+  expect(await canvas.evaluate(el=>{
+    const nav=document.querySelector('.mobile-nav')!;
+    const gap=()=>el.getBoundingClientRect().top+28-nav.getBoundingClientRect().top;
+    const first=gap();
+    document.documentElement.style.setProperty('--dock-bottom','32px');
+    const shifted=nav.getBoundingClientRect().bottom;
+    const second=gap();
+    document.documentElement.style.removeProperty('--dock-bottom');
+    return [first,second,innerHeight-shifted];
+  })).toEqual([0,0,32]);
   const coverage=()=>canvas.evaluate(el=>{
     const c=el as HTMLCanvasElement;
     const pixels=c.getContext('2d')!.getImageData(0,0,c.width,c.height).data;
@@ -343,4 +353,68 @@ test('mobile wave paints a single disc without rectangular gaps on both themes',
     expect(mismatch).toBeLessThan(.08);
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme==='light'?'dark':'light');
   }
+});
+
+test('mobile handoff never fades back through the old colours',async({page})=>{
+  await seedSyntheticProfile(page,{theme:'light'});
+  const fades=await page.evaluate(async()=>{
+    const button=document.querySelector<HTMLButtonElement>('.topbar [data-palette-control]')!;
+    const frames:string[]=[];
+    for (const theme of ['dark','light']) {
+      button.click();
+      while(document.documentElement.dataset.theme!==theme) await new Promise(requestAnimationFrame);
+      for(let i=0;i<4;i++){
+        await new Promise(requestAnimationFrame);
+        for(const a of document.getAnimations()) if(a instanceof CSSTransition && /color|fill|stroke/.test(a.transitionProperty))
+          frames.push(a.transitionProperty);
+      }
+    }
+    return [...new Set(frames)];
+  });
+  expect(fades).toEqual([]);
+});
+
+test('Android English includes the navigation, settings and account sheet',async({page})=>{
+  await page.addInitScript(()=>{
+    const bridge={onmessage:null as null|((e:MessageEvent<string>)=>void),postMessage(raw:string){
+      const {id,path}=JSON.parse(raw);
+      const body=path==='config'?{configured:true,emailConfigured:true,githubConfigured:true,discordConfigured:true}:{user:null,csrf:null};
+      queueMicrotask(()=>bridge.onmessage?.(new MessageEvent('message',{data:JSON.stringify({id,status:200,body})})));
+    }};
+    Object.assign(window,{CodePathAccounts:bridge,CodePathSignIn:{postMessage(){}}});
+  });
+  await seedSyntheticProfile(page,{interfaceLanguage:'en'});
+  const russian=async()=>page.evaluate(()=>Array.from(document.querySelectorAll('main,.mobile-nav,.topbar,dialog[open]'))
+    .flatMap(el=>[(el as HTMLElement).innerText,...Array.from(el.querySelectorAll('[aria-label],[title],[placeholder]'),n=>
+      [n.getAttribute('aria-label'),n.getAttribute('title'),n.getAttribute('placeholder')].join(' '))])
+    .flatMap(text=>text.split('\n')).filter(line=>/[а-яё]/i.test(line)));
+  await expect(page.locator('html')).toHaveAttribute('lang','en');
+  await page.getByRole('banner').getByRole('button',{name:'Guest',exact:true}).click();
+  await expect(page.locator('dialog[open]')).toBeVisible();
+  expect.soft(await russian()).toEqual([]);
+  await page.locator('.sheet-close-icon').click();
+  for(const route of ['progress','path','','settings']){
+    await page.goto('/#/'+route);
+    await expect(page.locator('main')).toBeVisible();
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    expect.soft(await russian(),route).toEqual([]);
+  }
+});
+
+test('touch cancel restores the speed plate without changing the preference',async({page})=>{
+  await seedSyntheticProfile(page);
+  const group=page.locator('.glass-speed');
+  await group.scrollIntoViewIfNeeded();
+  const selected=group.locator('[aria-pressed=true]');
+  const text=await selected.innerText();
+  const box=(await selected.boundingBox())!;
+  const x=box.x+box.width/2, y=box.y+box.height/2;
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+50,y}]});
+  await expect(group).toHaveAttribute('data-sliding','');
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  await expect(group).not.toHaveAttribute('data-held','');
+  await expect(selected).toHaveText(text);
+  await expect.poll(async()=>Math.abs((await group.locator('.segment-indicator').boundingBox())!.x-box.x)).toBeLessThan(1);
 });

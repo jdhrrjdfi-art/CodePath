@@ -74,3 +74,29 @@ it('binds the Google button to a fresh nonce and rejects missing credentials',as
   expect((await call('android/google',page.headers.get('set-cookie').split(';')[0],
     {credential:'invalid'},{'X-CodePath-Csrf':csrf})).status).toBe(401);
 });
+
+it.each(['google','github','discord'])('confirms an external Android %s navigation on the service before starting login',async provider=>{
+  const {call,proof,sql}=fixture();
+  const path='android/'+provider+'?challenge='+proof;
+  const headers={'Sec-Fetch-Site':'cross-site','Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document'};
+  const landing=await call(path,'',undefined,headers);
+  expect(landing.status).toBe(200);
+  expect(landing.headers.has('set-cookie')).toBe(false);
+  expect(await landing.text()).toContain('href="/api/accounts/'+path+'"');
+  expect(sql.prepare('SELECT count(*) AS n FROM account_challenges').get().n).toBe(0);
+  expect((await call(path,'',undefined,{...headers,'Sec-Fetch-Site':'same-origin'})).status).toBe(provider==='google'?200:302);
+  expect((await call(path,'',undefined,{...headers,'Sec-Fetch-Dest':'iframe'})).status).toBe(403);
+  expect((await call('android/exchange','',{code:random(),verifier:random()},headers)).status).toBe(403);
+  expect((await call('email/start','',{email:'a@example.test'},headers)).status).toBe(403);
+});
+
+it('localizes the browser sign-in page and continuation for English browsers',async()=>{
+  const {call,proof}=fixture();
+  const path='android/google?challenge='+proof;
+  for (const headers of [{},{'Sec-Fetch-Site':'cross-site','Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document'}]) {
+    const response=await call(path,'',undefined,{'Accept-Language':'en-US,en;q=0.9',...headers});
+    const html=await response.text();
+    expect(html).toContain('lang="en"');
+    expect(html).not.toMatch(/[а-яё]/i);
+  }
+});

@@ -8,14 +8,16 @@
   "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Тема меняется по кругу. При отмене исходная тема остаётся на месте.",
-      "Кнопки можно оттягивать после удержания. Карточки рекомендаций следуют за пальцем.",
-      "Регистрация по почте и сброс данных открываются в компактных окнах. Можно вернуться к вводу кода."
+      "Вход через браузер открывается без предварительной проверки DNS. Аккаунты и ИИ повторно проверяют соединение после сетевого сбоя.",
+      "Для входа и регистрации по почте осталась одна кнопка.",
+      "Снег держится на нижней панели при прокрутке. Переключатели языка, скорости и статистики можно перетаскивать.",
+      "Исправлена вспышка старых цветов при смене темы."
     ],
     "en": [
-      "Reverse the circular reveal without changing the original theme.",
-      "Hold and pull buttons. Settings tips follow your swipe.",
-      "Email registration and reset use compact dialogs. Reopen the code form without requesting another email."
+      "Browser sign-in now opens without a separate DNS check. Accounts and AI recheck the connection after a network failure.",
+      "Use one email button to sign in or create an account.",
+      "Snow stays on the bottom bar as you scroll. Drag the selector to change language, animation speed or statistics.",
+      "Fixed a flash of the previous colours when switching themes."
     ]
   },
   "description": "Local-first programming practice with real browser execution",

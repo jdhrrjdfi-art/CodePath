@@ -228,7 +228,7 @@ dialog.sheet:is(.account-guest-screen,.account-email-sheet,.reset-sheet) .sheet-
 }
 dialog.sheet:is(.account-guest-screen,.account-email-sheet,.reset-sheet) .sheet-heading {padding:16px 20px 12px}
 dialog.sheet:is(.account-guest-screen,.account-email-sheet,.reset-sheet) .sheet-heading h2 {font-size:1.12rem}
-dialog.sheet .account-register,dialog.sheet .account-login-step .button {width:100%;margin-top:12px}
+dialog.sheet .account-login-step .button {width:100%;margin-top:12px}
 dialog.sheet.reset-sheet .sheet-actions {gap:10px;margin-top:16px}
 dialog.sheet.reset-sheet .sheet-actions .button {flex:1 1 auto;white-space:normal}
 .account-guest-screen .account-provider-icons { flex-wrap: wrap; justify-content: center; }

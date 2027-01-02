@@ -18,7 +18,7 @@ export function GoogleAccountPanel({ profileAccess = false, onlySignedIn = false
   if(account.mode==='demo') return <DemoGoogleAccountPanel profileAccess={profileAccess}/>;
   const name=account.user?.username??t(account.user?'Выбери свой ник':'Гость');
   if(!profileAccess&&account.user)return null;
-  return profileAccess?<button type="button" className="profile-identity" aria-haspopup="dialog" onClick={event=>account.openMenu(event.currentTarget)}>
+  return profileAccess?<button type="button" className="profile-identity" aria-label={name} aria-haspopup="dialog" onClick={event=>account.openMenu(event.currentTarget)}>
     <AccountAvatar name={name} src={account.user?.avatar}/><span>{name}</span>
   </button>:<div className="google-account-panel"><AccountProviders/></div>;
 }

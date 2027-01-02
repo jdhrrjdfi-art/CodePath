@@ -20,8 +20,9 @@ public class ServiceTransportTest {
         InetAddress dead = InetAddress.getByName("127.0.0.2");
         try (ServerSocket server = new ServerSocket(0,2,live)) {
             server.setSoTimeout(3000);
+            ServiceTransport.Trace trace = new ServiceTransport.Trace();
             OkHttpClient client = ServiceTransport.client(host -> Arrays.asList(dead, live))
-                .newBuilder().proxy(Proxy.NO_PROXY).callTimeout(4, TimeUnit.SECONDS).build();
+                .newBuilder().eventListener(trace).proxy(Proxy.NO_PROXY).callTimeout(4, TimeUnit.SECONDS).build();
             Request request = new Request.Builder().url("http://local.test:"+server.getLocalPort()+"/")
                 .post(ServiceTransport.once(new byte[]{123,125})).build();
             CompletableFuture<String> received = CompletableFuture.supplyAsync(() -> {
@@ -34,6 +35,7 @@ public class ServiceTransportTest {
                 } catch (IOException error) { throw new CompletionException(error); }
             });
             assertThrows(IOException.class, () -> client.newCall(request).execute());
+            assertTrue(trace.startedWriting);
             assertEquals("{}",received.get(5,TimeUnit.SECONDS));
             server.setSoTimeout(300);
             assertThrows(SocketTimeoutException.class,server::accept);

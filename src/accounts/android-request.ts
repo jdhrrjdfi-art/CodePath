@@ -2,7 +2,7 @@ type AccountBridge = {
   postMessage: (message: string) => void;
   onmessage: ((event: MessageEvent<string>) => void) | null;
 };
-type Reply = { id: string; status: number; body: Record<string, unknown> };
+type Reply = { beforeSend?: boolean; id: string; status: number; body: Record<string, unknown> };
 const pending = new Map<string, { resolve: (reply: Reply) => void; reject: (error: unknown) => void }>();
 const connected = new WeakSet<AccountBridge>();
 
@@ -45,15 +45,23 @@ export function androidAccountRequest(path: string, body?: unknown, csrf?: strin
     'X-CodePath-Csrf': csrf ?? '',
     'X-CodePath-Account-Id': accountId ?? '',
   }, signal);
-  return retryRead(read, body === undefined && (path==='config'||path==='me'),signal);
+  return retryRead(read, body === undefined && (path==='config'||path==='me'),signal, path==='email/start' && body!==undefined);
 }
 
 // Android can resume before the system has restored its network route.
 // Retry only side-effect-free reads. Never repeat a login code or a model request.
-async function retryRead(read:(retry:boolean)=>Promise<Reply>, safe:boolean, signal?:AbortSignal|null) {
+async function retryRead(read:(retry:boolean)=>Promise<Reply>, safe:boolean, signal?:AbortSignal|null, retryUnsent=false) {
   const started=performance.now();
   let result=await read(false);
-  if (!safe) return result;
+  if (!safe) {
+    // Only the native transport can assert that no HTTP headers left the device.
+    // Never retry a server response, ambiguous disconnect or a cancelled request.
+    if (!retryUnsent || result.beforeSend!==true || result.status!==503 ||
+        !['dns','network','timeout'].includes(String(result.body.connection)) || signal?.aborted) return result;
+    await new Promise(resolve=>setTimeout(resolve,350));
+    if (signal?.aborted) throw signal.reason;
+    return read(true);
+  }
   // Android's online event can precede DNS/network validation by seconds.
   // Bound the retry window to leave time for the final native call.
   for (const delay of [300,900,1800]) {
@@ -81,7 +89,7 @@ export async function androidTutorRequest(bridge: AccountBridge, path: string, i
     'X-CodePath-Session': headers.get('X-CodePath-Session') ?? '',
     'X-CodePath-Request-Id': headers.get('X-CodePath-Request-Id') ?? '',
     'X-CodePath-Job-Owner': headers.get('X-CodePath-Job-Owner') ?? '',
-  }, init.signal, true), (init.method ?? 'GET')==='GET' && path.startsWith('/api/tutor/status'),init.signal);
+  }, init.signal, true), (init.method ?? 'GET')==='GET' && path.startsWith('/api/tutor/status'),init.signal, path==='/api/tutor' && init.method==='POST');
   if (reply.body.connection) throw new Error(serviceFailure(reply.body,reply.status));
   return Response.json(reply.body, { status: reply.status });
 }
@@ -118,4 +126,18 @@ function send(bridge: AccountBridge, message: Record<string,string|boolean>, sig
       bridge.postMessage(JSON.stringify({ id, ...message }));
     } catch (error) { pending.get(id)?.reject(error); }
   });
+}
+
+// Android can report an unvalidated network long after HTTPS starts working.
+// Retry discovery once on a cold start, then only on resume or reconnection.
+export function onServiceRecovery(retry:()=>void, cold:boolean) {
+  const resume=()=>{if (!document.hidden) retry();};
+  const timer=cold ? window.setTimeout(resume,4000) : undefined;
+  window.addEventListener('online',resume);
+  document.addEventListener('visibilitychange',resume);
+  return ()=>{
+    window.clearTimeout(timer);
+    window.removeEventListener('online',resume);
+    document.removeEventListener('visibilitychange',resume);
+  };
 }

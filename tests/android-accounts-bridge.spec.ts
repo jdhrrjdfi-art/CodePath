@@ -106,7 +106,8 @@ test('standalone email login uses the account bridge and opens the code entry fo
   await expect(page.locator('.account-profile-sheet .sheet-close-icon')).toBeVisible();
   await page.locator('.sheet-close-icon').click();
   await page.getByRole('banner').getByRole('button',{name:'Гость',exact:true}).click();
-  await page.getByRole('button',{name:'Создать аккаунт по почте',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Создать аккаунт по почте',exact:true})).toHaveCount(0,{timeout:500});
+  await email.click();
   await expect(page.getByLabel('Код из письма')).toBeVisible();
   const rect=(await page.locator('dialog[open]').boundingBox())!;
   expect(rect.height).toBeLessThan(750);
@@ -170,4 +171,42 @@ test('accounts and tutor recover after delayed validation without replaying a pr
     return {statuses:[config.status,session.status,tutor.status],failed,calls,modes};
   });
   expect(result).toEqual({statuses:[200,200,200],failed:true,modes:[false,true,true,true],calls:{config:4,me:4,'/api/tutor/status':4,'/api/tutor':1}});
+});
+
+test('retry only a connection failure before Android wrote any request headers',async({page})=>{
+  await page.goto('/');
+  const result=await page.evaluate(async()=>{
+    const {androidAccountRequest,androidTutorRequest}=await import('/src/accounts/android-request.ts');
+    const sent:string[]=[];
+    const bridge={onmessage:null as null|((e:MessageEvent<string>)=>void),postMessage(raw:string){
+      const {id,path,retry}=JSON.parse(raw);
+      sent.push(path);
+      const body=retry?{ok:true}:{connection:'network'};
+      queueMicrotask(()=>bridge.onmessage?.(new MessageEvent('message',{data:JSON.stringify({id,status:retry?200:503,beforeSend:path!=='email/verify',body})})));
+    }};
+    Object.assign(window,{CodePathAccounts:bridge});
+    const email=await androidAccountRequest('email/start',{});
+    const verify=await androidAccountRequest('email/verify',{});
+    const tutor=await androidTutorRequest(bridge,'/api/tutor',{method:'POST',body:'{}'}).catch(()=>null);
+    return [sent,email.status,verify.status,tutor?.status];
+  });
+  expect(result).toEqual([['email/start','email/start','email/verify','/api/tutor','/api/tutor'],200,503,200]);
+});
+
+test('a visible Android screen recovers after a cold service outage even without an online event',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'onLine',{get:()=>false});
+    const services={onmessage:null as null|((e:MessageEvent<string>)=>void),postMessage(raw:string){
+      const {id,path}=JSON.parse(raw);
+      const failed=path==='config'&&!sessionStorage.getItem('service-restored');
+      const body=failed?{connection:'network',phase:'tcp'}:path==='config'?{configured:true,emailConfigured:true}:{user:null,csrf:null};
+      queueMicrotask(()=>services.onmessage?.(new MessageEvent('message',{data:JSON.stringify({id,status:failed?500:200,body})})));
+    }};
+    Object.assign(window,{CodePathAccounts:services});
+  });
+  await page.goto('/#/settings');
+  await page.getByRole('banner').getByRole('button',{name:'Гость',exact:true}).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('TCP');
+  await page.evaluate(()=>sessionStorage.setItem('service-restored','yes'));
+  await expect(page.getByRole('dialog').getByRole('button',{name:'Войти по почте'})).toBeEnabled({timeout:8500});
 });

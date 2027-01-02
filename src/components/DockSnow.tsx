@@ -51,7 +51,7 @@ export function DockSnow() {
           c.quadraticCurveTo(j+.5,y,j+1,(y+next)*.5);
         }
         c.save();
-        for(let j=last;j>=first;j--) c.lineTo(j,surface(j));
+        for(let j=last;j>=first;j--) c.lineTo(j,surface(j)+1);
         c.closePath();
         c.fill();
         c.clip();
@@ -74,11 +74,13 @@ export function DockSnow() {
       }
       // Clear the last drawn particle even if it expired during this frame.
       if (lastSpray || settling>0) schedule();
+      if (document.documentElement.hasAttribute('data-mobile-reveal')) canvas.dispatchEvent(new Event('snowpaint'));
     }
     function schedule() { if (!frame) frame = requestAnimationFrame(render); }
     const particles = Array.from(flakes.querySelectorAll<HTMLElement>('i'));
     const targets = new Map<HTMLElement,number>();
-    let left = 0, top = 0, viewport = 0;
+    const crown = 28;
+    let left = 0, top = 0, viewport = 0, radius = 36;
     const margin = 21;
     const onTop = (x:number) => x >= margin && x < width-margin;
     function trimEdges() {
@@ -90,8 +92,8 @@ export function DockSnow() {
       return depth(heights[x])*t*t*(3-2*t);
     }
     function surface(x:number) {
-      const edge = Math.max(0,36-Math.min(x+.5,width-x-.5));
-      return 28+36-Math.sqrt(Math.max(0,36*36-edge*edge));
+      const edge = Math.max(0,radius-Math.min(x+.5,width-x-.5));
+      return crown+radius-Math.sqrt(Math.max(0,radius*radius-edge*edge));
     }
     // The last keyframe has no lateral offset. Set its exact contact point
     // from the same pixel column that will later receive this particle.
@@ -100,7 +102,7 @@ export function DockSnow() {
       const x = Math.floor(viewport*parseFloat(flake.style.getPropertyValue('--flake-x'))/100 + size/2 - left);
       const hit = onTop(x);
       targets.set(flake,x);
-      const y = hit ? top+surface(x)-28-pile(x) : innerHeight+size;
+      const y = hit ? top+surface(x)-crown-pile(x) : innerHeight+size;
       const end = (y+12-size).toFixed(1)+'px';
       if (flake.style.getPropertyValue('--land')!==end) flake.style.setProperty('--land',end);
     }
@@ -113,9 +115,12 @@ export function DockSnow() {
         return;
       }
       viewport = flakes!.clientWidth;
-      left = (viewport-next)/2;
-      top = nav.offsetTop;
-      canvas.style.top = (top-28)+'px';
+      const bounds = nav.getBoundingClientRect();
+      const field = flakes!.getBoundingClientRect();
+      left = bounds.left-field.left;
+      top = bounds.top-field.top;
+      radius = bounds.height/2;
+      canvas.style.setProperty('--snow-crown',crown+'px');
       canvas.style.width = next+'px';
       if (width!==next) {
         width = next;
@@ -194,6 +199,7 @@ export function DockSnow() {
     window.addEventListener('blur',cancel);
     const observer = new ResizeObserver(resize);
     observer.observe(dock);
+    observer.observe(flakes);
     resize();
     window.addEventListener('resize',resize);
     flakes.addEventListener('animationiteration',land);

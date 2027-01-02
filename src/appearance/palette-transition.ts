@@ -87,8 +87,31 @@ function mirrorMotion(source: HTMLElement, copy: HTMLElement) {
   };
 }
 
-// The live page always shows the newest theme. Each older front flips which
-// theme is visible, so one even-odd clip can draw the whole burst of rings.
+function surfaceBox(source:HTMLElement) {
+  const box=document.createElement(source.localName);
+  for (const {name,value} of source.attributes) box.setAttribute(name,value);
+  return box;
+}
+
+// Keep child indices stable for mirrored animations, but leave distant
+// settings sections empty until scrolling actually brings them into view.
+function mobileSurface(content:HTMLElement, deferred:Set<HTMLElement>) {
+  const branch=new Set<HTMLElement>([content]);
+  for (const panel of deferred) {
+    for (let parent=panel.parentElement;parent && !branch.has(parent);parent=parent.parentElement) branch.add(parent);
+  }
+  function copy(node:Node):Node {
+    if (!(node instanceof HTMLElement)) return node.cloneNode(true);
+    if (deferred.has(node)) return surfaceBox(node);
+    if (node.matches('iframe,video,audio,object,embed,script')) return document.createTextNode('');
+    if (!branch.has(node)) return node.cloneNode(true);
+    const box=surfaceBox(node);
+    for (const child of node.childNodes) box.append(copy(child));
+    return box;
+  }
+  return copy(content) as HTMLElement;
+}
+
 function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: HTMLCanvasElement, mobile?:{duration:number;end:()=>void;preview?:'light'|'dark'}) {
   const root = document.documentElement;
   const {x,y} = origin ?? {x: innerWidth - 48, y: 32};
@@ -108,7 +131,8 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
   }
   const panels = Array.from(content.querySelectorAll<HTMLElement>('.settings-page > .settings-section'));
   const bounds = panels.map(panel => panel.getBoundingClientRect());
-  const shell = content.cloneNode(true) as HTMLElement;
+  const deferred=new Set(mobile ? panels.filter((_,i)=>bounds[i].bottom < -140 || bounds[i].top > h+140) : []);
+  const shell = mobile ? mobileSurface(content,deferred) : content.cloneNode(true) as HTMLElement;
   const container = document.createElement('div');
   container.id = 'root';
   container.append(shell);
@@ -116,13 +140,17 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
   shadow.append(body);
   // The only canvases inside the settings UI are static preset thumbnails.
   // Copy just those previews, never the live full-screen canvas.
-  const originals = content.querySelectorAll<HTMLCanvasElement>('canvas.background-thumbnail');
-  shell.querySelectorAll<HTMLCanvasElement>('canvas.background-thumbnail').forEach((canvas,i) => {
-    if (originals[i]) canvas.getContext('2d')?.drawImage(originals[i],0,0);
-  });
+  function thumbnails(source:HTMLElement,target:HTMLElement) {
+    const originals=Array.from(source.querySelectorAll<HTMLCanvasElement>('canvas.background-thumbnail'))
+      .filter(canvas=>!deferred.has(canvas.closest<HTMLElement>('.settings-section')!));
+    target.querySelectorAll<HTMLCanvasElement>('canvas.background-thumbnail').forEach((canvas,i)=>{
+      if (originals[i]) canvas.getContext('2d')?.drawImage(originals[i],0,0);
+    });
+  }
+  thumbnails(content,shell);
   // A clip creates a Backdrop Root. Keep the wallpaper and its glass in
   // the same scene, and clip only the outgoing scene as a whole.
-  const paper = backdrop.cloneNode(false) as HTMLElement;
+  const paper = surfaceBox(backdrop);
   const filters = document.getElementById('cp-glass-rim')?.closest('svg');
   if (filters) container.prepend(filters.cloneNode(true));
   container.prepend(paper);
@@ -144,6 +172,13 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
   const copiedMain = shell.querySelector('main');
   const drift = content.querySelector<HTMLCanvasElement>('.dock-snow');
   const snowCopy = shell.querySelector<HTMLCanvasElement>('.dock-snow')?.getContext('2d');
+  // The drift redraws only on contact or during settling. No canvas readback
+  // is needed on idle reveal frames.
+  const syncSnow = () => {
+    if (!snowCopy || !drift?.width || !drift.height) return;
+    snowCopy.clearRect(0,0,drift.width,drift.height);
+    snowCopy.drawImage(drift,0,0);
+  };
   const syncMain = () => {
     if (main && copiedMain) copiedMain.scrollTop = main.scrollTop;
     cull();
@@ -155,6 +190,10 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
     bounds.forEach(({top,bottom,height},i) => {
       const away = bottom < delta - 140 || top > delta + h + 140;
       if (twins[i].hasAttribute('data-reveal-offscreen') === away) return;
+      if (!away && deferred.delete(panels[i])) {
+        for (const child of panels[i].childNodes) twins[i].append(child.cloneNode(true));
+        thumbnails(panels[i],twins[i]);
+      }
       twins[i].toggleAttribute('data-reveal-offscreen',away);
       twins[i].style.setProperty('--reveal-panel-size',height + 'px');
     });
@@ -183,10 +222,6 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
         const position = Number(wipe.currentTime) + step * wipe.playbackRate;
         wipe.currentTime = Math.max(0, Math.min(duration, position));
         if (position <= 0 || position >= duration) return stop();
-        if (snowCopy && drift?.width && drift.height) {
-          snowCopy.clearRect(0,0,drift.width,drift.height);
-          snowCopy.drawImage(drift,0,0);
-        }
       } else {
         if (wipe.playState !== 'running') return;
         const gap = Number(wipe.currentTime) - previous;
@@ -207,13 +242,16 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
     window.removeEventListener('hashchange',stop);
     window.removeEventListener('resize',stop);
     cancelAnimationFrame(watch);
+    // Commit while the disc still covers the old scene and colour transitions are suppressed.
+    mobile?.end();
     animation?.cancel();
     mirror();
     wallpaper?.release();
+    if (preview) wallpaper?.paint();
+    drift?.removeEventListener('snowpaint',syncSnow);
     releaseSnow?.();
     host.remove();
     delete root.dataset.homeReveal;
-    mobile?.end();
   };
   function clipAt(time: number) {
     let path = starts.length % 2 ? 'M0 0H' + w + 'V' + h + 'H0Z' : '';
@@ -255,7 +293,8 @@ function beginThemeReveal(content: HTMLElement, backdrop: HTMLElement, canvas: H
       // Reading main.scrollTop after mounting the shadow would synchronously
       // lay out both pages before the first frame. Use the pre-mount sample.
       if (copiedMain && initialScroll) copiedMain.scrollTop=initialScroll;
-      if (snowCopy && drift?.width && drift.height) snowCopy.drawImage(drift,0,0);
+      syncSnow();
+      drift?.addEventListener('snowpaint',syncSnow);
       main?.addEventListener('scroll',syncMain,{passive:true});
       window.addEventListener('scroll',scroll,{passive:true});
       window.addEventListener('hashchange',stop);
@@ -554,7 +593,13 @@ function compactTransition(commit: () => void, preference?:ThemePreference) {
     mobileReveal=undefined;
     if (pending) {
       root.dataset.homeReveal='true';
-      try { flushSync(pending); } finally { delete root.dataset.homeReveal; }
+      try {
+        flushSync(pending);
+        // Resolve the final styles before restoring transition-property.
+        for (const animation of root.getAnimations({subtree:true})) {
+          if (typeof CSSTransition !== 'undefined' && animation instanceof CSSTransition && /color|^(fill|stroke)$/.test(animation.transitionProperty)) animation.finish();
+        }
+      } finally { delete root.dataset.homeReveal; }
     }
     delete root.dataset.mobileReveal;
   };

@@ -14,6 +14,8 @@ final class ServiceTransport {
     // headers, addresses, payloads or exception messages.
     static final class Trace extends okhttp3.EventListener {
         volatile String phase = "start";
+        volatile boolean startedWriting;
+        @Override public void requestHeadersStart(okhttp3.Call call) { startedWriting=true; }
         @Override public void dnsStart(okhttp3.Call call, String host) { phase="dns"; }
         @Override public void connectStart(okhttp3.Call call, java.net.InetSocketAddress address,
                                           java.net.Proxy proxy) { phase="tcp"; }

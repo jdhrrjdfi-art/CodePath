@@ -64,29 +64,12 @@ final class AccountBridge {
                     return;
                 }
                 if (provider == null || !provider.matches("google|github|discord")) return;
-                if (openingBrowser) return;
-                openingBrowser = true;
-                requests.execute(() -> {
-                    // The system browser does not share the native API resolver.
-                    boolean resolved;
-                    try { java.net.InetAddress.getAllByName(ServiceDns.HOST); resolved=true; }
-                    catch (java.net.UnknownHostException failure) { resolved=false; }
-                    final boolean reachable=resolved;
-                    host.runOnUiThread(() -> {
-                        openingBrowser=false;
-                        if (closed || host.isFinishing() || host.isDestroyed() || exchanging) return;
-                        if (!reachable) {
-                            reply.postMessage("browser-dns");
-                            return;
-                        }
-                        launchBrowser(provider,reply);
-                    });
-                });
+                // The browser owns this navigation and may use a different resolver.
+                // A failed native lookup says nothing about browser reachability.
+                if (!host.isFinishing() && !host.isDestroyed()) launchBrowser(provider,reply);
             });
         receive(activity.getIntent());
     }
-
-    private boolean openingBrowser;
 
     private void launchBrowser(String provider, JavaScriptReplyProxy reply) {
         try {
@@ -166,7 +149,7 @@ final class AccountBridge {
                         catch (Exception failure) {
                             result = new JSONObject();
                             try {
-                                result.put("id", id).put("status", 503).put("body",
+                                result.put("id", id).put("beforeSend", !trace.startedWriting && failure instanceof java.io.IOException).put("status", 503).put("body",
                                     new JSONObject().put("error", tutor ? "Наставник недоступен" : "Сервис аккаунтов временно недоступен")
                                         .put("phase",trace.phase).put("connection", connectionProblem(failure)));
                             } catch (Exception ignored) { return; }
@@ -194,7 +177,7 @@ final class AccountBridge {
         String url = ORIGIN + (tutor ? path : "/api/accounts/" + path);
         boolean probe = "GET".equals(method) && (tutor ? path.startsWith("/api/tutor/status")
             : "config".equals(path) || "me".equals(path));
-        boolean alternate = preferHttp1 || (probe && request.optBoolean("retry"));
+        boolean alternate = preferHttp1 || request.optBoolean("retry");
         OkHttpClient transport = (alternate ? compatibility : client).newBuilder()
             .eventListener(trace)
             .connectTimeout(probe ? 2200 : 4600, TimeUnit.MILLISECONDS)

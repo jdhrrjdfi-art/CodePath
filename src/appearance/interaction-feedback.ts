@@ -150,7 +150,7 @@ export function installInteractionFeedback(getSettings: () => AppearanceSettings
     suppressClick=null;
     // Horizontal swipes move this row directly. Avoid a second glass drag.
     pressed = pointerTarget(event.target);
-    if (pressed instanceof HTMLElement && !pressed.matches('.home-advice-link') && pressed.matches(elasticControls) && glassEnabled() &&
+    if (pressed instanceof HTMLElement && !pressed.matches('.home-advice-link') && pressed.matches(elasticControls) && !pressed.closest('.segmented-control') && glassEnabled() &&
         !pressed.querySelector('iframe,.monaco-editor,.monaco-container')) {
       held = holdGlass(pressed, event);
     }
