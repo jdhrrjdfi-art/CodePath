@@ -157,6 +157,33 @@ test('the dedicated assistant settings follow both themes and both interface lan
  }
 });
 
+test('AI settings show balanced connection modes and adapt controls to desktop, tablet and phone',async({page})=>{
+ await guest(page);await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:true,session:'synthetic'}}));await seedSyntheticProfile(page);
+ await page.goto('/#/settings?section=ai');
+ const cards=page.locator('#ai-settings [role="radio"]');
+ for(const width of [1280,820,390]){
+  await page.setViewportSize({width,height:900});await expect(cards).toHaveCount(3);
+  const boxes=await cards.evaluateAll(elements=>elements.map(element=>{const {x,y,height}=element.getBoundingClientRect();return{x,y,width:(element as HTMLElement).offsetWidth,height};}));
+  expect(boxes.every(box=>box.width>0&&box.height>0)).toBe(true);
+  expect(Math.max(...boxes.map(box=>box.width))-Math.min(...boxes.map(box=>box.width))).toBeLessThan(3);
+  if(width>960)expect(Math.max(...boxes.map(box=>box.y))-Math.min(...boxes.map(box=>box.y))).toBeLessThan(2);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+ await page.getByRole('radio',{name:/На этом устройстве/}).click();
+ await expect(page.getByRole('combobox',{name:'Производитель'})).toBeVisible();await expect(page.getByRole('combobox',{name:'Модель'})).toBeVisible();
+ await page.getByRole('radio',{name:/На сервере/}).click();
+ await expect(page.getByRole('combobox',{name:'Производитель'})).toBeVisible();await expect(page.getByRole('combobox',{name:'Модель'})).toBeVisible();
+ await page.getByRole('radio',{name:/На сервере/}).click();
+ const connect=page.getByRole('button',{name:'Подключить',exact:true});await expect(connect).toBeEnabled();await connect.click();
+ await expect(page.getByRole('button',{name:'Подключено',exact:true})).toBeVisible();
+ await expect.poll(async()=>(await readStoredProfile(page)).aiSetup?.api?.provider).toBe('cloudflare');
+ await page.getByRole('radio',{name:/На этом устройстве/}).click();
+ await expect(page.getByRole('button',{name:'Подключить',exact:true})).toBeVisible();
+ await page.getByRole('radio',{name:/Через API/}).click();
+ await expect(page.getByRole('combobox',{name:'Провайдер'})).toBeVisible();await expect(page.getByLabel('API-ключ',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Подключить',exact:true})).toBeDisabled();
+});
+
 test('language search offers the same continue action for a custom language without the manual AI form',async({page})=>{
  await guest(page);await page.route('**/api/tutor/status',route=>route.fulfill({json:{available:false,session:null}}));await seedSyntheticProfile(page);await page.goto('/');
  await page.getByPlaceholder('Название любого языка программирования').fill('Zig');
@@ -185,6 +212,7 @@ test('a saved custom topic remains a topic instead of becoming a programming lan
   if(route.request().method()==='POST')subject=route.request().postDataJSON().learningRequest.subject;
   return route.fulfill({json:{id:new URL(route.request().url()).pathname.split('/').at(-1),state:'failed',error:'Controlled request ends here',createdAt:Date.now(),expiresAt:Date.now()+60000}});
  });
+
  await seedSyntheticProfile(page);await page.evaluate(async()=>{const {loadProfile,saveProfile}=await import('/src/storage/database.ts');const profile=(await loadProfile())!;profile.learningPreferences!.interests=[{kind:'custom',id:'design',subjectKind:'topic',title:'Цветоведение'}];await saveProfile(profile);});
  await page.goto('/');await page.reload();await page.locator('.interest-home-card').getByRole('button',{name:'Продолжить обучение',exact:true}).click();
  await expect.poll(()=>subject).toEqual({kind:'topic',key:'custom:design',title:'Цветоведение'});

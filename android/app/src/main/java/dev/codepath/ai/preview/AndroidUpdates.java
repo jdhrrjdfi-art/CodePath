@@ -35,6 +35,7 @@ final class AndroidUpdates {
     private final SharedPreferences transferState;
     private boolean busy;
     private Release available;
+    private File readyApk;
 
     AndroidUpdates(MainActivity activity, WebView webView) {
         this.activity = activity;
@@ -48,9 +49,10 @@ final class AndroidUpdates {
             String command = message.getData();
             boolean github = "authorize".equals(command) && PrivateUpdates.usesGitHubApp();
             boolean personal = "authorize-key".equals(command) || "authorize".equals(command) && !github;
+            boolean stable = "check-stable".equals(command);
             boolean install = "install".equals(command);
             boolean poll = "transfer".equals(command);
-            if (!"check".equals(command) && !install && !poll && !github && !personal) return;
+            if (!stable && !"check".equals(command) && !install && !poll && !github && !personal) return;
             if ((github || personal) && !PrivateUpdates.configured()) return;
             if (busy) return;
             Transfer transfer = PrivateUpdates.configured() ? null : ongoingTransfer();
@@ -70,6 +72,15 @@ final class AndroidUpdates {
                 return;
             }
             Release selected = available;
+            if (install && readyApk != null && readyApk.isFile()) {
+                try {
+                    openInstaller(readyApk);
+                    reply.postMessage("{\"status\":\"installer\"}");
+                } catch (Exception failure) {
+                    reply.postMessage("{\"status\":\"ready\"}");
+                }
+                return;
+            }
             if (install && selected != null && !PrivateUpdates.configured()) {
                 try { showTransfer(queue(selected), false, reply); }
                 catch (Exception failure) { reply.postMessage("{\"status\":\"error\"}"); }
@@ -82,7 +93,10 @@ final class AndroidUpdates {
                 File apk = null;
                 try {
                     if (!"install".equals(command)) {
-                        if (BuildConfig.UPDATE_FEED.isEmpty()) {
+                        if (stable) {
+                            release = checkPublicReleases(STABLE_FEED, true);
+                            status = release == null ? "current" : "available";
+                        } else if (BuildConfig.UPDATE_FEED.isEmpty()) {
                             status = "unconfigured";
                         } else {
                             if (github) privateUpdates.authorize();
@@ -100,7 +114,7 @@ final class AndroidUpdates {
                                         .put("progress", progress).toString());
                             } catch (Exception ignored) { }
                         }));
-                        status = "installer";
+                        status = "ready";
                     }
                 } catch (PrivateUpdates.AppNotReady failure) {
                     status = "github-unavailable";
@@ -118,9 +132,12 @@ final class AndroidUpdates {
                 activity.runOnUiThread(() -> {
                     busy = false;
                     if (activity.isFinishing() || activity.isDestroyed()) return;
-                    if (!"install".equals(command) || "authorization".equals(result) || "token-required".equals(result)) available = checked;
+                    if (!"install".equals(command) || "authorization".equals(result) || "token-required".equals(result)) {
+                        available = checked;
+                        readyApk = null;
+                    }
                     try {
-                        if (verified != null) openInstaller(verified);
+                        if (verified != null) readyApk = verified;
                         JSONObject data = new JSONObject().put("status", result).put("github", PrivateUpdates.usesGitHubApp());
                         if (checked != null) data.put("version", checked.name).put("notes", checked.notes);
                         reply.postMessage(data.toString());
@@ -180,9 +197,10 @@ final class AndroidUpdates {
                 else reply.postMessage(new JSONObject().put("status", "ready").put("version", transfer.release.name).put("notes", transfer.release.notes).put("progress", 100).toString());
             } else {
                 long bytes = Math.max(0, cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)));
+                long total = Math.max(0, cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)));
                 int percent = (int) (Math.min(bytes, transfer.release.bytes) * 100 / transfer.release.bytes);
                 reply.postMessage(new JSONObject().put("status", "downloading").put("version", transfer.release.name).put("notes", transfer.release.notes)
-                    .put("progress", Math.min(99, percent)).toString());
+                    .put("progress", Math.min(99, percent)).put("downloadedBytes", bytes).put("totalBytes", total > 0 ? total : transfer.release.bytes).toString());
             }
         } catch (Exception failure) { reply.postMessage("{\"status\":\"error\"}"); }
     }
@@ -222,19 +240,23 @@ final class AndroidUpdates {
         }, "CodePath update verification").start();
     }
 
+    // The stable channel never uses a private token or the beta latest manifest.
+    private static final URI STABLE_FEED = URI.create(
+        "https://github.com/jdhrrjdfi-art/CodePath-Android-Updates/releases/latest/download/update.json");
+
     private Release check() throws Exception {
         if (BuildConfig.UPDATE_FEED.isEmpty()) return null;
         URI feed = new URI(BuildConfig.UPDATE_FEED);
         PrivateUpdates.Assets assets = PrivateUpdates.configured() ? privateUpdates.latest() : null;
         if (PrivateUpdates.configured() && assets == null) return null;
         if (assets == null && githubReleaseRoot(feed) != null) {
-            try { return checkPublicReleases(feed); }
+            try { return checkPublicReleases(feed, false); }
             catch (Exception unavailable) { /* The static latest manifest remains usable if the API is unavailable. */ }
         }
         return checkManifest(feed, feed, assets);
     }
 
-    private Release checkPublicReleases(URI feed) throws Exception {
+    private Release checkPublicReleases(URI feed, boolean stable) throws Exception {
         String root = githubReleaseRoot(feed);
         TreeSet<Integer> candidates = new TreeSet<>(Collections.reverseOrder());
         for (int page = 1; ; page++) {
@@ -247,6 +269,7 @@ final class AndroidUpdates {
             finally { connection.disconnect(); }
             for (int i = 0; i < catalog.length(); i++) {
                 JSONObject entry = catalog.getJSONObject(i);
+                if (stable && (entry.optBoolean("prerelease") || !AndroidReleaseOrder.stableName(entry.optString("name")))) continue;
                 int code = AndroidReleaseOrder.version(entry.optString("tag_name"));
                 if (!entry.optBoolean("draft") && code > BuildConfig.VERSION_CODE && hasUpdateAssets(entry.optJSONArray("assets"))) {
                     candidates.add(code);
@@ -259,7 +282,7 @@ final class AndroidUpdates {
             URI manifest = feed.resolve(root + "/download/android-" + code + "/update.json");
             try {
                 Release release = checkManifest(feed, manifest, null);
-                if (release != null && release.code == code) return release;
+                if (release != null && release.code == code && (!stable || AndroidReleaseOrder.stableName(release.name))) return release;
             } catch (Exception invalid) { /* Try the next complete release. */ }
         }
         throw new IllegalArgumentException("No readable update manifest");
@@ -304,7 +327,8 @@ final class AndroidUpdates {
     }
 
     private File download(Release release, IntConsumer onProgress) throws Exception {
-        HttpsURLConnection connection = privateUpdates.asset(release.uri);
+        HttpsURLConnection connection = "github.com".equalsIgnoreCase(release.uri.getHost())
+            ? connect(release.uri) : privateUpdates.asset(release.uri);
         try (InputStream input = connection.getInputStream()) { return verify(input, release, onProgress); }
         finally { connection.disconnect(); }
     }
@@ -359,13 +383,16 @@ final class AndroidUpdates {
     private void openInstaller(File apk) {
         Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".updates", apk);
         Intent install = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .putExtra(Intent.EXTRA_RETURN_RESULT, true)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        activity.startActivity(install);
+        activity.startActivityForResult(install, MainActivity.UPDATE_INSTALL_REQUEST);
     }
 
     private static HttpsURLConnection connect(URI uri) throws Exception {
         if (!validHttps(uri)) throw new IllegalArgumentException("Updates require HTTPS");
-        String githubRoot = githubReleaseRoot(URI.create(BuildConfig.UPDATE_FEED));
+        String stableRoot = githubReleaseRoot(STABLE_FEED);
+        String githubRoot = uri.getPath().startsWith(stableRoot + "/download/") ? stableRoot
+            : githubReleaseRoot(URI.create(BuildConfig.UPDATE_FEED));
         URI current = uri;
         for (int step = 0; step < 4; step++) {
             HttpsURLConnection connection = (HttpsURLConnection) current.toURL().openConnection();

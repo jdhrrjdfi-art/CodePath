@@ -15,6 +15,11 @@ it('ships all original Cyrillic interface fonts with pinned bytes and their own 
     const data = await readFile(new URL('../public/fonts/' + entry.file, import.meta.url));
     expect(data.length).toBe(entry.bytes);
     expect(createHash('sha256').update(data).digest('hex')).toBe(entry.sha256);
+    const web=await readFile(new URL('../public/fonts/'+entry.webFile,import.meta.url));
+    expect(web.subarray(0,4).toString('ascii')).toBe('wOF2');
+    expect(web.length).toBe(entry.webBytes);
+    expect(web.length).toBeLessThan(data.length);
+    expect(createHash('sha256').update(web).digest('hex')).toBe(entry.webSha256);
     const notice = await readFile(new URL('../public/fonts/' + entry.license, import.meta.url), 'utf8');
     expect(notice).toContain('SIL OPEN FONT LICENSE');
     expect(notice).toContain('1.1');

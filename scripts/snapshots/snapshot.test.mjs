@@ -213,3 +213,12 @@ test('verification rejects a historically incomplete ZIP even with matching hash
   writeFileSync(result.archive, createZip(entries, options.now));
   assert.throws(() => verifySnapshot(result.archive), /Required snapshot tool is missing from ZIP/);
 });
+
+test('recognizes public OAuth endpoints while scanning neighboring assignments', () => {
+  const github = 'https://github.com/login/oauth/' + 'access_token';
+  const discord = 'https://discord.com/api/oauth2/token';
+  const endpoints = `provider === 'github' ? '${github}' : '${discord}'`;
+  assert.deepEqual(scanSecrets(Buffer.from(endpoints)), []);
+  const assignment = ['client_secret', '='].join(' ') + JSON.stringify('arbitrary-test-value');
+  assert.deepEqual(scanSecrets(Buffer.from(endpoints + '\n' + assignment)), ['credential_assignment']);
+});

@@ -21,16 +21,11 @@ test('iPhone input accepts completions explicitly, deletes without spam and keep
     await page.goto('/#/');await page.evaluate(()=>window.scrollTo(0,900));
     await expect.poll(async()=>Math.round((await page.locator('.topbar').boundingBox())!.y)).toBe(0);
     const card=page.locator('.interest-home-card').first();
-    const action=card.getByRole('button',{name:'Продолжить обучение',exact:true});
-    await expect(action).toHaveCount(1);
-    const history=card.locator('.interest-home-links summary');
-    await expect.poll(async()=>{
-      const a=await action.boundingBox(),b=await history.boundingBox();
-      return a&&b?b.y-a.y-a.height:0;
-    }).toBeGreaterThanOrEqual(10);
-    const box=await action.boundingBox(),container=await card.boundingBox();
-    expect(box!.x-container!.x).toBeGreaterThanOrEqual(16);
-    expect(container!.x+container!.width-box!.x-box!.width).toBeGreaterThanOrEqual(16);
+    await expect(card).toBeVisible();
+    const container=await card.boundingBox();
+    expect(container).not.toBeNull();
+    expect(container!.x).toBeGreaterThanOrEqual(16);
+    expect(page.viewportSize()!.width-container!.x-container!.width).toBeGreaterThanOrEqual(16);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:'test-results/alpha-regression-iphone.png'});
   }finally{await context.close();}

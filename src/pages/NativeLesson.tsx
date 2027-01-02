@@ -1,3 +1,4 @@
+import { LiquidSwitch } from '../components/LiquidSwitch';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { askDeviceAssistant, hasDeviceAssistant, type DeviceReply } from '../ai/android-assistant';
 import { LessonProgressRing } from '../components/LessonProgressRing';
@@ -218,7 +219,7 @@ function PracticeQuestion({ task, language, index, draftId, onChecked, last, onN
       sandbox="allow-scripts" srcDoc={runtime.document} hidden />}
     {feedback && <p role="status">{t(feedback.passed ? 'Правильно' : 'Пока неверно')}{feedback.error && <code> {feedback.error}</code>}</p>}
     {feedback && last && <label className="native-practice-review">
-      <button type="button" role="switch" aria-checked={review} aria-label={t('Нужно повторить')} onClick={() => onReview(!review)} className="native-practice-switch"><span /></button>
+      <LiquidSwitch label={t('Нужно повторить')} checked={review} onChange={onReview} />
       {t('Нужно повторить')}
     </label>}
     <div className="native-lesson-actions">

@@ -5,6 +5,13 @@ import java.net.URI;
 import static org.junit.Assert.*;
 
 public class AndroidReleaseRedirectTest {
+    @Test public void stableFeedRejectsLegacyClosedBuildsAndPreviews() {
+        assertTrue(AndroidReleaseOrder.stableName("0.9.1"));
+        assertTrue(AndroidReleaseOrder.stableName("CodePath Android 0.9.1.207"));
+        assertFalse(AndroidReleaseOrder.stableName("0.8.0_Closed_Beta_Patch8"));
+        assertFalse(AndroidReleaseOrder.stableName("0.9.1-rc1"));
+    }
+
     @Test public void readsNumericVersionsFromOfficialUpdateTags() {
         assertTrue(AndroidReleaseOrder.version("android-30810") > AndroidReleaseOrder.version("android-30809"));
         assertTrue(AndroidReleaseOrder.version("android-10") > AndroidReleaseOrder.version("android-9"));

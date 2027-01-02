@@ -14,3 +14,11 @@ export function isLocalAccountDemo() {
   return import.meta.env.DEV && typeof window !== 'undefined' && !isAndroidPreview()
     && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 }
+
+// Both Pages deployments serve the same web client. Keep requests same-origin.
+export function isCodePathPages() {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return ['cpdth.pages.dev', 'codepath-patch10-preview.pages.dev'].some(domain =>
+    host === domain || host.endsWith('.' + domain));
+}

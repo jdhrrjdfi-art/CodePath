@@ -51,4 +51,11 @@ describe('course ownership and recommendations', () => {
       expect(reviewLessons(profile, id)).toEqual([]);
     }
   });
+  it('shows zero width for a real course before any lesson is completed',()=>{
+    const profile=createProfile();
+    const web=courseProgress(profile,WEB_COURSE_ID);
+    expect(web.lessons.length).toBeGreaterThan(0);
+    expect(web.completed).toEqual([]);
+    expect(web.percent).toBe(0);
+  });
 });

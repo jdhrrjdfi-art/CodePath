@@ -1,5 +1,5 @@
 import { listenForHttpTests } from './test-http.mjs';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createTutorServer } from './app.mjs';
 import { GenerationJobs, validationReason } from './generation-jobs.mjs';
@@ -10,6 +10,63 @@ afterEach(async () => {
   for (const server of servers.splice(0)) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });
 const input = { intent: 'curriculum-plan', consent: true, question: 'Synthetic plan', languageId: 'dynamic', completedLessonIds: [], learningRequest, curriculum: null, nodeId: null, revisionNote: '' };
+it('restores completed jobs for their owner and fails interrupted jobs without retrying', async () => {
+  const saved = new Map();
+  const store = { load: () => [...saved.values()].map(value => structuredClone(value)), save: value => saved.set(value.id, structuredClone(value)), remove: id => saved.delete(id) };
+  let calls = 0;
+  const config = { provider: { respond: async () => { calls++; return curriculum; } }, acquire: () => () => {}, providerKind: 'local', timeoutMs: 1000, store };
+  const owner = randomUUID(), id = randomUUID(), interruptedId = randomUUID();
+  const first = new GenerationJobs(config); registries.push(first);
+  first.create(id, owner, { intent: 'curriculum-plan' });
+  await expect.poll(() => first.get(id, owner).state).toBe('generated');
+  saved.set(interruptedId, { ...structuredClone(saved.get(id)), id: interruptedId, state: 'generating', result: undefined });
+  const restored = new GenerationJobs(config); registries.push(restored);
+  expect(restored.get(id, owner).result.content).toEqual(curriculum);
+  expect(restored.get(interruptedId, owner)).toMatchObject({ state: 'failed', error: expect.stringContaining('перезапуска') });
+  expect(() => restored.get(id, randomUUID())).toThrow('Задача не найдена');
+  expect(calls).toBe(1);
+});
+it('does not resurrect an expired preparation in storage when its aborted worker finishes', async () => {
+  const records = new Map();
+  const store = { load: () => [], save: record => records.set(record.id, structuredClone(record)), remove: id => records.delete(id) };
+  let now = 0, work;
+  const release = vi.fn();
+  const registry = new GenerationJobs({ provider: { respond: () => new Promise(() => {}) }, acquire: () => release, timeoutMs: 10000, ttlMs: 1000, now: () => now, store, hold: promise => { work = promise; } });
+  registries.push(registry);
+  const id = randomUUID();
+  registry.create(id, randomUUID(), { intent: 'curriculum-plan' });
+  expect(records.has(id)).toBe(true);
+  now = 1001;
+  registry.prune();
+  await work;
+  expect(records.has(id)).toBe(false);
+  expect(release).toHaveBeenCalledOnce();
+});
+it('registers background work until the result is ready and saved', async () => {
+  let finish, held;
+  const saved = new Map();
+  const store = { load: () => [], save: value => saved.set(value.id, structuredClone(value)), remove: id => saved.delete(id) };
+  const registry = new GenerationJobs({ provider: { respond: () => new Promise(resolve => { finish = resolve; }) }, acquire: () => () => {}, timeoutMs: 1000, store, hold: promise => { held = promise; } });
+  registries.push(registry);
+  const owner = randomUUID(), id = randomUUID();
+  registry.create(id, owner, { intent: 'curriculum-plan' });
+  expect(held).toBeInstanceOf(Promise);
+  finish(curriculum);
+  await held;
+  expect(saved.get(id).state).toBe('generated');
+  expect(registry.get(id, owner).result.content).toEqual(curriculum);
+});
+it('does not start a model request when creating its durable record fails', () => {
+  const release = vi.fn(), respond = vi.fn();
+  const store = { load: () => [], save: () => { throw new Error('storage unavailable'); }, remove: () => {} };
+  const registry = new GenerationJobs({ provider: { respond }, acquire: () => release, timeoutMs: 1000, store });
+  registries.push(registry);
+  const owner = randomUUID(), id = randomUUID();
+  expect(() => registry.create(id, owner, { intent: 'curriculum-plan' })).toThrow('storage unavailable');
+  expect(respond).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledOnce();
+  expect(() => registry.get(id, owner)).toThrow('Задача не найдена');
+});
 it('keeps a safe fixed code for repeated lesson theory',()=>{
  expect(validationReason({planValidationReason:'plan-topic-mismatch'})).toBe('plan-topic-mismatch');
  expect(validationReason({planValidationReason:'private learner text'})).toBe('invalid-content');
@@ -122,6 +179,51 @@ it('only explicit cancellation aborts the model and a cancellation tombstone blo
   const late = randomUUID(); await connection.send('DELETE', late);
   expect((await (await connection.send('POST', late, input)).json()).state).toBe('cancelled'); expect(calls).toBe(1);
 });
+it('does not report an acknowledged cancellation as failed when the worker cannot write again', async () => {
+  let work;
+  const save = vi.fn().mockImplementationOnce(() => {}).mockImplementationOnce(() => {})
+    .mockImplementation(() => { throw new Error('storage unavailable'); });
+  const release = vi.fn();
+  const registry = new GenerationJobs({
+    provider: { respond: () => new Promise(() => {}) }, acquire: () => release,
+    timeoutMs: 1000, store: { load: () => [], save }, hold: promise => { work = promise; },
+  });
+  registries.push(registry);
+  const id = randomUUID(), owner = randomUUID();
+  registry.create(id, owner, { intent: 'curriculum-plan' });
+  const cancelled = registry.cancel(id, owner);
+  expect(cancelled.state).toBe('cancelled');
+  await work;
+  expect(registry.get(id, owner)).toEqual(cancelled);
+  expect(release).toHaveBeenCalledOnce();
+});
+it('clears obsolete failure details when a failed preparation is explicitly cancelled', async () => {
+  const connection = await connect({ kind: 'local', respond: async () => ({ ...curriculum, passed: true }) });
+  const id = randomUUID();
+  await connection.send('POST', id, input);
+  await expect.poll(async () => (await (await connection.send('GET', id)).json()).state).toBe('failed');
+  expect(await (await connection.send('GET', id)).json()).toMatchObject({ validationStage: 'content-contract' });
+  const response = await (await connection.send('DELETE', id)).json();
+  expect(response.state).toBe('cancelled');
+  expect(response).not.toHaveProperty('error');
+  expect(response).not.toHaveProperty('validationReason');
+  expect(await (await connection.send('GET', id)).json()).toEqual(response);
+});
+it('reports an unavailable model distinctly when it becomes unavailable before preparation starts', async () => {
+  const status = vi.fn().mockResolvedValueOnce({ available: true }).mockResolvedValue({
+    available: false, state: 'model-missing', detail: 'private local model details',
+  });
+  const respond = vi.fn();
+  const connection = await connect({ kind: 'local', status, respond });
+  const id = randomUUID();
+  expect((await connection.send('POST', id, input)).status).toBe(202);
+  await expect.poll(async () => (await (await connection.send('GET', id)).json()).state).toBe('failed');
+  const job = await (await connection.send('GET', id)).json();
+  expect(job.error).toContain('ИИ-наставник сейчас недоступен');
+  expect(job).not.toHaveProperty('result');
+  expect(JSON.stringify(job)).not.toContain('private local model details');
+  expect(respond).not.toHaveBeenCalled();
+});
 it('never exposes partial, invalid or timed-out answers; shares provider concurrency and quota', async () => {
   const bad = await connect({ kind: 'local', respond: async () => ({ ...curriculum, passed: true }) });
   const id = randomUUID(); await bad.send('POST', id, input);
@@ -152,4 +254,5 @@ it('bounds retention, memory and lifetime without persisting private job data to
   const small = new GenerationJobs({ provider: { respond: async () => curriculum }, acquire: () => () => {}, providerKind: 'local', timeoutMs: 1000, maxResultBytes: 10 }); registries.push(small);
   const smallId = randomUUID(); small.create(smallId, owner, context);
   await expect.poll(() => small.get(smallId, owner).state).toBe('failed'); expect(small.get(smallId, owner).result).toBeUndefined();
+  expect(small.get(smallId, owner).error).toContain('Материал превышает допустимый размер');
 });

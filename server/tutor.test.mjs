@@ -15,6 +15,38 @@ async function start(provider, extra={}) {
 }
 const request={consent:true,intent:'recommend',languageId:'python',question:'Что дальше?',completedLessonIds:['python-first-program'],facts:[]};
 describe('real HTTP tutor contract with injected test-only provider',()=>{
+  it('serves the UI model-status query on the exact status path without changing the provider or the origin guard', async () => {
+    const respond = vi.fn();
+    const api = await start({ respond });
+    const url = api.base + '/api/tutor/status?model=auto';
+    const status = await fetch(url);
+    expect(status.status).toBe(200);
+    expect(await status.json()).toEqual(api.status);
+    expect((await fetch(url, { headers: { Origin: 'https://outside.invalid' } })).status).toBe(403);
+    expect((await fetch(api.base + '/api/tutor/status-extra?model=auto')).status).toBe(404);
+    expect(respond).not.toHaveBeenCalled();
+  });
+  it('accepts only a valid restored session and keeps it across server instances', async () => {
+    const session = 'e49f44c4-16ac-4f39-b40d-02b5cb446315';
+    const provider = { respond: async () => ({ text: 'Проверь вывод.', recommendations: [] }) };
+    const first = await start(provider, { initialSession: session });
+    const second = await start(provider, { initialSession: session });
+    expect(first.status.session).toBe(session);
+    expect(second.status.session).toBe(session);
+    expect((await second.send({ ...request, intent: 'help' })).status).toBe(200);
+    expect(() => createTutorServer({ initialSession: 'invalid' })).toThrow('Invalid tutor session');
+  });
+  it('signals that a session from a previous server must be refreshed without calling the provider', async () => {
+    const respond = vi.fn();
+    const previous = await start({ respond });
+    const current = await start({ respond });
+    const stale = await fetch(current.base + '/api/tutor', { method: 'POST', headers: {
+      'Content-Type': 'application/json', Origin: 'http://127.0.0.1:5173', 'X-CodePath-Session': previous.status.session,
+    }, body: JSON.stringify({ ...request, intent: 'help' }) });
+    expect(stale.status).toBe(403);
+    expect(await stale.json()).toMatchObject({ code: 'TUTOR_SESSION_CHANGED' });
+    expect(respond).not.toHaveBeenCalled();
+  });
   it('permits forecasts for a language without prepared skills but never invents recommendations',async()=>{
     const provider={respond:vi.fn(async()=>({day:'First example',week:'Practise',month:'Small project'}))};
     const api=await start(provider);

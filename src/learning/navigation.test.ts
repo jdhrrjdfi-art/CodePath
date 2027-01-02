@@ -22,3 +22,21 @@ it('keeps the current unfinished topic in manual mode and the current guidance s
   expect(nextPersonalNodeId(guidedFixture(false,false))).toBe('first');
   expect(nextPersonalNodeId(guidedFixture(true,true))).toBe('first');
 });
+
+function completedGenerated(): DynamicProgram {
+  const program = guidedFixture(true, true);
+  return { ...program, providerKind: 'local', progress: { ...program.progress, second: program.progress.first },
+    guide: { ...program.guide!, currentNodeId: 'second' } };
+}
+
+it('keeps the last lesson while guidance is pending, but ends navigation after its finish', () => {
+  const program = completedGenerated();
+  expect(nextPersonalNodeId(program)).toBe('second');
+  expect(nextPersonalNodeId({ ...program, guide: { ...program.guide!, finishedAt: '2026-10-29T00:10:00Z' } })).toBeUndefined();
+});
+
+it('does not start the first generated lesson again after manual completion and preserves prepared review behavior', () => {
+  const program = { ...completedGenerated(), guide: undefined };
+  expect(nextPersonalNodeId(program)).toBeUndefined();
+  expect(nextPersonalNodeId({ ...program, providerKind: 'prepared' })).toBe('first');
+});

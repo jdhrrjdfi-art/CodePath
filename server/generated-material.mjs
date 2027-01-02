@@ -159,7 +159,25 @@ function assertZigExample(source, standalone = false) {
     throw new Error(missingZigStd);
   }
 }
-function assertActivityProse(activity, outputLines, zig) {
+const untranslatedProse = 'Lesson prose does not match the requested locale';
+function assertLessonLocale(fields,locale,outputLines=[]) {
+  if(!['ru','en'].includes(locale))return;
+  for(const field of fields) {
+    // Quoted literals, code and expected output must retain the original language.
+    for(const line of String(field??'').split(/\r?\n/u)){
+      if(outputLines.includes(line.trim()))continue;
+      const prose=line.replace(/`[^`]*`|«[^»]*»|"[^"]*"|'[^']*'|https?:\/\/\S+/gu,' ').trim();
+      if(locale==='ru'&&!/[а-яё]/iu.test(prose)&&
+        (/^(?:which|what|why|how|choose|select|write|identify|find|fix|correct|implement|create|complete|explain|predict|determine|calculate|remove|replace)\s+[a-z]/iu.test(prose)||
+        /\b(?:the|this|these|returns|prints|because|displays|outputs|is|are|will|should)\b/iu.test(prose)&&prose.match(/\b[a-z]{2,}\b/giu)?.length>=4))throw new Error(untranslatedProse);
+      if(locale==='en'&&(prose.match(/[а-яё]{2,}/giu)?.length??0)>=3)throw new Error(untranslatedProse);
+    }
+  }
+}
+
+function assertActivityProse(activity, outputLines, zig, locale) {
+  const sentences=(activity.options??[]).filter(option=>!/[{}();=<>]/u.test(option)&&option.trim().split(/\s+/u).length>=4);
+  assertLessonLocale([activity.prompt,activity.explanation,...sentences],locale,outputLines);
   assertProse([activity.title, activity.prompt, activity.explanation], outputLines);
   const claimsNoError = /(?:ошибк[аи]\s+нет|нет\s+ошибк[и]|ошибок\s+не\s+обнаружено|ошибки\s+отсутствуют|no\s+errors?|there\s+is\s+no\s+error)/iu.test(activity.explanation);
   const selectedOptionClaimsError = activity.kind === 'find-error' && Array.isArray(activity.options) && Array.isArray(activity.answers) && activity.answers.some(index => {
@@ -234,6 +252,7 @@ export function checkedMaterial(output, context) {
     const grounded = context.lessonTransport === 'grounded-v1';
     if (!grounded) assertProse([content.title, ...content.sections.flatMap(section => [section.title, section.body, section.explanation])]);
     if(context.lessonTransport!=='runtime-v1')assertDistinctTheorySections(content.sections);
+    assertLessonLocale(content.sections.flatMap(section=>[section.body,section.explanation]),context.learningRequest.locale);
     const zig = isZig(context.learningRequest.subject);
     const subject = subjectQuality(context.learningRequest,content.sections);
     assertSubjectTheory(content,subject);
@@ -247,7 +266,7 @@ export function checkedMaterial(output, context) {
       assertRepairNeedsChange(item);
       assertSubjectActivity(item,subject,content.sections);
       assertNodeActivity(item,context.learningRequest.subject,context);
-      if (!grounded) assertActivityProse(item, activityOutputLines(content.practice.verification?.checks, item.id), zig);
+      if (!grounded) assertActivityProse(item, activityOutputLines(content.practice.verification?.checks, item.id), zig, context.learningRequest.locale);
     }
     assertNodeBrowserGoalPractice(content,context);
   }
@@ -432,24 +451,47 @@ export async function correctedMaterial(output, context, provider, signal, execu
     };
     if(problem.message.includes('sources.fields-or-url'))
       return regenerate('The lesson has an invalid or placeholder source URL. Return the complete lesson again with sources=[] unless you know an exact real HTTPS reference. Recheck every exercise answer and keep the five distinct kinds.');
-    const requiredKinds = ['single-choice','multiple-choice','find-error','repair-code','write-code'];
-    if (!Array.isArray(items) || items.length < 5 || items.length > 10 ||
-      items.some(item => !requiredKinds.includes(item?.kind)) ||
+    const theoretical = lesson?.practice?.kind === 'unavailable';
+    const requiredKinds = theoretical ? ['single-choice','multiple-choice'] : ['single-choice','multiple-choice','find-error','repair-code','write-code'];
+    const allowedKinds = theoretical ? ['single-choice','multiple-choice','find-error'] : requiredKinds;
+    if (theoretical && Array.isArray(items) && items.length >= 10 && items.length <= 15 && recoveryDepth === 0) {
+      const invalid = items.map((item,index)=>!allowedKinds.includes(item?.kind)?index:-1).filter(index=>index>=0);
+      const missing = requiredKinds.filter(kind => !items.some(item => item.kind === kind));
+      if (invalid.length || missing.length) {
+        const indices = [...new Set([...invalid,...missing.map((_,index)=>items.length-1-index)])];
+        for (const index of indices) {
+        const original = items[index];
+        const kind = missing.shift() ?? 'single-choice';
+        const response = await provider.respond({...context,activityDraft:{id:original.id,kind,previous:original,reason:'Replace only this exercise with a conceptual question grounded in the lesson theory. Preserve its ID; use no code writing.'},recentExercises:items.filter((_,i)=>i!==index).map(item=>({kind:item.kind,prompt:item.prompt}))},signal);
+        signal.throwIfAborted();
+        if (response?.activity?.id !== original.id || response.activity.kind !== kind || response.verification !== null) throw problem;
+        validateGeneratedActivity(response.activity,{kind:'model-review-v1'});
+        items[index]=response.activity;
+        }
+        const revised=output?.lesson?{...output,lesson:{...lesson,practice:{...lesson.practice,activitySet:{...lesson.practice.activitySet,items}}}}:{...lesson,practice:{...lesson.practice,activitySet:{...lesson.practice.activitySet,items}}};
+        return correctedMaterial(normalizeChecks(revised),context,provider,signal,execute,recoveryDepth+1);
+      }
+    }
+    if (!Array.isArray(items) || items.length < 5 || items.length > 15 ||
+      items.some(item => !allowedKinds.includes(item?.kind)) ||
       !requiredKinds.every(kind => items.some(item => item.kind === kind))) {
       if(Object.hasOwn(output??{},'compactLesson'))return regenerate('The compact lesson could not be read. Regenerate the theory and all exercises using the requested schema.');
       if(!Object.hasOwn(output??{},'lesson')&&!Object.hasOwn(output??{},'practice'))throw problem;
-      return regenerate('Return a complete lesson with 5–10 exercises, including all five required kinds.');
+      return regenerate(theoretical ? 'Return a theoretical lesson with 10–15 varied choice and analysis exercises, without code-writing tasks.' : 'Return a complete lesson with 10–15 exercises, including all five required kinds.');
     }
     const checksByActivity = lesson.practice.verification?.checks;
     const zig = isZig(context.learningRequest.subject);
     const subject = subjectQuality(context.learningRequest,lesson.sections);
-    if(subject&&!context.runtimeLanguage&&problem.message===repeatedPromptMessage){
+    if((subject || context.learningRequest.subject.kind === 'language') && !context.runtimeLanguage &&
+      !checksByActivity && problem.message===repeatedPromptMessage){
       const normalizePrompt=value=>String(value??'').toLowerCase().replace(/\s+/gu,' ').trim();
       const seen=new Set(),duplicates=[];
       for(const [index,item] of items.entries()){
         const key=normalizePrompt(item.prompt);
         if(seen.has(key))duplicates.push(index);else seen.add(key);
       }
+      // Bound the additional model calls for a lesson without a runtime.
+      if (duplicates.length > 2 && !subject) return regenerate('Use a different concrete situation and a unique prompt for each exercise. Do not repeat prompts even when options differ.');
       if(duplicates.length){
       for(const index of duplicates){
           signal.throwIfAborted();
@@ -517,7 +559,7 @@ export async function correctedMaterial(output, context, provider, signal, execu
         assertRepairNeedsChange(item);
         assertSubjectActivity(item,subject,lesson.sections);
         assertNodeActivity(item,context.learningRequest.subject,context);
-        if (context.lessonTransport !== 'grounded-v1') assertActivityProse(item, activityOutputLines(checksByActivity, item.id), zig);
+        if (context.lessonTransport !== 'grounded-v1') assertActivityProse(item, activityOutputLines(checksByActivity, item.id), zig, context.learningRequest.locale);
         if(context.runtimeLanguage&&['write-code','repair-code'].includes(item.kind)){
           const matches=Array.isArray(checksByActivity) ? checksByActivity.filter(check=>check?.activityId===item.id) : [];
           if(matches?.length!==1)throw new Error('Missing or duplicate runtime test');
@@ -542,7 +584,7 @@ export async function correctedMaterial(output, context, provider, signal, execu
     }
     const fixed=[],checks=[];
     const booleanPractice=subject&&repairRepeatedBooleanPractice(items,lesson.sections,context.learningRequest);
-    const namedChoiceRepair = zig || (context.runtimeLanguage && !usesCompactLesson(context));
+    const namedChoiceRepair = zig || (provider.engine==='cloudflare' && context.learningRequest.subject.kind==='language') || (context.runtimeLanguage && !usesCompactLesson(context));
     const repeatedFind = execute && provider.engine === 'embedded' && !usesCompactLesson(context) &&
       ['javascript', 'typescript'].includes(context.runtimeLanguage)
       ? items.findIndex((item,index)=>item.kind==='find-error' && issues[index]?.endsWith('duplicate options')) : -1;
@@ -589,6 +631,11 @@ export async function correctedMaterial(output, context, provider, signal, execu
         }
       }
       const activityDraft={id:item.id,kind:item.kind,previous:item,reason:issues[index]};
+      if(issues[index]===untranslatedProse){
+        activityDraft.reason=context.learningRequest.locale==='ru'
+          ?'Перепиши только это задание по-русски. Переведи условие, варианты и объяснение. Сохрани код, значения и точный вывод.'
+          :'Rewrite only this exercise in English, preserving code, literal values and exact output.';
+      }
       if(issues[index]===subjectExerciseKindMismatch){
         activityDraft.reason=context.learningRequest.locale==='ru'
           ?'Сохрани тип write-code. Попроси ученика составить новый алгоритм или выражение, а не исправлять уже написанный пример. Не раскрывай ответ в объяснении; starter=null.'

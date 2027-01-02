@@ -11,6 +11,7 @@ const validName = value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,17}$/
 const text = maxLength => ({type:'string',minLength:1,maxLength});
 
 export function isPythonVariableLesson(context) {
+  if(context.pythonSkill)return context.runtimeLanguage==='python' && context.pythonSkill==='variable';
   return context.intent==='curriculum-material' && context.lessonFormat==='activities-v2' &&
     context.runtimeLanguage==='python' && context.learningRequest?.level==='beginner' &&
     assignmentOutcome.test(context.node?.outcome?.trim()??'') &&

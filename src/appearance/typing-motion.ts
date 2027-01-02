@@ -1,6 +1,5 @@
 import type { AppearanceSettings } from './settings';
 import { insertedText, typingGlyphs, typingPlan, typingStyle } from './typing-presets';
-import { isAndroidPreview } from '../platform/environment';
 
 const cleanups = new Set<() => void>();
 export function registerTypingCleanup(cleanup: () => void) { cleanups.add(cleanup); return () => cleanups.delete(cleanup); }
@@ -30,7 +29,7 @@ function editable(target: EventTarget | null): target is Field {
   return (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement && ['text', 'search', 'email', 'url', 'tel', 'number'].includes(target.type))
     && !target.closest('.monaco-editor, [data-private], [data-typing-motion="off"]') && !target.disabled && !target.readOnly;
 }
-const fontProperties = ['font-family', 'font-size', 'font-weight', 'font-style', 'font-variant-ligatures', 'font-feature-settings', 'font-kerning', 'font-stretch', 'font-optical-sizing', 'line-height', 'letter-spacing', 'word-spacing', 'text-align', 'text-indent', 'text-transform', 'tab-size', 'direction', 'word-break', 'unicode-bidi'] as const;
+const fontProperties = ['font-family', 'font-size', 'font-weight', 'font-style', 'font-variant-ligatures', 'font-feature-settings', 'font-kerning', 'font-stretch', 'font-optical-sizing', 'line-height', 'letter-spacing', 'word-spacing', 'text-align', 'text-indent', 'text-transform', 'tab-size', 'direction', 'word-break', 'unicode-bidi', '-webkit-text-size-adjust', 'text-size-adjust'] as const;
 function placeFieldInk(layer: HTMLElement, clip: HTMLElement, mirror: HTMLElement, field: Field,
   scrollLeft = field.scrollLeft, scrollTop = field.scrollTop) {
   const bounds = field.getBoundingClientRect(), origin = layer.getBoundingClientRect();
@@ -38,8 +37,8 @@ function placeFieldInk(layer: HTMLElement, clip: HTMLElement, mirror: HTMLElemen
   const layerY = origin.height / (layer.offsetHeight || 1) || 1;
   const rawX = bounds.width / (field.offsetWidth || 1) / layerX;
   const rawY = bounds.height / (field.offsetHeight || 1) / layerY;
-  const scaleX = Math.abs(rawX - 1) < .008 ? 1 : rawX;
-  const scaleY = Math.abs(rawY - 1) < .024 ? 1 : rawY;
+  const scaleX = rawX;
+  const scaleY = rawY;
   const clipStyle = {
     left: ((bounds.left - origin.left) / layerX + field.clientLeft * scaleX) + 'px',
     top: ((bounds.top - origin.top) / layerY + field.clientTop * scaleY) + 'px',
@@ -135,6 +134,9 @@ export function installTypingMotion(getSettings: () => AppearanceSettings) {
     const layout = () => {
       const range = new Range();
       mirror.classList.add('typing-measuring');
+      // Always measure from a fresh origin, never from the previous animated
+      // position. Fractional transforms must not accumulate across keystrokes.
+      for (const ink of inks) ink.node.style.left = ink.node.style.top = '0px';
       const scale = mirror.getBoundingClientRect();
       const factorX = scale.width / (mirror.offsetWidth || 1) || 1;
       const factorY = scale.height / (mirror.offsetHeight || 1) || 1;
@@ -148,8 +150,8 @@ export function installTypingMotion(getSettings: () => AppearanceSettings) {
         const glyph = range.getBoundingClientRect();
         return {
           ink,
-          left: (parseFloat(ink.node.style.left) || 0) + (box.left - glyph.left) / factorX,
-          top: (parseFloat(ink.node.style.top) || 0) + (box.top - glyph.top) / factorY,
+          left: (box.left - glyph.left) / factorX,
+          top: (box.top - glyph.top) / factorY,
         };
       });
       for (const { ink, left, top } of positions) {
@@ -247,11 +249,6 @@ export function installTypingMotion(getSettings: () => AppearanceSettings) {
     if (event instanceof InputEvent && /^history/.test(event.inputType)) { clear(); return; }
     const composing = compositions.get(field);
     if (composing || event instanceof InputEvent && event.isComposing) {
-      if (isAndroidPreview()) {
-        if (!composing) compositions.set(field, { before });
-        clear();
-        return;
-      }
       // Android keyboards can keep a whole word in composition until space is pressed.
       // Animate each visible update rather than waiting for that final commit.
       if (composing) composing.displayed = field.value;

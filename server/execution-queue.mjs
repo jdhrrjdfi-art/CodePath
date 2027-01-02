@@ -2,6 +2,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { validateExecution } from '../src/content/execution-contract.mjs';
 
 const terminal = state => ['completed','failed','canceled'].includes(state);
+const queueFull=()=>Object.assign(new Error('Execution queue is full'),{code:'EXECUTION_QUEUE_FULL'});
 export class ExecutionQueue {
   constructor({adapter, capacity=20, ttlMs=600000, now=Date.now}) {
     Object.assign(this,{adapter,capacity,ttlMs,now}); this.jobs=new Map(); this.running=false;
@@ -10,8 +11,8 @@ export class ExecutionQueue {
   create(owner,input){
     this.sweep();
     const active=[...this.jobs.values()].filter(job=>!terminal(job.state));
-    if(active.length>=this.capacity||active.filter(job=>job.owner===owner).length>=2)throw new Error('Execution queue is full');
-    if(this.jobs.size>=200){const oldest=[...this.jobs.values()].find(job=>terminal(job.state));if(oldest)this.jobs.delete(oldest.id);else throw new Error('Execution queue is full');}
+    if(active.length>=this.capacity||active.filter(job=>job.owner===owner).length>=2)throw queueFull();
+    if(this.jobs.size>=200){const oldest=[...this.jobs.values()].find(job=>terminal(job.state));if(oldest)this.jobs.delete(oldest.id);else throw queueFull();}
     const payload=validateExecution(input),id=randomUUID(),receipt=randomUUID()+randomUUID();
     this.jobs.set(id,{id,owner,receipt,payload,state:'queued',abort:new AbortController(),expires:this.now()+this.ttlMs});
     queueMicrotask(()=>void this.drain());

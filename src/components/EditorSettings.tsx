@@ -1,3 +1,5 @@
+import { isAndroidPreview } from '../platform/environment';
+import { LiquidSwitch } from './LiquidSwitch';
 import { t } from "../i18n/locale";
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useLearning } from '../state/learning-context';
@@ -12,6 +14,7 @@ const PreviewEditor = lazy(() => import('../editor/CodeEditor').then(module => (
 
 export function EditorSettingsAccess() {
   const [open, setOpen] = useState(false);
+  if (isAndroidPreview()) return null;
   return <><button type="button" className="editor-settings-access" onClick={() => setOpen(true)} aria-label={t("Шрифт и вид · настройки редактора")} title={t("Настройки редактора")}><SlidersHorizontal size={15} />{t("Шрифт и вид")}</button>
     <Sheet open={open} title={t("Настройки редактора")} onClose={() => setOpen(false)} className="editor-settings-sheet"><EditorSettings /><Button variant="secondary" onClick={() => setOpen(false)}>{t("Вернуться к моему коду")}</Button></Sheet>
   </>;
@@ -31,7 +34,7 @@ export function EditorSettings() {
     context.font = '16px "Courier New", serif'; setCourier(Math.abs(context.measureText('mmmmWWii_123').width - first) < 0.1);
   }, []);
   const change = (update: Partial<EditorPreferences>) => updateSettings({ editor: editorPreferences({ ...preferences, ...update }) });
-  const toggle = (key: 'lineNumbers' | 'minimap' | 'activeLine' | 'ligatures', label: string) => <label className="editor-option-check"><input type="checkbox" disabled={mobileInput && (key === 'minimap' || key === 'activeLine')} checked={preferences[key]} onChange={event => change({ [key]: event.target.checked })} />{label}</label>;
+  const toggle = (key: 'lineNumbers' | 'minimap' | 'activeLine' | 'ligatures', label: string) => <label className="editor-option-check"><LiquidSwitch label={label} disabled={mobileInput && (key === 'minimap' || key === 'activeLine')} checked={preferences[key]} onChange={next => change({ [key]: next })} />{label}</label>;
   return <section className="settings-section editor-settings"><SectionTitle title={t("Шрифт твоего кода")} /><p>{t("Изменения сразу видны в примере и твоём редакторе. Они общие для уроков и песочниц. JetBrains Mono встроен в приложение. Код не меняется.")}</p>
     {mobileInput && <p>{t("На Android включён совместимый ввод для экранной клавиатуры. Мини-карта, подсветка кода и активной строки, отображение пробелов и оформление курсора доступны в Monaco на ПК. Их настройки сохранены.")}</p>}
     <div className="editor-settings-grid">
@@ -46,7 +49,7 @@ export function EditorSettings() {
       <label>{t("Стиль курсора")}<Select disabled={mobileInput} label={t("Стиль курсора")} value={preferences.cursor} onChange={cursor => change({ cursor: cursor as EditorPreferences['cursor'] })} options={[{ value: 'line', label: t("Линия") }, { value: 'block', label: t("Блок") }, { value: 'underline', label: t("Подчёркивание") }]} /></label>
       <label>{t("Мигание курсора")}<Select disabled={mobileInput} label={t("Мигание курсора")} value={preferences.blink} onChange={blink => change({ blink: blink as EditorPreferences['blink'] })} options={[{ value: 'blink', label: t("Обычное") }, { value: 'smooth', label: t("Плавное") }, { value: 'solid', label: t("Без мигания") }]} /></label>
     </div>
-    <div className="editor-option-list"><label className="editor-option-check"><input type="checkbox" role="switch" aria-checked={profile.settings.wordWrap} aria-label={t("Перенос длинных строк")} checked={profile.settings.wordWrap} onChange={event => updateSettings({ wordWrap: event.target.checked })} />{t("Перенос длинных строк")}</label>{toggle('lineNumbers', t("Номера строк"))}{toggle('minimap', t("Мини-карта"))}{toggle('activeLine', t("Подсветка активной строки"))}{toggle('ligatures', t("Лигатуры шрифта"))}</div>
+    <div className="editor-option-list"><label className="editor-option-check"><LiquidSwitch label={t("Перенос длинных строк")} checked={profile.settings.wordWrap} onChange={wordWrap => updateSettings({wordWrap})} />{t("Перенос длинных строк")}</label>{toggle('lineNumbers', t("Номера строк"))}{toggle('minimap', t("Мини-карта"))}{toggle('activeLine', t("Подсветка активной строки"))}{toggle('ligatures', t("Лигатуры шрифта"))}</div>
     <p>{t("Лигатуры видны у поддерживающих их шрифтов, например JetBrains Mono. Системное уменьшение движения отключает мигание курсора независимо от выбранного режима.")}</p>
     </details>
     <Button variant="secondary" onClick={() => updateSettings({ fontSize: 14, wordWrap: true, editor: editorPreferences() })}>{t("Восстановить настройки редактора")}</Button>

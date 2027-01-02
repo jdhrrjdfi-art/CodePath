@@ -22,6 +22,7 @@ motion-target-results/
 *-target-results/
 .cache/
 .vite/
+.vitest/
 .idea/
 .gradle/
 .cxx/

@@ -97,7 +97,7 @@ test('all four styles animate real letters in both themes and persist independen
   for (const theme of ['Светлая', 'Тёмная']) {
     await page.getByRole('button', { name: theme, exact: true }).click();
     for (const title of ['Размытие', 'Проявление', 'Лёгкий взлёт', 'Световой след']) {
-      await page.getByRole('button', { name: 'Буквы: ' + title, exact: true }).click();
+      await page.getByRole('button', { name: title }).click();
       await input.fill(''); await input.pressSequentially('Ж');
       await expect(page.locator('.typing-glyph:not(.typing-erasing-glyph)')).toHaveText('Ж');
       await expect(input).toHaveValue('Ж');
@@ -113,7 +113,7 @@ test('all four styles animate real letters in both themes and persist independen
   }
   expect(new Set(frames.slice(0, 4)).size).toBe(4);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Буквы: Световой след', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Световой след' })).toHaveAttribute('aria-pressed', 'true');
   const after = await readRecords(page);
   expect(after.drafts).toEqual(before.drafts);
   expect(after.profile.local).toMatchObject({ completed: (before.profile.local as any).completed });
@@ -130,7 +130,7 @@ test('off, reduced motion, selection and navigation immediately restore native i
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.getByRole('button', { name: 'Без анимации букв', exact: true }).click();
   await input.pressSequentially('z'); await expect(page.locator('.typing-motion-layer')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Буквы: Размытие', exact: true }).click();
+  await page.getByRole('button', { name: 'Размытие' }).click();
   await input.pressSequentially('a'); await input.press('ControlOrMeta+A');
   await expect(input).not.toHaveClass(/typing-native-masked/);
   await input.press('End'); await input.pressSequentially('b');
@@ -207,7 +207,7 @@ test('settings fit narrow screens, remain keyboard accessible and pass axe', asy
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     for (const button of await section.locator('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
-  const button = page.getByRole('button', { name: 'Буквы: Лёгкий взлёт', exact: true });
+  const button = page.getByRole('button', { name: 'Лёгкий взлёт' });
   await button.focus(); await button.press('Enter');
   await expect(button).toHaveAttribute('aria-pressed', 'true');
   expect((await new AxeBuilder({ page }).include('section[aria-label="Появление букв"]').withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
@@ -275,6 +275,42 @@ test('animated ink stays inside a transformed dialog and returns to the same tex
   expect(Math.abs(ink!.y+ink!.height/2-(bounds!.y+bounds!.height/2))).toBeLessThan(3);
   await page.locator('dialog[open]').screenshot({path:info.outputPath('aligned-ink.png')});
   await expect(field).toHaveValue('Жёлтый');
+});
+
+test('long animated text stays aligned while a dialog is fractionally scaled', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Лёгкий взлёт' }).click();
+  await page.getByRole('button', { name: 'Изменить предпочтения', exact: true }).click();
+  const field = page.getByRole('textbox', { name: 'Название', exact: true });
+  await field.focus();
+  await page.locator('dialog[open]').evaluate(el => {
+    (el as HTMLElement).style.transform = 'translate(9px,11px) scale(.993)';
+  });
+  await freezeNewGlyphs(page);
+  await field.pressSequentially('ИнформатикаJavaScript', { delay: 12 });
+  // Re-layout earlier animated letters by inserting text before them.
+  await field.press('Home');
+  await field.pressSequentially('Тест', { delay: 12 });
+  const errors = await page.locator('.typing-field-mirror').evaluate(mirror => {
+    const run = mirror.firstChild!;
+    return Array.from(mirror.querySelectorAll<HTMLElement>('.typing-insert-overlay')).map(glyph => {
+      const animation = glyph.getAnimations()[0];
+      animation.currentTime = Number(animation.effect!.getTiming().duration);
+      const index = run.textContent!.indexOf(glyph.textContent!);
+      // Repeated characters can refer to different positions; compare their
+      // baseline here and bound horizontal drift using unique prefix letters.
+      const range = new Range(); range.setStart(run, index); range.setEnd(run, index + glyph.textContent!.length);
+      const expected = range.getBoundingClientRect();
+      const ink = new Range(); ink.selectNodeContents(glyph);
+      const actual = ink.getBoundingClientRect();
+      return { x: Math.abs(expected.left - actual.left), y: Math.abs(expected.top - actual.top), unique: run.textContent!.indexOf(glyph.textContent!) === run.textContent!.lastIndexOf(glyph.textContent!) };
+    });
+  });
+  expect(errors.length).toBeGreaterThan(15);
+  for (const error of errors) {
+    expect(error.y).toBeLessThan(0.7);
+    if (error.unique) expect(error.x).toBeLessThan(0.7);
+  }
 });
 
 test('Android title reveals individual letters without moving them', async ({ page }, info) => {

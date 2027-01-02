@@ -1,13 +1,16 @@
+import {isWasiLanguage} from '../runtime/wasi-runner';
+import notices from '../runtime/wasi-notices.txt?url';
+import {LastRun} from './LastRun';
 import {isAndroidPreview} from '../platform/environment';
 import {useLearning} from '../state/learning-context';
 import { t } from '../i18n/locale';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense } from 'react';
 import { Download } from 'lucide-react';
 import { useSourceDraft } from '../editor/useSourceDraft';
 import { sourceFormats } from '../editor/languages';
 import { executionLanguages } from '../content/execution-contract.mjs';
 import { executionExamples } from '../content/execution-examples.mjs';
-import { executionCatalog, type RuntimeCatalog } from '../runtime/server-execution';
+import { useScriptExecution } from '../runtime/useScriptExecution';
 import { useServerExecution } from '../runtime/useServerExecution';
 import { downloadJson } from './Workspace';
 import { EditorSettingsAccess } from './EditorSettings';
@@ -18,21 +21,27 @@ const SourceEditor=lazy(()=>import('../editor/CodeEditor').then(module=>({defaul
 export function SourceDraftWorkspace({languageId,title}:{languageId:string;title:string}){
   const {profile}=useLearning();
   const known=executionLanguages.find(item=>item.id===languageId);
-  const format=sourceFormats[languageId]??{language:known?.id??'plaintext',fileName:known?.entry??'main.txt',starter:known?executionExamples[known.id as keyof typeof executionExamples]:''};
+  const extraSyntax: Record<string,{language:string;extension:string}> = {zig:{language:'plaintext',extension:'zig'},scala:{language:'scala',extension:'scala'},clojure:{language:'clojure',extension:'clj'},perl:{language:'perl',extension:'pl'},sql:{language:'sql',extension:'sql'},groovy:{language:'plaintext',extension:'groovy'},fsharp:{language:'fsharp',extension:'fs'}};
+  const syntax=extraSyntax[languageId.replace(/^custom:/,'').toLowerCase()];
+  const format=sourceFormats[languageId]??{language:known?.id??syntax?.language??'plaintext',fileName:known?.entry??`main.${syntax?.extension??'txt'}`,starter:known?executionExamples[known.id as keyof typeof executionExamples]:''};
   const draft=useSourceDraft(languageId,'playground',known?executionExamples[known.id as keyof typeof executionExamples]:format.starter);
-  const [catalog,setCatalog]=useState<RuntimeCatalog|null>(null),[stdin,setStdin]=useState('');
-  const execution=useServerExecution(languageId+':'+draft.source+':'+stdin);
-  useEffect(()=>{const controller=new AbortController();void executionCatalog(controller.signal).then(setCatalog).catch(()=>{});return()=>controller.abort();},[]);
-  const ready=Boolean(known&&catalog?.languages.find(item=>item.id===known.id)?.available);
-  if(!draft.loaded)return <Loading/>;
-  const run=()=>{if(ready&&!execution.busy)void execution.run({language:known!.id,files:{[format.fileName]:draft.source},entry:format.fileName,stdin});};
+  const inputDraft=useSourceDraft(languageId,'playground-stdin','');
+  const stdin=inputDraft.source;
+  const server=useServerExecution(languageId+':'+draft.source+':'+stdin);
+  const {checked,remote,browser,ready,refreshCatalog,local}=useScriptExecution(languageId,draft.source,stdin);
+  const execution=browser?local:server;
+  const canRun=checked&&ready&&!execution.busy;
+  if(!draft.loaded||!inputDraft.loaded)return <Loading/>;
+  const run=()=>{if(!canRun)return;if(browser)void local.run();else if(remote&&known)void server.run({language:known.id,files:{[format.fileName]:draft.source},entry:format.fileName,stdin});};
   return <div className="learning-page free-workspace source-workspace">
     <div className="workspace-heading"><h1>{title}</h1>{!isAndroidPreview()&&<button className="icon-button" aria-label={t('Скачать код')} onClick={()=>downloadJson('codepath-source.json',{language:languageId,source:draft.source})}><Download size={18}/></button>}</div>
     <section className="code-panel" aria-label={t('Редактор черновика')}><div className="editor-toolbar source-editor-toolbar"><span className="source-editor-filename" title={format.fileName}>{format.fileName}</span><EditorSettingsAccess/></div>
       <div className="monaco-container"><Suspense fallback={<Loading/>}><SourceEditor language={format.language} path={encodeURIComponent(languageId)+'/playground/'+format.fileName} value={draft.source} onChange={draft.update} onRun={run}/></Suspense></div>
-      <div className="editor-status" role="status">{draft.status}</div>
-      <div className="action-group"><Button disabled={!ready||execution.busy} onClick={run}>{t('Запустить')}</Button>{execution.busy&&<Button variant="secondary" onClick={execution.stop}>{t('Остановить')}</Button>}{!ready&&<span>{t('Исполнитель не подключён')}</span>}</div>
-      <details><summary>{t('Ввод программы')}</summary><textarea aria-label={t('Ввод программы')} maxLength={16000} value={stdin} onChange={event=>setStdin(event.target.value)}/></details>
+      {draft.status !== t('Все изменения сохранены') && <div className="editor-status" role="status">{draft.status}</div>}
+      <div className="action-group"><Button disabled={!canRun} onClick={run}>{t('Запустить')}</Button>{execution.busy&&<Button variant="secondary" onClick={execution.stop}>{t('Остановить')}</Button>}{checked&&!ready&&<><span role="status">{t('Запуск этого языка пока недоступен')}</span>{known&&<Button variant="secondary" onClick={refreshCatalog}>{t('Проверить снова')}</Button>}</>}</div>
+      <details><summary>{t('Ввод программы')}</summary>{browser&&!isWasiLanguage(languageId)&&<span>{t('Ввод доступен в строке stdin')}</span>}<textarea aria-label={t('Ввод программы')} maxLength={16000} value={stdin} onChange={event=>inputDraft.update(event.target.value)}/>{inputDraft.status !== t('Все изменения сохранены') && <span role="status">{inputDraft.status}</span>}</details>
+      {browser&&isWasiLanguage(languageId)&&<a className="subtle-link" target="_blank" rel="noopener noreferrer" href={notices}>{t('Лицензии сред выполнения')}</a>}
+      <LastRun language={languageId} busy={execution.busy} result={execution.result}/>
       {execution.error&&<p role="alert">{execution.error}</p>}
       {execution.result&&<div role="log" aria-label={t('Вывод программы')}><pre>{execution.result.stdout}</pre>{execution.result.stderr&&<pre>{execution.result.stderr}</pre>}<p>{t(({success:'Программа выполнена',error:'Ошибка программы',canceled:'Выполнение остановлено',timeout:'Превышено время выполнения','output-limit':'Превышен лимит вывода',unavailable:'Исполнитель не подключён'})[execution.result.status])}</p></div>}
     </section>

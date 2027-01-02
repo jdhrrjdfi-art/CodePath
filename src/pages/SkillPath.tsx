@@ -1,4 +1,5 @@
 import {revealNavigationTarget} from '../appearance/navigation-target';
+import {LearningPreferencesSettings} from '../components/LearningPreferencesSettings';
 import { t } from "../i18n/locale";
 import { prepareSound, playSound } from '../audio/interface-sounds';
 import { appearanceSettings } from '../appearance/settings';
@@ -16,7 +17,7 @@ export function SkillPath({ languageId }: { languageId: string }) {
   const tree = useRef<HTMLElement>(null);
   const [showRecommendations, setShowRecommendations] = useState(false);
   const [suggestion, setSuggestion] = useState<'recommend' | 'map-goal' | undefined>();
-  if (!chosenLanguageIds(profile).includes(languageId)) return <div className="course-page"><h1>{t("Выбери язык сам")}</h1><p>{t("Этот язык не добавлен в твои интересы. История не удалена.")}</p><a className="button button-primary" href="#/settings">{t("Изменить предпочтения")}</a></div>;
+  if (!chosenLanguageIds(profile).includes(languageId)) return <div className="course-page"><h1>{t("Выбери язык сам")}</h1><p>{t("Этот язык не добавлен в твои интересы. История не удалена.")}</p><LearningPreferencesSettings label="Изменить предпочтения"/></div>;
   const path = profile.languageLearning?.[languageId]?.path;
   const available = languageSkills(languageId);
   function choose(skill: Skill) {

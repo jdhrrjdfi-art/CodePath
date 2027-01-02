@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completeOnboarding, homeUsesInterests, skipOnboarding, updatePreferences } from './preferences';
+import { completeOnboarding, homeUsesInterests, updatePreferences } from './preferences';
 import { createProfile } from '../storage/database';
 import type { LearningInterest } from '../domain/preferences';
 
@@ -45,13 +45,4 @@ describe('v0.2.2 home context UX hotfix', () => {
     expect(homeUsesInterests({ ...createProfile(), selectedCourseId: 'web-workshop' })).toBe(false);
   });
 
-  it('an explicit skip returns to direction choice without deleting practice or the daily preference', () => {
-    const old = updatePreferences({ ...createProfile(), selectedCourseId: 'web-workshop', completed: { 'hello-web': at } }, [python], { kind: 'custom', minutes: 17 }, at);
-    const next = skipOnboarding(old, at);
-    expect(next.selectedCourseId).toBeNull();
-    expect(next.learningPreferences?.interests).toEqual([]);
-    expect(next.learningPreferences?.dailyGoal).toEqual({ kind: 'custom', minutes: 17 });
-    expect(next.completed).toBe(old.completed);
-    expect(next.learningPreferences?.onboarding?.status).toBe('skipped');
-  });
 });

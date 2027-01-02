@@ -2,6 +2,7 @@ import {expect,it,vi} from 'vitest';
 import {generateGroundedLesson,groundedLessonRequest,groundedOutputCandidate,groundedQuestionStem,groundedProseHasForeignScript,isCompiledOutputLesson} from './grounded-lesson.mjs';
 import {providerContext,providerSpecification} from './provider-contract.mjs';
 import {learningRequest} from '../tests/dynamic-fixtures.mjs';
+import {pythonLessonCheck} from './python-lesson-check.mjs';
 const context={groundedTopic:'text-output-v1',intent:'curriculum-material',lessonFormat:'activities-v2',lessonTransport:'grounded-v1',runtimeLanguage:'python',learningRequest:{...learningRequest,subject:{kind:'language',key:'python',title:'Python'}},node:{outcome:'Вывод текста'},recentMaterials:[]};
 const outline={title:'Заметки о книгах',firstMessage:'Книга открыта',twoMessages:['Первая страница','Вторая страница'],otherMessage:'Книга закрыта'};
 const narrative={overview:{title:'Первый вывод',body:'Программа выводит короткую заметку о книге',explanation:'print выводит переданный текст'},application:{title:'Две строки',body:'Два вызова выводят две строки по порядку',explanation:'Второй вызов печатает следующую строку'},...Object.fromEntries(['single','multiple','find','repair','write'].map(name=>[name,{title:'Задание '+name,prompt:name==='find'?'Какой фрагмент не совпадает со своей подписью?':name==='single'?'Какой полный вывод программы?':name==='multiple'?'Какие строки выводит программа?':'Выполни указанное действие',explanation:'Сравни фактические строки с требуемыми'}]))};
@@ -9,6 +10,13 @@ function fixture(){
  const outputs=new Map();
  const model={respond:vi.fn(async request=>{
   if(request.groundedOutline)return {title:outline.title,messages:[outline.firstMessage,...outline.twoMessages,outline.otherMessage]};
+  if(request.groundedFragment && request.learningRequest.locale==='en'){
+   // Keep Russian output literals while providing the requested English lesson prose.
+   const role=request.groundedFragment.role;
+   if(role==='overview')return {title:'Text',body:'Strings are enclosed in quotes.',explanation:'Quotes are not printed.'};
+   if(role==='application')return {title:'Order',body:'Each call starts a new line.',explanation:'Follow the lines from top to bottom.'};
+   return {title:role,prompt:{single:'What is the output?',multiple:'Which lines appear?',find:'Which example does not match the expected output?'}[role],explanation:'Compare each line with the printed text.'};
+  }
   if(request.groundedFragment)return structuredClone(narrative[request.groundedFragment.role]);
   if(request.groundedNarrative)return structuredClone(narrative);
   const code=request.sourceDraft.targetStdout.trimEnd().split('\n').map(line=>'print('+JSON.stringify(line)+')').join('\n');
@@ -280,4 +288,36 @@ it('rejects mixed Cyrillic-Latin prose words without rejecting separate technica
 });
 it('preserves exact mixed-script program outputs supplied as verified facts',()=>{
  expect(groundedProseHasForeignScript({body:'Выводит «конsole»'},{actualOutput:'конsole\n'})).toBe(false);
+});
+
+it('publishes a second compiled Python lesson without reusing verified examples from the first',async()=>{
+ const phrases=['Сегодня отличный солнечный день','Книга лежит на подоконнике','Завтра будет хорошая погода','Вечером идём гулять','На столе горячий чай','Приехал первый поезд','Рядом растёт высокая сосна'];
+ const respond=vi.fn(async()=>({title:'Первый запуск',messages:phrases}));
+ const execute=pythonLessonCheck(),signal=AbortSignal.timeout(15000);
+ const firstContext={...context,groundedLiteralOutput:true,pythonSkill:'script',
+  node:{title:'Первый Python-скрипт',outcome:'Создать и запустить первую программу на Python',prerequisites:[]}};
+ const first=await generateGroundedLesson(firstContext,{respond},execute,signal);
+ expect(first.sections.every(section=>section.example.length>30)).toBe(true);
+ const history=[{title:first.title,examples:first.sections.map(section=>section.example),
+  explanations:first.sections.map(section=>section.body),prompts:first.activitySet.items.map(item=>item.prompt)}];
+ const before=structuredClone(history);
+ const second=await generateGroundedLesson({...firstContext,pythonSkill:'output',
+  node:{title:'Вывод строк',outcome:'Выводить несколько текстовых строк в консоль',prerequisites:['first']},
+  recentMaterials:history},{respond},execute,signal);
+ expect(history).toEqual(before);
+ expect(respond).toHaveBeenCalledTimes(2);
+ expect(second.sections.every(section=>!history[0].examples.includes(section.example))).toBe(true);
+ expect(second.practice.verification.checks).toHaveLength(2);
+},18000);
+
+it('does not change an explicit output objective when its only first example already appeared',async()=>{
+ const fixed='Синяя книга лежит на столе';
+ const drafts={title:'Печать',messages:['Первая страница','Тёплый чай','Тихая улица']};
+ const respond=vi.fn(async()=>drafts),execute=vi.fn();
+ const previous='print('+JSON.stringify(fixed)+')';
+ await expect(generateGroundedLesson({...context,groundedLiteralOutput:true,pythonSkill:'output',
+  node:{title:'Вывод строки',outcome:'Вывести «'+fixed+'»',prerequisites:['first']},
+  recentMaterials:[{title:'До этого',examples:[previous],prompts:[]}]},{respond},execute,AbortSignal.timeout(4000))).rejects.toThrow('повторила пример');
+ expect(respond).toHaveBeenCalledTimes(2);
+ expect(execute).not.toHaveBeenCalled();
 });

@@ -11,7 +11,7 @@ export function TaskPanel({ lesson, title, help, hideTitle, onEdit, verification
   return <aside className="task-panel">
     <div className="task-panel-heading">
       <TopicIcon topic={lesson.topic} />
-      <span>{title ? t("Практика") : taskTypes[lesson.taskType].title}</span>
+      <span>{title ? t("Практика") : t(taskTypes[lesson.taskType].title)}</span>
       {!title && <span className="task-duration"><Clock3 size={13} />{lesson.duration}{t(" мин")}</span>}
     </div>
     {!hideTitle && <h2>{title ?? t("Попробуем вместе.")}</h2>}

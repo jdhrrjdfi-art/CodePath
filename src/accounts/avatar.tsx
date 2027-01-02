@@ -5,7 +5,7 @@ export function AccountAvatar({name,src,large=false}:{name:string;src?:string|nu
 }
 export async function avatarFromFile(file:File){
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>3000000)throw new Error('Выбери PNG, JPEG или WebP до 3 МБ');
-  const bitmap=await createImageBitmap(file);
+  const bitmap=await createImageBitmap(file).catch(()=>{throw new Error('Не удалось подготовить фотографию');});
   try{
     if(bitmap.width*bitmap.height>16000000||!bitmap.width||!bitmap.height)throw new Error('Изображение слишком большое');
     const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;

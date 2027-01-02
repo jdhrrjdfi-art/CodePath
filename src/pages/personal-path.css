@@ -1,0 +1,68 @@
+.my-path-page .path-personal-program .path-course-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.path-personal-program .path-subject-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 15px;
+  border: 1px solid var(--tile-line, var(--border));
+  background: var(--glass-control);
+}
+.path-personal-program .path-subject-icon > * { max-width: 28px; max-height: 28px; }
+.path-personal-program .path-course-heading h2, .path-personal-program .path-now h3 {
+  font-size: clamp(1.1rem, 2vw, 1.35rem);
+  line-height: 1.28;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.path-personal-program .eyebrow {
+  margin: 0;
+  font-size: var(--font-ui-small);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--muted);
+}
+.path-personal-program .path-fraction,
+.path-personal-program .path-task-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.path-personal-program .path-task-count { margin-top: 8px; font-size: var(--font-ui-small); }
+.path-personal-program .path-now {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 12px;
+}
+.path-personal-program .interest-course-progress { margin: 0; }
+.path-personal-program .path-lesson > a { grid-template-columns: auto minmax(0, 1fr); }
+.path-personal-program .path-module-lessons .path-waiting { color: var(--muted); }
+.my-path-page .path-personal-program .path-course-progress { margin-top: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion="on"]:not([data-motion-level="minimal"]) .path-personal-program .path-course-progress > span {
+    transform-origin: left;
+    animation: path-completion-in calc(var(--enter-duration) * 1.8) var(--ease-surface) backwards;
+  }
+}
+@keyframes path-completion-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.my-path-page .path-branch .path-course-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 335px), 1fr));
+  align-items: start;
+}
+@media (min-width: 1050px) {
+  .my-path-page .path-personal-program:only-child:not(:has(.path-now)) {
+    grid-template-columns: minmax(0, 1fr) minmax(196px, 40%);
+    align-items: center;
+  }
+  .path-personal-program:only-child:not(:has(.path-now)) > :is(.interest-course-progress, .button) {
+    justify-self: end;
+    max-width: 100%;
+  }
+}

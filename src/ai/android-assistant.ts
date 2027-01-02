@@ -26,19 +26,31 @@ function prepareListener(channel: DeviceChannel) {
   };
 }
 export function hasDeviceAssistant() { return Boolean(window.CodePathDeviceAssistant); }
-export function askDeviceAssistant(question: string, context: string, consent: boolean, receive: (reply: DeviceReply) => void, options?: { lesson?: boolean; tasksOnly?: boolean }) {
+export function askDeviceAssistant(question: string, context: string, consent: boolean, receive: (reply: DeviceReply) => void, options?: { lesson?: boolean; tasksOnly?: boolean; timeoutMs?: number }) {
   const channel = window.CodePathDeviceAssistant;
   if (!channel || !consent) throw new Error('Встроенный помощник недоступен или нет согласия.');
   if ([...pending.keys()].some(id => id.startsWith('ask-'))) throw new Error('Дождись завершения предыдущего запроса.');
   if (!question.trim() || question.length > 600 || context.length > 1800) throw new Error('Сократи вопрос или контекст.');
   const id = 'ask-' + crypto.randomUUID();
+  const timeoutMs = options?.lesson ? Math.max(1000, Math.min(options.timeoutMs ?? 180000, 600000)) : undefined;
+  let timeout: number | undefined;
   prepareListener(channel);
-  pending.set(id, reply => { if (['preparing','loading','generating','complete','error','cancelled'].includes(reply.state)) receive(reply as DeviceReply); });
+  pending.set(id, reply => {
+    if (['complete','error','cancelled'].includes(reply.state) && timeout !== undefined) window.clearTimeout(timeout);
+    if (['preparing','loading','generating','complete','error','cancelled'].includes(reply.state)) receive(reply as DeviceReply);
+  });
   markAsk(id, true);
   try { channel.postMessage(JSON.stringify({ id, action: 'ask', question, context, consent: true, ...(options?.lesson ? { lesson: true, ...(options.tasksOnly ? { tasksOnly: true } : {}) } : {}) })); }
   catch (error) { pending.delete(id); markAsk(id, false); throw error; }
+  if (timeoutMs !== undefined && pending.has(id)) timeout = window.setTimeout(() => {
+    if (!pending.delete(id)) return;
+    markAsk(id, false);
+    try { channel.postMessage(JSON.stringify({ id, action: 'cancel' })); } catch { /* The request is already timed out locally. */ }
+    receive({ id, state: 'error', error: 'Время ожидания ответа истекло. Попробуй ещё раз.' });
+  }, timeoutMs);
   return () => {
     if (!pending.has(id)) return;
+    if (timeout !== undefined) window.clearTimeout(timeout);
     pending.delete(id);
     markAsk(id, false);
     channel.postMessage(JSON.stringify({ id, action: 'cancel' }));

@@ -1,14 +1,14 @@
 import {resetPending,onResetIntent} from '../accounts/reset-session';
 import { t } from "../i18n/locale";
 import { useEffect, useRef, useState } from 'react';
-import { tutorApi, watchTutorStatus } from '../ai/client';
+import { tutorApi, TutorSessionRejected, watchTutorStatus } from '../ai/client';
 import type { DynamicStudyContext, TutorExercise, TutorResponse, TutorStatus } from '../ai/contracts';
 import { languageSkills, readySkills, skillReport } from '../learning/skills';
 import { useLearning } from '../state/learning-context';
 import { modelLabel } from './AiConnection';
 import { programPreparedLessonIds } from '../learning/program-practice';
 import { Button } from './ui';
-import { isAndroidPreview, isAndroidSharedServer } from '../platform/environment';
+import { usesDeviceTutor } from '../ai/tutor-fetch';
 import { AndroidAssistant } from './AndroidAssistant';
 import { AutomaticErrorGate, automaticHelpEnabled, boundedTutorExercise, errorHelpQuestion, type TutorFailure } from '../ai/error-help';
 import { sameTutorPermission } from '../domain/ai-consent';
@@ -23,12 +23,13 @@ export function AiConsentControl() {
 }
 interface TutorPanelProps { languageId: string; exercise?: TutorExercise; dynamicStudy?: DynamicStudyContext; onHelp?: (solution: boolean) => void; initialQuestion?: string; suggestion?: 'recommend' | 'map-goal' | 'report' | 'explain'; compact?: boolean; workbench?: boolean; failure?: TutorFailure | null; revealQuestion?: number }
 export function TutorPanel(props: TutorPanelProps) {
-  return isAndroidPreview() && !isAndroidSharedServer() ? <AndroidAssistant languageId={props.languageId} exercise={props.exercise} onHelp={props.onHelp} /> : <ServerTutorPanel {...props} />;
+  const { profile } = useLearning();
+  return usesDeviceTutor(profile.aiSetup?.mode) ? <AndroidAssistant languageId={props.languageId} exercise={props.exercise} onHelp={props.onHelp} /> : <ServerTutorPanel {...props} />;
 }
 function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggestion, initialQuestion, compact = false, workbench = false, failure, revealQuestion = 0 }: TutorPanelProps) {
   const { profile, setAutomaticErrorHelp, saveState } = useLearning();
   const [status, setStatus] = useState<TutorStatus>({ available: false, session: null });
-  const [, setCheckingStatus] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(false);
   const statusRequest = useRef<AbortController | null>(null);
   const [question, setQuestion] = useState('');
   const [intent, setIntent] = useState('help');
@@ -69,7 +70,16 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
     catch { if (!controller.signal.aborted) setStatus({ available: false, session: null }); }
     finally { if (!controller.signal.aborted) setCheckingStatus(false); }
   }
-  useEffect(() => { if(profile.aiSetup?.mode!=='none')void refreshStatus(); return () => { statusRequest.current?.abort(); request.current?.abort(); }; }, [profile.aiSetup?.mode]);
+  useEffect(() => {
+    if(profile.aiSetup?.mode!=='none') void refreshStatus();
+    const reconnect=()=>{ if(!request.current && latestConsent.current?.enabled) void refreshStatus(); };
+    if(profile.aiSetup?.mode==='api') window.addEventListener('online',reconnect);
+    return () => {
+      window.removeEventListener('online',reconnect);
+      statusRequest.current?.abort();
+      request.current?.abort();
+    };
+  }, [profile.aiSetup?.mode]);
   useEffect(() => { request.current?.abort(); setAnswer(null); setError(''); setNotice(''); }, [profile.aiConsent?.at]);
   useEffect(() => { request.current?.abort(); setAnswer(null); setError(''); setNotice(''); }, [failure?.id]);
   useEffect(() => { if (!automatic && compact) request.current?.abort(); }, [automatic, compact]);
@@ -113,7 +123,16 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
       const allowed = readySkills(profile, languageId);
       if (output.recommendations.some(item => !allowed.some(skill => skill.id === item.skillId && skill.lessonId === item.lessonId))) throw new Error(t("Рекомендация не соответствует доступному пути. Выбери навык в дереве."));
       setAnswer(output); setAnswerEngine(status.engine); if (exercise) onHelp?.(requestedSolution);
-    } catch (problem) { if (!controller.signal.aborted && latestConsent.current?.enabled) setError(problem instanceof Error ? problem.message : t("Не удалось получить ответ")); }
+    } catch (problem) {
+      if (!controller.signal.aborted && latestConsent.current?.enabled) {
+        setError(problem instanceof Error ? problem.message : t("Не удалось получить ответ"));
+        if (problem instanceof TutorSessionRejected) {
+          // Refresh only the session. Never replay a question or its attachments.
+          setStatus({ available: false, session: null });
+          void refreshStatus();
+        }
+      }
+    }
     finally { clearTimeout(timer); if(request.current===controller){setBusy(false);request.current=null;} }
   }
   const attachments = exercise && <label className="tutor-choice"><input type="checkbox" aria-label={t("Отправить условие, текущий код, последний реальный вывод/ошибку результаты проверок и уровень использованной помощи (код до 6000 символов)")} checked={includeCode} onChange={event => setIncludeCode(event.target.checked)} />{t(workbench ? "Приложить код и результат" : "Отправить условие, текущий код, последний реальный вывод/ошибку результаты проверок и уровень использованной помощи (код до 6000 символов)")}</label>;
@@ -151,6 +170,7 @@ function ServerTutorPanel({ languageId, exercise, dynamicStudy, onHelp, suggesti
     <h2>{workbench ? <><Sparkles size={19} />{t("ИИ-наставник")}</> : compact ? failure ? t("Разберём ошибку вместе") : t("Наставник рядом") : t("Спросить наставника")}</h2>
     {!compact && <><p>{t("Модель может ошибаться. Её ответ — помощь, а не проверка кода. Упражнения засчитывают только реальные тесты.")}</p></>}
     {!status.available&&<p role="status" className={profile.aiSetup?.mode==='none'?'assistant-disabled':undefined}>{t(profile.aiSetup?.mode==='none'?"ИИ выключен в твоём профиле. Выбери модель в настройках, чтобы задавать вопросы.":"Помощник не подключён")} <a href="#/settings?section=ai">{t("Настройки ИИ")}</a></p>}
+    {!status.available && !checkingStatus && profile.aiSetup?.mode !== 'none' && <Button variant="ghost" onClick={() => void refreshStatus()}>{t('Проверить подключение')}</Button>}
     {workbench && <>
       <p className="assistant-intro">{t("Разберёмся вместе. Помогу понять задание и найти следующий шаг.")}</p>
       {!profile.aiSetup && failure && automatic && helpDecision?.id !== failure.id && !busy && !answer && <div className="assistant-error-offer"><h3>{t("Давай я помогу?")}</h3><p>{t("Могу дать подсказку по этой ошибке")}</p><Button disabled={!status.available || saveState !== 'saved'} onClick={() => setHelpDecision({ id: failure.id, accepted: true })}>{t("Да, подскажи")}</Button><Button variant="ghost" onClick={() => setHelpDecision({ id: failure.id, accepted: false })}>{t("Попробую сам")}</Button></div>}

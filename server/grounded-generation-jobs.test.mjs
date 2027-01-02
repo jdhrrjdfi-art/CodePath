@@ -1,6 +1,7 @@
 import {expect,it,vi} from 'vitest';
 import {randomUUID,createHash} from 'node:crypto';
 import {GenerationJobs} from './generation-jobs.mjs';
+import {loadLocalPythonCheck} from './local-lesson-check.mjs';
 import {generateNodeEventLesson,nodeEventLessonField} from './node-event-lesson.mjs';
 import {activityComparisonKey} from '../src/content/dynamic-guidance.mjs';
 import {spawnSync} from 'node:child_process';
@@ -34,7 +35,8 @@ it('publishes a native output lesson through the real job coordinator with execu
 it('does not silently turn a variables lesson into a literal-output lesson',async()=>{
  const {jobs,provider}=fixture(),id=randomUUID(),owner=randomUUID();
  try{provider.respond.mockResolvedValue({});jobs.create(id,owner,{...context,node:{...context.node,outcome:'Вывод значения переменной'}});await finish(jobs,id,owner);
-  expect(provider.respond).toHaveBeenCalledTimes(1);expect(provider.respond.mock.calls[0][0].groundedEligibility).toBeUndefined();
+  expect(provider.respond).toHaveBeenCalledTimes(1);expect(provider.respond.mock.calls[0][0].classifyPython).toBe(true);
+  expect(jobs.get(id,owner).state).toBe('failed');expect(jobs.get(id,owner).result).toBeUndefined();
  }finally{jobs.dispose();}
 });
 it('quota failure during route selection never starts another producer or publishes prepared content',async()=>{
@@ -127,3 +129,64 @@ fsFixture.readFileSync = (name, ...args) => name === 0 ? readOriginal(name, ...a
  await expect(generateNodeEventLesson(dispatchContext,{respond:async()=>({...draft,bodyLines:['return handlers.click;']})},
   execute,signal,'handler-selection')).rejects.toThrow('does not use the supplied event type');
 },12000);
+
+it('reports a daily provider limit once and releases the job',async()=>{
+ const {dailyAllocationError,dailyLimit}=await import('../src/content/provider-limit.mjs');
+ expect(dailyAllocationError({errors:[{code:4006}]})).toBe(true);
+ expect(dailyAllocationError(new Error('AiError: you have used up your daily free allocation of 10,000 neurons'))).toBe(true);
+ expect(dailyAllocationError({status:429,message:'Too many requests'})).toBe(false);
+ const {jobs,provider,release}=fixture(),id=randomUUID(),owner=randomUUID();
+ try{
+  provider.respond.mockRejectedValue(Object.assign(new Error('Limit'),{code:'DAILY_ALLOCATION'}));
+  jobs.create(id,owner,{...context,intent:'curriculum-plan'});
+  const job=await finish(jobs,id,owner);
+  expect(job.state).toBe('failed');expect(job.error).toBe(dailyLimit);
+  expect(job.result).toBeUndefined();expect(provider.respond).toHaveBeenCalledTimes(1);expect(release).toHaveBeenCalledTimes(1);
+ }finally{jobs.dispose();}
+});
+
+it('does not publish a native Python lesson if its local proof checker is not set up',async()=>{
+ const provider={kind:'local',engine:'embedded',respond:vi.fn(async()=>({skill:'script'}))};
+ const jobs=new GenerationJobs({provider,acquire:()=>()=>{},timeoutMs:1000});
+ const id=randomUUID(),owner=randomUUID();
+ try{
+  jobs.create(id,owner,{...context,runtimeLanguage:undefined});
+  const job=await finish(jobs,id,owner);
+  expect(job.state).toBe('failed');
+  expect(job.error).toContain('Исполнитель сейчас недоступен');
+  expect(job).not.toHaveProperty('result');
+  expect(provider.respond).toHaveBeenCalledTimes(1);
+ }finally{jobs.dispose();}
+});
+
+it.each([false,true])('prepares a paraphrased first script without an available Python executor (configured=%s) and keeps the browser preflight mandatory',async configured=>{
+ const id=randomUUID(),owner=randomUUID();
+ let work;
+ const provider={kind:'local',engine:'embedded',respond:vi.fn(async request=>{
+  if(request.classifyPython)return {skill:'script'};
+  if(request.groundedOutline)return {title:'Первый запуск',messages:['Идёт снег','Зима близко','Вечер в парке','Тёплый чай','Часы идут','Море спит','Утро в горах']};
+  throw new Error('Unexpected request');
+ })};
+ const execution=configured?{create:vi.fn()}:null;
+ const jobs=new GenerationJobs({provider,execution,loadLocalPythonCheck,acquire:()=>()=>{},timeoutMs:20000,hold:promise=>{work=promise;}});
+ try{
+  jobs.create(id,owner,{...context,runtimeLanguage:undefined,node:{...context.node,title:'Первый шаг в Python',outcome:'Создать и запустить первую программу на Python'}});
+  await work;
+  const job=jobs.get(id,owner);
+  expect(job.state).toBe('generated');
+  expect(job.result.content.practice.verification.checks).toHaveLength(2);
+  const {items}=job.result.content.activitySet;
+  expect(items).toHaveLength(5);
+  const [single,multiple,find,repair]=items;
+  expect(single.options[single.answers[0]]).toBe('Запустить main.py и посмотреть вывод');
+  expect(multiple.answers.map(index=>multiple.options[index])).toEqual(expect.arrayContaining(['Повторно запустить изменённый файл','Сверить новый результат с ожидаемым']));
+  expect(find.explanation).toContain('SyntaxError');
+  expect(find.options[find.answers[0]]).not.toMatch(/\)$/u);
+  expect(repair.prompt).toContain('Исправь порядок команд');
+  const reference=job.result.content.practice.verification.checks[0].reference;
+  expect(repair.starter).toBe(reference.split('\n').reverse().join('\n'));
+  expect(job.result.executionValidation).toBeUndefined();
+  if(execution)expect(execution.create).not.toHaveBeenCalled();
+  expect(provider.respond).toHaveBeenCalledTimes(2);
+ }finally{jobs.dispose();}
+},25000);

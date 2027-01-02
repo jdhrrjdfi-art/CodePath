@@ -1,9 +1,9 @@
 import {createPreparedCourse,preparedCourseId} from '../content/prepared/catalog';
 import {expect,it} from 'vitest';
-import {forecastPeriods,forecastRequest,languageProgress} from './ai-forecast';
+import {forecastPeriods,forecastRequest,languageProgress,selectedGuidedPrograms} from './ai-forecast';
 import {createProfile} from '../storage/database';
 import {portableState} from '../accounts/portable-state.js';
-import {alignSelectedLanguage,updatePreferences,completeOnboarding} from './preferences';
+import {alignSelectedLanguage,updatePreferences,completeOnboarding,createLearningPreferences} from './preferences';
 
 it('automatically uses the chosen language and preserves its old work',()=>{
   const profile=createProfile();profile.selectedCourseId='web-practice';
@@ -51,6 +51,21 @@ it('counts the active accepted programme, excluding older revisions and unaccept
 it('prepared mode measures its ten lessons instead of old course lessons or archived AI routes',()=>{
  const profile=createProfile();profile.aiSetup={mode:'none',modelId:'qwen3-4b-q4km'};profile.completed['python-first-program']='2026-11-05T00:00:00Z';
  expect(languageProgress(profile,'python')).toEqual({total:10,completed:0,percent:0});
+});
+
+it('keeps saved guided-program progress but exposes it only while its language is selected',()=>{
+ const profile=createProfile();
+ const state=createPreparedCourse(preparedCourseId,'ru','2026-11-05T00:00:00Z');
+ const program=structuredClone(Object.values(state.programs)[0]);
+ program.id='julia-guided';program.providerKind='local';
+ program.request.subject={kind:'language',key:'julia',title:'Julia'};
+ program.guide={version:1,enabled:true,currentNodeId:program.accepted!.curriculum.nodes[0].id,requested:[],decisions:[]};
+ profile.dynamicLearning={...state,programs:{[program.id]:program}};
+ profile.learningPreferences={...createLearningPreferences(),interests:[{kind:'language',languageId:'python'}]};
+ expect(selectedGuidedPrograms(profile)).toEqual([]);
+ profile.learningPreferences!.interests.push({kind:'language',languageId:'julia'});
+ expect(selectedGuidedPrograms(profile).map(item=>item.id)).toEqual(['julia-guided']);
+ expect(profile.dynamicLearning.programs['julia-guided'].progress).toEqual(program.progress);
 });
 
 it('an explicitly selected AI does not show an unrelated legacy course as its current programme',()=>{

@@ -73,3 +73,31 @@ test('saved model lesson shows exact example input in both interface languages',
  await expect(page.getByLabel('Example input',{exact:true})).toHaveText(['5','7']);
  await expect(page.getByText('a=int(input())\nprint(a)',{exact:true})).toBeVisible();
 });
+
+for(const title of ['JavaScript','TypeScript','Python'])test('lesson console executes '+title+' without sending a review',async({page})=>{
+ const id=title.toLowerCase();
+ await page.route('**/api/tutor/status*',route=>route.fulfill({json:{available:true,session:'controlled-session',providerKind:'local',engine:'embedded'}}));
+ let sent=false;
+ await page.route('**/api/tutor',route=>{sent=true;return route.abort()});
+ await seedSyntheticProfile(page);
+ const records=await readRecords(page);let profile=records.profile.local as Profile;
+ const request={...learningRequest,subject:{kind:'language',key:'language:'+id,title}} as LearningRequest;
+ const raw:any=activityMaterial();raw.practice={kind:'model-review-v1',language:title,activitySet:raw.activitySet};delete raw.activitySet;delete raw.question;
+ const content=validateModelMaterial(raw,request,'activities-v1') as DynamicMaterial;
+ const program:DynamicProgram={id:'controlled-console',createdAt:new Date().toISOString(),providerKind:'local',request,proposal:curriculum,materials:{},progress:{}};
+ const apply=(action:any)=>{profile=applyDynamic(profile,action,new Date().toISOString(),crypto.randomUUID());};
+ apply({kind:'propose',program});apply({kind:'accept',programId:program.id,curriculum});apply({kind:'material',programId:program.id,nodeId:'rectangle-area',material:{id:'controlled-material',createdAt:new Date().toISOString(),providerKind:'local',content}});
+ const activityId=content.activitySet!.items.find(item=>item.kind==='write-code')!.id;
+ apply({kind:'activity-select',programId:program.id,nodeId:'rectangle-area',activityId});
+ await page.evaluate(value=>new Promise<void>((resolve,reject)=>{const r=indexedDB.open('codepath-ai');r.onsuccess=()=>{const d=r.result,tx=d.transaction('profile','readwrite');tx.objectStore('profile').put(value,'local');tx.oncomplete=()=>{d.close();resolve()};tx.onerror=()=>reject(tx.error)};}),profile);
+ await page.goto('/#/studio/controlled-console/rectangle-area');await page.reload();
+
+ await page.getByRole('link',{name:'Перейти к заданиям'}).click();
+ await page.locator('.reviewed-code-activity .monaco-editor').click();
+ await page.keyboard.press('Control+a');
+ await page.keyboard.insertText(id==='python'?'print(6*7)':id==='typescript'?'const n:number=6;console.log(n*7)':'console.log(6*7)');
+ await page.locator('.lesson-console').getByRole('button',{name:'Запустить'}).click();
+ await expect(page.locator('.lesson-console [role=log] pre')).toHaveText('42',{timeout:20000});
+ expect(sent).toBe(false);
+ await expect(page.getByRole('button',{name:'Проверить',exact:true})).toBeEnabled();
+});

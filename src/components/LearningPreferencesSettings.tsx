@@ -6,8 +6,9 @@ import {InterestPicker} from './InterestPicker';
 import {LanguageGroupChoices} from './LanguageGroupChoices';
 import {Button} from './ui';
 import {Sheet} from './Sheet';
+import { SegmentedControl } from './SegmentedControl';
 
-export function LearningPreferencesSettings(){
+export function LearningPreferencesSettings({label='Изменить выбор'}:{label?:string}={}){
   const {profile,savePreferences,saveState}=useLearning();
   const saved=profile.learningPreferences;
   const [open,setOpen]=useState(false),[step,setStep]=useState<'groups'|'languages'>('languages');
@@ -39,14 +40,14 @@ export function LearningPreferencesSettings(){
   }
   function close(){if(saveState!=='saving')setOpen(false);}
 
-  return <section className="preferences-settings settings-preferences-action" id="preferences-settings">
-    <Button variant="secondary" onClick={edit}>{t('Изменить предпочтения')}</Button>
+  return <>
+    <Button variant="secondary" onClick={edit}>{t(label)}</Button>
     <Sheet open={open} title={t('Изменить предпочтения')} className="preferences-sheet" iconClose onClose={close}
       footer={<div className="sheet-actions"><Button variant="secondary" disabled={saveState==='saving'} onClick={close}>{t('Отмена')}</Button><Button disabled={saveState==='saving'} onClick={save}>{t('Сохранить')}</Button></div>}>
-      <div className="preferences-step-list" role="group" aria-label={t('Изменить предпочтения')}>
+      <SegmentedControl className="preferences-step-list" value={step} label={t('Изменить предпочтения')}>
         <button type="button" className="preferences-step" aria-pressed={step==='groups'} onClick={()=>setStep('groups')}>{t('Направление')}</button>
         <button type="button" className="preferences-step" aria-pressed={step==='languages'} onClick={()=>{setGroup('all');setStep('languages');}}>{t('Языки')}</button>
-      </div>
+      </SegmentedControl>
       <div className="preferences-pane" key={step}>
         {step==='groups'
           ? <LanguageGroupChoices selectedLanguageIds={languageIds} selectedGroupId={group} onChoose={id=>{setGroup(id);setStep('languages');}}/>
@@ -55,5 +56,5 @@ export function LearningPreferencesSettings(){
       {error&&<p role="alert" className="preference-error">{t(error)}</p>}
       {submitted&&saveState==='error'&&<p role="alert">{t('Не удалось сохранить настройки')}</p>}
     </Sheet>
-  </section>;
+  </>;
 }

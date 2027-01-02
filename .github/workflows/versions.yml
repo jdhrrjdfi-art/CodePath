@@ -1,0 +1,20 @@
+name: Number CodePath commits
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: codepath-version-tags
+  cancel-in-progress: false
+jobs:
+  number:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Assign missing versions without changing commit history
+        run: node scripts/git-version.mjs --publish

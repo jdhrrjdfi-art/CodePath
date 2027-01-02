@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
 import { EmbeddedProvider } from '../../server/embedded-provider.mjs';
 import { createTutorServer } from '../../server/app.mjs';
+import { loadLocalPythonCheck } from '../../server/local-lesson-check.mjs';
 
 if (!process.argv.includes('--run-local-model')) throw new Error('Explicit --run-local-model required. Only the owned local model and a fresh synthetic browser are used.');
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -14,7 +15,7 @@ const report = { at: new Date().toISOString(), synthetic: true, cloudRequests: 0
 const provider = new EmbeddedProvider({ resourceRoot: path.resolve(workspaceDirectory(project, 'resources'), 'windows-qwen3-4b-q4km-vulkan') });
 const respond = provider.respond.bind(provider);
 provider.respond = async (context, signal) => { report.aiRequests++; const start = performance.now(); const output = await respond(context, signal); report.modelOutputs.push({ intent: context.intent, durationMs: Math.round(performance.now() - start), output }); return output; };
-const server = createTutorServer({ provider });
+const server = createTutorServer({ provider, jobOptions:{loadLocalPythonCheck} });
 let browser, page;
 async function stored(page) { return page.evaluate(async () => (await import('/src/storage/database.ts')).loadProfile()); }
 async function write(page, source) {

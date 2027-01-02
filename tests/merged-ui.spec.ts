@@ -42,13 +42,15 @@ test('merged AI status preserves locale, demo profile, forecast settings and pre
 test('onboarding settings remain separate and modal typing stays visible without resetting data', async ({ page }) => {
   await page.route('**/api/tutor/status', route => route.fulfill({ json: { available: false, session: null } }));
   await page.goto('/');
+  await page.getByRole('button', { name: 'Начать настройку', exact: true }).click();
   await page.locator('.language-group-card').first().click();
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
-  await page.locator('.setup-settings-link').click();
+  await expect(page.locator('.setup-main')).toHaveAttribute('data-step','interests');
+  await page.goto('/#/settings?from=onboarding');
   await expect(page.locator('.setup-settings-layout')).toBeVisible();
   await expect(page.locator('.sidebar,.mobile-nav')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Ваши направления', exact: true })).toHaveCount(0);
-  const back = page.getByRole('link', { name: 'Назад', exact: true });
+  const back = page.getByRole('link', { name: 'Закрыть', exact: true });
   const top = (await back.boundingBox())!.y;
   await page.evaluate(() => window.scrollTo(0, 600));
   expect((await back.boundingBox())!.y).toBe(top);
@@ -60,13 +62,13 @@ test('onboarding settings remain separate and modal typing stays visible without
     input.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, inputType: 'insertText', data: 'R' }));
     input.value = 'R';
     input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'R' }));
-    const layer = document.querySelector<HTMLElement>('.typing-motion-layer:popover-open')!;
+    const layer = document.querySelector<HTMLElement>('dialog[open] > .typing-motion-layer')!;
     for (const animation of layer.getAnimations({ subtree: true })) animation.pause();
     return { width: layer.getBoundingClientRect().width, height: layer.getBoundingClientRect().height };
   });
   expect(overlay.width).toBeGreaterThan(0);
   expect(overlay.height).toBeGreaterThan(0);
-  await expect(page.locator('.typing-motion-layer:popover-open')).toBeVisible();
+  await expect(page.locator('dialog[open] > .typing-motion-layer')).toBeVisible();
   await expect(field).toBeFocused();
   await page.evaluate(() => { for (const animation of document.querySelector('.typing-motion-layer')!.getAnimations({ subtree: true })) animation.play(); });
   await expect(field).not.toHaveClass(/typing-native-masked/);

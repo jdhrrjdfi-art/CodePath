@@ -33,9 +33,11 @@ import java.util.HashMap;
 import java.util.Locale;
 
 public final class MainActivity extends ComponentActivity {
+    static final int UPDATE_INSTALL_REQUEST = 4812;
     private WebView webView;
     private AssistantBridge assistant;
     private AndroidFileBridge files;
+    private AccountBridge accounts;
     private float nativeSafeTopDp;
 
     @Override public void onCreate(Bundle state) {
@@ -48,6 +50,8 @@ public final class MainActivity extends ComponentActivity {
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(canvas));
         container.setBackgroundColor(canvas);
         webView = new WebView(this);
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
         webView.setBackgroundColor(canvas);
         container.addView(webView, new FrameLayout.LayoutParams(-1, -1));
         container.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -142,8 +146,14 @@ public final class MainActivity extends ComponentActivity {
             @Override public void handleOnBackPressed() { navigateBack(); }
         });
         new AndroidUpdates(this, webView);
+        if (BuildConfig.SHARED_SERVER_ORIGIN.isEmpty()) {
+            accounts = new AccountBridge(this, webView);
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             String origin = BuildConfig.SHARED_SERVER_ORIGIN.isEmpty() ? AssetPolicy.ORIGIN : BuildConfig.SHARED_SERVER_ORIGIN;
+            WebViewCompat.addWebMessageListener(webView, "CodePathLifecycle", Collections.singleton(origin), (view, message, source, mainFrame, proxy) -> {
+                if (mainFrame && "reload".equals(message.getData())) view.postDelayed(this::recreate, 100);
+            });
             WebViewCompat.addWebMessageListener(webView, "CodePathCanvas", Collections.singleton(origin), (view, message, source, mainFrame, proxy) -> {
                 String value = message.getData();
                 if (!mainFrame || value == null || !value.matches("#[0-9a-fA-F]{6}")) return;
@@ -181,6 +191,11 @@ public final class MainActivity extends ComponentActivity {
         return result;
     }
 
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        if (accounts != null) accounts.receive(intent);
+    }
+
     private void navigateBack() { if (webView != null && webView.canGoBack()) webView.goBack(); else finish(); }
     private void hideStatusBar() {
         if (Build.VERSION.SDK_INT >= 30) {
@@ -203,6 +218,10 @@ public final class MainActivity extends ComponentActivity {
         if (hasFocus) hideStatusBar();
     }
     @Override protected void onPause() { if (assistant != null) assistant.pause(); if (webView != null) webView.onPause(); super.onPause(); }
+    @Override protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == UPDATE_INSTALL_REQUEST && resultCode == RESULT_OK) recreate();
+    }
     @Override protected void onResume() { super.onResume(); hideStatusBar(); if (webView != null) webView.onResume(); }
-    @Override protected void onDestroy() { if (assistant != null) assistant.close(); if (files != null) files.close(); if (webView != null) webView.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { if (assistant != null) assistant.close(); if (accounts != null) accounts.close(); if (files != null) files.close(); if (webView != null) webView.destroy(); super.onDestroy(); }
 }

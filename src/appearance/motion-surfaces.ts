@@ -1,8 +1,8 @@
 import { motionTiming } from './motion-presets';
-import { surfaceMotion } from './motion';
+import { motionTiles, surfaceMotion } from './motion';
 
 // Observe product surfaces, never editor mutations or individual keystrokes.
-const surfaces = '[data-motion-item], .settings-section, .interest-home-card, .course-card, .skill-card, .stat-card, .progress-summary, .attempt-row, .empty-state, .dynamic-entry, .chapter-row, .playground-choice, .learning-overview-card, .program-outline > li';
+const surfaces = motionTiles + ', [data-motion-item], .settings-section, .interest-home-heading, .statistics-section, .attempt-row, .empty-state, .dynamic-entry, .chapter-row, .program-outline > li';
 const excluded = '.monaco-editor, .monaco-container, .interaction-feedback-layer, .app-backdrop, [data-motion-ignore]';
 export function installMotionSurfaces() {
   const pending = new Set<Element>(), seen = new WeakSet<Element>();
@@ -10,19 +10,27 @@ export function installMotionSurfaces() {
   let disposed = false;
   const eligible = () => !disposed && !document.hidden && document.documentElement.dataset.motion === 'on' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const intersection = new IntersectionObserver(entries => {
+    const root = document.documentElement.dataset;
+    const timing = motionTiming(root.motionLevel, root.motionStyle, root.motionSpeed);
     let index = 0;
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
       intersection.unobserve(entry.target); pending.delete(entry.target);
-      if (!eligible()) continue;
-      surfaceMotion(entry.target, 'item', document.documentElement.dataset.motionLevel === 'rich' ? Math.min(index++ * 24, 96) : 0);
+      // The parent animates the whole grid during the step change.
+      if (!eligible() || entry.target.closest('main.setup-main[inert], [data-glass-held]')) continue;
+      const delay = timing.minimal ? 0 : Math.min(index++ * (timing.rich ? .12 : .09), .48) * timing.duration;
+      surfaceMotion(entry.target, 'item', delay);
+      const fill = entry.target.querySelector('.path-course-progress > span, .accuracy-track > span');
+      if (fill) surfaceMotion(fill, 'progress', delay + timing.duration * .3);
     }
-  }, { threshold: 0, rootMargin: "0px 0px -28px 0px" });
+  // Start just outside the viewport, including the area revealed as mobile
+  // browser chrome retracts. A negative bottom margin made visible tiles jump.
+  }, { threshold: 0, rootMargin: "72px 0px 140px 0px" });
   function scan(node: Element) {
     if (node.closest(excluded)) return;
     const elements = [...(node.matches(surfaces) ? [node] : []), ...node.querySelectorAll(surfaces)];
     for (const element of elements) {
-      if (seen.has(element) || element.closest(excluded)) continue;
+      if (seen.has(element) || element.closest(excluded) || element.parentElement?.hasAttribute('data-motion-list')) continue;
       seen.add(element);
       // Content is visible without JS and remains immediately usable during entry.
       pending.add(element); intersection.observe(element);
@@ -46,26 +54,36 @@ export function installMotionSurfaces() {
     if (element.querySelector('iframe, .monaco-editor, .monaco-container')) return;
     event.preventDefault();
     const previous = disclosures.get(element), opening = !(previous?.opening ?? element.open);
-    const from = element.getBoundingClientRect().height;
+    // Measure both endpoints before paint. On a reversal the current height,
+    // rather than either endpoint, is the start of the next leg.
+    const from = parseFloat(getComputedStyle(element).height);
     previous?.finish();
     element.open = true;
     const originalOverflow = element.style.overflow;
-    let frame = 0, animation: Animation | undefined;
+    const style = getComputedStyle(element);
+    const full = parseFloat(style.height);
+    const closed = summary!.offsetHeight + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+      + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    const to = opening ? full : closed;
+    const root = document.documentElement.dataset;
+    const timing = motionTiming(root.motionLevel, root.motionStyle, root.motionSpeed);
+    const distance = Math.min(1, Math.abs(to - from) / Math.max(1, full - closed));
+    if (!Number.isFinite(distance) || Math.abs(to - from) < .5) { element.open = opening; return; }
+    element.style.overflow = 'hidden';
+    const animation = element.animate([{ height: from + 'px' }, { height: to + 'px' }], {
+      duration: timing.duration * (element.matches('.path-module') ? 1.32 : 1) * Math.max(.38, Math.sqrt(distance)),
+      easing: timing.easing,
+    });
+    animation.id = 'codepath-disclosure';
     const finish = () => {
-      cancelAnimationFrame(frame); animation?.cancel();
-      element.style.overflow = originalOverflow; element.open = opening;
-      if (disclosures.get(element)?.finish === finish) disclosures.delete(element);
+      if (disclosures.get(element)?.finish !== finish) return;
+      disclosures.delete(element);
+      animation.cancel();
+      element.style.overflow = originalOverflow;
+      element.open = opening;
     };
     disclosures.set(element, { opening, finish });
-    frame = requestAnimationFrame(() => {
-      if (!element.isConnected || !eligible()) { finish(); return; }
-      const root = document.documentElement, timing = motionTiming(root.dataset.motionLevel, root.dataset.motionStyle, root.dataset.motionSpeed);
-      const to = opening ? element.getBoundingClientRect().height : summary!.getBoundingClientRect().height + parseFloat(getComputedStyle(element).paddingTop || '0') + parseFloat(getComputedStyle(element).paddingBottom || '0') + parseFloat(getComputedStyle(element).borderTopWidth || '0') + parseFloat(getComputedStyle(element).borderBottomWidth || '0');
-      element.style.overflow = 'hidden';
-      animation = element.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: timing.duration, easing: timing.easing });
-      animation.id = 'codepath-disclosure';
-      void animation.finished.then(finish, () => {});
-    });
+    void animation.finished.then(finish, finish);
   }
   document.addEventListener('click', disclosure);
   const toggle = (event: Event) => {
@@ -74,7 +92,7 @@ export function installMotionSurfaces() {
   document.addEventListener('toggle', toggle, true);
   const finishDisclosures = () => { for (const effect of [...disclosures.values()]) effect.finish(); };
   const preference = new MutationObserver(finishDisclosures);
-  preference.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level', 'data-motion-style', 'data-motion-speed'] });
+  preference.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion', 'data-motion-level'] });
   const visibility = () => { if (document.hidden) finishDisclosures(); };
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   document.addEventListener('visibilitychange', visibility); media.addEventListener('change', finishDisclosures);

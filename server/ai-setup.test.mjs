@@ -238,3 +238,17 @@ it('protects management routes even when AI is disabled and exposes current prov
   expect(stale.status).toBe(403);
   expect(await (await fetch(base + '/api/tutor/status')).json()).toMatchObject({ available: false, configured: false, session: null });
 });
+
+it('server selection uses the host model and verifies it before enabling access', async () => {
+  const checkConnection = vi.fn();
+  const modelId = 'qwen3-4b-q4km';
+  const manager = new AiSetup({embeddedFactory:()=>({engine:'embedded',kind:'local'}),checkConnection});
+  manager.catalog = async () => ({models:[{id:modelId,installed:true}]});
+  manager.locate = vi.fn(async () => 'host-model');
+  const selected = await manager.select({mode:'server',modelId:'other',endpoint:'ignored'},false);
+  expect(selected).toMatchObject({mode:'local',modelId});
+  expect(manager.locate).toHaveBeenCalledWith(modelId);
+  expect(checkConnection).toHaveBeenCalledOnce();
+  manager.catalog = async () => ({models:[]});
+  await expect(manager.select({mode:'server'},false)).rejects.toThrow('Server model unavailable');
+});

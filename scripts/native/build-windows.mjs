@@ -1,4 +1,5 @@
 import { workspaceDirectory } from '../workspace-paths.mjs';
+import { packagedVersion } from '../git-version.mjs';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,copyFileSync,readdirSync,lstatSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -87,7 +88,8 @@ async function main(){
  // boundary intact; application packages use the Windows archive implementation.
  const quote=value=>"'"+value.replaceAll("'","''")+"'";
  run('powershell.exe',['-NoProfile','-NonInteractive','-Command',`$ErrorActionPreference='Stop'; Compress-Archive -LiteralPath ${quote(app)} -DestinationPath ${quote(archive)} -CompressionLevel Optimal`],output);
- const report={at:new Date().toISOString(),status:'embedded-webview2-desktop-preview-built-not-release-certified',serverOrigin,serverConnected:false,executable,archive,browserWindow:'embedded-webview2',browserRequirement:'Microsoft Edge WebView2 Runtime; Chrome not required',webView2SdkVersion:'1.0.4022.49',webView2SdkFiles:webViewFiles,dotnetRuntime:'8.0.34 bundled from installed runtime',restoreSources:'empty local directory; no packages downloaded',siteAssetsPackaged:true,standaloneWindowConfigured:true,nodeVersion:process.version,nodeLicenseSource:licenseSource,nodeLicenseSha256:digest(license),nodeSha256:digest(readFileSync(path.join(app,'node.exe'))),executableSha256:digest(readFileSync(executable)),archiveSha256:digest(readFileSync(archive)),payloadFiles:payload.size,payloadManifestVerified:true,startupSmokePassed:true,physicalInteractionTested:false,signed:false,includesModels:false,includesPrivateCredentials:false};
+ const source=packagedVersion(root);
+ const report={sourceVersion:source.version,sourceCommit:source.commit,at:new Date().toISOString(),status:'embedded-webview2-desktop-preview-built-not-release-certified',serverOrigin,serverConnected:false,executable,archive,browserWindow:'embedded-webview2',browserRequirement:'Microsoft Edge WebView2 Runtime; Chrome not required',webView2SdkVersion:'1.0.4022.49',webView2SdkFiles:webViewFiles,dotnetRuntime:'8.0.34 bundled from installed runtime',restoreSources:'empty local directory; no packages downloaded',siteAssetsPackaged:true,standaloneWindowConfigured:true,nodeVersion:process.version,nodeLicenseSource:licenseSource,nodeLicenseSha256:digest(license),nodeSha256:digest(readFileSync(path.join(app,'node.exe'))),executableSha256:digest(readFileSync(executable)),archiveSha256:digest(readFileSync(archive)),payloadFiles:payload.size,payloadManifestVerified:true,startupSmokePassed:true,physicalInteractionTested:false,signed:false,includesModels:false,includesPrivateCredentials:false};
  writeFileSync(path.join(output,'WINDOWS_BUILD_REPORT.json'),JSON.stringify(report,null,2)+'\n',{flag:'wx'});console.log(JSON.stringify(report,null,2));
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))await main();

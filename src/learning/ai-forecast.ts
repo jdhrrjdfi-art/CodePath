@@ -6,6 +6,8 @@ import {hasPreparedCourse} from '../content/prepared/catalog';
 import {isSupplementaryCourse} from '../content/supplementary-courses';
 import {courseProgress} from './course-progress';
 import {topicFacts} from './dynamic';
+import {chosenInterests} from '../content/supplementary-courses';
+import {describeInterest} from '../content/interests';
 
 export type ForecastPeriods={day:string;week:string;month:string};
 export type ForecastAnalysis={signature:string;at:string;providerKind:'local'|'cloud';model?:string;periods?:ForecastPeriods;error?:string};
@@ -17,6 +19,17 @@ export function forecastPeriods(text:string):ForecastPeriods{
 }
 export function activeLearningProgram(profile:Profile,languageId:string,title?:string,kind?:'language'|'topic'){
   return Object.values(profile.dynamicLearning?.programs??{}).filter(program=>program.accepted&&(!kind||program.request.subject.kind===kind)&&(program.request.subject.key===languageId||(languageId.startsWith('custom:')&&program.request.subject.key==='custom-'+languageId.slice(7))||(title&&program.request.subject.title===title))&&(profile.aiSetup?.mode==='none'?program.providerKind==='prepared':program.providerKind!=='prepared')).sort((a,b)=>b.accepted!.at.localeCompare(a.accepted!.at)||b.createdAt.localeCompare(a.createdAt))[0];
+}
+export function selectedGuidedPrograms(profile:Profile){
+  const selected=chosenInterests(profile.learningPreferences?.interests??[]);
+  const ids=new Set(selected.flatMap(interest=>{
+    const item=describeInterest(interest);
+    const language=interest.kind==='language'?interest.languageId:interest.kind==='custom'?'custom:'+interest.id:item.key;
+    const kind=interest.kind==='language'?'language':interest.kind==='custom'?interest.subjectKind:'topic';
+    const program=activeLearningProgram(profile,language,item.title,kind);
+    return program?[program.id]:[];
+  }));
+  return Object.values(profile.dynamicLearning?.programs??{}).filter(program=>program.accepted&&program.guide&&ids.has(program.id));
 }
 export function languageProgress(profile:Profile,languageId:string,title?:string,kind?:'language'|'topic'){
   const program=activeLearningProgram(profile,languageId,title,kind);

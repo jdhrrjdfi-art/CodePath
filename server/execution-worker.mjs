@@ -42,7 +42,10 @@ export function createExecutionWorker({credential,adapter=new DockerExecution(),
       if(request.method==='GET')return send(200,queue.read(owner,match[1],request.headers['x-execution-receipt']));
       if(request.method==='DELETE')return send(200,queue.cancel(owner,match[1],request.headers['x-execution-receipt']));
       send(405,{error:'Method not allowed'});
-    }catch{send(400,{error:'Execution request rejected'});}
+    }catch(error){
+      if(error?.code==='EXECUTION_QUEUE_FULL')return send(429,{error:'Execution queue is full'});
+      send(400,{error:'Execution request rejected'});
+    }
   });
   server.requestTimeout=15000;server.headersTimeout=10000;server.maxRequestsPerSocket=100;server.maxConnections=16;
   server.on('close',()=>{queue.close();debuggers.close();});

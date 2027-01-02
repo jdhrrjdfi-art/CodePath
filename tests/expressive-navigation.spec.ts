@@ -3,14 +3,23 @@ import { seedSyntheticProfile, readRecords, writePython } from './controls-helpe
 import { selectDesignOption } from './select-helpers';
 import { mockAiSetup } from './onboarding-helpers';
 
+test.use({ video: 'on' });
+
 async function watchMotion(page: Page) {
   await page.addInitScript(() => {
     (window as any).motionSamples = [];
+    (window as any).viewTransitions = [];
     const original = Element.prototype.animate;
     Element.prototype.animate = function (...args) {
       const animation = original.apply(this, args);
       (window as any).motionSamples.push({ element: this, animation });
       return animation;
+    };
+    const startTransition = Document.prototype.startViewTransition;
+    if (startTransition) Document.prototype.startViewTransition = function (callback, options) {
+      const transition = startTransition.call(this, callback, options);
+      (window as any).viewTransitions.push(transition);
+      return transition;
     };
   });
 }
@@ -35,14 +44,14 @@ test('mobile navigation moves its contour and animates the selected label letter
   await seedSyntheticProfile(page);
   await page.goto('/#/');
   const nav = page.getByRole('navigation', { name: 'Мобильная навигация', exact: true });
-  for (const [linkName, index, route] of [['Мой путь', 1, '/learn'], ['Песочница', 2, '/playground'], ['Прогресс', 3, '/progress']] as const) {
+  for (const [linkName, index, route] of [['Путь - Мой путь', 1, '/learn'], ['Код - Песочница', 2, '/playground'], ['Прогресс', 3, '/progress']] as const) {
     await nav.getByRole('link', { name: linkName, exact: true }).click();
     await expect(nav).toHaveAttribute('data-active-index', String(index));
     await expect(page).toHaveURL(new RegExp('#' + route + '$'));
     expect(await nav.locator('a[aria-current="page"] span i').count()).toBeGreaterThan(1);
     const selectedLetters = await nav.locator('a[aria-current="page"] span i').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).animationName));
     expect(selectedLetters).toContain('mobile-tab-letter-arrive');
-    const contour = await nav.evaluate(element => getComputedStyle(element, '::before').transform);
+    const contour = await nav.locator('.mobile-nav-indicator').evaluate(element => getComputedStyle(element).transform);
     expect(contour).not.toBe('none');
   }
 });
@@ -52,6 +61,8 @@ test('touch drag tracks the glass tab and commits only on release', async ({ pag
   await seedSyntheticProfile(page);
   await page.goto('/#/');
   const nav = page.getByRole('navigation', { name: 'Мобильная навигация' });
+  const lens = nav.locator('.mobile-nav-indicator');
+  expect(await lens.evaluate(element => getComputedStyle(element).backdropFilter)).toContain('blur(7px)');
   const centers = await nav.locator('a').evaluateAll(links => links.map(link => {
     const box = link.getBoundingClientRect();
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -60,12 +71,24 @@ test('touch drag tracks the glass tab and commits only on release', async ({ pag
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', x?: number) =>
     session.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: centers[0].y }] });
   await touch('touchStart', centers[0].x);
+  await expect(nav).toHaveAttribute('data-press', 'true');
+  expect(await lens.evaluate(element => getComputedStyle(element).scale)).toBe('1');
+  await page.waitForTimeout(140);
+  expect(await lens.evaluate(element => getComputedStyle(element).scale)).toBe('1');
   const intermediate = (centers[1].x + centers[2].x) / 2;
   await touch('touchMove', intermediate);
   await expect(nav).toHaveAttribute('data-dragging', 'true');
   await expect(page).toHaveURL(/#\/$/);
-  const position = await nav.evaluate(element => new DOMMatrix(getComputedStyle(element, '::before').transform).m41);
+  const position = await lens.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).m41);
   expect(position).toBeCloseTo(intermediate - centers[0].x, 0);
+  const heldTransform = await lens.evaluate(element => getComputedStyle(element).transform);
+  await page.waitForTimeout(100);
+  expect(await lens.evaluate(element => getComputedStyle(element).transform)).toBe(heldTransform);
+  await expect.poll(() => lens.evaluate(element => getComputedStyle(element).scale)).toBe('1');
+  const bounds = await Promise.all([nav.boundingBox(), lens.boundingBox()]);
+  expect(bounds[0]).not.toBeNull(); expect(bounds[1]).not.toBeNull();
+  expect(bounds[1]!.x).toBeGreaterThanOrEqual(bounds[0]!.x);
+  expect(bounds[1]!.x + bounds[1]!.width).toBeLessThanOrEqual(bounds[0]!.x + bounds[0]!.width);
   await touch('touchMove', centers[2].x);
   await touch('touchEnd');
   await expect(page).toHaveURL(/#\/playground$/);
@@ -82,7 +105,7 @@ test('Android top chrome and heading reveal stay active together', async ({ page
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { configurable: true, value: navigator.userAgent + ' CodePathAndroidApp/1' }));
   await seedSyntheticProfile(page);
-  await page.goto('/#/');
+  await page.goto('/#/settings');
   await page.evaluate(() => {
     document.documentElement.dataset.motion = 'on';
     document.documentElement.dataset.motionLevel = 'rich';
@@ -110,7 +133,7 @@ test('Android top chrome and heading reveal stay active together', async ({ page
 test('mobile chrome fixes stay active when a WebView omits its platform marker', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await seedSyntheticProfile(page);
-  await page.goto('/#/');
+  await page.goto('/#/settings');
   await page.evaluate(() => {
     document.documentElement.dataset.motion = 'on';
     document.documentElement.dataset.motionLevel = 'rich';
@@ -131,16 +154,15 @@ test('mobile chrome fixes stay active when a WebView omits its platform marker',
   expect(state.letters).toBe('title-letter-reveal');
 });
 
-for (const width of [1440, 390]) test('expressive first launch and all three steps visibly move at ' + width, async ({ page }) => {
+for (const width of [1440, 390]) test('expressive first launch and all three onboarding steps visibly move at ' + width, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await watchMotion(page);
   await mockAiSetup(page);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-motion-level', 'rich');
-  for (const selector of ['.setup-surface', '.setup-intro h1']) {
-    const sample = await measure(page, selector, 'reveal');
-    expect(sample.start).not.toBe(sample.finish);
-  }
+  await page.evaluate(() => { document.documentElement.dataset.motion = 'on'; });
+  await page.getByRole('button', { name: 'Начать настройку', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Что хочешь освоить?', exact: true })).toBeVisible();
   const card = await measure(page, '.language-group-card', 'item');
   expect(card.start).not.toBe(card.finish);
   for (const time of [35, 260]) {
@@ -157,23 +179,32 @@ for (const width of [1440, 390]) test('expressive first launch and all three ste
   await page.locator('.setup-surface').screenshot({ path: 'test-results/expressive-groups-' + width + '.png', animations: 'disabled' });
   await page.getByRole('button', { name: 'Группа: ИИ и данные', exact: true }).click();
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).viewTransitions.length)).toBe(1);
   await expect(page.getByRole('heading', { name: 'Какие языки изучать?', exact: true })).toBeVisible();
   const languages = await measure(page, '.choice-card', 'item');
   expect(languages.start).not.toBe(languages.finish);
-  await page.getByRole('checkbox', { name: 'Python', exact: true }).check();
+  await page.getByRole('button', { name: 'Python', exact: true }).click();
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Сколько времени тебе удобно уделять?', exact: true })).toBeVisible();
-  const rhythm = await measure(page, '.daily-goal-options > label', 'item');
-  expect(rhythm.start).not.toBe(rhythm.finish);
-  await page.screenshot({ path: 'test-results/expressive-rhythm-' + width + '.png', fullPage: true, animations: 'disabled' });
+  await expect.poll(() => page.evaluate(() => (window as any).viewTransitions.length)).toBe(2);
+  await expect(page.getByRole('heading', { name: 'Как подключим помощника?', exact: true })).toBeVisible();
+  const aiStep = await measure(page, '.setup-intro h1', 'reveal');
+  expect(aiStep.start).not.toBe(aiStep.finish);
+  await expect(page.getByRole('radio', { name: /На этом устройстве/ })).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'На сервере' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Через API' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Продолжить без ИИ' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Завершить настройку' })).toBeDisabled();
+  await page.screenshot({ path: 'test-results/expressive-ai-' + width + '.png', fullPage: true, animations: 'disabled' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Назад', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).viewTransitions.length)).toBe(3);
+  await expect(page.getByRole('heading', { name: 'Какие языки изучать?', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
-  await page.getByRole('radio', { name: /Пока без ИИ/ }).check();
-  await page.getByRole('button', { name: 'Продолжить без ИИ', exact: true }).click();
-  await page.getByRole('button', { name: 'Завершить настройку', exact: true }).click();
-  await expect(page.locator('main[data-page="home"]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).viewTransitions.length)).toBe(4);
+  await expect(page.getByRole('heading', { name: 'Как подключим помощника?', exact: true })).toBeVisible();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-motion-level', 'rich');
+  await expect(page.getByRole('heading', { name: 'Как подключим помощника?', exact: true })).toBeVisible();
 });
 
 test('group changes animate real content while editor, saved preferences and reduced motion stay safe', async ({ page }) => {

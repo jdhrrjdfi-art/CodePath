@@ -42,7 +42,7 @@ export function AccountDirectory({open,onClose,csrf,accountId}:{open:boolean;onC
           <dt>{t('Размер шрифта')}</dt><dd>{selected.settings.fontSize}</dd>
           <dt>{t('Перенос строк')}</dt><dd>{t(selected.settings.wordWrap?'Включён':'Выключен')}</dd>
           <dt>{t('Анимации')}</dt><dd>{t(style?.motion?'Включены':'Выключены')}</dd>
-          <dt>{t('Скорость анимаций')}</dt><dd>{t(style?.motionSpeed==='slow'?'Неспешно':style?.motionSpeed==='fast'?'Быстро':'Обычно')}</dd>
+
           <dt>{t('Звуки')}</dt><dd>{t(style?.sounds.enabled?'Включены':'Выключены')}</dd>
         </>:<><dt>{t('Настройки')}</dt><dd>{t('Ещё не сохранены')}</dd></>}
       </dl>

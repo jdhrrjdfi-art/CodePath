@@ -34,7 +34,11 @@ export function executionRoutes({queue,catalog,session,allowedOrigin,accounts=nu
       if(request.method==='GET')send(200,await queue.read(owner,match[1],receipt));
       else if(request.method==='DELETE')send(200,await queue.cancel(owner,match[1],receipt));
       else send(405,{error:'Method not allowed'});
-    }catch(error){send(error.code==='SESSION_INVALID'?401:error.code==='SESSION_SERVICE_UNAVAILABLE'?503:error.message==='Execution not found'?404:400,{error:error.message==='Execution not found'?'Execution not found':'Execution request rejected'});}
+    }catch(error){
+      if(error?.code==='EXECUTION_QUEUE_FULL')send(429,{error:'Execution queue is full'});
+      else if(error?.code==='EXECUTION_SERVICE_UNAVAILABLE')send(503,{error:'Execution service unavailable'});
+      else send(error.code==='SESSION_INVALID'?401:error.code==='SESSION_SERVICE_UNAVAILABLE'?503:error.message==='Execution not found'?404:400,{error:error.message==='Execution not found'?'Execution not found':'Execution request rejected'});
+    }
     return true;
   };
 }

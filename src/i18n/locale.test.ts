@@ -10,19 +10,30 @@ import { providerSpecification } from '../../server/provider-contract.mjs';
 import { codeCompletions } from '../editor/completions';
 
 afterEach(() => setInterfaceLanguage('ru'));
+it('translates account, AI, Pro, editor and statistics labels in English', () => {
+  setInterfaceLanguage('en');
+  expect(t('Ник занят')).toBe('Username is taken');
+  expect(t('Модель работает в браузере')).toBe('The model runs in your browser');
+  expect(t('Подписка активна')).toBe('Subscription active');
+  expect(t('Проверить синтаксис')).toBe('Check syntax');
+  expect(t('Динамика ответов')).toBe('Answer trends');
+  expect(t('Добавить свой шрифт')).toBe('Add a custom font');
+  expect(t('За этот период пока нет проверенных ответов.')).toBe('No reviewed answers for this period yet');
+});
 it('translates legacy interface fragments consistently while retaining surrounding whitespace',()=>{
  setInterfaceLanguage('en');expect(t(' выполнено')).toBe(' completed');expect(t('Ответ курса: ')).toBe('Course answer: ');
  setInterfaceLanguage('ru');expect(t(' выполнено')).toBe(' выполнено');
 });
 
-it('formats interface copy without touching inner periods, ellipses or unknown user text', () => {
-  expect(interfaceText('Твой код — твои идеи.')).toBe('Твой код, твои идеи');
+it('uses short dashes and omits trailing periods without changing decimal numbers', () => {
+  expect(interfaceText('Твой код — твои идеи.')).toBe('Твой код - твои идеи');
   expect(interfaceText('Python 3.14. First sentence. Last sentence. ')).toBe('Python 3.14. First sentence. Last sentence ');
-  expect(interfaceText('Loading...')).toBe('Loading...');
+  expect(interfaceText('Loading...')).toBe('Loading');
+  expect(interfaceText('20–30 минут.')).toBe('20-30 минут');
   expect(t('Курс не найден.')).toBe('Курс не найден');
   setInterfaceLanguage('en');
   expect(t('Курс не найден.')).toBe('Course not found');
-  expect(t('My custom text — keep it.')).toBe('My custom text, keep it');
+  expect(t('My custom text — keep it.')).toBe('My custom text - keep it');
 });
 
 it('defaults legacy and invalid language preferences to Russian', () => {

@@ -30,6 +30,8 @@ export async function prepareAndroidAssets(distRoot, outputRoot, projectRoot) {
       return;
     }
     const name = path.basename(relative);
+    // These root files configure the public website and have no role in the offline WebView.
+    if (info.isFile() && ['_headers', 'sitemap.xml', 'robots.txt'].includes(relative)) return;
     if (!info.isFile() || !extensions.has(path.extname(name)) || /^(\.env|local\.properties)/i.test(name) || /\.(map|gguf|apk|keystore)$/i.test(name)) throw new Error('Unreviewed APK asset: ' + relative);
     if (info.size > 16 * 1024 * 1024) throw new Error('Oversized APK asset: ' + relative);
     if (name.endsWith('.zip') && !/^python_stdlib-[\w-]+\.zip$/.test(name)) throw new Error('Unexpected archive in APK assets.');

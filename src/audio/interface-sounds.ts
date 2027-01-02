@@ -1,4 +1,5 @@
 import { soundPreferences, type SoundPreferences } from '../appearance/settings';
+import { isAndroidPreview } from '../platform/environment';
 import { renderStereoSound, type InterfaceSound } from './sound-design';
 import type { SoundPreset } from './sound-presets';
 export type { InterfaceSound } from './sound-design';
@@ -26,6 +27,7 @@ export function configureSound(next: SoundPreferences) {
   if (master && context) master.gain.setTargetAtTime(preferences.enabled ? preferences.volume : 0, context.currentTime, .008);
 }
 export async function prepareSound(next: SoundPreferences) {
+  if (typeof window !== 'undefined' && !isAndroidPreview()) return false;
   configureSound(next);
   if (!preferences.enabled || preferences.volume === 0 || typeof AudioContext === 'undefined' || !navigator.userActivation?.isActive) return false;
   try {
@@ -48,6 +50,7 @@ export async function prepareSound(next: SoundPreferences) {
   } catch { return false; }
 }
 export function playSound(kind: InterfaceSound, options: { preview?: boolean } = {}) {
+  if (typeof window !== 'undefined' && !isAndroidPreview()) return false;
   if (!preferences.enabled || preferences.volume === 0 || !context || !master || context.state !== 'running' || document.hidden) return false;
   const interaction = interactionKinds.has(kind), preview = kind === 'preview' || options.preview === true;
   if (!preview && (interaction ? !preferences.interactions : !preferences.learning)) return false;

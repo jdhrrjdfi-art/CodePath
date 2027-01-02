@@ -1,0 +1,42 @@
+/* Scoped to the study practice flow, not the sandbox or editor settings. */
+.dynamic-practice-page .dynamic-activities {
+  width: min(100%, 68rem);
+  min-width: 0;
+  margin-inline: auto;
+  padding: clamp(14px, 3vw, 30px);
+}
+.dynamic-practice-page .dynamic-activities > header > .practice-step-heading {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.practice-step-heading:focus-visible {
+  outline: 2px solid var(--accent-focus, currentColor);
+  outline-offset: 4px;
+}
+.dynamic-practice-page .dynamic-lesson-progress { display: grid; gap: 8px; }
+.dynamic-practice-page .dynamic-question fieldset { min-width: 0; }
+.dynamic-practice-page .choice-card { min-width: 0; overflow-wrap: anywhere; }
+.dynamic-practice-page .choice-card:has(input:focus-visible) {
+  outline: 2px solid var(--accent-focus, currentColor);
+  outline-offset: 2px;
+}
+.dynamic-practice-page .reviewed-code-activity {
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.dynamic-practice-page .reviewed-code-activity .dynamic-editor {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.dynamic-practice-page .reviewed-code-activity .dynamic-editor:focus-within {
+  border-color: var(--accent-focus, currentColor);
+}
+@media (max-width: 480px) {
+  .dynamic-practice-page .dynamic-activity-controls { flex-wrap: wrap; }
+}

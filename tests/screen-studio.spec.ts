@@ -249,7 +249,7 @@ test('generated surfaces inherit fonts, palette and motion and produce real opt-
   await prepared(page); const url = page.url();
   await page.goto('/#/settings');
   await page.getByRole('button',{name:'Небо',exact:true}).click();
-  await page.getByRole('button',{name:'Шрифт: Manrope',exact:true}).click();
+  await page.getByRole('button',{name: 'Manrope'}).click();
   await page.getByRole('button',{name:'Анимации: Пружинный',exact:false}).click();
   await page.getByRole('checkbox',{name:'Нажатия и переключения',exact:true}).check();
   await page.getByRole('switch',{name:'Звуки интерфейса',exact:true}).click();

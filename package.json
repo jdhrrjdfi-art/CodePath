@@ -4,19 +4,20 @@
   "releaseChannel": "closed-beta",
   "releaseLabel": "Closed Beta",
   "private": true,
-  "version": "0.8.0",
-  "androidVersionName": "0.8.0_Closed_Beta_Patch8",
-  "androidVersionCode": 30808,
+  "version": "0.9.0",
+  "androidVersionCodeBase": 30902,
   "androidReleaseNotes": {
     "ru": [
-      "Сброс снова работает. В настройках можно очистить прогресс, черновики и настройки прямо на телефоне.",
-      "Буквы заголовков появляются по очереди. Пока идёт анимация, текст остаётся на своём месте.",
-      "В уроке видно одно задание за раз. Можно выбрать ответ, найти ошибку или написать код. Проверь решение и переходи к следующему заданию."
+      "Вход через браузер открывается без предварительной проверки DNS. Аккаунты и ИИ повторно проверяют соединение после сетевого сбоя.",
+      "Для входа и регистрации по почте осталась одна кнопка.",
+      "Снег держится на нижней панели при прокрутке. Переключатели языка, скорости и статистики можно перетаскивать.",
+      "Исправлена вспышка старых цветов при смене темы."
     ],
     "en": [
-      "Reset works again. You can clear your progress, drafts and settings right on your phone.",
-      "Title letters appear one by one. The text stays in position while they fade in.",
-      "Lessons show one exercise at a time. Pick an answer, find a bug or write code. Check your solution, then move on to the next exercise."
+      "Browser sign-in now opens without a separate DNS check. Accounts and AI recheck the connection after a network failure.",
+      "Use one email button to sign in or create an account.",
+      "Snow stays on the bottom bar as you scroll. Drag the selector to change language, animation speed or statistics.",
+      "Fixed a flash of the previous colours when switching themes."
     ]
   },
   "description": "Local-first programming practice with real browser execution",
@@ -26,6 +27,7 @@
   },
   "type": "module",
   "scripts": {
+    "test:motion-glass": "playwright test tests/motion-glass-audit.spec.ts tests/android-shell.spec.ts tests/android-accounts-bridge.spec.ts tests/liquid-glass.spec.ts tests/mobile-motion.spec.ts && playwright test tests/android-server.spec.ts -g \"Android navigation slides\"",
     "android:prepare": "node scripts/android/build.mjs --prepare-only",
     "android:build": "node scripts/android/build.mjs",
     "android:release": "node scripts/android/release.mjs",
@@ -40,12 +42,14 @@
     "native:prepare-windows": "node scripts/native/prepare-windows.mjs",
     "native:doctor": "node scripts/native/doctor.mjs",
     "build": "tsc -b && vite build",
+    "version:info": "node scripts/git-version.mjs",
+    "version:list": "node scripts/git-version.mjs --list",
+    "version:tag": "node scripts/git-version.mjs --tag",
     "typecheck": "tsc -b",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:snapshots": "node --test scripts/snapshots/snapshot.test.mjs",
-    "snapshot": "node scripts/snapshots/snapshot.mjs",
     "windows:build": "node scripts/native/build-windows.mjs"
   },
   "devDependencies": {
@@ -54,16 +58,21 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "es-module-lexer": "2.3.2",
     "fake-indexeddb": "^6.2.6",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
-    "vitest": "^5.0.5",
-    "es-module-lexer": "2.3.2"
+    "vitest": "^5.0.5"
   },
   "overrides": {
     "dompurify": "^3.4.17"
   },
   "dependencies": {
+    "@antonz/lua-wasi": "5.4.6",
+    "@antonz/php-wasi": "8.2.6",
+    "@antonz/ruby-wasi": "3.2.2",
+    "@bjorn3/browser_wasi_shim": "0.4.2",
+    "@mlc-ai/web-llm": "^0.2.89",
     "@monaco-editor/react": "^4.7.0",
     "@tailwindcss/vite": "^4.3.3",
     "lucide-react": "^1.59.0",

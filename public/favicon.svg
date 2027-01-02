@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" fill="none"><rect width="56" height="56" rx="14" fill="#161616"/><g stroke="#f2f2f2" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"><path d="M24 15h-7a10 10 0 0 0 0 20h7"/><path d="M30 44V15h8a10 10 0 0 1 0 20h-8"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 120 120">
+  <title>CodePath</title>
+  <rect width="120" height="120" rx="29" fill="#000"/>
+  <defs><linearGradient id="thread" gradientUnits="userSpaceOnUse" x1="43" y1="55" x2="76" y2="64"><stop offset="0" stop-color="#b09aff"/><stop offset="0.26" stop-color="#b9aaff"/><stop offset="0.72" stop-color="#e8e6ff"/><stop offset="1" stop-color="#f4f6ff"/></linearGradient></defs>
+  <path fill-rule="evenodd" fill="url(#thread)" d="M48.3 31 A5.5 5.5 0 0 1 48.3 42H42.8 C34.66 42 28.5 47.61 28.5 55 C28.5 62.35 34.14 68 41.95 68 C50.35 68 55.01 62.09 58.87 52.3 C64.41 38.25 70.38 31 81.23 31 C93.22 31 102.5 40.63 102.5 53.03 C102.5 67.81 90.92 79 75.41 79H69.35 C65.35 79 63.73 80.32 62.78 84.12 L60.97 91.36 A5.5 5.5 0 0 1 50.3 88.69L52.49 79.93 C53.09 77.53 52.13 76.65 49.97 77.49 C47.43 78.48 44.48 79 41.47 79 C27.96 79 17.5 68.49 17.5 55 C17.5 41.52 28.58 31 42.8 31Z M69.24 55.76 L67.97 60.84 C66.57 66.44 67.86 68 73.16 68H75.41 C84.6 68 91.5 61.46 91.5 53.03 C91.5 46.86 87.18 42 81.23 42 C74.95 42 71.39 47.16 69.24 55.76Z"/>
+</svg>

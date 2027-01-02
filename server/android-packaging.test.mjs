@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { buildInfo } from '../scripts/git-version.mjs';
 import path from 'node:path';
 import { androidApkName, androidHtml, androidOrigin, offlineTutorStatus, prepareAndroidAssets, sha256 } from '../scripts/android/assets.mjs';
 
@@ -21,19 +22,21 @@ it('publishes CodePath Closed Beta while retaining installed-app and storage ide
   const database = await readFile('src/storage/database.ts', 'utf8');
   const settings = await readFile('src/pages/Settings.tsx', 'utf8');
   expect(project).toMatchObject({ name: 'codepath', displayName: 'CodePath', releaseChannel: 'closed-beta', releaseLabel: 'Closed Beta' });
-  expect(project.androidVersionName.startsWith(project.version + '_Closed_Beta_Patch')).toBe(true);
-  expect(project.androidVersionName).toMatch(/_Patch[1-9]\d*$/);
-  expect(Number.isInteger(project.androidVersionCode) && project.androidVersionCode > 0).toBe(true);
+  const build = buildInfo();
+  expect(build.version).toBe(project.version + '.' + build.build);
+  expect(build.androidVersionCode).toBe(project.androidVersionCodeBase + build.build);
+  expect(build.androidVersionCode).toBeGreaterThan(30902);
+  expect(Number.isSafeInteger(build.androidVersionCode)).toBe(true);
   expect(settings).toContain('<ProfileTransferControls />');
   expect(settings).not.toContain('!isAndroidPreview() && <ProfileTransferControls />');
   expect(locked.name).toBe(project.name); expect(locked.version).toBe(project.version);
   expect(locked.packages[''].name).toBe(project.name); expect(locked.packages[''].version).toBe(project.version);
   expect(gradle).toContain("applicationId 'dev.codepath.ai.preview'");
-  expect(gradle).toContain("rootProject.file('../package.json')");
+  expect(gradle).toContain("new File(webAssets.get(), 'web/version.json')");
   expect(gradle).toContain("releaseMetadata.androidVersionCode");
-  expect(gradle).toContain("releaseMetadata.androidVersionName");
+  expect(gradle).toContain("releaseMetadata.version");
   expect(manifest).toContain('android:label="CodePath"'); expect(manifest).not.toContain('CodePath AI');
-  expect(settings).toContain('<p>{androidVersionName}</p>');
+  expect(settings).toContain('import.meta.env.CODEPATH_VERSION');
   expect(database).toContain("const databaseName = 'codepath-ai'");
   expect(androidOrigin).toBe('https://appassets.androidplatform.net');
   expect(androidApkName).toBe('codepath.apk');
@@ -48,6 +51,17 @@ it('packages local secure-origin assets exactly, changes only the Android entryp
   for (const file of report.files) expect(sha256(await readFile(path.join(current.output, file.path)))).toBe(file.sha256);
   expect(offlineTutorStatus).toMatchObject({ available: false, session: null, state: 'bundle-missing' });
 });
+it('keeps version.json but excludes public site configuration from the Android bundle', async () => {
+  const { dist, output } = await fixture();
+  const metadata = JSON.stringify(buildInfo());
+  await writeFile(path.join(dist, 'version.json'), metadata);
+  const webOnly = ['_headers', 'sitemap.xml', 'robots.txt'];
+  for (const name of webOnly) await writeFile(path.join(dist, name), 'site-only');
+  const report = await prepareAndroidAssets(dist, output);
+  expect(await readFile(path.join(output, 'version.json'), 'utf8')).toBe(metadata);
+  expect(report.files.some(file => file.path === 'version.json')).toBe(true);
+  expect(report.files.filter(file => webOnly.includes(file.path))).toEqual([]);
+});
 it('does not overwrite an earlier staged project or dist', async () => {
   const current = await fixture();
   await expect(prepareAndroidAssets(current.dist, current.dist)).rejects.toThrow('outside dist');
@@ -55,7 +69,7 @@ it('does not overwrite an earlier staged project or dist', async () => {
   await expect(prepareAndroidAssets(current.dist, current.output)).rejects.toThrow();
 });
 it('rejects models, private settings and unexpected archives instead of putting them in an APK', async () => {
-  for (const name of ['model.gguf', '.env', 'local.properties', 'profile.zip']) {
+  for (const name of ['model.gguf', '.env', 'local.properties', 'profile.zip', 'assets/_headers', 'other.xml']) {
     const current = await fixture(); await writeFile(path.join(current.dist, name), 'synthetic excluded content');
     await expect(prepareAndroidAssets(current.dist, current.output)).rejects.toThrow();
   }
@@ -87,4 +101,11 @@ it('native source permits the expected Android update and network permissions an
   expect(source).not.toContain('@Override public void onBackPressed()');
   expect(source).toContain('onRenderProcessGone');
   expect(manifest).toContain('android:dataExtractionRules="@xml/data_extraction_rules"');
+});
+
+it('lets the external browser resolve its own login URL even when native DNS fails',async()=>{
+  const bridge=await readFile('android/app/src/main/java/dev/codepath/ai/preview/AccountBridge.java','utf8');
+  const open=bridge.slice(bridge.indexOf('if (provider == null'),bridge.indexOf('receive(activity.getIntent())'));
+  expect(open).toContain('launchBrowser(provider,reply)');
+  expect(open).not.toMatch(/getAllByName|browser-dns/);
 });

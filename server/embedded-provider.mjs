@@ -15,7 +15,9 @@ import runtimeArtifact from './runtime-artifact.json' with { type: 'json' };
 
 // Qwen3's published non-thinking recipe is used only by the opt-in staged
 // producer. Existing generation and connection probes retain their profile.
-const nativeSampling=context=>context.compactCurriculum
+const nativeSampling=context=>context.classifyPython
+  ?{temperature:0,repeat_penalty:1}
+  :context.compactCurriculum
   ?{temperature:0.55,repeat_penalty:1.07}
   :context.lessonTransport==='grounded-v1'
   ?{temperature:0.7,top_p:0.8,top_k:20,min_p:0,repeat_penalty:1}
@@ -123,13 +125,22 @@ export class EmbeddedProvider {
         },
       });
       const child = this.child;
+      let reachedReady = false;
       this.exitedChild = null;
       child.once('error', () => { if (this.child === child) { this.state = 'engine-failed'; this.adapter = null; } });
       const childEnded = () => {
         if (this.child !== child) return;
         this.exitedChild = child;
-        if (!this.closed) this.state = 'engine-failed';
         this.adapter = null;
+        if (this.closed) return;
+        if (!reachedReady) { this.state = 'engine-failed'; return; }
+        // The verified worker is gone. Rearm only for the next caller;
+        // neither status polling nor the failed inference should launch it.
+        clearTimeout(this.idleTimer);
+        this.child = null;
+        this.initialization = null;
+        this.confirmed = false;
+        this.state = 'model-idle';
       };
       child.once('exit', childEnded);
       child.once('close', childEnded);
@@ -139,6 +150,7 @@ export class EmbeddedProvider {
       while (!this.closed && this.state === 'model-loading' && Date.now() < deadline) {
         const status = await this.adapter.status();
         if (status.available && !this.closed && this.child === child && this.state === 'model-loading') {
+          reachedReady = true;
           this.state = 'model-visible';
           return;
         }
@@ -169,18 +181,22 @@ export class EmbeddedProvider {
   }
   sleep() {
     if (this.active || this.pending || this.closed) return false;
+    if (this.stoppingChild) return true;
     clearTimeout(this.idleTimer);
     const child = this.child; this.child = null; this.adapter = null; this.initialization = null;
-    this.state = 'model-idle'; this.stopChild(child); return true;
+    this.state = 'model-idle'; this.stopChild(child, { resumeIdle: true }); return true;
   }
-  stopChild(child) {
+  stopChild(child, { resumeIdle = false } = {}) {
     if (!child || child === this.stoppingChild || child === this.exitedChild || child.exitCode != null || child.signalCode != null) return;
     this.stoppingChild = child;
     this.stopping = new Promise((resolve, reject) => {
       const finish = () => {
         clearTimeout(timer);
         child.removeListener('exit', finish); child.removeListener('close', finish);
+        const restoreIdle = resumeIdle && this.stopFailed && !this.closed && this.state === 'engine-failed' && !this.child;
         this.stoppingChild = null; this.stopFailed = false;
+        // A slow stop must forbid a second worker only until the old worker exits.
+        if (restoreIdle) this.state = 'model-idle';
         resolve();
       };
       const timer = setTimeout(() => reject(new Error('Owned model did not stop')), 5000);
@@ -203,7 +219,14 @@ export class EmbeddedProvider {
     this.pending++; clearTimeout(this.idleTimer);
     try {
       await previous; signal.throwIfAborted(); this.active++;
-      try { await this.prepare(); const result = await this.respondReady(context, signal); if(context.intent!=='connection-check'||result?.nonce===context.nonce)this.confirmed = true; return result; }
+      try {
+        await this.prepare();
+        const child = this.child;
+        const result = await this.respondReady(context, signal);
+        if (this.child === child && this.state === 'model-visible' &&
+            (context.intent !== 'connection-check' || result?.nonce === context.nonce)) this.confirmed = true;
+        return result;
+      }
       finally { this.active--; }
     } finally { this.pending--; release(); this.armIdle(); }
   }
